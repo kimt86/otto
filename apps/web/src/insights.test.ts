@@ -32,8 +32,8 @@ describe("대화 정리 기간", () => {
 
 describe("대화 정리 카드·할 일 줄", () => {
   it("항목 수 글은 있는 것만", () => {
-    expect(countsText({ points: 3, decisions: 2, todos: 1, questions: 0, hints: 2 })).toBe("결정 2, 할 일 1, 힌트 2");
-    expect(countsText({ points: 3, decisions: 0, todos: 0, questions: 0, hints: 0 })).toBe("");
+    expect(countsText({ points: 3, decisions: 2, todos: 1, questions: 0 })).toBe("결정 2, 할 일 1");
+    expect(countsText({ points: 3, decisions: 0, todos: 0, questions: 0 })).toBe("");
     expect(countsText(null)).toBe("");
   });
 });

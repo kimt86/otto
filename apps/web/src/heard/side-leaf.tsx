@@ -1,17 +1,17 @@
-// 듣는 중의 곁 지면 — docs/design.md §5.5 「요점 · 회의록 · 단신 · 안경」(O-59: 「후보」는 「안경」으로 — 후보는 끝난 뒤 「오늘 고를 것」에서).
+// 듣는 중의 곁 지면 — docs/design.md §5.5 「요점 · 회의록 · 단신」(O-59 의 넷째 갈래 「안경」(힌트 카드)은 2026-12-17 힌트를 없애며 뺐다 — 후보는 끝난 뒤 「오늘 고를 것」에서).
 //   쓰는 중인 기록의 이름은 회의면 「회의록」, 그 밖의 대화면 「대화 요약」(2026-12-15 사용자). 지금 상황은 자막 아래 「지금 돕는 말」 칸으로 옮겼다(같은 말 두 번 없음).
 //   폰: 판 아래에서 조금 올라온 지면(peek). 끌어올리거나 손잡이를 누르면 반까지. 낱말 셋으로 갈래를 고른다.
 //   넓은 화면: 판 오른쪽 여백 단(360). 세 갈래를 위에서 아래로 다 편다.
-// 명령 결과는 영수증 한 줄(「넣은 것 · 언제·어디서 — 되돌리기」). 후보는 안경에 띄운 약속·기한 — 대화가 끝나면 넣기·버리기로 고른다.
+// 명령 결과는 영수증 한 줄(「넣은 것 · 언제·어디서 — 되돌리기」).
 import { localHm } from "@otto/shared/tz";
 import { useRef, useState, type CSSProperties } from "react";
 import { createDrag, LensRail, Receipt, type RailItem } from "../design/index.ts";
-import { hintLabel, listedHints, notesName, type LiveDevice } from "../g2-live.ts";
+import { notesName, type LiveDevice } from "../g2-live.ts";
 import { canUndo, receiptText, type CommandRunView } from "./commands.tsx";
 import { t as tr, useT } from "../i18n.ts";
 
-export type LeafTab = "points" | "minutes" | "commands" | "candidates";
-const TABS = ["points", "minutes", "commands", "candidates"] as const;
+export type LeafTab = "points" | "minutes" | "commands";
+const TABS = ["points", "minutes", "commands"] as const;
 
 export interface SideLeafProps {
   device: LiveDevice | null;
@@ -54,28 +54,6 @@ export function LeafCommands({ runs, undoBusy, onUndo }: Pick<SideLeafProps, "ru
           <Receipt what={receiptText(r).what} where={receiptText(r).where} fail={r.status === "failed"} {...(canUndo(r) && undoBusy === null ? { onUndo: () => onUndo(r.id) } : {})} />
         </div>
       ))}
-    </div>
-  );
-}
-
-/** 후보: 안경에 띄운 약속·기한(대화가 끝나면 넣기·버리기) */
-export function LeafCandidates({ device }: Pick<SideLeafProps, "device">) {
-  const hints = listedHints(device?.hints ?? []);
-  if (!hints.length) return <p className="t-caption heard-leaf__quiet">{tr("heard.leafCandidatesEmpty")}</p>;
-  return (
-    <div className="heard-leaf__cands">
-      <ul className="heard-leaf__list">
-        {[...hints].reverse().map((h) => (
-          <li key={h.id} className="heard-leaf__cand">
-            <span className="t-body-strong">{h.title}</span>
-            <span className="t-caption">
-              {hm(h.saidAt)} · {hintLabel(h)}
-              {h.dueTime ? ` · ${h.dueTime}` : ""}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="t-caption heard-leaf__after">{tr("heard.leafCandidatesAfter")}</p>
     </div>
   );
 }
@@ -129,22 +107,20 @@ export const leafCount = (p: Pick<SideLeafProps, "device" | "runs">): Record<Lea
   points: p.device?.recap?.lines.length ?? 0,
   minutes: (p.device?.notes?.decisions.length ?? 0) + (p.device?.notes?.todos.length ?? 0),
   commands: p.runs.length,
-  candidates: listedHints(p.device?.hints ?? []).length,
 });
 
 /** 갈래 이름(지금 언어) — 기록 갈래는 회의면 「회의록」, 아니면 「대화 요약」 */
 export function leafLabel(t: LeafTab, device: LiveDevice | null): string {
   if (t === "points") return tr("heard.leafPoints");
   if (t === "minutes") return notesName(device?.notes?.kind ?? "meeting");
-  if (t === "commands") return tr("heard.leafCommands");
-  return tr("heard.leafCandidates");
+  return tr("heard.leafCommands");
 }
 
 function LeafPart({ tab, ...p }: SideLeafProps & { tab: LeafTab }) {
-  return tab === "points" ? <LeafPoints device={p.device} /> : tab === "minutes" ? <LeafMinutes device={p.device} /> : tab === "commands" ? <LeafCommands runs={p.runs} undoBusy={p.undoBusy} onUndo={p.onUndo} /> : <LeafCandidates device={p.device} />;
+  return tab === "points" ? <LeafPoints device={p.device} /> : tab === "minutes" ? <LeafMinutes device={p.device} /> : <LeafCommands runs={p.runs} undoBusy={p.undoBusy} onUndo={p.onUndo} />;
 }
 
-/** 곁 지면 이름: 보이는 갈래 이름을 잇는다(「요점 · 대화 요약 · 단신 · 안경」) */
+/** 곁 지면 이름: 보이는 갈래 이름을 잇는다(「요점 · 대화 요약 · 단신」) */
 const leafAll = (device: LiveDevice | null): string =>
   TABS.filter((t) => t !== "minutes" || device?.notes)
     .map((t) => leafLabel(t, device))

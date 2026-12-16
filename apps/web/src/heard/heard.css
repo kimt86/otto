@@ -1049,19 +1049,6 @@
 .heard-cue__ex {
   font-style: italic;
 }
-.heard-cue__title {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.5rem;
-  color: var(--ink);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.heard-cue__title.is-waiting {
-  color: var(--ink-2);
-}
-.heard-cue__meta,
 .heard-cue__sit,
 .heard-cue__song {
   margin: 2px 0 0;
@@ -1078,8 +1065,7 @@
 .heard-stage--wide .heard-cue__phrases {
   gap: var(--s-2);
 }
-.heard-stage--wide .heard-cue__en,
-.heard-stage--wide .heard-cue__title {
+.heard-stage--wide .heard-cue__en {
   font-size: 1.25rem;
   line-height: 1.75rem;
 }

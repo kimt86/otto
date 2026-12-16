@@ -1,20 +1,18 @@
-// 「듣기 설정」 시트 — docs/design.md §5.5. 힌트·소리·장소·목소리·기기·받아쓴 원문을 한 곳에.
+// 「듣기 설정」 시트 — docs/design.md §5.5. 소리·장소·목소리·기기·받아쓴 원문을 한 곳에(힌트 갈래는 2026-12-17 없앴다).
 // 위 낱말 줄로 갈래에 뛰고, 갈래마다 장(label 머리) + 줄. 상자·표·칩 없이 줄과 낱말만.
-// 예전 주소(#/heard/device·hints·sounds·voices·talks/raw)는 이 시트를 그 갈래에 열어 둔다.
-// 자료(core api/g2.ts 그대로): GET /api/g2 · POST /api/g2/pairings/:code/approve · DELETE /api/g2/devices/:id · GET /api/g2/hints · POST /api/g2/hints/score ·
+// 예전 주소(#/heard/device·sounds·voices·talks/raw)는 이 시트를 그 갈래에 열어 둔다.
+// 자료(core api/g2.ts 그대로): GET /api/g2 · POST /api/g2/pairings/:code/approve · DELETE /api/g2/devices/:id ·
 //   GET /api/g2/sounds·places?day= · GET·PUT /api/g2/voices(/:id) · GET /api/g2/conversations(?day=)·/:id.
 import { localDay, localHm } from "@otto/shared/tz";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, AuthError, type G2PlaceDay, type G2SoundDay, type G2Status, type G2Voices, type HintRecord, type HintScore, type HintSettings, type ListenConversation, type ListenSegment } from "../api.ts";
+import { api, AuthError, type G2PlaceDay, type G2SoundDay, type G2Status, type G2Voices, type ListenConversation, type ListenSegment } from "../api.ts";
 import { Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
-import { kindText, modeText, SCORE_LABEL, SCORES, SHOWN_LABEL } from "../hints.ts";
 import { daySummary, songText, SOUND_LABEL, stayText, visibleRuns } from "../sounds.ts";
 import { t as tr, useT } from "../i18n.ts";
 
-export type SettingsPart = "device" | "hints" | "sounds" | "voices" | "raw";
+export type SettingsPart = "device" | "sounds" | "voices" | "raw";
 export const SETTINGS_PARTS: { id: SettingsPart; label: string }[] = [
   { id: "device", get label() { return tr("heard.partDevice"); } },
-  { id: "hints", get label() { return tr("heard.partHints"); } },
   { id: "sounds", get label() { return tr("heard.partSounds"); } },
   { id: "voices", get label() { return tr("heard.partVoices"); } },
   { id: "raw", get label() { return tr("heard.partRaw"); } },
@@ -145,59 +143,6 @@ function DevicePart({ onError }: { onError: (e: unknown) => void }) {
       onRevoke={(id) => {
         setConfirming(null);
         run(() => api.g2Revoke(id));
-      }}
-    />
-  );
-}
-
-// ───────── 힌트 ─────────
-
-export function HintsBody({ hints, settings, onScore }: { hints: HintRecord[]; settings: HintSettings | null; onScore: (id: number, s: HintScore | null) => void }) {
-  useT();
-  return (
-    <>
-      {settings && <p className="t-caption heard-set__lede">{tr("heard.hintsLede", { mode: modeText(settings) })}</p>}
-      {hints.length === 0 && <Quiet>{tr("heard.hintsEmpty")}</Quiet>}
-      <ul className="heard-set__list">
-        {hints.map((h) => (
-          <li key={h.id} className="heard-set__row heard-set__row--stack">
-            <span className="heard-set__name">
-              <span className="t-body">{h.title}</span>
-              <span className="t-caption">
-                {hm(h.saidAt)} · {h.scene === "keypoint" ? tr("heard.leafPoints") : kindText(h)}
-                {h.shown ? ` · ${SHOWN_LABEL[h.shown]}` : ""}
-                {h.acceptedAt ? tr("heard.acceptedTail") : ""}
-              </span>
-            </span>
-            <span className="heard-set__score" role="group" aria-label={tr("heard.hintScore")}>
-              {SCORES.map((s) => (
-                <button key={s} type="button" className={`heard-set__word t-ui${h.score === s ? " heard-set__word--on" : ""}`} aria-pressed={h.score === s} onClick={() => onScore(h.id, h.score === s ? null : s)}>
-                  {SCORE_LABEL[s]}
-                </button>
-              ))}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-function HintsPart({ onError }: { onError: (e: unknown) => void }) {
-  const [r, problem, reload] = useLoad(() => api.g2Hints(), [], onError);
-  const [local, setLocal] = useState<Record<number, HintScore | null>>({});
-  if (!r) return problem ? <Quiet>{tr("heard.loadHintsFailed", { problem })}</Quiet> : null;
-  const hints = r.hints.slice(0, 20).map((h) => (h.id in local ? { ...h, score: local[h.id]! } : h));
-  return (
-    <HintsBody
-      hints={hints}
-      settings={r.settings}
-      onScore={(id, s) => {
-        setLocal((m) => ({ ...m, [id]: s }));
-        api
-          .g2ScoreHints([id], s)
-          .then(reload)
-          .catch(onError);
       }}
     />
   );
@@ -463,8 +408,6 @@ export function ListenSettings({ open, part, onClose, onError }: { open: boolean
               <h3 className="t-label heard-set__head">{p.label}</h3>
               {p.id === "device" ? (
                 <DevicePart onError={onError} />
-              ) : p.id === "hints" ? (
-                <HintsPart onError={onError} />
               ) : p.id === "sounds" ? (
                 <SoundsPart onError={onError} />
               ) : p.id === "voices" ? (

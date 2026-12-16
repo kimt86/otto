@@ -2,15 +2,15 @@ import { localHm } from "@otto/shared/tz";
 // 듣는 중 — docs/design.md §5.5. 화면 전체 종이 판(Stage tone="paper" — 테마를 따른다, O-25). 자막이 주인공이다.
 //   가장 새 문장이 판 아래 1/3 에 명조 28/40, 앞 문장은 위로 밀리며 ink-2 → ink-3 → 사라진다. 번역은 원문 아래 caption, 화자는 줄 앞 label.
 //   위: 왼쪽 숨쉬는 인주 점 + 경과 시간(명조, 같은 줄) · 그 아래 출처 caption, 오른쪽 「접기」 「그만 듣기」. 그 아래 회의록 권함 한 줄(자막을 가리지 않는다).
-//   자막 아래 「지금 돕는 말」 칸(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·힌트 영역·답 힌트」 — 모모 g2-live-view 의 「영어 답 표현」·「힌트」·「지금 상황」을 판으로):
-//     영어 답 표현(들은 영어 물음 + 쉬운 답 틀 2~3, core g2/reply-phrases.ts) · 힌트(안경에 띄운 가장 새 카드 또는 차례를 기다리는 카드 + 지금 상황·노래).
+//   자막 아래 「지금 돕는 말」 칸(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·힌트 영역·답 힌트」 — 모모 g2-live-view 의 「영어 답 표현」·「지금 상황」을 판으로):
+//     영어 답 표현(들은 영어 물음 + 쉬운 답 틀 2~3, core g2/reply-phrases.ts) · 지금 상황·노래. 힌트 칸은 2026-12-17 사용자 「힌트를 완전히 삭제」로 없앴다.
 //     3분(상황 6분)이 지나면 접힌다 — 조용할 때 빈 칸이 남지 않는다(O-59). 칸이 없으면 자막이 그 자리를 다 쓴다.
-//   폰: 아래 곁 지면(side-leaf.tsx) 「요점 · 회의록/대화 요약 · 단신 · 안경」. 판을 아래로 당기면 접힌다(「접기」와 같은 일).
-//   넓은 화면: 자막 본문 단(자막 + 돕는 말 두 칸 나란히) + 오른쪽 여백 단(요점·회의록/대화 요약·단신·안경을 다 편다).
+//   폰: 아래 곁 지면(side-leaf.tsx) 「요점 · 회의록/대화 요약 · 단신」. 판을 아래로 당기면 접힌다(「접기」와 같은 일).
+//   넓은 화면: 자막 본문 단(자막 + 돕는 말 두 칸 나란히) + 오른쪽 여백 단(요점·회의록/대화 요약·단신을 다 편다).
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { createDrag, Stage, WordLink } from "../design/index.ts";
-import { dueText, hasCues, hintLabel, isForeign, isTurn, liveCues, type LiveCaption, type LiveCues, type LiveDevice } from "../g2-live.ts";
+import { hasCues, isForeign, isTurn, liveCues, type LiveCaption, type LiveCues, type LiveDevice } from "../g2-live.ts";
 import { micElapsed } from "../phone-mic.ts";
 import type { MeetingAsk } from "./heard-home-model.ts";
 import { SideColumn, SideLeaf, type SideLeafProps } from "./side-leaf.tsx";
@@ -121,13 +121,12 @@ export function Captions({ lines, waiting }: { lines: StageLine[]; waiting?: boo
   );
 }
 
-/** 자막 아래 「지금 돕는 말」 칸: 영어 답 표현 · 힌트(상황·노래). 아무것도 없으면 그리지 않는다 */
+/** 자막 아래 「지금 돕는 말」 칸: 영어 답 표현 · 지금 상황·노래. 아무것도 없으면 그리지 않는다 */
 export function CuesZone({ cues, wide }: { cues: LiveCues; wide?: boolean | undefined }) {
   useT();
   if (!hasCues(cues)) return null;
   const r = cues.reply;
-  const h = cues.hint;
-  const side = !!(h || cues.situation || cues.song);
+  const side = !!(cues.situation || cues.song);
   return (
     <div className={`heard-cues${r && side ? " heard-cues--two" : ""}`} data-block="cues" role="region" aria-label={tr("heard.zonesLabel")}>
       {r && (
@@ -158,21 +157,10 @@ export function CuesZone({ cues, wide }: { cues: LiveCues; wide?: boolean | unde
         </section>
       )}
       {side && (
-        <section className="heard-cue heard-cue--hint" data-zone="hint" aria-label={tr("heard.zoneHint")}>
-          <h2 className="t-label heard-cue__head">{h ? `${tr("heard.zoneHint")} · ${hintLabel(h)}` : tr("heard.zoneSituation")}</h2>
-          {h && (
-            <p className={`heard-cue__title${h.waiting ? " is-waiting" : ""}`} data-hint-title="">
-              {h.title}
-            </p>
-          )}
-          {h && (
-            <p className="t-caption heard-cue__meta">
-              {[localHm(Date.parse(h.saidAt)), dueText(h), h.waiting ? tr("heard.hintWaiting") : ""].filter(Boolean).join(" · ")}
-            </p>
-          )}
+        <section className="heard-cue heard-cue--side" data-zone="side" aria-label={tr("heard.zoneSituation")}>
+          <h2 className="t-label heard-cue__head">{tr("heard.zoneSituation")}</h2>
           {cues.situation && (
             <p className="t-caption heard-cue__sit" data-zone="situation">
-              {h ? `${tr("heard.zoneSituation")} · ` : ""}
               {cues.situation}
             </p>
           )}

@@ -1,4 +1,4 @@
-// 듣는 판 칸 나누기(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·힌트 영역·답 힌트」) + 정리 이름 「회의록」·「대화 요약」.
+// 듣는 판 칸 나누기(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·힌트 영역·답 힌트」 — 힌트 칸은 2026-12-17 없앰) + 정리 이름 「회의록」·「대화 요약」.
 // 자료는 모두 지어낸 것(사람·곳 이름 없음). 핵심: 칸은 자료가 있을 때만 생기고, 오래되면 접힌다.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -6,7 +6,7 @@ import { setLanguage } from "@otto/shared/i18n";
 import en from "@otto/shared/i18n/en/all-web";
 import type { InsightDetail } from "../api.ts";
 import { addBundle } from "../i18n.ts";
-import { CUE_FRESH_MS, hasCues, liveCues, summaryName, type LiveDevice, type LiveHint, type ReplyPhrases } from "../g2-live.ts";
+import { CUE_FRESH_MS, hasCues, liveCues, summaryName, type LiveDevice, type ReplyPhrases } from "../g2-live.ts";
 import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
 import { NOW_LINES, NowLines, type NowLive } from "./paper.tsx";
 import { LeafMinutes, SideColumn, SideLeaf } from "./side-leaf.tsx";
@@ -32,21 +32,6 @@ const phrases = (o: Partial<ReplyPhrases> = {}): ReplyPhrases => ({
   at: iso(20_000),
   ...o,
 });
-const hint = (o: Partial<LiveHint> = {}): LiveHint => ({
-  id: 61,
-  scene: "commitment",
-  kind: "task",
-  title: "금요일까지 배치 보내기",
-  quote: "I can send it by Friday.",
-  due: "2026-12-18",
-  dueTime: null,
-  saidAt: iso(15_000),
-  createdAt: iso(14_000),
-  shown: "glasses",
-  shownAt: iso(14_000),
-  ...o,
-});
-
 /** 외국인과 나누는 대화(영어 자막 + 번역) */
 const foreign = (o: Partial<LiveDevice> = {}): LiveDevice => ({
   deviceId: "g2-test",
@@ -66,7 +51,6 @@ const foreign = (o: Partial<LiveDevice> = {}): LiveDevice => ({
     { id: 9002, at: iso(32_000), text: "네, 괜찮아요. 자료는 다 봤어요.", final: true, speaker: "2", stream: 1, lang: "ko" },
     { id: 9004, at: iso(22_000), text: "When can you send us the revised layout?", final: true, speaker: "1", stream: 1, lang: "en", ko: "고친 배치를 언제 보내 줄 수 있어요?" },
   ],
-  hints: [hint(), { ...hint({ id: 62, scene: "phrase", title: "I can send it by ___.", saidAt: iso(10_000) }) }],
   interim: null,
   interimKo: null,
   recap: { lines: ["배치 수정본을 요청받음", "마감은 아직 정하지 않음"], at: iso(30_000) },
@@ -74,7 +58,6 @@ const foreign = (o: Partial<LiveDevice> = {}): LiveDevice => ({
   phrases: phrases(),
   situation: { text: "화상 회의 · 영어로 디자인 검토", at: iso(60_000) },
   song: "",
-  waits: [],
   ...o,
 });
 
@@ -85,7 +68,7 @@ const stage = (o: Partial<LiveStageProps> = {}): LiveStageProps => ({
   onUndo: noop,
   since: NOW - 8 * 60_000,
   now: NOW,
-  source: "안경으로 듣는 중",
+  source: "G2 안경으로 듣는 중",
   asks: [],
   busy: null,
   wide: false,
@@ -97,10 +80,10 @@ const stage = (o: Partial<LiveStageProps> = {}): LiveStageProps => ({
 });
 
 describe("지금 돕는 말 자료(liveCues — 순수)", () => {
-  it("3분 안의 영어 답 표현 · 가장 새 힌트(장면 phrase 는 답 표현이 맡음) · 상황", () => {
+  it("3분 안의 영어 답 표현 · 상황(힌트 칸은 없다)", () => {
     const c = liveCues(foreign(), NOW);
     expect(c.reply?.question).toBe("When can you send us the revised layout?");
-    expect(c.hint).toMatchObject({ title: "금요일까지 배치 보내기", waiting: false });
+    expect(c).not.toHaveProperty("hint");
     expect(c.situation).toBe("화상 회의 · 영어로 디자인 검토");
     expect(c.song).toBeNull();
     expect(hasCues(c)).toBe(true);
@@ -108,26 +91,25 @@ describe("지금 돕는 말 자료(liveCues — 순수)", () => {
   it("오래되면 접는다 — 조용할 때 빈 칸이 남지 않게", () => {
     const later = NOW + CUE_FRESH_MS + 60_000;
     const c = liveCues(foreign({ situation: { text: "x", at: iso(7 * 60_000) } }), later);
-    expect(c).toEqual({ reply: null, hint: null, situation: null, song: null });
+    expect(c).toEqual({ reply: null, situation: null, song: null });
     expect(hasCues(c)).toBe(false);
     expect(hasCues(liveCues(null, NOW))).toBe(false);
   });
-  it("다른 대화의 답 표현·빈 답 틀은 버리고, 차례를 기다리는 힌트가 더 새로우면 그것", () => {
+  it("다른 대화의 답 표현·빈 답 틀은 버린다", () => {
     expect(liveCues(foreign({ phrases: phrases({ conversationId: 400 }) }), NOW).reply).toBeNull();
     expect(liveCues(foreign({ phrases: phrases({ phrases: [] }) }), NOW).reply).toBeNull();
-    const w = liveCues(foreign({ waits: [{ key: "k1", scene: "schedule", kind: "event", title: "목요일 일정 겹침", quote: "", saidAt: iso(5_000) }] }), NOW);
-    expect(w.hint).toMatchObject({ title: "목요일 일정 겹침", waiting: true });
   });
 });
 
-describe("듣는 판 칸: 자막 · 영어 답 표현 · 힌트 · 요점/기록", () => {
-  it("폰: 자막 칸 → 지금 돕는 말(영어 답 표현 · 힌트+상황) → 곁 지면, 번역은 자막 아래", () => {
+describe("듣는 판 칸: 자막 · 영어 답 표현 · 지금 상황 · 요점/기록", () => {
+  it("폰: 자막 칸 → 지금 돕는 말(영어 답 표현 · 상황) → 곁 지면, 번역은 자막 아래", () => {
     const h = renderToStaticMarkup(<LiveStageBody {...stage()} />);
-    const order = ['data-block="captions"', "고친 배치를 언제 보내 줄 수 있어요?", 'data-block="cues"', 'data-zone="reply"', "heard-cue__qko", "I can send it by ___.", "___까지 보낼 수 있어요.", 'data-zone="hint"', "금요일까지 배치 보내기", "12월 18일", "지금 상황 · 화상 회의", "heard-leaf"].map((x) => h.indexOf(x));
+    const order = ['data-block="captions"', "고친 배치를 언제 보내 줄 수 있어요?", 'data-block="cues"', 'data-zone="reply"', "heard-cue__qko", "I can send it by ___.", "___까지 보낼 수 있어요.", 'data-zone="side"', ">지금 상황<", "화상 회의", "heard-leaf"].map((x) => h.indexOf(x));
     expect(order.every((x) => x >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(h).toContain(">영어 답 표현<");
-    expect(h).toContain(">힌트 · 약속·기한<");
+    expect(h).not.toContain("힌트");
+    expect(h).not.toContain("금요일까지 배치 보내기");
     expect(h).toContain('heard-cues heard-cues--two');
     expect(h).toContain('heard-stage__flow" data-cues=""');
     // 폰은 영어 물음(바로 위 자막에 있음)과 보기 문장을 줄인다(넓은 화면만)
@@ -136,28 +118,29 @@ describe("듣는 판 칸: 자막 · 영어 답 표현 · 힌트 · 요점/기록
     // 지금 상황은 곁 지면 「요점」에서 빠졌다(같은 말 두 번 없음)
     expect(h.match(/화상 회의 · 영어로 디자인 검토/g)).toHaveLength(1);
   });
-  it("넓은 화면: 돕는 말 두 칸 나란히 + 보기 문장, 오른쪽 여백 단은 요점·단신·안경", () => {
+  it("넓은 화면: 돕는 말 두 칸 나란히 + 보기 문장, 오른쪽 여백 단은 요점·단신", () => {
     const h = renderToStaticMarkup(<LiveStageBody {...stage({ wide: true })} />);
     expect(h).toContain("heard-stage--wide");
     expect(h).toContain('<q class="t-caption heard-cue__ex" lang="en">I can send it by Friday.</q>');
     expect(h).toContain('<p class="heard-cue__q" lang="en" aria-label="들은 물음">When can you send us the revised layout?</p>');
     expect(h).toMatch(/data-block="cues".*class="heard-side"/s);
-    for (const w of ["요점", "단신", "안경"]) expect(h).toContain(`aria-label="${w}"`);
+    for (const w of ["요점", "단신"]) expect(h).toContain(`aria-label="${w}"`);
+    expect(h).not.toContain('data-part="candidates"');
   });
   it("돕는 말이 없으면 칸을 그리지 않는다(자막이 자리를 다 쓴다)", () => {
-    const quiet = foreign({ phrases: null, hints: [], situation: null, captions: [], conversation: null });
+    const quiet = foreign({ phrases: null, situation: null, captions: [], conversation: null });
     const h = renderToStaticMarkup(<LiveStageBody {...stage({ device: quiet })} />);
     expect(h).not.toContain('data-block="cues"');
     expect(h).toContain('<div class="heard-stage__flow">');
     expect(h).toContain("듣고 있어요. 말이 들리면 여기에 떠요.");
-    // 힌트만 있으면 힌트 칸 하나
-    const only = renderToStaticMarkup(<LiveStageBody {...stage({ device: foreign({ phrases: null, situation: null }) })} />);
-    expect(only).toContain('data-zone="hint"');
+    // 상황만 있으면 상황 칸 하나
+    const only = renderToStaticMarkup(<LiveStageBody {...stage({ device: foreign({ phrases: null }) })} />);
+    expect(only).toContain('data-zone="side"');
     expect(only).not.toContain('data-zone="reply"');
     expect(only).not.toContain("heard-cues--two");
   });
-  it("노래는 힌트 칸에 ♪ 한 줄", () => {
-    const h = renderToStaticMarkup(<LiveStageBody {...stage({ device: foreign({ phrases: null, hints: [], situation: null, song: "Blue in Green — Bill Evans" }) })} />);
+  it("노래는 상황 칸에 ♪ 한 줄", () => {
+    const h = renderToStaticMarkup(<LiveStageBody {...stage({ device: foreign({ phrases: null, situation: null, song: "Blue in Green — Bill Evans" }) })} />);
     expect(h).toContain(">지금 상황<");
     expect(h).toContain("♪ Blue in Green — Bill Evans");
   });
@@ -166,9 +149,9 @@ describe("듣는 판 칸: 자막 · 영어 답 표현 · 힌트 · 요점/기록
 describe("지면 맨 위 「지금」 칸에도 돕는 말", () => {
   const d = foreign();
   const live = (o: Partial<NowLive> = {}): NowLive => ({ lines: stageLines(d, NOW_LINES), points: d.recap!.lines, cues: liveCues(d, NOW), lastAt: NOW - 20_000, onOpen: noop, ...o });
-  it("자막 → 영어 답 표현(물음 + 답 틀 둘) → 힌트(+상황) → 요점", () => {
+  it("자막 → 영어 답 표현(물음 + 답 틀 둘) → 지금 상황 → 요점", () => {
     const h = renderToStaticMarkup(<NowLines live={live()} />);
-    const order = ['data-block="now-captions"', 'data-zone="reply"', "hp-now__q", "고친 배치를 언제 보내 줄 수 있냐는 물음", "I can send it by ___.", 'data-zone="hint"', "금요일까지 배치 보내기", 'data-block="now-points"'].map((x) => h.indexOf(x));
+    const order = ['data-block="now-captions"', 'data-zone="reply"', "hp-now__q", "고친 배치를 언제 보내 줄 수 있냐는 물음", "I can send it by ___.", 'data-zone="situation"', "화상 회의 · 영어로 디자인 검토", 'data-block="now-points"'].map((x) => h.indexOf(x));
     expect(order.every((x) => x >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(h).toContain("Let me check and get back to you ___.");
@@ -224,7 +207,6 @@ describe("정리 이름: 회의면 「회의록」, 아니면 「대화 요약�
     retryAt: null,
     canRetry: false,
     insights: { points: [], decisions: [], todos: [], questions: [], truncated: false },
-    hints: [],
     items: [{ id: 77, startedAt: "", endedAt: "", segments: [{ id: 1, startAt: "2026-12-15T01:00:10Z", speaker: "1", text: "지어낸 문장." }] }],
   });
   const act = { accept: async () => {}, drop: async () => {} };

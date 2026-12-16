@@ -10,7 +10,6 @@ export default {
   tabWorkshop: "Workshop",
   tabHeard: "Heard",
   heardTalks: "Talks",
-  heardHints: "Hints",
   heardSounds: "Sounds · places",
   heardVoices: "Voices",
   heardDevice: "Device",

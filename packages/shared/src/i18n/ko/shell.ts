@@ -10,7 +10,6 @@ export default {
   tabHeard: "들은 것",
   // 들은 것 칸(nav.ts G2_SECTIONS)
   heardTalks: "대화",
-  heardHints: "힌트",
   heardSounds: "소리·장소",
   heardVoices: "목소리",
   heardDevice: "기기",

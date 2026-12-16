@@ -1,7 +1,7 @@
-// 앱에서 안경 실시간 보기(2026-11-12 사용자 「g2가 켜져 있고 음성이 들어오고 있을 때 모모앱에서도 실시간으로 힌트를 보고 인식되는 자막도 보는 화면 —
-// 앱 화면은 훨씬 크니까 더 많은 정보를」): core GET /api/g2/live(SSE — core g2/live-feed.ts·api/g2.ts)를 받아 화면 상태로 접는 순수 함수.
-// 처음 「snapshot」(지금 대화 확정 문장·힌트·말하는 중 자막·요점·상황·곡) → 「live」 하나씩 → 「state」 몇 초마다(마이크·배터리).
-// 스냅숏과 live 가 겹쳐 올 수 있어(core 가 구독을 먼저 걸고 스냅숏을 만든다) 확정 문장·힌트는 번호로 거른다.
+// 앱에서 실시간 보기(2026-11-12 사용자 「g2가 켜져 있고 음성이 들어오고 있을 때 모모앱에서도 실시간으로 … 인식되는 자막도 보는 화면 —
+// 앱 화면은 훨씬 크니까 더 많은 정보를」 — 지금은 마이크를 켠 기기 아무것이나): core GET /api/g2/live(SSE — core g2/live-feed.ts·api/g2.ts)를 받아 화면 상태로 접는 순수 함수.
+// 처음 「snapshot」(지금 대화 확정 문장·말하는 중 자막·요점·상황·곡) → 「live」 하나씩 → 「state」 몇 초마다(마이크·배터리).
+// 스냅숏과 live 가 겹쳐 올 수 있어(core 가 구독을 먼저 걸고 스냅숏을 만든다) 확정 문장은 번호로 거른다.
 // 화면은 g2-live-view.tsx, 「듣는 중」 줄은 LiveNowLink(홈·들은 것 첫 화면).
 import { t as tr } from "./i18n.ts";
 
@@ -16,35 +16,6 @@ export interface LiveCaption {
   lang?: string;
   stream?: number;
   ko?: string;
-}
-
-export type HintShown = "glasses" | "off" | "offline" | "late";
-
-export interface LiveHint {
-  id: number;
-  scene: string;
-  head?: string;
-  kind: string;
-  title: string;
-  quote: string;
-  due: string | null;
-  dueTime: string | null;
-  saidAt: string;
-  createdAt: string;
-  shown: HintShown | null;
-  shownAt: string | null;
-  /** 안경이 그렸다고 알린 때(플러그인 hint.glass — 이 화면을 연 뒤에만 안다) */
-  glassAt?: string | null;
-}
-
-export interface LiveWait {
-  key: string;
-  scene: string;
-  head?: string;
-  kind: string;
-  title: string;
-  quote: string;
-  saidAt: string;
 }
 
 export interface LiveState {
@@ -111,7 +82,6 @@ export interface ReplyPhrases {
 export interface LiveDevice extends LiveState {
   conversation: { id: number; startedAt: string; endedAt: string } | null;
   captions: LiveCaption[];
-  hints: LiveHint[];
   interim: LiveCaption | null;
   interimKo: { id: number; ko: string } | null;
   recap: { lines: string[]; at: string } | null;
@@ -121,7 +91,6 @@ export interface LiveDevice extends LiveState {
   phrases?: ReplyPhrases | null;
   situation: { text: string; at: string } | null;
   song: string;
-  waits: LiveWait[];
 }
 
 export interface LiveSnapshot {
@@ -132,9 +101,6 @@ export interface LiveSnapshot {
 export type LiveEvent =
   | { t: "caption"; deviceId: string; c: LiveCaption }
   | { t: "translation"; deviceId: string; id: number; at: string; ko: string; stage: string }
-  | { t: "hint"; deviceId: string; h: LiveHint; key: string }
-  | { t: "hint_wait"; deviceId: string; w: LiveWait }
-  | { t: "hint_glass"; deviceId: string; id: number; at: string | null }
   | { t: "recap"; deviceId: string; lines: string[]; at: string }
   | { t: "notes"; deviceId: string; notes: LiveNotes | null }
   | { t: "phrases"; deviceId: string; phrases: ReplyPhrases | null }
@@ -197,15 +163,6 @@ export function applyEvent(m: LiveModel, e: LiveEvent): LiveModel {
       if (d.interim && d.interim.id === e.id) return set({ interimKo: { id: e.id, ko: e.ko } });
       return m;
     }
-    case "hint": {
-      const at = d.hints.findIndex((h) => h.id === e.h.id);
-      const hints = at >= 0 ? d.hints.map((h, i) => (i === at ? { ...h, ...e.h, glassAt: h.glassAt ?? e.h.glassAt ?? null } : h)) : [...d.hints, e.h];
-      return set({ hints, waits: d.waits.filter((w) => w.key !== e.key) });
-    }
-    case "hint_wait":
-      return d.waits.some((w) => w.key === e.w.key) ? m : set({ waits: [...d.waits, e.w] });
-    case "hint_glass":
-      return d.hints.some((h) => h.id === e.id) ? set({ hints: d.hints.map((h) => (h.id === e.id ? { ...h, glassAt: e.at ?? new Date().toISOString() } : h)) }) : m;
     case "recap":
       return set({ recap: { lines: e.lines, at: e.at } });
     case "notes":
@@ -257,52 +214,7 @@ export function isTurn(prev: LiveCaption | undefined, c: LiveCaption): boolean {
 /** 외국어 문장(번역을 나란히 보여 줄 것) */
 export const isForeign = (c: Pick<LiveCaption, "lang">) => !!c.lang && c.lang !== "ko";
 
-// 읽을 때마다 지금 언어(getter)
-const SCENE_NAME: Record<string, string> = {
-  get commitment() { return tr("heard.sceneCommitment"); },
-  get curious() { return tr("heard.sceneCurious"); },
-  get schedule() { return tr("heard.sceneSchedule"); },
-  get song() { return tr("heard.sceneSong"); },
-  momo: "OTTO",
-  deadline: "OTTO",
-  leave: "OTTO",
-  get phrase() { return tr("heard.scenePhrase"); },
-};
-
-/** 영어 답 표현의 안경 카드(장면 phrase) — 앱에서는 「영어 답 표현」 칸이 따로 보여 주므로 힌트 칸에서는 뺀다 */
-export const listedHints = <T extends { scene: string }>(hints: readonly T[]): T[] => hints.filter((h) => h.scene !== "phrase");
-
-/** 힌트 종류 이름: core 가 준 안경 머리글이 먼저, 없으면 장면 이름 */
-export function hintLabel(h: Pick<LiveHint, "scene" | "head">): string {
-  return h.head || SCENE_NAME[h.scene] || tr("heard.hint");
-}
-
-const hms = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 export const hm = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
-
-/** 힌트가 안경에 어떻게 됐나 */
-export function shownText(h: Pick<LiveHint, "shown" | "shownAt" | "glassAt">): string {
-  if (h.glassAt) return tr("heard.shownOnGlassesAt", { time: hms(h.glassAt) });
-  switch (h.shown) {
-    case "glasses":
-      return h.shownAt ? tr("heard.sentToGlassesAt", { time: hms(h.shownAt) }) : tr("heard.sentToGlasses");
-    case "off":
-      return tr("heard.glassHintsOff");
-    case "offline":
-      return tr("heard.glassOffline");
-    case "late":
-      return tr("heard.glassLate");
-    default:
-      return "";
-  }
-}
-
-/** 기한 글: 「11월 14일 15:00까지」 — 없으면 빈 글 */
-export function dueText(h: Pick<LiveHint, "due" | "dueTime">): string {
-  if (!h.due) return "";
-  const [, mo, da] = h.due.split("-").map(Number);
-  return `${tr("heard.dueDate", { mo: mo ?? "", da: da ?? "" })}${h.dueTime ? ` ${h.dueTime}` : ""}`;
-}
 
 /** 길이 「23분」·「1시간 5분」 */
 export function took(fromIso: string, now: number): string {
@@ -329,9 +241,9 @@ export function statusParts(d: LiveDevice, now: number): string[] {
   ].filter(Boolean);
 }
 
-// ───────── 듣는 판의 「지금 돕는 말」 칸(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·힌트 영역·답 힌트」) ─────────
+// ───────── 듣는 판의 「지금 돕는 말」 칸(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·… 답 힌트」 — 힌트 칸은 2026-12-17 없앰) ─────────
 
-/** 답 표현·힌트·상황이 「지금」으로 보이는 시간 — 넘으면 칸을 접는다(조용할 때 빈 칸이 남지 않게, O-59) */
+/** 답 표현·상황이 「지금」으로 보이는 시간 — 넘으면 칸을 접는다(조용할 때 빈 칸이 남지 않게, O-59) */
 export const CUE_FRESH_MS = 3 * 60_000;
 /** 상황 한 줄은 조금 더 오래(core 가 몇 분마다 새로 쓴다) */
 export const SITUATION_FRESH_MS = 6 * 60_000;
@@ -339,8 +251,6 @@ export const SITUATION_FRESH_MS = 6 * 60_000;
 export interface LiveCues {
   /** 영어 물음에 쓸 답 틀(지금 대화의 마지막 물음) */
   reply: ReplyPhrases | null;
-  /** 가장 새 힌트(안경 카드 — 장면 phrase 는 reply 가 맡는다) 또는 안경 차례를 기다리는 힌트 */
-  hint: { scene: string; head: string; title: string; quote: string; due: string | null; dueTime: string | null; saidAt: string; waiting: boolean } | null;
   situation: string | null;
   song: string | null;
 }
@@ -348,24 +258,12 @@ export interface LiveCues {
 const fresh = (iso: string | null | undefined, now: number, ms: number) => !!iso && now - Date.parse(iso) < ms;
 
 /** 지금 보일 돕는 말(순수) — 오래된 것은 뺀다. 아무것도 없으면 모두 null(칸을 그리지 않는다) */
-export function liveCues(d: Pick<LiveDevice, "phrases" | "hints" | "waits" | "situation" | "song" | "conversation"> | null, now: number): LiveCues {
-  if (!d) return { reply: null, hint: null, situation: null, song: null };
+export function liveCues(d: Pick<LiveDevice, "phrases" | "situation" | "song" | "conversation"> | null, now: number): LiveCues {
+  if (!d) return { reply: null, situation: null, song: null };
   const p = d.phrases ?? null;
   const reply = p && p.phrases.length > 0 && fresh(p.at, now, CUE_FRESH_MS) && (!d.conversation || p.conversationId === d.conversation.id) ? p : null;
-  const h = listedHints(d.hints)
-    .filter((x) => fresh(x.saidAt, now, CUE_FRESH_MS))
-    .reduce<LiveHint | null>((a, x) => (!a || x.saidAt > a.saidAt ? x : a), null);
-  const w = listedHints(d.waits)
-    .filter((x) => fresh(x.saidAt, now, CUE_FRESH_MS))
-    .reduce<LiveWait | null>((a, x) => (!a || x.saidAt > a.saidAt ? x : a), null);
-  const hint =
-    w && (!h || w.saidAt > h.saidAt)
-      ? { scene: w.scene, head: w.head ?? "", title: w.title, quote: w.quote, due: null, dueTime: null, saidAt: w.saidAt, waiting: true }
-      : h
-        ? { scene: h.scene, head: h.head ?? "", title: h.title, quote: h.quote, due: h.due, dueTime: h.dueTime, saidAt: h.saidAt, waiting: false }
-        : null;
   const situation = d.situation && d.situation.text.trim() && fresh(d.situation.at, now, SITUATION_FRESH_MS) ? d.situation.text.trim() : null;
-  return { reply, hint, situation, song: d.song?.trim() || null };
+  return { reply, situation, song: d.song?.trim() || null };
 }
 
-export const hasCues = (c: LiveCues): boolean => !!(c.reply || c.hint || c.situation || c.song);
+export const hasCues = (c: LiveCues): boolean => !!(c.reply || c.situation || c.song);

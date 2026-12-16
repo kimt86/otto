@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { setLanguage } from "@otto/shared/i18n";
 import en from "@otto/shared/i18n/en/all-web";
 import { addBundle } from "../i18n.ts";
-import { notesMarkdown, shownText, statusParts, type LiveDevice } from "../g2-live.ts";
+import { notesMarkdown, statusParts, type LiveDevice } from "../g2-live.ts";
 import { SOUND_LABEL, daySummary } from "../sounds.ts";
 import { span, talkLine } from "../talk-lines.ts";
 import { receiptText, runMeta } from "./commands.tsx";
@@ -29,10 +29,9 @@ describe("한국어는 옮기기 전 글 그대로", () => {
     expect(span("2026-12-09T04:00:00Z", "2026-12-09T05:05:00Z")).toBe("1시간 5분");
     expect(talkLine({ state: "done", summary: "", summaryState: "retry", segments: 4 } as never)).toBe("요약 못 함, 잠시 뒤 다시, 4문장");
     expect(talkStatus({ state: "done", summary: "", summaryState: "short", segments: 3 } as never)).toBe("짧은 대화 · 3문장");
-    expect(shownText({ shown: "off", shownAt: null, glassAt: null } as never)).toBe("안경 힌트 꺼짐 — 여기서만");
     expect(SOUND_LABEL.vehicle).toBe("차·지하철");
     expect(daySummary([{ main: "talk", minutes: 182 }, { main: "music", minutes: 48 }] as never)).toBe("말소리 3시간 2분, 음악 48분");
-    expect(SETTINGS_PARTS.map((p) => p.label)).toEqual(["마이크", "힌트", "소리·장소", "목소리", "받아쓴 원문"]);
+    expect(SETTINGS_PARTS.map((p) => p.label)).toEqual(["마이크", "소리·장소", "목소리", "받아쓴 원문"]);
     expect(micGuide({ data: null, browserOk: false, thisId: "web-x" })).toBe("이 브라우저에서는 마이크를 쓸 수 없어요. 아래 「마이크 연결하기」에서 다른 마이크를 이어 주세요.");
     expect(candidateMeta({ kind: "todo", dueDate: "2026-12-11", dueTime: "11:00", projectName: null })).toBe("할 일 · 12월 11일 11:00");
     expect(notesMarkdown({ kind: "meeting", title: "", summary: "", topics: [], decisions: ["a"], todos: [], questions: ["b"] })).toBe("# 회의록\n\n## 정한 것\n- a\n\n## 남은 물음\n- b");
@@ -56,7 +55,7 @@ describe("주인 언어가 en 이면 영어", () => {
     expect(todayEyebrow(NOW)).toBe("Wednesday, Dec 9");
     expect(dayLabel("2026-12-09T03:00:00Z")).toBe("Wed, Dec 9");
     expect(span("2026-12-09T04:00:00Z", "2026-12-09T05:05:00Z")).toBe("1 h 5 min");
-    expect(SETTINGS_PARTS.map((p) => p.label)).toEqual(["Mics", "Hints", "Sounds · places", "Voices", "Transcript"]);
+    expect(SETTINGS_PARTS.map((p) => p.label)).toEqual(["Mics", "Sounds · places", "Voices", "Transcript"]);
     expect(statusParts({ battery: 72, connectedAt: "2026-12-09T04:00:00Z", conversation: null, glasses: "disconnected", percent: null, translate: true } as unknown as LiveDevice, NOW)).toEqual([
       expect.stringMatching(/^Connected /),
       "Battery 72%",

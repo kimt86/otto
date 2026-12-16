@@ -1,21 +1,17 @@
-// 앱에서 안경 실시간 보기(2026-11-12): 받은 것 접기(g2-live.ts) · 보이는 글 · 주소. 판 그리기는 heard/heard.test.tsx.
+// 앱에서 실시간 보기(2026-11-12): 받은 것 접기(g2-live.ts) · 보이는 글 · 주소. 판 그리기는 heard/heard.test.tsx.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   applyEvent,
   applyStates,
-  dueText,
   fromSnapshot,
-  hintLabel,
   isTurn,
   micText,
   needsResync,
   pickDevice,
-  shownText,
   speakerIndex,
   statusParts,
   type LiveDevice,
-  type LiveHint,
   type LiveModel,
   type LiveState,
 } from "./g2-live.ts";
@@ -42,28 +38,11 @@ const device = (o: Partial<LiveDevice> = {}): LiveDevice => ({
     { id: 1, at: iso(60_000), text: "그럼 금요일까지 초안 보낼게요", final: true, speaker: "1", stream: 1, lang: "ko" },
     { id: 2, at: iso(50_000), text: "Let's sync next week", final: true, speaker: "2", stream: 1, lang: "en", ko: "다음 주에 맞춰 봅시다" },
   ],
-  hints: [],
   interim: null,
   interimKo: null,
   recap: null,
   situation: null,
   song: "",
-  waits: [],
-  ...o,
-});
-const hint = (id: number, o: Partial<LiveHint> = {}): LiveHint => ({
-  id,
-  scene: "curious",
-  head: "궁금증 답",
-  kind: "answer",
-  title: "광합성: 식물이 빛으로 양분을 만드는 일",
-  quote: "광합성이 뭐였지",
-  due: null,
-  dueTime: null,
-  saidAt: iso(30_000),
-  createdAt: iso(25_000),
-  shown: "glasses",
-  shownAt: iso(25_000),
   ...o,
 });
 const model = (d: LiveDevice | null = device()): LiveModel => ({ device: d, seen: d ? [d.deviceId] : [] });
@@ -90,24 +69,11 @@ describe("받은 것 접기", () => {
     expect(m.device!.captions.at(-1)!.ko).toBe("잠깐만요.");
   });
 
-  it("스냅숏과 겹쳐 온 확정 문장·힌트는 두 번 넣지 않고, 다른 안경 것은 버린다", () => {
-    let m = model(device({ hints: [hint(9)] }));
+  it("스냅숏과 겹쳐 온 확정 문장은 두 번 넣지 않고, 다른 기기 것은 버린다", () => {
+    let m = model(device());
     m = applyEvent(m, { t: "caption", deviceId: "d1", c: { id: 1, at: iso(60_000), text: "그럼 금요일까지 초안 보낼게요", final: true } });
-    m = applyEvent(m, { t: "hint", deviceId: "d1", key: "k", h: hint(9) });
     m = applyEvent(m, { t: "caption", deviceId: "d2", c: { id: 8, at: iso(1000), text: "다른 안경", final: true } });
     expect(m.device!.captions).toHaveLength(2);
-    expect(m.device!.hints).toHaveLength(1);
-  });
-
-  it("차례 기다리는 힌트는 같은 열쇠의 힌트가 오면 빠지고, 안경에 뜬 때를 붙인다", () => {
-    let m = model();
-    m = applyEvent(m, { t: "hint_wait", deviceId: "d1", w: { key: "curious|광합성", scene: "curious", kind: "answer", title: "광합성", quote: "q", saidAt: iso(5000) } });
-    m = applyEvent(m, { t: "hint_wait", deviceId: "d1", w: { key: "curious|광합성", scene: "curious", kind: "answer", title: "광합성", quote: "q", saidAt: iso(5000) } });
-    expect(m.device!.waits).toHaveLength(1);
-    m = applyEvent(m, { t: "hint", deviceId: "d1", key: "curious|광합성", h: hint(10, { title: "광합성" }) });
-    expect(m.device!.waits).toEqual([]);
-    m = applyEvent(m, { t: "hint_glass", deviceId: "d1", id: 10, at: iso(1000) });
-    expect(m.device!.hints[0]!.glassAt).toBe(iso(1000));
   });
 
   it("요점·상황·곡은 바꾸고, 상태는 그 안경 것만 — 상태에서 빠지면 끊김(device null)이고 다시 보이면 다시 받는다", () => {
@@ -139,16 +105,6 @@ describe("보이는 글", () => {
     expect(isTurn(a, { ...a, stream: 2 })).toBe(true);
   });
 
-  it("힌트: 종류 이름 · 안경에 어떻게 됐나 · 기한", () => {
-    expect(hintLabel({ scene: "commitment" })).toBe("약속·기한");
-    expect(hintLabel({ scene: "recall", head: "지난 이야기" })).toBe("지난 이야기");
-    expect(hintLabel({ scene: "새것" })).toBe("힌트");
-    expect(shownText({ shown: "off", shownAt: null })).toBe("안경 힌트 꺼짐 — 여기서만");
-    expect(shownText({ shown: "late", shownAt: null })).toBe("늦어서 안경엔 안 띄움");
-    expect(shownText({ shown: "glasses", shownAt: iso(0), glassAt: iso(0) })).toMatch(/^안경에 뜸 /);
-    expect(dueText({ due: "2026-11-14", dueTime: "15:00" })).toBe("11월 14일 15:00");
-    expect(dueText({ due: null, dueTime: null })).toBe("");
-  });
 
   it("상태 줄: 마이크(듣는 중 · 멈춤 · 소리 안 옴) · 대화 길이 · 배터리 · 받은 소리가 모자랄 때만", () => {
     expect(micText(state(), NOW)).toEqual({ text: "듣는 중", tone: "on" });

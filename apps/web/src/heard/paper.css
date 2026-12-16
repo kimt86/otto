@@ -269,14 +269,13 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.hp-now__phrases b,
-.hp-now__hint b {
+.hp-now__phrases b {
   font-family: var(--font-serif);
   font-weight: 500;
   font-size: 0.9375rem;
   color: var(--ink);
 }
-.hp-now__hint {
+.hp-now__clamp {
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1124,21 +1123,6 @@
 .hp-src.is-on {
   color: var(--seal);
   text-decoration-color: var(--seal);
-}
-.hp-glass {
-  display: flex;
-  gap: var(--s-2);
-  align-items: baseline;
-  margin-top: var(--s-2) !important;
-  font-size: 0.8125rem;
-  color: var(--ink-3);
-}
-.hp-glass b {
-  flex: none;
-  white-space: nowrap;
-  font-weight: 600;
-  font-size: 0.6875rem;
-  letter-spacing: 0.08em;
 }
 .hp-raw {
   list-style: none;

@@ -16,7 +16,7 @@ const talk = (o: Partial<GlanceTalk> = {}): GlanceTalk => ({
   state: "done",
   summary: "다음 달 4일 새 장비가 들어온다.",
   summaryState: "ready",
-  counts: { points: 2, decisions: 1, todos: 1, questions: 0, hints: 2 },
+  counts: { points: 2, decisions: 1, todos: 1, questions: 0 },
   ...o,
 });
 
@@ -48,11 +48,11 @@ describe("첫 문장(talksSay — 코드가 만든다)", () => {
 });
 
 describe("대화 묶음 → 줄(talkLines)", () => {
-  it("새 것부터 — 시각·길이·한 줄 요약·힌트 수·상세 주소", () => {
+  it("새 것부터 — 시각·길이·한 줄 요약·상세 주소", () => {
     const later = talk({ id: 80, startedAt: "2026-10-24T03:05:00.000Z", endedAt: "2026-10-24T03:08:00.000Z", summary: "금요일 15:00\n가능하다고 함", counts: null });
     expect(talkLines([talk(), later])).toEqual([
-      { key: 80, at: "12:05", took: "3분", text: "금요일 15:00 가능하다고 함", dim: false, hints: 0, href: "#/heard/talks/80" },
-      { key: 38, at: "10:12", took: "29분", text: "다음 달 4일 새 장비가 들어온다.", dim: false, hints: 2, href: "#/heard/talks/38" },
+      { key: 80, at: "12:05", took: "3분", text: "금요일 15:00 가능하다고 함", dim: false, href: "#/heard/talks/80" },
+      { key: 38, at: "10:12", took: "29분", text: "다음 달 4일 새 장비가 들어온다.", dim: false, href: "#/heard/talks/38" },
     ]);
   });
   it("요약 전·이어지는 중은 상태 글(흐리게), 이어지는 중 길이는 「지금」", () => {

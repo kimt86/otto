@@ -557,7 +557,6 @@ export function TalkPageBody({
           </div>
           {sections.map((x, i) => {
             const mine = sectionSegs(segs, sections, i);
-            const hints = t.hints.filter((h) => mine.some((s) => s.id === h.segmentId) || (h.saidAt >= x.at && h.saidAt < (sections[i + 1]?.at ?? "￿") && !h.segmentId));
             const isOpen = open.has(i);
             return (
               <article key={i} className="hp-part" data-section={i}>
@@ -572,28 +571,11 @@ export function TalkPageBody({
                       </button>
                     )}
                   </p>
-                  {hints.map((h) => (
-                    <p key={h.id} className="hp-glass" data-hint={h.id}>
-                      <b>{tr("heard.glassMark")}</b>
-                      <span>{tr("heard.glassShown", { time: hm(h.saidAt), title: h.title })}</span>
-                    </p>
-                  ))}
                   {isOpen && <SegLines segs={mine} refs={new Set(x.refs)} names={names} focus={focus} />}
                 </div>
               </article>
             );
           })}
-        </section>
-      )}
-
-      {sections.length === 0 && t.hints.length > 0 && (
-        <section className="hp-sect" data-block="hints">
-          {t.hints.map((h) => (
-            <p key={h.id} className="hp-glass" data-hint={h.id}>
-              <b>{tr("heard.glassMark")}</b>
-              <span>{tr("heard.glassShown", { time: hm(h.saidAt), title: h.title })}</span>
-            </p>
-          ))}
         </section>
       )}
 

@@ -692,7 +692,7 @@ export interface GlanceTalk {
   summary: string | null;
   /** pending 정리 중(줄에 섬) · retry 한 번 실패해 기다림 · failed 두 번 실패·AI 없음 */
   summaryState: "ready" | "pending" | "retry" | "short" | "failed" | "none";
-  /** 대화 정리 항목 수(정리 전이면 null) — hints 는 안경 힌트 기록 수 */
+  /** 대화 정리 항목 수(정리 전이면 null) */
   counts?: InsightCounts | null;
   /** 찾기가 원문에서 걸렸을 때 그 문장 둘레 */
   match?: { at: string; text: string };
@@ -722,7 +722,6 @@ export interface InsightCounts {
   decisions: number;
   todos: number;
   questions: number;
-  hints: number;
 }
 export interface InsightList {
   now: string;
@@ -745,19 +744,6 @@ export interface InsightTodo {
   due: string | null;
   refs: InsightRef[];
 }
-export interface InsightHint {
-  id: number;
-  scene: string;
-  kind: string;
-  title: string;
-  due: string | null;
-  dueTime: string | null;
-  quote: string;
-  saidAt: string;
-  shown: "glasses" | "off" | "offline" | "late" | null;
-  accepted: boolean;
-  segmentId: number | null;
-}
 export interface InsightDetail extends GlanceTalk {
   insightsState: GlanceTalk["summaryState"];
   /** retry 일 때 저절로 다시 하는 시각 */
@@ -775,7 +761,6 @@ export interface InsightDetail extends GlanceTalk {
     /** 알게 된 것(O-59 새 정리부터) */
     facts?: { text: string; refs: InsightRef[] }[];
   } | null;
-  hints: InsightHint[];
   /** 종류별 칸(회의면 주제·사람·정한 것·다음) — 옛 core 는 없음 */
   record?: Record<string, string | string[]> | null;
   scene?: string | null;
@@ -940,71 +925,6 @@ export interface ListenConversation {
   label: "keep" | "discard" | null;
   /** 첫 문장(목록에서만) */
   preview?: string;
-}
-
-/** 힌트 점수: 잘했다/보통/못했다 */
-export type HintScore = "good" | "ok" | "bad";
-
-/** 힌트 기록 한 줄(core g2/suggestions.ts — 실시간 비서 2단계: 안경에 바로 띄우고 나중에 점수) */
-export interface HintRecord {
-  id: number;
-  /** 장면 종류(commitment = 약속·기한, curious = 궁금증 답) */
-  scene: string;
-  conversationId: number | null;
-  /** commitment: task·event, curious: answer */
-  kind: string;
-  /** 약속·기한은 할 일 제목, 궁금증 답은 답 */
-  title: string;
-  due: string | null;
-  dueTime: string | null;
-  confidence: number | null;
-  /** 근거 한 문장(궁금증 답은 물은 문장) */
-  quote: string;
-  rule: string;
-  saidAt: string;
-  createdAt: string;
-  /** 말 끝 → 판단(ms) */
-  lagMs: number | null;
-  /** 안경 표시 결과 */
-  shown: "glasses" | "off" | "offline" | "late" | null;
-  shownAt: string | null;
-  /** 안경에서 눌러 담음 */
-  acceptedAt: string | null;
-  score: HintScore | null;
-  scoredAt: string | null;
-}
-
-/** 힌트 장면 */
-export type HintScene = "commitment" | "curious";
-
-export interface HintSettings {
-  /** 안경에 띄우기(전체) */
-  glasses: boolean;
-  /** n분에 하나까지 */
-  intervalMin: number;
-  /** 안경에 보이는 초(core 기본 10) */
-  showSec: number;
-}
-/** 힌트 설정 바꾸기(준 것만). 장면별 켬/끔은 없앴다(2026-10-27 — 띄울 수 있는 건 모두) */
-export type HintSettingsPatch = Partial<HintSettings>;
-
-export interface HintCounts {
-  total: number;
-  good: number;
-  ok: number;
-  bad: number;
-  unscored: number;
-  shown: number;
-  accepted: number;
-}
-
-export interface HintStats {
-  by: "day" | "week";
-  from: string;
-  to: string;
-  /** 오래된 기간 먼저 */
-  buckets: (HintCounts & { start: string; end: string })[];
-  total: HintCounts;
 }
 
 export interface ListenSegment {
@@ -1683,16 +1603,6 @@ export const api = {
   g2Label: (id: number, label: "keep" | "discard" | null) =>
     call<{ ok: true }>(`/api/g2/conversations/${id}/label`, { method: "POST", body: JSON.stringify({ label }) }),
   g2Conversation: (id: number) => call<{ conversation: ListenConversation; segments: ListenSegment[] }>(`/api/g2/conversations/${id}`),
-  g2Hints: (score?: HintScore | "none", scene?: HintScene) =>
-    call<{ hints: HintRecord[]; settings: HintSettings; keepDays: { bare: number; scored: number } }>(
-      `/api/g2/hints${query({ score, scene })}`,
-    ),
-  g2ScoreHints: (ids: number[], score: HintScore | null) =>
-    call<{ ok: true; changed: number }>("/api/g2/hints/score", { method: "POST", body: JSON.stringify({ ids, score }) }),
-  g2HintStats: (by: "day" | "week", scene?: HintScene) => call<HintStats>(`/api/g2/hints/stats${query({ by, scene })}`),
-  g2HintExamples: (per: number, scene?: HintScene) => call<Record<HintScore, HintRecord[]>>(`/api/g2/hints/examples${query({ per: String(per), scene })}`),
-  g2HintSettings: (s: HintSettingsPatch) =>
-    call<{ ok: true; settings: HintSettings }>("/api/g2/hints/settings", { method: "POST", body: JSON.stringify(s) }),
   g2Revoke: (id: string) => call<{ ok: true }>(`/api/g2/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
   ccAddHost: (name: string) => call<{ name: string; token: string }>("/api/cc/hosts", { method: "POST", body: JSON.stringify({ name }) }),
   /** 외부 도구(MCP) 토큰(12-07) — 옛 core 는 NotFoundError */

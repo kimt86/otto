@@ -55,8 +55,6 @@ export interface TalkLine {
   text: string;
   /** 요약이 아직 없음(흐리게) */
   dim: boolean;
-  /** 그 대화에서 안경에 띄운 힌트 수 */
-  hints: number;
   /** 대화 상세 */
   href: string;
 }
@@ -71,7 +69,6 @@ export function talkLines(talks: GlanceTalk[]): TalkLine[] {
       took: t.state === "live" ? tr("heard.now") : span(t.startedAt, t.endedAt),
       text: talkLine(t).replace(/\s+/g, " ").trim(),
       dim: !t.summary,
-      hints: t.counts?.hints ?? 0,
       href: `#/heard/talks/${t.id}`,
     }));
 }

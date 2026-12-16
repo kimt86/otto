@@ -289,7 +289,7 @@ export default {
   asideOff: "Aside is off on the server, so errands can't be sent.",
   rowAsideNote: "Errands",
   rowGlasses: "Glasses · Mic",
-  glassesSay: "Pick glasses, phone or an external mic in Heard. Hints, sounds and voices live together in “Listening settings”.",
+  glassesSay: "Pick glasses, phone or an external mic in Heard. Sounds and voices live together in “Listening settings”.",
   toHeard: "Go to Heard",
   rowHealth: "Health import",
   healthMissing: "This server has no health import endpoint.",

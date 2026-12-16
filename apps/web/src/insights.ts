@@ -58,14 +58,13 @@ export function byDay<T extends Pick<GlanceTalk, "startedAt">>(talks: T[]): { da
   return out;
 }
 
-/** "결정 2 · 할 일 1 · 질문 1 · 힌트 2"(있는 것만). 핵심 내용은 세지 않는다(거의 늘 있음) */
+/** "결정 2 · 할 일 1 · 질문 1"(있는 것만). 핵심 내용은 세지 않는다(거의 늘 있음) */
 export function countsText(c: InsightCounts | null | undefined): string {
   if (!c) return "";
   return [
     c.decisions && t("today.countDecisions", { count: c.decisions }),
     c.todos && t("today.countTodos", { count: c.todos }),
     c.questions && t("today.countQuestions", { count: c.questions }),
-    c.hints && t("today.countHints", { count: c.hints }),
   ]
     .filter(Boolean)
     .join(", ");

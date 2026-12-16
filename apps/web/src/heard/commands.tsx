@@ -39,7 +39,7 @@ export const commandsApi = {
 };
 export type CommandsApi = typeof commandsApi;
 
-/** 「오토야」로 시작한 글인가(core g2/hint-command.ts WAKE_HEAD 의 한글 꼴 — 「오토야·오토 야·오토아·오토님」, 앞 군말 「어」 하나 허용, 뒤에 한글이 바로 붙으면 아님) */
+/** 「오토야」로 시작한 글인가(core g2/wake.ts WAKE_LEAD 의 한글 꼴 — 「오토야·오토 야·오토아·오토님」, 앞 군말 「어」 하나 허용, 뒤에 한글이 바로 붙으면 아님) */
 export const isWakeText = (text: string): boolean => /^\s*(?:어\s*)?(?<![가-힣])오토(?:\s*야|아|\s*님)(?![가-힣])/.test(text);
 
 /** 되돌리기 단추를 보일까: 바로 실행된(done) 되돌릴 수 있는 명령만 */

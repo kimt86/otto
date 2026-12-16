@@ -289,7 +289,7 @@ export default {
   asideOff: "맥서버에서 Aside 가 꺼져 있어 맡긴 일을 보낼 수 없어요.",
   rowAsideNote: "맡긴 일",
   rowGlasses: "안경 · 마이크",
-  glassesSay: "안경·폰·바깥 마이크는 들은 것에서 고르고, 힌트·소리·목소리는 「듣기 설정」 한 곳에 있어요.",
+  glassesSay: "안경·폰·바깥 마이크는 들은 것에서 고르고, 소리·목소리는 「듣기 설정」 한 곳에 있어요.",
   toHeard: "들은 것으로",
   rowHealth: "건강 가져오기",
   healthMissing: "이 서버에는 건강 가져오기 입구가 없어요.",

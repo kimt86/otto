@@ -16,7 +16,7 @@ import { canUndo, receiptText, type CommandRunView } from "./commands.tsx";
 import type { MeetingAsk } from "./heard-home-model.ts";
 import type { AskScope, Picks, TalkSource } from "./heard-api.ts";
 import type { MicView } from "./mics.tsx";
-import { dueText, hintLabel, isForeign, type LiveCues } from "../g2-live.ts";
+import { isForeign, type LiveCues } from "../g2-live.ts";
 import type { StageLine } from "./live-stage.tsx";
 import "./paper.css";
 
@@ -52,7 +52,7 @@ export interface NowLive {
   lines: StageLine[];
   /** 지금 대화의 요점(recap) */
   points: string[];
-  /** 지금 돕는 말(영어 답 표현·힌트·상황 — liveCues). 오래되면 비어 칸을 그리지 않는다 */
+  /** 지금 돕는 말(영어 답 표현·상황 — liveCues). 오래되면 비어 칸을 그리지 않는다 */
   cues?: LiveCues | null;
   /** 마지막 말 시각(ms) — 자막이 없으면 오늘 마지막 대화가 끝난 때, 그것도 없으면 null */
   lastAt: number | null;
@@ -78,13 +78,12 @@ export function lastSaidText(lastAt: number, now: number): string {
 /** 지금 칸에 보이는 영어 답 틀 수(나머지는 판에서) */
 export const NOW_PHRASES = 2;
 
-/** 말이 흐를 때의 몸: 자막 끝 몇 줄(가장 새 줄을 진하게) + 영어 답 표현·힌트(있을 때만) + 요점. 누르면 판을 연다 */
+/** 말이 흐를 때의 몸: 자막 끝 몇 줄(가장 새 줄을 진하게) + 영어 답 표현·지금 상황(있을 때만) + 요점. 누르면 판을 연다 */
 export function NowLines({ live }: { live: NowLive }) {
   useT();
   const lines = live.lines.slice(-NOW_LINES);
   const points = live.points.slice(-NOW_POINTS);
   const reply = live.cues?.reply ?? null;
-  const hint = live.cues?.hint ?? null;
   const situation = live.cues?.situation ?? null;
   return (
     // 누르면 판 — 키보드는 같은 줄 「크게 보기」 낱말로 간다
@@ -119,17 +118,11 @@ export function NowLines({ live }: { live: NowLive }) {
           </div>
         </div>
       )}
-      {(hint || situation) && (
-        <div className="hp-now__cue" data-zone="hint">
-          <span className="t-label">{hint ? tr("heard.zoneHint") : tr("heard.zoneSituation")}</span>
-          <p className="hp-now__cuebody hp-now__hint">
-            {hint && (
-              <>
-                <b>{hint.title}</b>
-                <span className="hp-now__ko"> · {[hintLabel(hint), dueText(hint), hint.waiting ? tr("heard.hintWaiting") : ""].filter(Boolean).join(" · ")}</span>
-              </>
-            )}
-            {situation && <span className="hp-now__sit">{hint ? ` · ${situation}` : situation}</span>}
+      {situation && (
+        <div className="hp-now__cue" data-zone="situation">
+          <span className="t-label">{tr("heard.zoneSituation")}</span>
+          <p className="hp-now__cuebody hp-now__clamp">
+            <span className="hp-now__sit">{situation}</span>
           </p>
         </div>
       )}
