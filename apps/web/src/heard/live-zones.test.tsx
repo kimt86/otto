@@ -40,7 +40,6 @@ const foreign = (o: Partial<LiveDevice> = {}): LiveDevice => ({
   ],
   interim: null,
   interimKo: null,
-  recap: { lines: ["배치 수정본을 요청받음", "마감은 아직 정하지 않음"], at: iso(30_000) },
   notes: null,
   situation: { text: "화상 회의 · 영어로 디자인 검토", at: iso(60_000) },
   song: "",
@@ -82,7 +81,7 @@ describe("지금 돕는 말 자료(liveCues — 순수)", () => {
   });
 });
 
-describe("듣는 판 칸: 자막 · 지금 상황 · 요점/기록", () => {
+describe("듣는 판 칸: 자막 · 지금 상황 · 기록", () => {
   it("폰: 자막 칸 → 지금 돕는 말(상황) → 곁 지면, 번역은 자막 아래", () => {
     const h = renderToStaticMarkup(<LiveStageBody {...stage()} />);
     const order = ['data-block="captions"', "고친 배치를 언제 보내 줄 수 있어요?", 'data-block="cues"', 'data-zone="side"', ">지금 상황<", "화상 회의", "heard-leaf"].map((x) => h.indexOf(x));
@@ -92,14 +91,15 @@ describe("듣는 판 칸: 자막 · 지금 상황 · 요점/기록", () => {
     expect(h).not.toContain('data-zone="reply"');
     expect(h).not.toContain("힌트");
     expect(h).toContain('heard-stage__flow" data-cues=""');
-    // 지금 상황은 곁 지면 「요점」에서 빠졌다(같은 말 두 번 없음)
+    // 지금 상황은 돕는 말 칸에만(같은 말 두 번 없음)
     expect(h.match(/화상 회의 · 영어로 디자인 검토/g)).toHaveLength(1);
   });
-  it("넓은 화면: 돕는 말 칸 + 오른쪽 여백 단은 요점·단신", () => {
+  it("넓은 화면: 돕는 말 칸 + 오른쪽 여백 단은 단신(요점 갈래는 없앰)", () => {
     const h = renderToStaticMarkup(<LiveStageBody {...stage({ wide: true })} />);
     expect(h).toContain("heard-stage--wide");
     expect(h).toMatch(/data-block="cues".*class="heard-side"/s);
-    for (const w of ["요점", "단신"]) expect(h).toContain(`aria-label="${w}"`);
+    expect(h).toContain('aria-label="단신"');
+    expect(h).not.toContain('data-part="points"');
     expect(h).not.toContain('data-part="candidates"');
   });
   it("돕는 말이 없으면 칸을 그리지 않는다(자막이 자리를 다 쓴다)", () => {
@@ -118,10 +118,11 @@ describe("듣는 판 칸: 자막 · 지금 상황 · 요점/기록", () => {
 
 describe("지면 맨 위 「지금」 칸에도 돕는 말", () => {
   const d = foreign();
-  const live = (o: Partial<NowLive> = {}): NowLive => ({ lines: stageLines(d, NOW_LINES), points: d.recap!.lines, cues: liveCues(d, NOW), lastAt: NOW - 20_000, onOpen: noop, ...o });
-  it("자막 → 지금 상황 → 요점", () => {
+  const live = (o: Partial<NowLive> = {}): NowLive => ({ lines: stageLines(d, NOW_LINES), cues: liveCues(d, NOW), lastAt: NOW - 20_000, onOpen: noop, ...o });
+  it("자막 → 지금 상황(요점 칸은 없앰)", () => {
     const h = renderToStaticMarkup(<NowLines live={live()} />);
-    const order = ['data-block="now-captions"', 'data-zone="situation"', "화상 회의 · 영어로 디자인 검토", 'data-block="now-points"'].map((x) => h.indexOf(x));
+    expect(h).not.toContain("now-points");
+    const order = ['data-block="now-captions"', 'data-zone="situation"', "화상 회의 · 영어로 디자인 검토"].map((x) => h.indexOf(x));
     expect(order.every((x) => x >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(h).not.toContain('data-zone="reply"');

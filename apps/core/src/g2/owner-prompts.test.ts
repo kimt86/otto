@@ -6,7 +6,6 @@ import { decisionHead, findDecisions } from "../cc/decisions.ts";
 import { loadConfig } from "../config.ts";
 import { summarySystem } from "../talk-insights.ts";
 import { notesSystem } from "./live-notes.ts";
-import { recapSystem } from "./recap.ts";
 
 const OWNER = "가짜민준"; // 받침 있음 → 「가짜민준이」
 const PROFILE = "가짜 신상 문장이다. 시험용이다.";
@@ -31,7 +30,6 @@ describe("설정", () => {
 describe("지시문 — 이름을 안 주면 「사용자」(조사까지)", () => {
   const all = () => [
     summarySystem(),
-    recapSystem(),
     notesSystem(),
   ];
   it("모든 지시문에 「사용자」가 들어가고 틀린 조사가 없다", () => {
@@ -41,14 +39,13 @@ describe("지시문 — 이름을 안 주면 「사용자」(조사까지)", () 
     }
   });
   it("빈 이름·공백 이름도 「사용자」", () => {
-    expect(recapSystem("  ")).toBe(recapSystem());
+    expect(notesSystem("  ")).toBe(notesSystem());
   });
 });
 
 describe("지시문 — owner 를 바꿔 넣으면 그 이름이 들어간다", () => {
   const cases: [string, (o: string) => string][] = [
     ["summarySystem", (o) => summarySystem(o)],
-    ["recapSystem", (o) => recapSystem(o)],
     ["notesSystem", (o) => notesSystem(o)],
   ];
   for (const [name, f] of cases) {

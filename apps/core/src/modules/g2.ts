@@ -156,7 +156,6 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         sounds: () => asr.sounds(),
         situation: !off(env.OTTO_G2_SITUATION),
         nowPlaying: (d: string) => songs?.nowPlaying(d) ?? null,
-        recap: !off(env.OTTO_G2_RECAP),
         liveNotes: !off(env.OTTO_G2_NOTES),
         ownerName: cfg.ownerName,
         ownerProfile: cfg.ownerProfile,

@@ -1084,18 +1084,6 @@
   padding: 0;
   list-style: none;
 }
-.heard-leaf__point {
-  display: grid;
-  grid-template-columns: 22px 1fr;
-  padding: var(--s-3) 0;
-  border-bottom: 1px solid var(--rule);
-  word-break: keep-all;
-}
-.heard-leaf__num {
-  font-family: var(--font-serif);
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums lining-nums;
-}
 .heard-leaf__receipt .d-receipt {
   align-items: flex-start;
   padding: var(--s-2) 0;

@@ -70,7 +70,6 @@ export function demoSnapshot(now: number, shown = 6): LiveSnapshot {
     captions: Array.from({ length: shown }, (_, i) => demoCaption(i, capStart)),
     interim: demoInterim(shown, now),
     interimKo: null,
-    recap: { lines: [tr("heard.demoRecap1"), tr("heard.demoRecap2"), tr("heard.demoRecap3")], at: iso(now - 30_000) },
     situation: { text: tr("heard.demoSituation"), at: iso(now - 60_000) },
     song: "",
     notes: null,

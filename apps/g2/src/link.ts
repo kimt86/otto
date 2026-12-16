@@ -160,8 +160,6 @@ export interface LinkHooks {
   agenda?(items: AgendaItem[]): void;
   /** 지금 상황 한 줄(0.3.7~ — core g2/situation.ts, 빈 글이면 지운다. 옛 core 는 안 보낸다) */
   situation?(text: string): void;
-  /** 지금 대화 요점(0.3.11~ — core g2/recap.ts, 빈 목록이면 지운다. 옛 core 는 안 보낸다) */
-  recap?(lines: string[]): void;
   /** 지금 나오는 곡 「가수 - 제목」(0.4.6~ — core 음악 찾기, 끝나면 빈 글. 옛 core 는 안 보낸다) */
   song?(text: string): void;
   /** 짝을 맺어 받은 기기 토큰(저장해 두고 다음부터 hello 에 실어 보낸다) */
@@ -339,7 +337,6 @@ export class MomoLink {
         screenSec?: unknown;
         screenAlways?: unknown;
         items?: unknown;
-        lines?: unknown;
         by?: unknown;
       };
       try {
@@ -376,14 +373,6 @@ export class MomoLink {
         if (items) this.hooks.agenda?.(items);
       } else if (m.t === "situation" && typeof m.text === "string") this.hooks.situation?.(m.text.replace(/\s+/g, " ").trim().slice(0, 60));
       else if (m.t === "song" && typeof m.text === "string") this.hooks.song?.(m.text.replace(/\s+/g, " ").trim().slice(0, 80));
-      else if (m.t === "recap" && Array.isArray(m.lines))
-        this.hooks.recap?.(
-          (m.lines as unknown[])
-            .filter((x): x is string => typeof x === "string")
-            .map((x) => x.replace(/\s+/g, " ").trim().slice(0, 40))
-            .filter(Boolean)
-            .slice(0, 3),
-        );
       else if (m.t === "pair" && m.code) this.hooks.state({ kind: "pair", code: m.code });
       else if (m.t === "replaced") this.replacedBy = m.by === "glasses" || m.by === "phone" || m.by === "external" ? m.by : null;
       else if (m.t === "paired" && m.token) {

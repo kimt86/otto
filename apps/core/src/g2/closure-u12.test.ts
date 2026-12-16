@@ -1,11 +1,11 @@
-// U12 import 닫힘: conversations·retention(+cli)·live-notes·recap 은 U01~U11 core 모듈(config·db·captions)만 import 한다.
+// U12 import 닫힘: conversations·retention(+cli)·live-notes 는(recap 은 2026-12-17 지움) U01~U11 core 모듈(config·db·captions)만 import 한다.
 // live-feed·service·talk-insights 등 뒤 단위 파일을 끌어오지 않는다.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const U12 = ["conversations", "conversations.test", "retention", "retention.test", "retention-cli", "live-notes", "live-notes.test", "recap"];
-const ALLOWED = new Set(["../config.ts", "../db/db.ts", "../db/repo.ts", "../memory/store.ts", "./captions.ts", "./conversations.ts", "./retention.ts", "./live-notes.ts", "./recap.ts", "../i18n.ts"]); // i18n(O-51 ②-2b)은 글 묶음뿐인 잎 모듈
+const U12 = ["conversations", "conversations.test", "retention", "retention.test", "retention-cli", "live-notes", "live-notes.test"];
+const ALLOWED = new Set(["../config.ts", "../db/db.ts", "../db/repo.ts", "../memory/store.ts", "./captions.ts", "./conversations.ts", "./retention.ts", "./live-notes.ts", "../i18n.ts"]); // i18n(O-51 ②-2b)은 글 묶음뿐인 잎 모듈
 
 describe("U12 g2 파일 import 닫힘", () => {
   for (const n of U12) {

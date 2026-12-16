@@ -40,7 +40,6 @@ const device = (o: Partial<LiveDevice> = {}): LiveDevice => ({
   ],
   interim: null,
   interimKo: null,
-  recap: null,
   situation: null,
   song: "",
   ...o,
@@ -76,12 +75,11 @@ describe("받은 것 접기", () => {
     expect(m.device!.captions).toHaveLength(2);
   });
 
-  it("요점·상황·곡은 바꾸고, 상태는 그 안경 것만 — 상태에서 빠지면 끊김(device null)이고 다시 보이면 다시 받는다", () => {
+  it("상황·곡은 바꾸고, 상태는 그 안경 것만 — 상태에서 빠지면 끊김(device null)이고 다시 보이면 다시 받는다", () => {
     let m = model();
-    m = applyEvent(m, { t: "recap", deviceId: "d1", lines: ["초안 금요일"], at: iso(0) });
     m = applyEvent(m, { t: "situation", deviceId: "d1", text: "회의 중", at: iso(0) });
     m = applyEvent(m, { t: "song", deviceId: "d1", text: "가수 - 노래" });
-    expect(m.device).toMatchObject({ recap: { lines: ["초안 금요일"] }, situation: { text: "회의 중" }, song: "가수 - 노래" });
+    expect(m.device).toMatchObject({ situation: { text: "회의 중" }, song: "가수 - 노래" });
     m = applyStates(m, [state({ battery: 50 })]);
     expect(m.device!.battery).toBe(50);
     expect(m.device!.captions).toHaveLength(2); // 상태만 바뀜

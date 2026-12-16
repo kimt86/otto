@@ -1,7 +1,7 @@
 import { getTextWidth } from "@evenrealities/pretext";
 import { describe, expect, it } from "vitest";
 import { ICON } from "./icon.ts";
-import { replacedNotice, statusLineText, STATUS_GAP, midText, separatorLine, songLabel, SONG_GAP, SONG_MAX_W, withSong, BATT_BAND, CAP_X, captionView, SPEAKER_BAND, speakerBandItems, TOP_BAND, topBandItems, wrapWords, LINE_H, BATT_GAP, BATT_ROOM, batteryOf, BOXES, boxLines, boxWidth, CAPTION_LINES, CAPTION_MS, captionText, dateText, ICON_GAP, isForeign, KoBook, TR_MARK, iconSlot, PAD, RAIN_BAND, rainSoon, rainText, SCREEN_H, SCREEN_W, SITUATION_MS, situationText, topBar, weatherNow, WX_BAND } from "./screen.ts";
+import { replacedNotice, statusLineText, STATUS_GAP, songLabel, SONG_GAP, SONG_MAX_W, withSong, BATT_BAND, CAP_X, captionView, SPEAKER_BAND, speakerBandItems, TOP_BAND, topBandItems, wrapWords, LINE_H, BATT_GAP, BATT_ROOM, batteryOf, BOXES, boxLines, boxWidth, CAPTION_LINES, CAPTION_MS, captionText, dateText, ICON_GAP, isForeign, KoBook, TR_MARK, iconSlot, PAD, RAIN_BAND, rainSoon, rainText, SCREEN_H, SCREEN_W, SITUATION_MS, situationText, topBar, weatherNow, WX_BAND } from "./screen.ts";
 
 // 시험은 TZ=Asia/Seoul 이 아닐 수 있어 폰 시계 날짜는 new Date(y, m, d, h) 로 만든다(로컬 시각)
 const at = (m: number, d: number, h: number, min = 0) => new Date(2026, m - 1, d, h, min);

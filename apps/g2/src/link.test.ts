@@ -299,19 +299,17 @@ describe("0.3.0 새 칸(settings·agenda) — 칸을 골라 넘긴다(NOTES 함�
     link.stop();
   });
 
-  it("recap(0.3.11): 글만 골라 공백 정리·40자·3개까지, 빈 목록도 넘긴다(지우기), 목록이 아니면 버린다", () => {
+  it("recap(옛 core — 대화 요점은 2026-12-17 없앰)은 무시한다", () => {
     FakeWs.all = [];
-    const got: string[][] = [];
-    const link = new MomoLink("wss://x", "dev-1234abcd", "tok", { state: () => {}, paired: () => {}, recap: (l) => got.push(l) }, () => new FakeWs() as never);
+    const states: string[] = [];
+    const link = new MomoLink("wss://x", "dev-1234abcd", "tok", { state: (s) => states.push(s.kind), paired: () => {} }, () => new FakeWs() as never);
     link.start();
     const ws = FakeWs.all[0]!;
     ws.open();
     ws.recv({ t: "ready" });
-    ws.recv({ t: "recap", lines: [" 견적\n 320만 원 ", 3, "", "둘", "셋", "넷"], at: "2026-10-30T05:00:00.000Z" });
-    ws.recv({ t: "recap", lines: [] });
-    ws.recv({ t: "recap", lines: "x" });
-    ws.recv({ t: "recap", lines: ["가".repeat(50)] });
-    expect(got).toEqual([["견적 320만 원", "둘", "셋"], [], ["가".repeat(40)]]);
+    ws.recv({ t: "recap", lines: ["견적 320만 원"], at: "2026-10-30T05:00:00.000Z" });
+    expect(states.at(-1)).toBe("ready");
+    expect(FakeWs.all).toHaveLength(1);
     link.stop();
   });
 

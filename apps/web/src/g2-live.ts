@@ -74,7 +74,6 @@ export interface LiveDevice extends LiveState {
   captions: LiveCaption[];
   interim: LiveCaption | null;
   interimKo: { id: number; ko: string } | null;
-  recap: { lines: string[]; at: string } | null;
   /** 실시간 회의록·대화록 — 옛 core 는 안 준다(undefined) */
   notes?: LiveNotes | null;
   situation: { text: string; at: string } | null;
@@ -89,7 +88,6 @@ export interface LiveSnapshot {
 export type LiveEvent =
   | { t: "caption"; deviceId: string; c: LiveCaption }
   | { t: "translation"; deviceId: string; id: number; at: string; ko: string; stage: string }
-  | { t: "recap"; deviceId: string; lines: string[]; at: string }
   | { t: "notes"; deviceId: string; notes: LiveNotes | null }
   | { t: "situation"; deviceId: string; text: string; at: string }
   | { t: "song"; deviceId: string; text: string };
@@ -150,8 +148,6 @@ export function applyEvent(m: LiveModel, e: LiveEvent): LiveModel {
       if (d.interim && d.interim.id === e.id) return set({ interimKo: { id: e.id, ko: e.ko } });
       return m;
     }
-    case "recap":
-      return set({ recap: { lines: e.lines, at: e.at } });
     case "notes":
       return set({ notes: e.notes });
     case "situation":

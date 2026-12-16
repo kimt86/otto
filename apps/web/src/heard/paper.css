@@ -201,34 +201,7 @@
     animation: d-fade var(--m-quick-d, 160ms) ease-out both;
   }
 }
-/* 요점: OTTO 가 정리한 말이라 회색 */
-.hp-now__points {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-2);
-  margin-top: var(--s-2);
-  padding-top: var(--s-2);
-  border-top: 1px dotted var(--rule);
-}
-.hp-now__points > .t-label {
-  flex: none;
-  color: var(--ink-3);
-}
-.hp-now__points ol {
-  list-style: none;
-  padding: 0;
-  min-width: 0;
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-  color: var(--ink-2);
-}
-.hp-now__points li {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* 지금 돕는 말(상황) — 있을 때만 한 칸씩, 요점과 같은 꼴(label + 몸) */
+/* 지금 돕는 말(상황) — 있을 때만 한 칸(label + 몸) */
 .hp-now__cue {
   display: flex;
   align-items: baseline;

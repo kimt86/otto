@@ -1,7 +1,8 @@
-// 듣는 중의 곁 지면 — docs/design.md §5.5 「요점 · 회의록 · 단신」(O-59 의 넷째 갈래 「안경」(힌트 카드)은 2026-12-17 힌트를 없애며 뺐다 — 후보는 끝난 뒤 「오늘 고를 것」에서).
+// 듣는 중의 곁 지면 — docs/design.md §5.5 「회의록 · 단신」(O-59 의 넷째 갈래 「안경」(힌트 카드)은 2026-12-17 힌트를 없애며 뺐다 — 후보는 끝난 뒤 「오늘 고를 것」에서.
+//   첫 갈래 「요점」(core g2/recap.ts 지금 대화 요점)도 같은 날 사용자 「요점 <- 이것도 삭제」로 뺐다).
 //   쓰는 중인 기록의 이름은 회의면 「회의록」, 그 밖의 대화면 「대화 요약」(2026-12-15 사용자). 지금 상황은 자막 아래 「지금 돕는 말」 칸으로 옮겼다(같은 말 두 번 없음).
-//   폰: 판 아래에서 조금 올라온 지면(peek). 끌어올리거나 손잡이를 누르면 반까지. 낱말 셋으로 갈래를 고른다.
-//   넓은 화면: 판 오른쪽 여백 단(360). 세 갈래를 위에서 아래로 다 편다.
+//   폰: 판 아래에서 조금 올라온 지면(peek). 끌어올리거나 손잡이를 누르면 반까지. 낱말로 갈래를 고른다(회의록은 쓰는 중일 때만).
+//   넓은 화면: 판 오른쪽 여백 단(360). 갈래를 위에서 아래로 다 편다.
 // 명령 결과는 영수증 한 줄(「넣은 것 · 언제·어디서 — 되돌리기」).
 import { localHm } from "@otto/shared/tz";
 import { useRef, useState, type CSSProperties } from "react";
@@ -10,8 +11,8 @@ import { notesName, type LiveDevice } from "../g2-live.ts";
 import { canUndo, receiptText, type CommandRunView } from "./commands.tsx";
 import { t as tr, useT } from "../i18n.ts";
 
-export type LeafTab = "points" | "minutes" | "commands";
-const TABS = ["points", "minutes", "commands"] as const;
+export type LeafTab = "minutes" | "commands";
+const TABS = ["minutes", "commands"] as const;
 
 export interface SideLeafProps {
   device: LiveDevice | null;
@@ -22,27 +23,6 @@ export interface SideLeafProps {
 }
 
 const hm = (iso: string) => localHm(Date.parse(iso));
-
-/** 요점: 요점 줄(지금 상황은 자막 아래 돕는 말 칸에) */
-export function LeafPoints({ device }: Pick<SideLeafProps, "device">) {
-  const lines = device?.recap?.lines ?? [];
-  useT();
-  if (!lines.length) return <p className="t-caption heard-leaf__quiet">{tr("heard.leafPointsEmpty")}</p>;
-  return (
-    <div className="heard-leaf__points">
-      <ol className="heard-leaf__list">
-        {lines.map((l, i) => (
-          <li key={i} className="heard-leaf__point t-body">
-            <span className="heard-leaf__num" aria-hidden="true">
-              {i + 1}
-            </span>
-            {l}
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
 
 /** 명령: 영수증 줄 */
 export function LeafCommands({ runs, undoBusy, onUndo }: Pick<SideLeafProps, "runs" | "undoBusy" | "onUndo">) {
@@ -104,23 +84,21 @@ export function LeafMinutes({ device }: Pick<SideLeafProps, "device">) {
 }
 
 export const leafCount = (p: Pick<SideLeafProps, "device" | "runs">): Record<LeafTab, number> => ({
-  points: p.device?.recap?.lines.length ?? 0,
   minutes: (p.device?.notes?.decisions.length ?? 0) + (p.device?.notes?.todos.length ?? 0),
   commands: p.runs.length,
 });
 
 /** 갈래 이름(지금 언어) — 기록 갈래는 회의면 「회의록」, 아니면 「대화 요약」 */
 export function leafLabel(t: LeafTab, device: LiveDevice | null): string {
-  if (t === "points") return tr("heard.leafPoints");
   if (t === "minutes") return notesName(device?.notes?.kind ?? "meeting");
   return tr("heard.leafCommands");
 }
 
 function LeafPart({ tab, ...p }: SideLeafProps & { tab: LeafTab }) {
-  return tab === "points" ? <LeafPoints device={p.device} /> : tab === "minutes" ? <LeafMinutes device={p.device} /> : <LeafCommands runs={p.runs} undoBusy={p.undoBusy} onUndo={p.onUndo} />;
+  return tab === "minutes" ? <LeafMinutes device={p.device} /> : <LeafCommands runs={p.runs} undoBusy={p.undoBusy} onUndo={p.onUndo} />;
 }
 
-/** 곁 지면 이름: 보이는 갈래 이름을 잇는다(「요점 · 대화 요약 · 단신」) */
+/** 곁 지면 이름: 보이는 갈래 이름을 잇는다(「대화 요약 · 단신」) */
 const leafAll = (device: LiveDevice | null): string =>
   TABS.filter((t) => t !== "minutes" || device?.notes)
     .map((t) => leafLabel(t, device))
@@ -147,7 +125,7 @@ export function SideColumn(p: SideLeafProps) {
 
 /** 폰: 아래에서 조금 올라온 곁 지면. 손잡이·머리를 위로 끌면 반, 아래로 끌면 다시 조금 */
 export function SideLeaf(p: SideLeafProps & { initial?: LeafTab }) {
-  const [tab, setTab] = useState<LeafTab>(p.initial ?? (p.runs.length ? "commands" : "points"));
+  const [tab, setTab] = useState<LeafTab>(p.initial ?? (p.device?.notes && !p.runs.length ? "minutes" : "commands"));
   const [tall, setTall] = useState(false);
   const [dy, setDy] = useState(0);
   const leaf = useRef<HTMLDivElement>(null);

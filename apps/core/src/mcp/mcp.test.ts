@@ -125,7 +125,6 @@ function fakeG2(feed: LiveFeed, over: Partial<McpG2> = {}): McpG2 & { notesOn: b
           captions: segs.map((s) => ({ id: -s.id, at: s.startAt, text: s.text, final: true, speaker: s.speaker!, lang: "ko" })),
           interim: null,
           interimKo: null,
-          recap: { lines: ["요점"], at: "" },
           notes: null,
           situation: { text: "상황", at: "" },
           song: "",
@@ -183,7 +182,7 @@ describe("McpLiveBuffer", () => {
     feed.emit(cap(1, "hello there"));
     expect(b.speakingNow()).toEqual([]);
     feed.emit({ t: "translation", deviceId: "dev-a", id: 1, at: cap(1, "").c.at, ko: "안녕", stage: "quick" });
-    feed.emit({ t: "recap", deviceId: "dev-a", lines: ["요점"], at: "" });
+    feed.emit({ t: "situation", deviceId: "dev-a", text: "상황", at: "" });
     feed.emit({ t: "notes", deviceId: "dev-a", notes: NOTES });
     const r = b.read(c0);
     expect(r.reset).toBeNull();

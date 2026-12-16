@@ -6,7 +6,7 @@
 //    연결 상태는 안경에 띄우지 않는다(0.3.8~, 2026-10-30 사용자 「연결 표시 없애고 배터리 표시 넣어줘」 — 폰 화면에만).
 //    자막(0.2.8~, 0.1.26 방식으로 되돌림): 한국어·외국어 모든 말을 아래 3줄에, 마지막 자막 뒤 10초. 번역 모드(좌 원문/우 번역)는 없앴다.
 //    외국어 말은 core 번역이 오면 그 자리가 「» 번역」으로 바뀐다(0.3.6~ ▷, 0.4.2~ » — 다듬은 번역이 오면 다시). 화자가 바뀐 줄 앞엔 화자 기호(0.4.2~). 폰 화면은 원문 아래 번역을 작게.
-//    가운데 칸은 자막이 떠 있는 동안 지금 대화 요점(core recap), 그리고 연결 번호·마이크 안내. 힌트 카드는 2026-12-17 없앴다.
+//    가운데 칸은 연결 번호·인사·마이크 안내만(평소엔 비어 있다). 힌트 카드와 지금 대화 요점(core recap)은 2026-12-17 없앴다.
 //    자막이 떠 있는 동안 위쪽 줄도 함께. 마이크를 켜지 못했으면 그 안내가 가운데에.
 //  - 마이크(0.3.0~, 2026-10-28 사용자 「마이크 멈춤을 완전히 없앤다」): 앱이 켜져 있으면 늘 켠다. 끄는 때는 앱이 끝날 때(SYSTEM_EXIT·ABNORMAL_EXIT·창 닫힘)뿐.
 //    누름으로 멈추기·폰 화면 단추·착용/케이스 자동 끔(0.1.22~0.2.8 wear.ts)은 없앴다 — 케이스 안에선 글라스가 소리를 안 보낸다.
@@ -35,8 +35,7 @@ import {
 import type { Hud } from "./hud.ts";
 import { BYTES_PER_MS, MomoLink, type AgendaItem, type G2Settings, type LinkState } from "./link.ts";
 import { GlassQueue } from "./glass-queue.ts";
-import { recapBlock } from "./text.ts";
-import { BATT_BAND, BATT_ROOM, batteryOf, replacedNotice, statusLineText, iconSlot, midText, MOMO_BAND, RECAP_MS, BOXES, boxLines, boxWidth, CAPTION_MS, captionView, SITUATION_MS, situationText, songLabel, SONG_GAP, dateText, isForeign, KoBook, LIT_MS, litMsOf, PAD, rainSoon, SPEAKER_BAND, speakerBandItems, TOP_BAND, topBandItems, topBar, weatherNow, type Box, type BoxName } from "./screen.ts";
+import { BATT_BAND, BATT_ROOM, batteryOf, replacedNotice, statusLineText, BOXES, boxWidth, CAPTION_MS, captionView, SITUATION_MS, situationText, songLabel, SONG_GAP, dateText, isForeign, KoBook, LIT_MS, litMsOf, PAD, rainSoon, SPEAKER_BAND, speakerBandItems, TOP_BAND, topBandItems, topBar, weatherNow, type Box, type BoxName } from "./screen.ts";
 import { getTextWidth } from "@evenrealities/pretext";
 import { drawIconBand } from "./icon-png.ts";
 import { bandKey } from "./icon.ts";
@@ -83,7 +82,8 @@ async function load(key: string): Promise<string> {
 const ID: Record<BoxName, number> = { top: 1, mid: 2, caps: 3, batt: 6, status: 9 };
 const NAMES = Object.keys(ID) as BoxName[];
 /**
- * 글 칸 5개(위쪽 줄·가운데·자막·배터리 숫자 — 0.3.9~, 맨 아래 상태 줄 — 0.5.2~, SDK 한도 8) + 그림 칸 4개(위쪽 줄 날씨·배터리·우산 — 0.3.10~, 가운데 칸 첫 줄 앞 OTTO 아이콘 — 0.3.13~, SDK 한도 4). 모든 칸에 zOrderIndex 를 주고
+ * 글 칸 5개(위쪽 줄·가운데·자막·배터리 숫자 — 0.3.9~, 맨 아래 상태 줄 — 0.5.2~, SDK 한도 8) + 그림 칸 3개(위쪽 줄 날씨·우산, 배터리, 자막 화자 — SDK 한도 4.
+ * 가운데 칸 첫 줄 앞 OTTO 아이콘 칸(0.3.13~)은 2026-12-17 대화 요점과 함께 뺐다). 모든 칸에 zOrderIndex 를 주고
  * (SDK 규칙: 한 칸이라도 쓰면 모든 칸이 써야 하고 값은 겹치면 안 된다, 큰 값이 앞) 그림을 글 밑에 둔다 — 글엔 바탕이 없어
  * 까만 띠가 위쪽 줄 글을 가리지 않는다(시뮬레이터 확인, research/2026-10-23-안경-힌트상자 A-메모 실험b). 누름은 가운데 칸이 받는다.
  * 새로 만든 그림 칸은 비어 있다(아이콘 없음).
@@ -163,7 +163,8 @@ interface IconChannel {
   sending: boolean;
 }
 /**
- * 0.4.5~ 그림 칸 4개(SDK 한도): 위쪽 줄 날씨·우산 한 칸(id 4 「icon」, TOP_BAND), 배터리(id 5), 자막 화자 그림 줄(id 7 「speakers」, SPEAKER_BAND), OTTO(id 8).
+ * 0.4.5~ 그림 칸: 위쪽 줄 날씨·우산 한 칸(id 4 「icon」, TOP_BAND), 배터리(id 5), 자막 화자 그림 줄(id 7 「speakers」, SPEAKER_BAND).
+ * 가운데 칸 요점 앞 OTTO(id 8)는 2026-12-17 대화 요점과 함께 뺐다 — 그림 칸은 3개(SDK 한도 4).
  * 띠마다 그림 여럿(icon.ts bandKey 열쇠 「kind@x[@y]|…」 — 같으면 다시 안 보낸다).
  * 0.4.4 까지: 시간 뒤 날씨 아이콘(id 4 「icon」 — 0.3.12~ 시간 뒤, 0.3.10~0.3.11 은 날짜 앞, 0.3.2~0.3.9 는 가운데 띠에서 우산과 번갈아), 오른쪽 배터리 그림(id 5 「battery」, 0.3.8~ — 숫자는 그 뒤 글 칸 「batt」 id 6),
  * 기온 뒤 우산(id 7 「rain」, 0.3.10~). 모두 위쪽 줄이 켜질 때 그림, 꺼지면 까맘. 보내는 차례는 이 배열 차례(날씨 → 배터리 → 우산).
@@ -172,8 +173,6 @@ const ICONS: IconChannel[] = [
   { id: 4, name: "icon", band: TOP_BAND, onGlass: NO_ICON, want: NO_ICON, sending: false },
   { id: 5, name: "battery", band: BATT_BAND, onGlass: NO_ICON, want: NO_ICON, sending: false },
   { id: 7, name: "speakers", band: SPEAKER_BAND, onGlass: NO_ICON, want: NO_ICON, sending: false },
-  // 가운데 칸(대화 요점) 앞 OTTO 아이콘(0.3.13~ — 2026-11-03 사용자 「머리글을 OTTO를 대표하는 아이콘으로」). 그림 칸 4개 = SDK 한도
-  { id: 8, name: "momo", band: MOMO_BAND, onGlass: NO_ICON, want: NO_ICON, sending: false },
 ];
 function syncIcon(c: IconChannel, want: string) {
   c.want = want;
@@ -256,8 +255,6 @@ let agenda: AgendaItem[] | null = null;
 let situation: { text: string; at: number } | null = null;
 /** 지금 나오는 곡 「가수 - 제목」(0.4.6~ core song) — 오른쪽 아래(자막 칸 맨 아래 줄 오른쪽). 다시 붙을 때마다 비우고 core 가 다시 보낸다 */
 let nowSong = "";
-/** 지금 대화 요점(0.3.11~)과 받은 때 — 자막이 떠 있는 동안 가운데 칸에 */
-let recap: { lines: string[]; at: number } | null = null;
 /** 화면 꺼짐 막기 */
 const wake = new KeepAwake(navigator as never, () => refresh());
 /** 앱이 끝남(cleanup) — 그 뒤로는 마이크를 켜지 않고 소리도 보내지 않는다 */
@@ -284,17 +281,16 @@ let device: {
   inCase?: boolean | undefined;
 } = {};
 
-/** 다음에 화면이 바뀔 때(위쪽 줄 꺼짐·자막·요점 사라짐·시계 분 바뀜) 화면을 고친다 */
+/** 다음에 화면이 바뀔 때(위쪽 줄 꺼짐·자막 사라짐·시계 분 바뀜) 화면을 고친다 */
 let nextTimer: ReturnType<typeof setTimeout> | null = null;
 function armNext(now: number) {
   if (nextTimer) clearTimeout(nextTimer);
   const minute = Math.floor(now / 60_000) * 60_000 + 60_000;
   const capsUntil = lastCaptionAt + CAPTION_MS;
   const sitUntil = situation ? situation.at + SITUATION_MS : null;
-  const recapUntil = recap ? recap.at + RECAP_MS : null;
   const at = Math.min(
     minute,
-    ...[litUntil > now ? litUntil : null, capsUntil > now ? capsUntil : null, sitUntil !== null && sitUntil > now ? sitUntil : null, recapUntil !== null && recapUntil > now ? recapUntil : null].filter(
+    ...[litUntil > now ? litUntil : null, capsUntil > now ? capsUntil : null, sitUntil !== null && sitUntil > now ? sitUntil : null].filter(
       (t): t is number => t !== null,
     ),
   );
@@ -313,7 +309,7 @@ function refresh() {
 function refreshScreen() {
   const now = Date.now();
   const ready = link.kind === "ready";
-  // 자막은 아래 칸에 — 가운데 요점과 함께 보일 수 있다
+  // 자막은 아래 칸에
   // 지금 나오는 곡(0.4.6~ — 11-05 사용자 「노래 인식되면 하단 우측에」, 「노래가 나오면 화면을 켬」): 자막 칸 맨 아래 상태 줄 오른쪽(0.4.8~ 자막 아래 따로 한 줄). 지금 상황은 그만큼 비켜 쓴다
   const song = ready && nowSong ? songLabel(nowSong) : "";
   const reserve = song ? getTextWidth(song) + SONG_GAP : 0;
@@ -343,12 +339,8 @@ function refreshScreen() {
   // 맨 아래 상태 줄(0.4.8~ 자막과 함께): 지금 상황 · 오른쪽 곡
   // 0.5.2~ 상태 줄은 자막 칸 아래 따로 칸(사이 STATUS_GAP)
   const statusText = statusLineText(situationText(situation?.text ?? null, situation?.at ?? 0, now, lit, boxWidth(BOXES.status) - reserve), song);
-  // 가운데 칸(0.3.13~): 대화 자막이 떠 있는 동안만 지금 대화 요점(0.3.14~ — 눌러서 켠 화면엔 안 보임, 11-04 사용자 「너무 오래전 대화도 계속 뜬다」)
-  // OTTO 아이콘 + 내용, 자막 칸에 글이 있으면 맨 아래 구분선(0.5.2~ 칸 4줄 — 요점 3줄 + 구분선)
-  const recapNow = !!caps && ready && recap && recap.lines.length && now - recap.at < RECAP_MS ? recapBlock(recap.lines, boxWidth(BOXES.mid), boxLines(BOXES.mid) - 1, undefined, iconSlot()) : null;
-  paint("mid", midText(recapNow, notice, !!(caps + statusText).trim()));
-  // OTTO 아이콘: 대화 요점 첫 줄 앞에 하나만(0.3.13~ — 사용자 「꽃은 항상 1개만」)
-  syncIcon(ICONS[3]!, recapNow ? "momo@0" : NO_ICON);
+  // 가운데 칸: 안내(연결 번호·인사·마이크·넘어감)만. 대화 요점(0.3.11~)은 2026-12-17 없앴다 — 자막·상태 줄 칸 자리는 그대로
+  paint("mid", notice || " ");
   paint("caps", caps || " ");
   paint("status", statusText || " ");
   // 자막 줄마다 화자 그림(0.4.5~) — 자막이 없으면(지금 상황 줄 포함) 비움
@@ -581,10 +573,6 @@ const momo = new MomoLink(
     },
     situation: (text) => {
       situation = text ? { text, at: Date.now() } : null;
-      refresh();
-    },
-    recap: (lines) => {
-      recap = lines.length ? { lines, at: Date.now() } : null;
       refresh();
     },
     song: (text) => {

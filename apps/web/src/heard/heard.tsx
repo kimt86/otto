@@ -532,7 +532,7 @@ export function HeardHome({
     const e = Date.parse(t.endedAt);
     return Number.isFinite(e) && e <= at && (a === null || e > a) ? e : a;
   }, null);
-  const nowLive: NowLive | null = listening ? { lines: stageLines(d, NOW_LINES), points: d?.recap?.lines ?? [], cues: liveCues(d, at), lastAt: lastSaidAt(d) ?? lastTalkEnd, onOpen: () => setBig(true) } : null;
+  const nowLive: NowLive | null = listening ? { lines: stageLines(d, NOW_LINES), cues: liveCues(d, at), lastAt: lastSaidAt(d) ?? lastTalkEnd, onOpen: () => setBig(true) } : null;
   const status = (
     <StatusLine
       now={at}

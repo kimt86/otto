@@ -36,9 +36,9 @@ describe("앱 실시간 보기 내보내기(LiveFeed)", () => {
     const { feed, timers } = setup();
     feed.emit(cap(1, "안녕"));
     feed.emit(cap(1, "안녕하세요"));
-    feed.emit({ t: "recap", deviceId: "d1", lines: ["요점 하나"], at: "2026-11-12T05:00:00.000Z" });
+    feed.emit({ t: "situation", deviceId: "d1", text: "회의 중", at: "2026-11-12T05:00:00.000Z" });
     expect(timers).toHaveLength(0);
-    expect(feed.remembered("d1")).toMatchObject({ interim: { id: 1, text: "안녕하세요" }, recap: { lines: ["요점 하나"] } });
+    expect(feed.remembered("d1")).toMatchObject({ interim: { id: 1, text: "안녕하세요" }, situation: { text: "회의 중" } });
   });
 
   it("말하는 중 자막은 THROTTLE_MS 에 한 번 마지막 것만, 확정은 바로 — 확정이 오면 미뤄 둔 말하는 중 자막은 버린다", () => {

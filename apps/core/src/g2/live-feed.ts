@@ -1,8 +1,8 @@
 // 앱에서 실시간 보기(2026-11-12 사용자 「g2가 켜져 있고 음성이 들어오고 있을 때 모모앱에서도 실시간으로 … 인식되는 자막도 보는 화면」).
-// 듣는 기기로 보내는 자막·번역·요점·상황·곡을 웹(GET /api/g2/live SSE — api/g2.ts)에도 낸다.
+// 듣는 기기로 보내는 자막·번역·회의록·상황·곡을 웹(GET /api/g2/live SSE — api/g2.ts)에도 낸다.
 //   - 웹이 그 화면을 열어 둔 동안만 흐른다(구독자가 없으면 내보내지 않는다 — 기억만 한다).
 //   - 말하는 중인 자막·번역(partial)은 기기마다 THROTTLE_MS 에 한 번, 마지막 것만. 확정 자막·다른 것은 바로.
-//   - 말하는 중 자막·요점·상황·곡은 기억해 두어 화면을 열자마자 보여 준다(service.ts liveSnapshot).
+//   - 말하는 중 자막·회의록·상황·곡은 기억해 두어 화면을 열자마자 보여 준다(service.ts liveSnapshot).
 // 전역 이벤트 버스(events/bus.ts)는 DB 에 적고 모든 화면에 가므로, 1초에 여러 번 오는 자막은 여기로 따로 보낸다.
 import type { LiveNotes } from "./live-notes.ts";
 
@@ -26,7 +26,6 @@ export interface LiveCaption {
 export type LiveEvent =
   | { t: "caption"; deviceId: string; c: LiveCaption }
   | { t: "translation"; deviceId: string; id: number; at: string; ko: string; stage: string }
-  | { t: "recap"; deviceId: string; lines: string[]; at: string }
   /** 실시간 회의록·대화록(2026-11-16, g2/live-notes.ts) — null 이면 지난 기록을 지움(새 대화) */
   | { t: "notes"; deviceId: string; notes: LiveNotes | null }
   | { t: "situation"; deviceId: string; text: string; at: string }
@@ -37,7 +36,6 @@ export interface LiveMemory {
   interim: LiveCaption | null;
   /** 말하는 중 번역(partial) — interim 과 같은 id 일 때만 쓸모 */
   interimKo: { id: number; ko: string } | null;
-  recap: { lines: string[]; at: string } | null;
   notes: LiveNotes | null;
   situation: { text: string; at: string } | null;
   song: string;
@@ -84,7 +82,7 @@ export class LiveFeed {
   /** 기억해 둔 것 */
   remembered(deviceId: string): LiveMemory {
     const m = this.mem(deviceId);
-    return { interim: m.interim, interimKo: m.interimKo, recap: m.recap, notes: m.notes, situation: m.situation, song: m.song };
+    return { interim: m.interim, interimKo: m.interimKo, notes: m.notes, situation: m.situation, song: m.song };
   }
 
   /** 연결이 끊김: 말하는 중 자막은 더 이어지지 않는다 */
@@ -114,7 +112,7 @@ export class LiveFeed {
   private mem(deviceId: string) {
     let m = this.memory.get(deviceId);
     if (!m) {
-      m = { interim: null, interimKo: null, recap: null, notes: null, situation: null, song: "" };
+      m = { interim: null, interimKo: null, notes: null, situation: null, song: "" };
       this.memory.set(deviceId, m);
     }
     return m;
@@ -132,9 +130,6 @@ export class LiveFeed {
         break;
       case "translation":
         if (e.stage === "partial") m.interimKo = { id: e.id, ko: e.ko };
-        break;
-      case "recap":
-        m.recap = { lines: e.lines, at: e.at };
         break;
       case "notes":
         m.notes = e.notes;

@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBridge } from "./main-harness.ts";
 import { bandKey } from "./icon.ts";
-import { BATT_ROOM, BOXES, boxWidth, iconSlot, RAIN_BAND, rainSoon, separatorLine, TOP_BAND, topBandItems, topBar, weatherNow } from "./screen.ts";
+import { BATT_ROOM, BOXES, boxWidth, RAIN_BAND, rainSoon, TOP_BAND, topBandItems, topBar, weatherNow } from "./screen.ts";
 
 const h = vi.hoisted(() => ({
   bridge: null as unknown as FakeBridge,
@@ -144,7 +144,7 @@ function img(b: FakeBridge): Record<string, string> {
   const parts = v === "empty" || v === "blank" ? [] : v.split("|");
   const wx = parts.find((p) => !p.startsWith("umbrella@"));
   const um = parts.find((p) => p.startsWith("umbrella@"));
-  return { icon: wx ?? none, rain: um ? `umbrella@${Number(um.split("@")[1]) - (RAIN_BAND.x - TOP_BAND.x)}` : none, battery: im.battery!, momo: im.momo!, speakers: im.speakers! };
+  return { icon: wx ?? none, rain: um ? `umbrella@${Number(um.split("@")[1]) - (RAIN_BAND.x - TOP_BAND.x)}` : none, battery: im.battery!, speakers: im.speakers! };
 }
 /** 지금 위쪽 줄 날짜로 셈한 날씨 아이콘 자리(날짜 폭으로만 정해진다 — 기온·비와 무관) */
 const wxAt = (b: FakeBridge) => want(b, { weather: { temp: 18, icon: "sun" } } as never).icon.split("@")[1];
@@ -308,18 +308,18 @@ describe("위쪽 줄 늘 켜 두기(0.2.5~)", { timeout: 60_000 }, () => {
 });
 
 describe("K1 기본 화면은 비어 있다", { timeout: 60_000 }, () => {
-  it("연결되고 아무 일 없으면 글 칸이 모두 빈 글, 그림 칸 4개(날씨·배터리·우산·OTTO — 0.3.13)는 까맘, 조용한 동안 그림 호출 0", async () => {
+  it("연결되고 아무 일 없으면 글 칸이 모두 빈 글, 그림 칸 3개(날씨·우산·배터리·화자 — OTTO 칸은 2026-12-17 요점과 함께 뺌)는 까맘, 조용한 동안 그림 호출 0", async () => {
     const b = await ready();
     await run(b, 5000);
     expect(visible(b)).toEqual({});
     expect(battText(b)).toBeUndefined();
     const create = b.calls.find((c) => c.m === "create")!;
-    expect(create.images).toBe(4);
-    expect(create.page!.images).toEqual(["icon", "battery", "speakers", "momo"]);
+    expect(create.images).toBe(3);
+    expect(create.page!.images).toEqual(["icon", "battery", "speakers"]);
     expect(create.page!.text.map(([n]) => n)).toEqual(["top", "mid", "caps", "batt", "status"]);
     // 처음 인사(위쪽 줄 10초)에 날씨 아이콘을 띄웠다가 꺼질 때 지웠다. 비 소식이 없으니 번갈지 않는다(우산 없음)
     expect(b.calls.filter((c) => c.m === "image").map((c) => `${c.name}:${c.v}`)).toEqual([`icon:${want(b, { weather: { temp: 18 } as never }).key}`, `battery:${BATT80}`, "icon:blank", "battery:blank"]);
-    expect(img(b)).toEqual({ icon: "blank", battery: "blank", rain: "blank", momo: "empty", speakers: "empty" });
+    expect(img(b)).toEqual({ icon: "blank", battery: "blank", rain: "blank", speakers: "empty" });
     // 조용한 동안은 글라스로 아무것도 안 보낸다(시계 분이 바뀌어도)
     const n = b.calls.length;
     await run(b, 3 * 60_000);
@@ -418,12 +418,12 @@ describe("위쪽 줄 그림(0.3.12 — 시간 뒤 날씨·기온 뒤 우산·오
     expect(top).toBe(w.text);
     expect(top).toContain("12/18/21°C");
     expect(top).not.toMatch(HANJA);
-    expect(img(b)).toEqual({ icon: `sun@${wxAt(b)}`, battery: BATT80, rain: "blank", momo: "empty", speakers: "empty" });
+    expect(img(b)).toEqual({ icon: `sun@${wxAt(b)}`, battery: BATT80, rain: "blank", speakers: "empty" });
     await run(b, 7500);
     expect(new Set(tops(b, n).map((c) => c.v))).toEqual(new Set([w.text]));
     await run(b, 2500);
     expect(visible(b)).toEqual({});
-    expect(img(b)).toEqual({ icon: "blank", battery: "blank", rain: "blank", momo: "empty", speakers: "empty" });
+    expect(img(b)).toEqual({ icon: "blank", battery: "blank", rain: "blank", speakers: "empty" });
     expect(allImages(b, n)).toEqual([`icon:sun@${wxAt(b)}`, `battery:${BATT80}`, "icon:blank", "battery:blank"]);
     // 꺼진 동안은 시간이 가도 그림 호출 없음
     await run(b, 2 * 60_000);
@@ -444,7 +444,7 @@ describe("위쪽 줄 그림(0.3.12 — 시간 뒤 날씨·기온 뒤 우산·오
     expect(w.text).toMatch(RAIN_TXT);
     expect(w.text).toContain("12/18/21°C");
     expect(new Set(tops(b, n).map((c) => c.v))).toEqual(new Set([w.text]));
-    expect(img(b)).toEqual({ icon: `sun@${wxAt(b)}`, battery: BATT80, rain: w.rain, momo: "empty", speakers: "empty" });
+    expect(img(b)).toEqual({ icon: `sun@${wxAt(b)}`, battery: BATT80, rain: w.rain, speakers: "empty" });
     await run(b, 3000);
     expect(visible(b)).toEqual({});
     expect(allImages(b, n)).toEqual([`icon:${w.key}`, `battery:${BATT80}`, "icon:blank", "battery:blank"]);
@@ -536,7 +536,7 @@ describe("위쪽 줄 그림(0.3.12 — 시간 뒤 날씨·기온 뒤 우산·오
     h.link.hooks.hud!(last);
     await run(b, 3000);
     expect(images(b).slice(n)).toEqual([`fog@${wxAt(b)}`, `cloud@${wxAt(b)}`]);
-    expect(img(b)).toEqual({ icon: `cloud@${wxAt(b)}`, battery: BATT80, rain: "blank", momo: "empty", speakers: "empty" });
+    expect(img(b)).toEqual({ icon: `cloud@${wxAt(b)}`, battery: BATT80, rain: "blank", speakers: "empty" });
     expect(b.maxSame.image).toBe(1);
     expect(b.maxSame.text).toBe(1);
   });
@@ -553,10 +553,10 @@ describe("위쪽 줄 그림(0.3.12 — 시간 뒤 날씨·기온 뒤 우산·오
     await run(b, 4000);
     const rebuild = b.calls.findIndex((c) => c.m === "rebuild");
     expect(rebuild).toBeGreaterThan(0);
-    expect(b.calls[rebuild]!.page!.images).toEqual(["icon", "battery", "speakers", "momo"]);
+    expect(b.calls[rebuild]!.page!.images).toEqual(["icon", "battery", "speakers"]);
     const w = want(b, hud);
     expect(allImages(b, rebuild)).toEqual([`icon:${w.key}`, `battery:${BATT80}`]);
-    expect(img(b)).toEqual({ icon: `sun@${wxAt(b)}`, battery: BATT80, rain: w.rain, momo: "empty", speakers: "empty" });
+    expect(img(b)).toEqual({ icon: `sun@${wxAt(b)}`, battery: BATT80, rain: w.rain, speakers: "empty" });
     expect(b.pageOverlaps).toBe(0);
   });
 
@@ -846,8 +846,8 @@ describe("자막 칸 번역(0.3.6 — 외국어 말은 그 자리에 「» 번�
   });
 });
 
-describe("K7 가운데 칸 — 지금 대화 요점(힌트 카드는 2026-12-17 없앰)", { timeout: 60_000 }, () => {
-  it("회의처럼 자막이 쉬지 않고 바뀌고 블루투스가 느려도(글 한 번 400ms) 글 호출은 늘 하나만 떠 있고 줄이 쌓이지 않으며, 요점은 바로 뜬다(0.3.11)", async () => {
+describe("K7 가운데 칸 — 대화 중엔 비어 있다(힌트 카드·대화 요점은 2026-12-17 없앰)", { timeout: 60_000 }, () => {
+  it("회의처럼 자막이 쉬지 않고 바뀌고 블루투스가 느려도(글 한 번 400ms) 글 호출은 늘 하나만 떠 있고 줄이 쌓이지 않는다(0.3.11)", async () => {
     const b = await ready();
     b.delay.text = 400;
     const n = b.calls.length;
@@ -855,14 +855,9 @@ describe("K7 가운데 칸 — 지금 대화 요점(힌트 카드는 2026-12-17 
     let k = 0;
     const talk = setInterval(() => caption(100, `말하는 중 ${k++}`, false), 30);
     await run(b, 3000);
-    const t0 = Date.now();
-    h.link.hooks.recap!(["견적 320만 원"]);
-    await run(b, 1200);
-    expect(visible(b).mid).toContain("견적 320만 원");
-    const midAt = b.calls.slice(n).find((c) => c.m === "text" && c.name === "mid" && c.v.includes("견적"))!.at;
-    // 떠 있던 글 하나(≤400ms) + 모으기 150ms 안에 가운데 칸부터
-    expect(midAt - t0).toBeLessThan(600);
-    await run(b, 1800);
+    // 옛 core 가 요점을 보내도 플러그인은 받을 곳이 없다
+    expect(h.link.hooks).not.toHaveProperty("recap");
+    await run(b, 3000);
     clearInterval(talk);
     await run(b, 1000);
     expect(b.maxSame.text).toBe(1);
@@ -870,52 +865,9 @@ describe("K7 가운데 칸 — 지금 대화 요점(힌트 카드는 2026-12-17 
     const texts = b.calls.slice(n).filter((c) => c.m === "text").length;
     expect(texts).toBeLessThan(20);
     expect(visible(b).caps).toContain(`말하는 중 ${k - 1}`);
+    // 가운데 칸은 비어 있고(구분선도 없음) 자막은 제 칸에
+    expect(visible(b).mid).toBeUndefined();
     expect(h.link.sent.some((m) => String((m as { t?: string }).t).startsWith("hint"))).toBe(false);
-  });
-
-  it("요점이 길면 한 줄 끝을 「…」, 가운데 3줄까지(OTTO 아이콘 자리만큼 들여 씀), 4번째 줄은 자막 칸과의 구분선(0.3.13, 0.5.2~ 4줄 칸)", async () => {
-    const b = await ready();
-    caption(1, "광합성이 뭐였지", true, "ko");
-    h.link.hooks.recap!(["식물이 빛 에너지를 써서 물과 이산화탄소로 포도당 같은 양분을 만들고 산소를 내보내는 일, 엽록체에서 일어나며 낮에 활발하다", "둘", "셋", "넷"]);
-    await run(b, 500);
-    const v = visible(b);
-    const lines = v.mid!.split("\n");
-    expect(lines).toHaveLength(4);
-    expect(lines[0]!.trimStart()).toMatch(/^식물이 빛/);
-    expect(lines[0]!.endsWith("…")).toBe(true);
-    expect(lines.slice(0, 3).every((l) => l.startsWith(iconSlot()))).toBe(true);
-    expect(lines[3]).toBe(separatorLine());
-    expect(v.caps).toBe("광합성이 뭐였지");
-  });
-
-  it("지금 대화 요점(0.3.14): 대화 자막이 떠 있는 동안만 가운데 칸에 OTTO 아이콘 하나 + 요점 줄들(들여 씀), 자막이 사라지거나 눌러서 켠 화면엔 안 보이고, 빈 목록이 오면 지운다", async () => {
-    const b = await ready();
-    h.link.hooks.recap!(["견적 320만 원 합의", "다음 회의 화요일 3시"]);
-    await run(b, 500);
-    // 화면이 꺼져 있으면 안 보인다
-    expect(visible(b)).toEqual({});
-    caption(1, "그럼 그렇게 하죠", true, "ko");
-    await run(b, 2500);
-    expect(visible(b).mid).toBe(`${iconSlot()}견적 320만 원 합의\n${iconSlot()}다음 회의 화요일 3시\n${separatorLine()}`);
-    expect(b.screen().image.momo).toBe("momo@0");
-    await run(b, 5000);
-    expect(visible(b).mid).toMatch(/합의\n/);
-    // 자막이 사라지면(마지막 말 뒤 10초) 요점도 안 보이고, 눌러서 위쪽 줄을 켜도 안 보인다(11-04 사용자 「너무 오래전 대화도 계속 뜬다」)
-    await run(b, 4000);
-    expect(visible(b).mid).toBeUndefined();
-    click();
-    await run(b, 1000);
-    expect(visible(b).top).toMatch(DATE);
-    expect(visible(b).mid).toBeUndefined();
-    // 말이 다시 이어지면 다시
-    caption(2, "네 그렇게 해요", true, "ko");
-    await run(b, 1000);
-    expect(visible(b).mid).toMatch(/합의\n/);
-    h.link.hooks.recap!([]);
-    await run(b, 1500);
-    expect(visible(b).mid).toBeUndefined();
-    await run(b, 1000);
-    expect(b.screen().image.momo).toBe("blank");
   });
 });
 
@@ -954,7 +906,6 @@ describe("K10 글라스 호출", { timeout: 60_000 }, () => {
     click();
     caption(1, "Where is the station?", true, "en");
     caption(2, "저기 오른쪽이에요", false);
-    h.link.hooks.recap!(["답"]);
     await run(b, 4000);
     device({ connectType: "disconnected" });
     await run(b, 1000, false);
@@ -967,9 +918,9 @@ describe("K10 글라스 호출", { timeout: 60_000 }, () => {
     expect(b.maxSame.text).toBe(1);
     expect(b.pageOverlaps).toBe(0);
     expect(b.maxSame.image).toBe(1);
-    // 다시 짜면 띠가 비고, 위쪽 줄이 보이는 중이면 아이콘을 다시 보낸다. 그림 칸은 늘 4개(날씨·배터리·우산·OTTO — 0.3.13)
+    // 다시 짜면 띠가 비고, 위쪽 줄이 보이는 중이면 아이콘을 다시 보낸다. 그림 칸은 늘 3개(날씨·우산, 배터리, 화자 — OTTO 칸은 2026-12-17 뺌)
     expect(b.calls.filter((c) => c.m === "rebuild").length).toBeGreaterThanOrEqual(1);
-    expect(b.calls.filter((c) => c.m === "create" || c.m === "rebuild").every((c) => c.images === 4)).toBe(true);
+    expect(b.calls.filter((c) => c.m === "create" || c.m === "rebuild").every((c) => c.images === 3)).toBe(true);
   });
 });
 

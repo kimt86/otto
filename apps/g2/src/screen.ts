@@ -3,9 +3,9 @@
 //   ┌────────────────────────────────────────────┐
 //   │火 10/28 14:05  [☁] 12/18/21°C  [☂] 내일 16~22시  [▭] 86%│  위쪽 줄(top, 0.3.12~) — 요일 날짜 시간 · 지금 날씨 아이콘 + 최저/지금/최고°C · 우산 + 비 소식 · 배터리 그림 + 숫자
 //   │                                            │
-//   │ 견적 320만 원 합의                              │  가운데(mid) — 지금 대화 요점(3줄까지), 연결 번호·마이크 멈춤 안내
+//   │ OTTO 연결 번호  4821                            │  가운데(mid) — 연결 번호·인사·마이크 안내(평소엔 비어 있음. 대화 요점은 2026-12-17 없앰)
 //   │                                            │
-//   │──────────────────────────────────────────── │
+//   │                                            │
 //   │[♥] 어디 가요? 지금요?                           │  자막(caps, 0.2.8~) — 한국어·외국어 모든 말, 아래 3줄
 //   │[★] » 역이 어디예요? 저기 오른쪽이에요               │    (화자·연결이 바뀌면 줄바꿈, 넘치면 앞 줄을 버려 최신 글)
 //   └────────────────────────────────────────────┘    외국어 말은 번역이 오면 그 자리에 「» 번역」(0.3.6~ ▷, 0.4.2~ »)
@@ -41,8 +41,8 @@ export interface Box {
 /** 자막 줄 수 */
 export const CAPTION_LINES = 3;
 /**
- * 가운데 칸 줄 수(0.5.2~ 5 → 4): 대화 요점 3줄 + 구분선 1줄(0.5.2 당시 힌트도 같은 칸 — 힌트는 2026-12-17 없앰). 11-09 사용자 「힌트 3줄과 밑 구분선 사이 공백이 너무 크다」 —
- * 대화 요점은 core 가 3개(recap MAX_POINTS), 안경에 뜬 힌트 최근 60개는 1줄 49·2줄 11(3줄 이상 0)이라 5줄 칸의 넷째 줄은 늘 비어 있었다.
+ * 가운데 칸 줄 수(0.5.2~ 5 → 4): 그때는 대화 요점 3줄 + 구분선 1줄(힌트도 같은 칸). 11-09 사용자 「힌트 3줄과 밑 구분선 사이 공백이 너무 크다」.
+ * 힌트·요점은 2026-12-17 없앴고 지금은 안내(연결 번호 두 줄 등)만 쓴다 — 자막·상태 줄 자리를 흔들지 않게 칸 크기는 그대로 둔다.
  */
 const MID_LINES = 4;
 /**
@@ -187,11 +187,6 @@ export function rainSoon(h: HudLike, now: Date): string | null {
  *   - BATT_BAND: 오른쪽 배터리(아래)
  * SDK 그림 칸: 한 화면 4개까지, 폭 20~288·높이 20~144(even_hub_sdk d.ts). 높이: 글 한 줄(위 여백 4 ~ 31) 가운데에 24px.
  */
-/**
- * OTTO 아이콘 칸(0.3.13~): 가운데 칸 첫 줄 맨 앞(글 칸 여백 PAD 안쪽, 줄 가운데) — 대화 요점 앞 아이콘은 늘 하나
- * (2026-11-03 사용자 「꽃은 항상 1개만 — 너무 난잡하다」). 글은 iconSlot 만큼 들여 쓴다.
- */
-export const MOMO_BAND = { x: PAD, y: MID_Y + PAD + Math.floor((LINE_H - ICON) / 2), w: ICON, h: ICON } as const satisfies Box;
 /**
  * 위쪽 줄 날씨·우산 그림 칸 하나(0.4.5~): 그림 칸 4개 한도라 날씨(0.3.10~ id 4)·우산(id 7) 두 칸을 한 칸(폭 288 = SDK 상한)에 — 남은 칸은 자막 화자 그림.
  * 그 안에서 날씨는 WX_BAND, 우산은 RAIN_BAND 자리(topBar 가 자리 맞춤에 쓴다 — 0.4.4 까지 따로 칸이던 자리, 날씨 칸만 x 90→92).
@@ -437,27 +432,7 @@ export function captionText(finals: readonly HeardLine[], partial: HeardLine | n
   return captionView(finals, partial, lastAt, now, width, lines).text;
 }
 
-// ── 가운데 칸 · 자막 칸 나누기(0.3.11~, 2026-10-30 사용자 「힌트 공간/자막 공간 확실히 분리」) ──
-
-/** 지금 대화 요점(core recap)을 받은 뒤 이만큼 지나면 안 보인다(0.3.14~ 15분 → 5분 — 11-04 사용자 「너무 오래전 대화도 계속 뜬다」, core 가 3분마다 새로 보낸다) */
-export const RECAP_MS = 5 * 60_000;
-/** 가운데 칸 맨 아래 구분선(「─」 20px — 안경 글꼴에 있다) — 칸 폭만큼 */
-export function separatorLine(width = boxWidth(BOXES.mid), measure: Measure = getTextWidth): string {
-  const one = measure("─") || 20;
-  return "─".repeat(Math.max(1, Math.floor(width / one)));
-}
-
-/**
- * 가운데 칸 글(0.3.11~): 지금 대화 요점 블록을 위에서부터, 아래(자막·상태 줄)에 글이 있으면 블록 바로 아래 줄에 구분선.
- * 0.5.2~ 구분선은 블록 바로 밑(0.3.11~0.5.1 은 칸 맨 아래 줄이라 짧은 블록이면 사이가 비었다 — 11-09 사용자 「3줄과 밑 구분선 사이 공백이 너무 크다」).
- * 블록이 없으면 notice(연결 번호 등) 그대로. lines: 가운데 칸 줄 수(4) — 블록은 lines - 1 줄까지.
- */
-export function midText(block: readonly string[] | null, notice: string, capsShown: boolean, lines = boxLines(BOXES.mid), width = boxWidth(BOXES.mid), measure: Measure = getTextWidth): string {
-  if (!block?.length) return notice || " ";
-  const top = block.slice(0, lines - 1);
-  if (!capsShown) return top.join("\n");
-  return [...top, separatorLine(width, measure)].join("\n");
-}
+// ── 가운데 칸 안내(0.3.11~ 가운데 칸 · 자막 칸 나누기 — 2026-10-30 사용자 「힌트 공간/자막 공간 확실히 분리」. 요점·구분선은 2026-12-17 없앰) ──
 
 /**
  * 다른 기기로 넘어갔을 때 가운데 칸 안내(2026-12-07 소리를 보내는 기기는 한 번에 하나 — core 4004).

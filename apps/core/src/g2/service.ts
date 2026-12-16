@@ -19,7 +19,6 @@ import { ConversationTracker } from "./conversations.ts";
 import { RelevanceJudge } from "./relevance.ts";
 import { calEvents } from "../calendar-pick.ts";
 import { maskForAi } from "../talk-insights.ts";
-import { MAX_TALK_CHARS as RECAP_TALK_CHARS, RECENT_MS as RECAP_RECENT_MS, RecapTeller, type RecapInput } from "./recap.ts";
 import { LiveNotesTeller, MAX_NEW_CHARS as NOTES_NEW_CHARS, type LiveNotes, type NotesInput } from "./live-notes.ts";
 import { seedBook, VoiceBook, VoiceTracker } from "./voice-id.ts";
 import type { VoiceEmbedder } from "./voiceprint.ts";
@@ -357,8 +356,6 @@ export class G2Service {
   private readonly voiceRings = new Map<string, AudioRing>();
   private readonly nowPlaying: ((deviceId: string) => { artist: string; title: string } | null) | null;
   private situationTimer: NodeJS.Timeout | undefined;
-  private readonly recap: RecapTeller | null;
-  private recapTimer: NodeJS.Timeout | undefined;
   private readonly notes: LiveNotesTeller | null;
   private notesTimer: NodeJS.Timeout | undefined;
   /** 지금 나오는 곡 보내기(11-05~): 기기마다 마지막으로 보낸 「가수 - 제목」(끝나면 빈 글) */
@@ -426,8 +423,6 @@ export class G2Service {
     onLine?: (deviceId: string, seg: ListenSegment) => void;
     /** 지금 상황 한 줄(안경 맨 아래 줄, 0.3.7~). 기본 켬(ask 가 있을 때). false 면 안 함 */
     situation?: boolean;
-    /** 지금 대화 요점(안경 가운데 칸, 0.3.11~ — g2/recap.ts). 기본 켬(ask 가 있을 때). false 면 안 함 */
-    recap?: boolean;
     /** 실시간 회의록·대화록(앱 실시간 보기, g2/live-notes.ts). 기본 켬(ask 가 있을 때). false 면 안 함 */
     liveNotes?: boolean;
     /** 실시간 기록을 물을 곳(없으면 ask) — main.ts 가 생각 없이 바로 답하는 호출을 준다 */
@@ -495,22 +490,6 @@ export class G2Service {
             log: (m) => console.log(`[otto-core] ${m}`),
           })
         : null;
-    this.recap =
-      deps.ask && deps.recap !== false
-        ? new RecapTeller({
-            ask: deps.ask,
-            ...(deps.ownerName ? { ownerName: deps.ownerName } : {}),
-            input: (d) => this.recapInput(d),
-            send: (d, r) => {
-              const live = this.live.get(d);
-              if (live) this.send(live.ws, { t: "recap", lines: r.lines, at: new Date(r.at).toISOString() });
-              this.liveFeed.emit({ t: "recap", deviceId: d, lines: r.lines, at: new Date(r.at).toISOString() });
-              this.log({ t: "recap", deviceId: d, n: r.lines.length });
-            },
-            now: this.now,
-            log: (m) => console.log(`[otto-core] ${m}`),
-          })
-        : null;
     this.notes =
       deps.ask && deps.liveNotes !== false
         ? new LiveNotesTeller({
@@ -566,7 +545,6 @@ export class G2Service {
       this.songTimer = every(() => {
         for (const d of this.live.keys()) this.pushSong(d);
       }, SONG_TICK_MS);
-    if (this.recap) this.recapTimer = every(() => void this.recap!.tick([...this.live.keys()]), 60_000);
     if (this.notes)
       // 붙어 있는 기기 + 방금 끊긴 기기(대화가 닫히면 마무리를 쓰게 — 기록이 있는 기기)
       this.notesTimer = every(() => {
@@ -691,7 +669,6 @@ export class G2Service {
     clearInterval(this.sweepTimer);
     clearInterval(this.nameTimer);
     clearInterval(this.situationTimer);
-    clearInterval(this.recapTimer);
     clearInterval(this.notesTimer);
     clearInterval(this.songTimer);
     clearInterval(this.voiceTimer);
@@ -867,27 +844,6 @@ export class G2Service {
       talk: segs.map((x) => `[${hm(Date.parse(x.startAt))}${x.speaker ? ` 사람${x.speaker}` : ""}] ${maskForAi(x.text)}`), // i18n-ignore — 모델 자료
       lastSegmentId: segs.at(-1)?.id ?? null,
     };
-  }
-
-  /** 지금 대화 요점 자료(g2/recap.ts): 그 기기의 열린 대화 중 최근 RECAP_RECENT_MS 문장(가림, RECAP_TALK_CHARS 자까지). 열린 대화가 없으면 null */
-  recapInput(deviceId: string): RecapInput | null {
-    const conv = this.repo.openConversation(deviceId);
-    if (!conv) return null;
-    const segs = this.repo.listSegments(conv.id);
-    if (!segs.length) return null;
-    const lastAt = Date.parse(segs.at(-1)!.endAt);
-    const recent = segs.filter((x) => Date.parse(x.endAt) >= lastAt - RECAP_RECENT_MS);
-    const hm = (ms: number) => localHm(ms);
-    const talk: string[] = [];
-    let chars = 0;
-    for (let k = recent.length - 1; k >= 0; k--) {
-      const x = recent[k]!;
-      const line = `[${hm(Date.parse(x.startAt))}${x.speaker ? ` 사람${x.speaker}` : ""}] ${maskForAi(x.text)}`; // i18n-ignore — 모델 자료
-      if (chars + line.length > RECAP_TALK_CHARS) break;
-      talk.unshift(line);
-      chars += line.length;
-    }
-    return { conversationId: conv.id, lines: segs.length, recentLines: recent.length, lastAt, lastSegmentId: segs.at(-1)!.id, talk };
   }
 
   /** 실시간 기록을 쓴 적 있는 기기(끊긴 뒤에도 대화가 닫힐 때 마무리를 쓰게) */
@@ -1677,9 +1633,6 @@ export class G2Service {
     if (sit) this.send(ws, { t: "situation", text: sit.text, at: new Date(sit.at).toISOString() });
     // 0.4.6~ 지금 나오는 곡(있을 때만 — 새 연결이라 플러그인은 빈 상태)
     this.pushSong(deviceId, true);
-    // 0.3.11~: 지금 대화 요점
-    const rc = this.recap?.current(deviceId);
-    if (rc?.lines.length) this.send(ws, { t: "recap", lines: rc.lines, at: new Date(rc.at).toISOString() });
     // 듣는 기기가 바뀌었나(자동이면 새로 켠 기기가 듣는다). 이 기기가 듣지 않으면 알려 둔다(클라이언트는 몰라도 된다 — 옛 것은 버린다)
     if (this.syncHeard("connected") !== deviceId) this.send(ws, { t: "mic", heard: false, by: this.heard ? (this.live.get(this.heard)?.kind ?? null) : null });
     this.changed();

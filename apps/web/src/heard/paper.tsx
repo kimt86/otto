@@ -39,19 +39,15 @@ export function minutesText(m: number): string {
 
 // ───────── 지금 칸(듣는 중) ─────────
 
-/** 마지막 말이 이만큼 안이면 「말이 흐르는 중」 — 자막 몇 줄·요점을 펴고, 넘으면 한 줄로 줄인다 */
+/** 마지막 말이 이만큼 안이면 「말이 흐르는 중」 — 자막 몇 줄을 펴고, 넘으면 한 줄로 줄인다 */
 export const NOW_TALK_MS = 60_000;
 /** 지금 칸에 남기는 자막 줄 수(늘 이만큼 자리를 잡아 자막마다 지면이 들썩이지 않는다) */
 export const NOW_LINES = 3;
-/** 지금 칸에 보이는 요점 줄 수(마지막 것부터) */
-export const NOW_POINTS = 3;
 
 /** 듣는 중 지면 맨 위 「지금」 칸 자료(heard.tsx 가 실시간 자료에서 만든다) */
 export interface NowLive {
   /** 마지막 자막 줄(stageLines(d, NOW_LINES) — 말하는 중 문장 포함) */
   lines: StageLine[];
-  /** 지금 대화의 요점(recap) */
-  points: string[];
   /** 지금 돕는 말(상황 — liveCues). 오래되면 비어 칸을 그리지 않는다 */
   cues?: LiveCues | null;
   /** 마지막 말 시각(ms) — 자막이 없으면 오늘 마지막 대화가 끝난 때, 그것도 없으면 null */
@@ -75,11 +71,10 @@ export function lastSaidText(lastAt: number, now: number): string {
   return tr("heard.nowLastHours", { n: Math.floor(m / 60) });
 }
 
-/** 말이 흐를 때의 몸: 자막 끝 몇 줄(가장 새 줄을 진하게) + 지금 상황(있을 때만) + 요점. 누르면 판을 연다 */
+/** 말이 흐를 때의 몸: 자막 끝 몇 줄(가장 새 줄을 진하게) + 지금 상황(있을 때만). 누르면 판을 연다 */
 export function NowLines({ live }: { live: NowLive }) {
   useT();
   const lines = live.lines.slice(-NOW_LINES);
-  const points = live.points.slice(-NOW_POINTS);
   const situation = live.cues?.situation ?? null;
   return (
     // 누르면 판 — 키보드는 같은 줄 「크게 보기」 낱말로 간다
@@ -101,16 +96,6 @@ export function NowLines({ live }: { live: NowLive }) {
           <p className="hp-now__cuebody hp-now__clamp">
             <span className="hp-now__sit">{situation}</span>
           </p>
-        </div>
-      )}
-      {points.length > 0 && (
-        <div className="hp-now__points" data-block="now-points">
-          <span className="t-label">{tr("heard.leafPoints")}</span>
-          <ol>
-            {points.map((x, i) => (
-              <li key={i}>{x}</li>
-            ))}
-          </ol>
         </div>
       )}
     </div>
@@ -143,7 +128,7 @@ export interface StatusLineProps {
   onApprove: (m: MicView) => void;
   onAcceptMeeting: (groupId: number) => void;
   onDismissMeeting: (groupId: number) => void;
-  /** 듣는 중이면 「지금」 칸 자료 — 있으면 둘째 줄(마지막 문장) 대신 자막 몇 줄·요점(조용하면 한 줄), 누르면 판 */
+  /** 듣는 중이면 「지금」 칸 자료 — 있으면 둘째 줄(마지막 문장) 대신 자막 몇 줄(조용하면 한 줄), 누르면 판 */
   live?: NowLive | null;
 }
 

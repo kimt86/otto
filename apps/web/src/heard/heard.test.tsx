@@ -358,7 +358,7 @@ describe("지면 맨 위 「지금」 칸(듣는 중 — 2026-12-15 사용자 �
   let st = initialHeard();
   for (const a of demoStart(NOW)) st = heardReduce(st, a);
   const d = st.live!.device!;
-  const live = (o: Partial<NowLive> = {}): NowLive => ({ lines: stageLines(d, NOW_LINES), points: d.recap?.lines ?? [], lastAt: lastSaidAt(d), onOpen: noop, ...o });
+  const live = (o: Partial<NowLive> = {}): NowLive => ({ lines: stageLines(d, NOW_LINES), lastAt: lastSaidAt(d), onOpen: noop, ...o });
   const listening = (o: Partial<StatusLineProps> = {}) => statusProps({ state: "listening", src: "Omi", since: NOW - 23 * 60_000, guide: "", folded: true, ...o });
 
   it("듣는 중이어도 들은 것은 지면으로 연다 — 판은 칸·「크게 보기」(듣는 동안)·#/heard/live·접히는 중에만", () => {
@@ -369,7 +369,7 @@ describe("지면 맨 위 「지금」 칸(듣는 중 — 2026-12-15 사용자 �
     expect(stageOpenOf({ big: false, listening: false, forceLive: false, closing: true })).toBe(true);
   });
 
-  it("말이 흐르면: 머리 「듣는 중 · Omi · …부터」 + 자막 끝 세 줄(가장 새 줄 진하게, 화자 label) + 요점 + 회의록 권함, 누르면 판", () => {
+  it("말이 흐르면: 머리 「듣는 중 · Omi · …부터」 + 자막 끝 세 줄(가장 새 줄 진하게, 화자 label) + 회의록 권함, 누르면 판(요점은 2026-12-17 없앰)", () => {
     const h = renderToStaticMarkup(<StatusLine {...listening({ live: live(), asks: st.asks, last: "옛 둘째 줄" })} />);
     expect(h).toContain('data-now="talking"');
     expect(h).toContain('data-open="stage"');
@@ -384,13 +384,13 @@ describe("지면 맨 위 「지금」 칸(듣는 중 — 2026-12-15 사용자 �
     expect(h.match(/class="hp-now__line[ "]/g)).toHaveLength(3);
     expect(h).toMatch(/hp-now__line is-last is-interim" data-caption="interim"/);
     expect(h).toContain(`<span class="t-label hp-now__who">화자 ${d.interim!.speaker}</span>`);
-    expect(h).toMatch(/data-block="now-points".*요점/s);
-    for (const x of d.recap!.lines) expect(h).toContain(x);
+    expect(h).not.toContain("now-points");
+    expect(h).not.toMatch(/>요점(<| \d)|aria-label="요점"/);
     expect(h).toContain("회의 같아요 · 23분째");
     expect(h).toMatch(/>회의록 쓰기<.*>괜찮아요</s);
   });
 
-  it("조용하면 한 줄 「조용함 · 마지막 말 12분 전 · Omi」 — 자막·요점은 접고, 지면은 그 아래 그대로", () => {
+  it("조용하면 한 줄 「조용함 · 마지막 말 12분 전 · Omi」 — 자막은 접고, 지면은 그 아래 그대로", () => {
     const lastAt = NOW - 12 * 60_000;
     const quiet = live({ lines: stageLines({ captions: d.captions, interim: null }, NOW_LINES), lastAt });
     expect(nowMode(quiet, NOW)).toBe("quiet");
@@ -466,7 +466,7 @@ describe("듣는 중 판(시험용 자막)", () => {
     expect(l2.at(-1)!.interim).toBe(true);
   });
 
-  it("폰: 위 「접기 · 경과 · 그만 듣기」, 회의록 권함 한 줄(쓰기), 자막, 아래 곁 지면 「요점 · 단신」(회의록은 쓰는 중일 때만 — 힌트 갈래 「안경」은 없앴다)", () => {
+  it("폰: 위 「접기 · 경과 · 그만 듣기」, 회의록 권함 한 줄(쓰기), 자막, 아래 곁 지면 「단신」(회의록은 쓰는 중일 때만 — 힌트 갈래 「안경」·「요점」은 없앴다)", () => {
     const h = renderToStaticMarkup(<LiveStageBody {...props()} />);
     // 종이 판(O-25): 어두운 토큰을 강제하지 않고 테마를 따른다
     expect(h).toContain("d-stage d-stage--paper heard-stage");
@@ -479,7 +479,8 @@ describe("듣는 중 판(시험용 자막)", () => {
     expect(h).toContain(`data-meeting="${DEMO_GROUP}"`);
     expect(h).toContain('data-age="0" data-caption="interim"');
     expect(h).toContain("heard-cap__caret");
-    expect(h).toMatch(/요점 3.*단신 2/);
+    expect(h).toContain(">단신 2<");
+    expect(h).not.toMatch(/>요점(<| \d)|aria-label="요점"/);
     expect(h).not.toContain("안경 2");
     expect(h).toContain("heard-leaf");
     expect(h).not.toContain("heard-side");
@@ -528,12 +529,12 @@ describe("듣는 중 판(시험용 자막)", () => {
     for (const raw of ["가계부", "식사(", "입력칸", "넣었어요"]) expect(h).not.toContain(raw);
   });
 
-  it("넓은 화면: 자막 본문 단 + 오른쪽 여백 단에 요점·단신을 다 편다", () => {
+  it("넓은 화면: 자막 본문 단 + 오른쪽 여백 단에 단신을 편다(회의록은 쓰는 중일 때만)", () => {
     const h = renderToStaticMarkup(<LiveStageBody {...props({ wide: true })} />);
     expect(h).toContain("heard-stage--wide");
     expect(h).toContain('class="heard-side"');
-    for (const w of ["요점", "단신"]) expect(h).toContain(`aria-label="${w}"`);
-    expect(h).toContain("자막은 크게, 나머지는 아래로");
+    expect(h).toContain('aria-label="단신"');
+    expect(h).not.toContain('aria-label="요점"');
     expect(h).not.toContain("금요일까지 들은 것 시안 하나 더");
     expect(h).not.toContain("heard-leaf__grip");
   });
