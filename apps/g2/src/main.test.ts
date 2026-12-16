@@ -846,34 +846,8 @@ describe("자막 칸 번역(0.3.6 — 외국어 말은 그 자리에 「» 번�
   });
 });
 
-describe("K7 힌트는 주제 / 빈 줄 / 내용", { timeout: 60_000 }, () => {
-  it("showMs 동안 가운데에(위쪽 줄 함께), 눌러도 담기 없음(2026-10-28 없앰)", async () => {
-    const b = await ready();
-    h.link.hooks.hint!({ id: 5, scene: "curious", kind: "answer", title: "식물이 빛으로 양분을 만드는 일", due: null, time: null, showMs: 15_000 });
-    await run(b, 500);
-    const v = visible(b);
-    expect(v.mid).toBe(`${iconSlot()}식물이 빛으로 양분을 만드는 일`);
-    // 머리글 대신 OTTO 아이콘(0.3.13 — 2026-11-03 사용자)
-    await run(b, 1000);
-    expect(b.screen().image.momo).toBe("momo@0");
-    expect(v.top).toMatch(DATE);
-    await run(b, 13_000);
-    expect(visible(b).mid).toBeDefined();
-    await run(b, 1000);
-    expect(visible(b)).toEqual({});
-
-    h.link.hooks.hint!({ id: 6, scene: "commitment", kind: "task", title: "시안 보내기", due: "2026-10-29", time: null, showMs: 10_000 });
-    await run(b, 500);
-    expect(visible(b).mid).toBe(`${iconSlot()}시안 보내기 · 목 10/29까지`);
-    const audio = b.audio.length;
-    click();
-    await run(b, 500);
-    expect(h.link.sent.some((m) => (m as { t?: string }).t === "hint.accept")).toBe(false);
-    expect(visible(b).mid).toBe(`${iconSlot()}시안 보내기 · 목 10/29까지`);
-    expect(b.audio.length).toBe(audio);
-  });
-
-  it("회의처럼 자막이 쉬지 않고 바뀌고 블루투스가 느려도(글 한 번 400ms) 글 호출은 늘 하나만 떠 있고 줄이 쌓이지 않으며, 힌트는 바로 뜨고 닿으면 hint.glass 를 한 번 보낸다(0.3.11)", async () => {
+describe("K7 가운데 칸 — 지금 대화 요점(힌트 카드는 2026-12-17 없앰)", { timeout: 60_000 }, () => {
+  it("회의처럼 자막이 쉬지 않고 바뀌고 블루투스가 느려도(글 한 번 400ms) 글 호출은 늘 하나만 떠 있고 줄이 쌓이지 않으며, 요점은 바로 뜬다(0.3.11)", async () => {
     const b = await ready();
     b.delay.text = 400;
     const n = b.calls.length;
@@ -882,12 +856,11 @@ describe("K7 힌트는 주제 / 빈 줄 / 내용", { timeout: 60_000 }, () => {
     const talk = setInterval(() => caption(100, `말하는 중 ${k++}`, false), 30);
     await run(b, 3000);
     const t0 = Date.now();
-    // 우선 장면(궁금증 답)은 말하는 중에도 바로(보통 힌트는 말 틈까지 기다림 — 아래 시험)
-    h.link.hooks.hint!({ id: 9, scene: "curious", kind: "answer", title: "견적 320만 원", due: null, time: null, showMs: 10_000 });
+    h.link.hooks.recap!(["견적 320만 원"]);
     await run(b, 1200);
     expect(visible(b).mid).toContain("견적 320만 원");
     const midAt = b.calls.slice(n).find((c) => c.m === "text" && c.name === "mid" && c.v.includes("견적"))!.at;
-    // 떠 있던 글 하나(≤400ms) + 모으기 150ms 안에 힌트 칸부터
+    // 떠 있던 글 하나(≤400ms) + 모으기 150ms 안에 가운데 칸부터
     expect(midAt - t0).toBeLessThan(600);
     await run(b, 1800);
     clearInterval(talk);
@@ -897,50 +870,25 @@ describe("K7 힌트는 주제 / 빈 줄 / 내용", { timeout: 60_000 }, () => {
     const texts = b.calls.slice(n).filter((c) => c.m === "text").length;
     expect(texts).toBeLessThan(20);
     expect(visible(b).caps).toContain(`말하는 중 ${k - 1}`);
-    expect(h.link.sent.filter((m) => (m as { t?: string }).t === "hint.glass")).toEqual([{ t: "hint.glass", id: 9, at: expect.any(Number) }]);
+    expect(h.link.sent.some((m) => String((m as { t?: string }).t).startsWith("hint"))).toBe(false);
   });
 
-  it("showMs 가 없으면(옛 core) 10초, 힌트와 자막이 함께 보인다(가운데·아래 칸)", async () => {
-    const b = await ready();
-    caption(1, "세 시에 회의 있어요", true, "ko");
-    await run(b, 300);
-    h.link.hooks.hint!({ id: 7, scene: "schedule", kind: "free", title: "월 10/26 15:00 · 비어 있음", due: "2026-10-26", time: "15:00" });
-    await run(b, 500);
-    let v = visible(b);
-    // 자막이 있으면 힌트 바로 밑 줄에 구분선(0.3.11 — 힌트 칸 · 자막 칸 나누기, 0.5.2~ 칸 맨 아래 대신 바로 밑)
-    expect(v.mid).toBe(`${iconSlot()}월 10/26 15:00 · 비어 있음\n${separatorLine()}`);
-    expect(v.caps).toBe("세 시에 회의 있어요");
-    expect(v.top).toMatch(DATE);
-    // 자막이 먼저 사라지고(마지막 자막 뒤 10초 — 화면 고침·글 보내기에 0.3초쯤) 힌트는 남는다
-    await run(b, 9600);
-    v = visible(b);
-    expect(v.caps).toBeUndefined();
-    expect(v.mid).toBe(`${iconSlot()}월 10/26 15:00 · 비어 있음`);
-    // 힌트 도중 말이 이어지면 힌트가 사라진 뒤에도 자막은 남는다
-    caption(2, "그때 봐요", true, "ko");
-    await run(b, 1500);
-    v = visible(b);
-    expect(v.mid).toBeUndefined();
-    expect(v.caps).toBe("세 시에 회의 있어요 그때 봐요");
-  });
-
-  it("힌트 내용이 길면 가운데 3줄(OTTO 아이콘 자리만큼 들여 쓴 내용) 안에서 끝을 「…」, 4번째 줄은 자막 칸과의 구분선(0.3.13, 0.5.2~ 4줄 칸)", async () => {
+  it("요점이 길면 한 줄 끝을 「…」, 가운데 3줄까지(OTTO 아이콘 자리만큼 들여 씀), 4번째 줄은 자막 칸과의 구분선(0.3.13, 0.5.2~ 4줄 칸)", async () => {
     const b = await ready();
     caption(1, "광합성이 뭐였지", true, "ko");
-    h.link.hooks.hint!({ id: 8, scene: "curious", kind: "answer", title: "식물이 빛 에너지를 써서 물과 이산화탄소로 포도당 같은 양분을 만들고 산소를 내보내는 일, 엽록체에서 일어나며 낮에 활발하고 밤에는 멈추는 과정으로, 지구의 대기 속 산소 대부분이 이 일에서 나온다고 알려져 있습니다. 식물·조류·일부 세균이 하는 일로 지구 생명의 바탕이 됩니다", due: null, time: null });
+    h.link.hooks.recap!(["식물이 빛 에너지를 써서 물과 이산화탄소로 포도당 같은 양분을 만들고 산소를 내보내는 일, 엽록체에서 일어나며 낮에 활발하다", "둘", "셋", "넷"]);
     await run(b, 500);
     const v = visible(b);
     const lines = v.mid!.split("\n");
     expect(lines).toHaveLength(4);
-    expect(lines[0]).toBe(`${iconSlot()}${lines[0]!.trimStart()}`);
     expect(lines[0]!.trimStart()).toMatch(/^식물이 빛/);
+    expect(lines[0]!.endsWith("…")).toBe(true);
     expect(lines.slice(0, 3).every((l) => l.startsWith(iconSlot()))).toBe(true);
-    expect(lines[2]!.endsWith("…")).toBe(true);
     expect(lines[3]).toBe(separatorLine());
     expect(v.caps).toBe("광합성이 뭐였지");
   });
 
-  it("지금 대화 요점(0.3.14): 대화 자막이 떠 있는 동안만 가운데 칸에 OTTO 아이콘 하나 + 요점 줄들(들여 씀), 힌트가 오면 힌트가 덮고, 자막이 사라지거나 눌러서 켠 화면엔 안 보이고, 빈 목록이 오면 지운다", async () => {
+  it("지금 대화 요점(0.3.14): 대화 자막이 떠 있는 동안만 가운데 칸에 OTTO 아이콘 하나 + 요점 줄들(들여 씀), 자막이 사라지거나 눌러서 켠 화면엔 안 보이고, 빈 목록이 오면 지운다", async () => {
     const b = await ready();
     h.link.hooks.recap!(["견적 320만 원 합의", "다음 회의 화요일 3시"]);
     await run(b, 500);
@@ -950,11 +898,7 @@ describe("K7 힌트는 주제 / 빈 줄 / 내용", { timeout: 60_000 }, () => {
     await run(b, 2500);
     expect(visible(b).mid).toBe(`${iconSlot()}견적 320만 원 합의\n${iconSlot()}다음 회의 화요일 3시\n${separatorLine()}`);
     expect(b.screen().image.momo).toBe("momo@0");
-    h.link.hooks.hint!({ id: 9, scene: "keypoint", kind: "num", title: "견적 320만 원", due: null, time: null, showMs: 3000 });
-    await run(b, 2000);
-    expect(visible(b).mid!.startsWith(`${iconSlot()}견적 320만 원\n`)).toBe(true);
-    expect(b.screen().image.momo).toBe("momo@0");
-    await run(b, 3000);
+    await run(b, 5000);
     expect(visible(b).mid).toMatch(/합의\n/);
     // 자막이 사라지면(마지막 말 뒤 10초) 요점도 안 보이고, 눌러서 위쪽 줄을 켜도 안 보인다(11-04 사용자 「너무 오래전 대화도 계속 뜬다」)
     await run(b, 4000);
@@ -975,41 +919,8 @@ describe("K7 힌트는 주제 / 빈 줄 / 내용", { timeout: 60_000 }, () => {
   });
 });
 
-describe("띄우는 방식(0.3.14 — 말 틈에 띄우기·쌓아 둔 힌트 꺼내 보기)", { timeout: 60_000 }, () => {
-  it("말하는 중에 온 보통 힌트는 말이 1.5초 끊길 때까지 기다렸다 띄우고, 계속 말하면 6초 뒤 띄운다. 우선 장면은 바로", async () => {
-    const b = await ready();
-    let k = 0;
-    let talk = setInterval(() => caption(300, `말하는 중 ${k++}`, false), 200);
-    await run(b, 1000);
-    h.link.hooks.hint!({ id: 21, scene: "schedule", kind: "busy", title: "목 10/29에 14:00 치과 일정이 있습니다.", due: null, time: null, showMs: 20_000 });
-    await run(b, 800);
-    expect(visible(b).mid ?? "").not.toContain("치과");
-    clearInterval(talk);
-    await run(b, 2000);
-    expect(visible(b).mid).toContain("치과");
-    // 쉬지 않고 말하면 6초 뒤에는 띄운다
-    talk = setInterval(() => caption(301, `계속 ${k++}`, false), 200);
-    await run(b, 500);
-    h.link.hooks.hint!({ id: 22, scene: "keypoint", kind: "due", title: "자료 금요일까지", due: null, time: null, showMs: 20_000 });
-    await run(b, 3000);
-    expect(visible(b).mid).not.toContain("자료 금요일까지");
-    await run(b, 3600);
-    expect(visible(b).mid).toContain("자료 금요일까지");
-    clearInterval(talk);
-  });
-
-  it("OTTO 를 불러 받은 답(scene \"otto\" — core U14b 이름)은 말하는 중에도 바로 뜬다", async () => {
-    const b = await ready();
-    let k = 0;
-    const talk = setInterval(() => caption(302, `말하는 중 ${k++}`, false), 200);
-    await run(b, 1000);
-    h.link.hooks.hint!({ id: 23, scene: "otto", kind: "answer", title: "내일 오전은 비어 있어요", due: null, time: null, showMs: 20_000 });
-    await run(b, 600);
-    expect(visible(b).mid).toContain("내일 오전은 비어 있어요");
-    clearInterval(talk);
-  });
-
-  it("누름은 힌트를 꺼내지 않고(stash.next 없음 — 0.4.5) 배터리 뒤 「·N」도 없다", async () => {
+describe("누름(0.4.5~)", { timeout: 60_000 }, () => {
+  it("누름은 아무것도 꺼내지 않고(stash.next 없음 — 0.4.5) 배터리 뒤 「·N」도 없다", async () => {
     const b = await ready();
     click();
     await run(b, 1000);
@@ -1043,7 +954,7 @@ describe("K10 글라스 호출", { timeout: 60_000 }, () => {
     click();
     caption(1, "Where is the station?", true, "en");
     caption(2, "저기 오른쪽이에요", false);
-    h.link.hooks.hint!({ id: 5, scene: "curious", kind: "answer", title: "답", due: null, time: null, showMs: 3000 });
+    h.link.hooks.recap!(["답"]);
     await run(b, 4000);
     device({ connectType: "disconnected" });
     await run(b, 1000, false);
@@ -1227,7 +1138,7 @@ describe("폰 마이크로 듣기(0.5.1)", { timeout: 60_000 }, () => {
 });
 
 describe("P3 설정 시트 ↔ core(0.3.0)", { timeout: 60_000 }, () => {
-  const SETTINGS = { screenSec: 10, screenAlways: false, hints: { glasses: true, intervalMin: 0, showSec: 10 } };
+  const SETTINGS = { screenSec: 10, screenAlways: false };
 
   it("core 가 settings 를 보내면 화면에 넘기고, 시트에서 바꾸면 바꾼 칸만 settings.set — 바로 그린다", async () => {
     await ready();
@@ -1235,19 +1146,13 @@ describe("P3 설정 시트 ↔ core(0.3.0)", { timeout: 60_000 }, () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(h.view.settings).toEqual(SETTINGS);
     h.settingsChange({ screenSec: 20 });
-    h.settingsChange({ hints: { intervalMin: 5 } });
     h.settingsChange({ screenAlways: true });
-    h.settingsChange({ hints: { glasses: false } });
-    h.settingsChange({ hints: { showSec: 15 } });
     const sets = h.link.sent.filter((m) => (m as { t?: string }).t === "settings.set");
     expect(sets).toEqual([
       { t: "settings.set", screenSec: 20 },
-      { t: "settings.set", hints: { intervalMin: 5 } },
       { t: "settings.set", screenAlways: true },
-      { t: "settings.set", hints: { glasses: false } },
-      { t: "settings.set", hints: { showSec: 15 } },
     ]);
-    expect(h.view.settings).toEqual({ screenSec: 20, screenAlways: true, hints: { glasses: false, intervalMin: 5, showSec: 15 } });
+    expect(h.view.settings).toEqual({ screenSec: 20, screenAlways: true });
   });
 
   it("core 가 settings 를 안 보내면(옛 core) 화면 설정은 null — 시트에서 바꿔도 아무것도 안 보낸다", async () => {
@@ -1270,20 +1175,16 @@ describe("P3 설정 시트 ↔ core(0.3.0)", { timeout: 60_000 }, () => {
 });
 
 describe("P2 폰 화면에 넘기는 것(0.3.0)", { timeout: 60_000 }, () => {
-  it("일정·힌트(근거)·자막이 화면으로 가고, 안경을 눌러도 담기는 없다", async () => {
+  it("일정·자막이 화면으로 가고, 힌트 목록은 없다", async () => {
     const b = await ready();
     expect(h.view.agenda).toBeNull();
     const items = [{ start: "2026-10-26T10:00:00+09:00", end: "2026-10-26T11:00:00+09:00", title: "주간 회의", allDay: false }];
     h.link.hooks.agenda!(items);
-    h.link.hooks.hint!({ id: 9, scene: "curious", kind: "answer", title: "답", due: null, time: null, head: "찾아봄", detail: "출처 https://example.com/a · 문장" });
     caption(1, "안녕하세요", true, "ko");
     await run(b, 500);
     expect(h.view.agenda).toEqual(items);
-    expect(h.view.hints).toEqual([expect.objectContaining({ id: 9, detail: "출처 https://example.com/a · 문장" })]);
+    expect(h.view).not.toHaveProperty("hints");
     expect((h.view.finals as unknown[]).length).toBe(1);
-    click();
-    await run(b, 500);
-    expect(h.link.sent.some((m) => (m as { t?: string }).t === "hint.accept")).toBe(false);
   });
 
   it("자막 200개까지 화면에 남는다(넘으면 앞부터)", async () => {

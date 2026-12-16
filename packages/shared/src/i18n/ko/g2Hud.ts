@@ -1,19 +1,11 @@
 // 자리 「g2Hud」(g2) 한국어 글 — 원본. 열쇠는 영어 camelCase, 값은 화면에 보이는 글 그대로. 규칙: packages/shared/src/i18n/index.ts·areas.ts, docs/decisions.md O-51 ②-2a.
 // 안경(글라스) 칸 글과 폰 화면(ui.ts) 글. 글라스 칸 글은 폭이 좁다 — en 은 i18n-g2Hud.test 의 폭 검사(pretext)를 넘지 않게.
 export default {
-  // ── 글라스: 요일·날(hint.ts·screen.ts) ──
-  weekdays: "일 월 화 수 목 금 토",
+  // ── 글라스: 요일·날(screen.ts) ──
   weekdaysTop: "日 月 火 水 木 金 土",
   today: "오늘",
   tomorrow: "내일",
   tomorrowFull: "내일",
-  // ── 글라스: 힌트 머리·내용(hint.ts) ──
-  topicCurious: "궁금증 답",
-  topicSchedule: "일정 확인",
-  topicEvent: "일정?",
-  topicTask: "할 일?",
-  topicHint: "힌트",
-  dueBy: "{when}까지",
   // ── 글라스: 연결 한 토막(hud.ts) ──
   connPair: "연결 번호",
   connConnecting: "○ 연결 중",
@@ -44,7 +36,6 @@ export default {
   settings: "설정",
   liveCaptions: "실시간 자막",
   jumpNew: "새 자막 ↓",
-  hints: "힌트",
   agendaTitle: "오늘·내일 일정",
   diag: "진단",
   diagOpen: "펼치기",
@@ -77,14 +68,10 @@ export default {
   updateReady: "새 판 {version} ({sha}) 이 있어요.",
   updateNow: "지금 바꾸기",
   newerBuild: "새 버전 {build} 이 있어요. 개발자 허브에서 새 빌드를 설치하세요.",
-  // ── 폰 화면: 자막·힌트 ──
+  // ── 폰 화면: 자막 ──
   capsEmpty: "말하면 여기에 바로 자막이 나와요.",
   speaker: "화자 {n}",
   refined: "다듬음",
-  hintsEmpty: "OTTO가 띄운 힌트가 여기에 쌓여요.",
-  hideDetail: "근거 접기",
-  showDetail: "근거 보기",
-  noDetail: "근거가 남지 않았어요.",
   // ── 폰 화면: 일정 ──
   soon: "곧",
   inMin: "{m}분 뒤",
@@ -96,22 +83,15 @@ export default {
   nextIn: "다음 · {until}",
   ended: "끝남",
   // ── 폰 화면: 설정 시트 ──
-  noLimit: "제한 없음",
-  perMin: "{count}분에 1개",
   secs: "{n}초",
   oldCore: "OTTO를 새로 고쳐야 설정을 바꿀 수 있어요.",
-  glassesHelp: "안경 조작: 힌트가 보일 때 한 번 누르면 담기, 아니면 한 번 누르면 날짜·시간·연결 줄. 두 번 누르면 앱을 끕니다. 마이크는 앱이 켜져 있는 동안 늘 켜져 있어요.",
+  glassesHelp: "안경 조작: 한 번 누르면 날짜·시간·연결 줄. 두 번 누르면 앱을 끕니다. 마이크는 앱이 켜져 있는 동안 늘 켜져 있어요.",
   notConnected: "OTTO에 연결되면 설정을 바꿀 수 있어요.",
   groupScreen: "안경 화면",
   screenSecName: "누르면 보이는 시간",
   screenSecDesc: "한 번 누르면 날짜·시간·연결 줄이 이만큼",
   screenAlwaysName: "위쪽 줄 늘 켜 두기",
   screenAlwaysDesc: "날짜·시간·비 소식·연결을 계속",
-  groupHints: "힌트",
-  hintGlassesName: "안경에 힌트 띄우기",
-  hintGlassesDesc: "끄면 OTTO 웹 기록에만 남아요",
-  hintIntervalName: "힌트 빈도",
-  hintShowName: "힌트 보이는 시간",
   offNote: "OTTO와 끊겨 있어요 — 다시 붙으면 바꿀 수 있어요.",
   groupMic: "마이크",
   phoneMicName: "폰 마이크로 듣기",

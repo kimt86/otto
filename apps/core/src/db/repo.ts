@@ -173,57 +173,7 @@ export interface TalkSummary {
   updatedAt: string;
 }
 
-/** 힌트 점수(사용자가 나중에 매김): 잘했다/보통/못했다 */
-export type HintScore = "good" | "ok" | "bad";
-/** 안경 표시 결과: 띄움 / 설정에서 끔(1단계 기록 포함) / 안경 연결 없음 / 늦어서 안 띄움 */
-export type HintShown = "glasses" | "off" | "offline" | "late";
-
-/**
- * 힌트 기록 한 줄(실시간 비서 — 1단계 "들은 제안" 표를 넓힘, DB v11). 띄운 힌트·정리한 것이 장면 종류(scene)와 함께 남는다.
- * 저장은 판단 결과(종류·제목·날짜·확신도)·인용 1문장·시각·안경 표시 결과·점수뿐 — 앞뒤 문맥은 담지 않는다.
- */
-export interface ListenSuggestion {
-  id: number;
-  /** 장면 종류: commitment(약속·기한). 뒤에 대화 끝 정리·일정 전 귀띔 등 */
-  scene: string;
-  deviceId: string;
-  /** 대화가 없는 장면(일정 귀띔)은 null */
-  conversationId: number | null;
-  segmentId: number | null;
-  /** 장면 안의 종류(commitment: task·event) */
-  kind: string;
-  title: string;
-  /** YYYY-MM-DD(한국 날짜), 모르면 null */
-  due: string | null;
-  /** HH:MM */
-  dueTime: string | null;
-  confidence: number | null;
-  /** 근거 한 문장(받아쓴 글 그대로) */
-  quote: string;
-  /** 걸린 1차 규칙(v1:deadline+promise) */
-  rule: string;
-  /** 걸린 문장이 끝난 녹음 시각 */
-  saidAt: string;
-  createdAt: string;
-  /** 말 끝 → 판단(ms) */
-  lagMs: number | null;
-  shown: HintShown | null;
-  /** 안경에 보낸 시각 */
-  shownAt: string | null;
-  /** 안경에서 눌러 담은 시각 */
-  acceptedAt: string | null;
-  score: HintScore | null;
-  scoredAt: string | null;
-}
-
-/** 집계용 한 줄(글 없음) */
-export interface HintMark {
-  scene: string;
-  createdAt: string;
-  score: HintScore | null;
-  shown: HintShown | null;
-  accepted: boolean;
-}
+// 옛 힌트 기록 표 listen_suggestions(DB v11)는 남아 있지만 2026-12-17 부터 읽고 쓰지 않는다(힌트 전부 없앰 — 표를 지우려면 따로 마이그레이션).
 
 export type ExecStatus = "running" | "succeeded" | "failed";
 export type ApprovalSource = "agent" | "cc" | "ingest";
@@ -1320,99 +1270,6 @@ export class Repo {
     ).map(toSegment);
   }
 
-  // ── 힌트 기록(실시간 비서, 1단계 "들은 제안" 표) ─────────────────────────────
-
-  addSuggestion(s: Omit<ListenSuggestion, "id" | "shown" | "shownAt" | "acceptedAt" | "score" | "scoredAt">): ListenSuggestion {
-    const r = this.db
-      .prepare(
-        `INSERT INTO listen_suggestions (scene, device_id, conversation_id, segment_id, kind, title, due, due_time, confidence, quote, rule, said_at, created_at, lag_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-      )
-      .get(
-        s.scene,
-        s.deviceId,
-        s.conversationId,
-        s.segmentId,
-        s.kind,
-        s.title,
-        s.due,
-        s.dueTime,
-        s.confidence,
-        s.quote,
-        s.rule,
-        s.saidAt,
-        s.createdAt,
-        s.lagMs,
-      ) as Row;
-    return toSuggestion(r);
-  }
-
-  getSuggestion(id: number): ListenSuggestion | null {
-    const r = this.db.prepare("SELECT * FROM listen_suggestions WHERE id = ?").get(id) as Row | undefined;
-    return r ? toSuggestion(r) : null;
-  }
-
-  /** 최근 것 먼저. score "none" 은 점수 안 매긴 것만 */
-  listSuggestions(o: { limit?: number; score?: HintScore | "none"; scene?: string } = {}): ListenSuggestion[] {
-    const where: string[] = [];
-    const args: (string | number)[] = [];
-    if (o.score === "none") where.push("score IS NULL");
-    else if (o.score) (where.push("score = ?"), args.push(o.score));
-    if (o.scene) (where.push("scene = ?"), args.push(o.scene));
-    const sql = `SELECT * FROM listen_suggestions ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC, id DESC LIMIT ?`;
-    return (this.db.prepare(sql).all(...args, o.limit ?? 300) as Row[]).map(toSuggestion);
-  }
-
-  /** 이 기기의 마지막 판단 */
-  lastSuggestion(deviceId: string): ListenSuggestion | null {
-    const r = this.db.prepare("SELECT * FROM listen_suggestions WHERE device_id = ? ORDER BY created_at DESC, id DESC LIMIT 1").get(deviceId) as Row | undefined;
-    return r ? toSuggestion(r) : null;
-  }
-
-  /** 안경 표시 결과 */
-  markSuggestionShown(id: number, shown: HintShown, at: string | null): void {
-    this.db.prepare("UPDATE listen_suggestions SET shown = ?, shown_at = ? WHERE id = ?").run(shown, at, id);
-  }
-
-  /** 안경에서 눌러 담음 — 그 기기에 띄운 것이고 since 뒤에 띄웠을 때만(한 번만) */
-  acceptSuggestion(id: number, deviceId: string, at: string, since: string): boolean {
-    return (
-      this.db
-        .prepare("UPDATE listen_suggestions SET accepted_at = ? WHERE id = ? AND device_id = ? AND shown = 'glasses' AND shown_at >= ? AND accepted_at IS NULL")
-        .run(at, id, deviceId, since).changes === 1
-    );
-  }
-
-  /** 여러 개에 같은 점수(null 이면 지움) — 바뀐 수 */
-  scoreSuggestions(ids: number[], score: HintScore | null, at: string): number {
-    if (!ids.length) return 0;
-    const q = this.db.prepare("UPDATE listen_suggestions SET score = ?, scored_at = ? WHERE id = ?");
-    this.db.exec("BEGIN");
-    try {
-      let n = 0;
-      for (const id of ids) n += Number(q.run(score, score ? at : null, id).changes);
-      this.db.exec("COMMIT");
-      return n;
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
-    }
-  }
-
-  /** 남아 있는 기록의 집계용 줄(글 없음) */
-  suggestionMarks(scene?: string): HintMark[] {
-    const rows = (
-      scene
-        ? this.db.prepare("SELECT scene, created_at, score, shown, accepted_at FROM listen_suggestions WHERE scene = ?").all(scene)
-        : this.db.prepare("SELECT scene, created_at, score, shown, accepted_at FROM listen_suggestions").all()
-    ) as Row[];
-    return rows.map(toMark);
-  }
-
-  /**
-   * 지울 때가 된 기록을 지운다 — 지운 것의 집계용 줄을 돌려준다(기간별 셈을 이어 가려고).
-   * 점수도 없고 담지도 않은 것은 bareBefore 전, 점수를 매겼거나 담은 것은 keptBefore 전에 생겼으면.
-   */
   addLocations(deviceId: string, points: LocationPoint[]): void {
     const st = this.db.prepare("INSERT INTO listen_locations (device_id, at, lat, lon, acc, speed) VALUES (?, ?, ?, ?, ?, ?)");
     this.db.exec("BEGIN");
@@ -1511,21 +1368,6 @@ export class Repo {
     return Number(this.db.prepare("DELETE FROM listen_songs WHERE at < ?").run(before).changes);
   }
 
-  deleteStaleSuggestions(bareBefore: string, keptBefore: string): HintMark[] {
-    this.db.exec("BEGIN");
-    try {
-      const where =
-        "FROM listen_suggestions WHERE (score IS NULL AND accepted_at IS NULL AND created_at < ?) OR ((score IS NOT NULL OR accepted_at IS NOT NULL) AND created_at < ?)";
-      const rows = this.db.prepare(`SELECT scene, created_at, score, shown, accepted_at ${where}`).all(bareBefore, keptBefore) as Row[];
-      this.db.prepare(`DELETE ${where}`).run(bareBefore, keptBefore);
-      this.db.exec("COMMIT");
-      return rows.map(toMark);
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
-    }
-  }
-
   // ── 한눈에 대화 묶음 요약 캐시 ─────────────────
 
   getTalkSummary(firstConversationId: number): TalkSummary | null {
@@ -1606,14 +1448,6 @@ export class Repo {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM listen_conversations WHERE decision = 'discard' AND started_at >= ? AND started_at < ?").get(from, to) as { n: number }).n;
   }
 
-  /** 이 대화들에서 나온 힌트 기록(오래된 것부터) */
-  suggestionsForConversations(ids: number[]): ListenSuggestion[] {
-    if (ids.length === 0) return [];
-    return (
-      this.db.prepare(`SELECT * FROM listen_suggestions WHERE conversation_id IN (${ids.map(() => "?").join(",")}) ORDER BY said_at, id`).all(...ids) as Row[]
-    ).map(toSuggestion);
-  }
-
   /** 묶음이 끝난 시각이 before 보다 앞인 요약을 지운다 — 지운 수 */
   deleteTalkSummariesBefore(before: string): number {
     return Number(this.db.prepare("DELETE FROM listen_talk_summaries WHERE ended_at < ?").run(before).changes);
@@ -1647,42 +1481,6 @@ function toConversation(r: Row): ListenConversation {
     decisionReason: (r.decision_reason as string | null) ?? null,
     decidedAt: (r.decided_at as string | null) ?? null,
     label: (r.label as ListenConversation["label"]) ?? null,
-  };
-}
-
-function toSuggestion(r: Row): ListenSuggestion {
-  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-  return {
-    id: Number(r.id),
-    scene: r.scene as string,
-    deviceId: r.device_id as string,
-    conversationId: num(r.conversation_id),
-    segmentId: num(r.segment_id),
-    kind: r.kind as string,
-    title: r.title as string,
-    due: (r.due as string | null) ?? null,
-    dueTime: (r.due_time as string | null) ?? null,
-    confidence: num(r.confidence),
-    quote: r.quote as string,
-    rule: r.rule as string,
-    saidAt: r.said_at as string,
-    createdAt: r.created_at as string,
-    lagMs: num(r.lag_ms),
-    shown: (r.shown as HintShown | null) ?? null,
-    shownAt: (r.shown_at as string | null) ?? null,
-    acceptedAt: (r.accepted_at as string | null) ?? null,
-    score: (r.score as HintScore | null) ?? null,
-    scoredAt: (r.scored_at as string | null) ?? null,
-  };
-}
-
-function toMark(r: Row): HintMark {
-  return {
-    scene: r.scene as string,
-    createdAt: r.created_at as string,
-    score: (r.score as HintScore | null) ?? null,
-    shown: (r.shown as HintShown | null) ?? null,
-    accepted: r.accepted_at !== null && r.accepted_at !== undefined,
   };
 }
 

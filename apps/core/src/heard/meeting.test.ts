@@ -236,7 +236,6 @@ describe("기본은 일상 — 회의록 생성 함수가 안 불린다", () => 
       latestBuildFile: path.join(dir, "g2-version.json"),
       ask: async (_s, p) => (asked.push(p), "{}"),
       notesAsk: async (_s, p) => (asked.push(`notes:${p}`), "{}"),
-      hintScenes: [],
       situation: false,
       recap: false,
       replyPhrases: false,

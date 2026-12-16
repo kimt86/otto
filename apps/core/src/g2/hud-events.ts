@@ -7,7 +7,7 @@ import { byStart, recordItemsIn, startMs } from "../records/calendar-items.ts";
 /**
  * HudService events 입구. 서비스는 부를 때마다 찾는다(g2 모듈이 google·records 보다 먼저 등록돼 setup 에서 못 잡는다).
  * 읽을 곳이 하나도 없거나(Google·기록 캘린더 둘 다 없음), Google 이 실패했는데 기록 일정도 없으면 오류를 던진다
- * (HUD 가 「일정 못 받음」으로 두어 일정 확인 힌트가 「비어 있음」을 잘못 말하지 않게 — 전과 같다).
+ * (HUD 가 「일정 못 받음」으로 두어 「비어 있음」을 잘못 말하지 않게 — 전과 같다).
  */
 export function hudEventsSource(services: Services): (timeMin: string, timeMax: string, max: number) => Promise<CalItem[]> {
   return async (timeMin, timeMax, max) => {

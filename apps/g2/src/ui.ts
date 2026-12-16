@@ -1,10 +1,9 @@
 // 폰 화면(0.3.0~, research/2026-10-28-g2-앱-다시/계획.md) — Even 앱 안에서 플러그인을 열면 보이는 화면.
-// 회의 때 폰을 옆에 켜 두고 보는 화면: 위 한 줄(연결·글라스 배터리·착용) → 실시간 자막 → 힌트 카드 → 오늘·내일 일정, 맨 아래 진단(접힘).
+// 회의 때 폰을 옆에 켜 두고 보는 화면: 위 한 줄(연결·글라스 배터리·착용) → 실시간 자막 → 오늘·내일 일정, 맨 아래 진단(접힘).
 // 설정은 톱니 → 시트(core 값을 받아 그리고, 바꾸면 settings.set). 마이크 단추·자동 끔 스위치는 없다(2026-10-28 사용자 「마이크 멈춤 완전히 없앰」).
-// 칸마다 그릴 글(HTML)을 만들어 지난번과 다를 때만 바꾼다 — 자막 스크롤·힌트 펼침·진단 접힘·시트 고르기가 다시 그리기에 깨지지 않게.
+// 칸마다 그릴 글(HTML)을 만들어 지난번과 다를 때만 바꾼다 — 자막 스크롤·진단 접힘·시트 고르기가 다시 그리기에 깨지지 않게.
 // 글 만들기는 순수 함수(이 파일 아래쪽)라 ui.test.ts 가 DOM 없이 본다.
 import { localDay, ownerTimeZone, zonedMs } from "@otto/shared/tz";
-import { hintContent, hintTopic, type Hint } from "./hint.ts";
 import { language, t } from "./i18n.ts";
 import type { AgendaItem, Caption, G2Build, G2Settings, G2SettingsPatch, LinkState } from "./link.ts";
 import type { LocStatus } from "./location.ts";
@@ -12,8 +11,6 @@ import type { LocStatus } from "./location.ts";
 /** 자막 한 줄. ko: 한국어 번역(0.3.6~ — main 이 외국어 말에만 붙여 넘긴다) */
 export type Line = Caption & { refined?: boolean; ko?: string };
 
-/** 폰 화면에 쌓는 힌트(받은 시각·안경에서 담았나) */
-export type ShownHint = Hint & { at: number };
 
 export type WakeState = "on" | "off" | "unsupported" | "error";
 
@@ -49,7 +46,6 @@ export interface View {
   versionNote?: string;
   /** 서버에 지금 도는 것보다 새 판이 있음(0.4.7~ update.ts) — 없으면 null·생략 */
   update?: { version: string; sha: string } | null;
-  hints: ShownHint[];
   /** 오늘·내일 일정 — null 이면 core 가 안 보냄(옛 core: 칸을 숨긴다) */
   agenda: AgendaItem[] | null;
   /** 지금 상황 한 줄(0.3.7~, 없거나 오래되면 null) */
@@ -70,8 +66,6 @@ let root: HTMLElement | null = null;
 const el: Record<string, HTMLElement> = {};
 /** 칸마다 마지막으로 그린 글 — 같으면 건드리지 않는다 */
 const drawn = new Map<string, string>();
-/** 펼친 힌트 id */
-const openHints = new Set<number>();
 let lastView: View | null = null;
 let sheetOpen = false;
 
@@ -101,7 +95,6 @@ export function mountUi(): void {
           <button type="button" class="jump" data-act="jump" data-i18n="jumpNew" hidden>${t("g2Hud.jumpNew")}</button>
         </section>
         <div class="side">
-          <section class="sec" id="hints-sec" data-i18n-label="hints" aria-label="${t("g2Hud.hints")}"></section>
           <section class="sec" id="agenda-sec" data-i18n-label="agendaTitle" aria-label="${t("g2Hud.agendaTitle")}"></section>
           <details class="diag" id="diag">
             <summary data-i18n="diag">${t("g2Hud.diag")}</summary>
@@ -125,7 +118,7 @@ export function mountUi(): void {
       </div>
     </div>`;
   root = app;
-  for (const id of ["status", "notice", "situation", "caps", "hints-sec", "agenda-sec", "diag", "diag-body", "sheet", "sheet-body"]) el[id] = app.querySelector<HTMLElement>(`#${id}`)!;
+  for (const id of ["status", "notice", "situation", "caps", "agenda-sec", "diag", "diag-body", "sheet", "sheet-body"]) el[id] = app.querySelector<HTMLElement>(`#${id}`)!;
   el.jump = app.querySelector<HTMLElement>(".jump")!;
 
   app.addEventListener("click", (e) => {
@@ -137,15 +130,6 @@ export function mountUi(): void {
     else if (act === "jump") {
       el.caps!.scrollTop = el.caps!.scrollHeight;
       el.jump!.hidden = true;
-    }
-    // 힌트 카드: 누르면 근거·출처 펼침/접음(링크를 누른 것은 빼고)
-    const btn = t.closest<HTMLElement>(".hint__btn");
-    const card = btn?.closest<HTMLElement>("[data-hint]");
-    if (card) {
-      const id = Number(card.dataset.hint);
-      if (openHints.has(id)) openHints.delete(id);
-      else openHints.add(id);
-      if (lastView) render(lastView);
     }
   });
   app.addEventListener("change", (e) => {
@@ -222,9 +206,6 @@ export function patchOf(key: string, v: number | boolean): G2SettingsPatch | nul
   const inRange = (n: unknown, lo: number, hi: number): n is number => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
   if (key === "screenSec") return inRange(v, 3, 60) ? { screenSec: v } : null;
   if (key === "screenAlways") return typeof v === "boolean" ? { screenAlways: v } : null;
-  if (key === "glasses") return typeof v === "boolean" ? { hints: { glasses: v } } : null;
-  if (key === "intervalMin") return inRange(v, 0, 60) ? { hints: { intervalMin: v } } : null;
-  if (key === "showSec") return inRange(v, 3, 60) ? { hints: { showSec: v } } : null;
   return null;
 }
 
@@ -234,7 +215,6 @@ export function applyPatch(s: G2Settings, p: G2SettingsPatch): G2Settings {
     ...s,
     screenSec: p.screenSec ?? s.screenSec,
     screenAlways: p.screenAlways ?? s.screenAlways,
-    hints: { ...s.hints, ...p.hints },
     ...(p.langs ? { langs: p.langs } : {}),
   };
 }
@@ -276,7 +256,6 @@ export function render(v: View): void {
     else el.jump!.hidden = false;
   }
 
-  put("hints-sec", hintsHtml(v.hints, openHints, v.now));
   const agenda = agendaHtml(v.agenda, v.now);
   el["agenda-sec"]!.hidden = agenda === "";
   put("agenda-sec", agenda);
@@ -376,40 +355,6 @@ export function capsHtml(finals: readonly Line[], partial: Line | null): string 
   return out.join("");
 }
 
-/** 글 속 주소를 누를 수 있는 링크로(http·https 만) */
-export function linkify(text: string): string {
-  const re = /https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]」』]/g;
-  let out = "";
-  let i = 0;
-  for (const m of text.matchAll(re)) {
-    out += esc(text.slice(i, m.index));
-    const url = m[0];
-    out += `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url.replace(/^https?:\/\//, ""))}</a>`;
-    i = m.index + url.length;
-  }
-  return out + esc(text.slice(i));
-}
-
-/** 힌트 카드: 새 것이 위. 누르면 근거·출처가 펼쳐진다 */
-export function hintsHtml(hints: readonly ShownHint[], open: ReadonlySet<number>, now: number): string {
-  const head = `<h2 class="sec__title">${t("g2Hud.hints")}</h2>`;
-  if (!hints.length) return `${head}<p class="empty">${t("g2Hud.hintsEmpty")}</p>`;
-  const cards = [...hints].reverse().map((h, i) => {
-    const isOpen = open.has(h.id);
-    const fresh = i === 0 && now - h.at < (h.showMs ?? 10_000);
-    return `<article class="hint${fresh ? " hint--fresh" : ""}" data-hint="${h.id}">
-        <button type="button" class="hint__btn" aria-expanded="${isOpen}">
-          <span class="hint__head">${esc(hintTopic(h))}</span>
-          <time class="hint__at">${hm(h.at)}</time>
-          <span class="hint__body">${esc(hintContent(h))}</span>
-          <span class="hint__more" aria-hidden="true">${isOpen ? t("g2Hud.hideDetail") : t("g2Hud.showDetail")}</span>
-        </button>
-        ${isOpen ? `<div class="hint__detail">${h.detail ? `<p>${linkify(h.detail)}</p>` : `<p class="muted">${t("g2Hud.noDetail")}</p>`}</div>` : ""}
-      </article>`;
-  });
-  return head + cards.join("");
-}
-
 const kstDay = (ms: number) => localDay(ms);
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 /** 일정 시각(ms) — 날짜만 온 것은 주인 시간대 0시 */
@@ -473,10 +418,8 @@ export function agendaHtml(items: readonly AgendaItem[] | null, now: number): st
   return head + group("today", t("g2Hud.today")) + group("tomorrow", t("g2Hud.tomorrowFull"));
 }
 
-const INTERVALS = [0, 1, 2, 3, 5, 10, 15, 30, 60];
 const SECS = [3, 5, 8, 10, 15, 20, 30, 45, 60];
 const secs = (n: number) => t("g2Hud.secs", { n });
-const intervalText = (m: number) => (m <= 0 ? t("g2Hud.noLimit") : t("g2Hud.perMin", { count: m }));
 function select(key: string, value: number, choices: number[], text: (n: number) => string, disabled: boolean): string {
   const all = choices.includes(value) ? choices : [...choices, value].sort((a, b) => a - b);
   return `<select data-set="${key}" id="set-${key}"${disabled ? " disabled" : ""}>${all.map((n) => `<option value="${n}"${n === value ? " selected" : ""}>${esc(text(n))}</option>`).join("")}</select>`;
@@ -499,10 +442,6 @@ export function sheetHtml(s: G2Settings | null, ready: boolean, phoneMic = false
     <h3 class="group">${t("g2Hud.groupScreen")}</h3>
     ${row("screenSec", t("g2Hud.screenSecName"), t("g2Hud.screenSecDesc"), select("screenSec", s.screenSec, SECS, secs, off))}
     ${row("screenAlways", t("g2Hud.screenAlwaysName"), t("g2Hud.screenAlwaysDesc"), toggle("screenAlways", s.screenAlways, off))}
-    <h3 class="group">${t("g2Hud.groupHints")}</h3>
-    ${row("glasses", t("g2Hud.hintGlassesName"), t("g2Hud.hintGlassesDesc"), toggle("glasses", s.hints.glasses, off))}
-    ${row("intervalMin", t("g2Hud.hintIntervalName"), "", select("intervalMin", s.hints.intervalMin, INTERVALS, intervalText, off))}
-    ${row("showSec", t("g2Hud.hintShowName"), "", select("showSec", s.hints.showSec, SECS, secs, off))}
     ${langsHtml(s, off)}
     ${mic}
     ${off ? `<p class="sheet__note">${t("g2Hud.offNote")}</p>` : ""}
@@ -570,7 +509,7 @@ export function diagHtml(v: View): string {
 const GEAR = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
 
 // 색은 OTTO 웹 어두운 토큰(apps/web/src/styles.css)과 같게 — 안경과 함께 쓰는 화면이라 어두운 바탕만.
-// 스위치(.switch): 눌림 칸은 56×44, 그림은 가운데 52×32. 가로로 돌리면(@media landscape) 자막 왼쪽, 힌트·일정 오른쪽.
+// 스위치(.switch): 눌림 칸은 56×44, 그림은 가운데 52×32. 가로로 돌리면(@media landscape) 자막 왼쪽, 일정 오른쪽.
 // 진단 접기 글(펼치기·접기)은 언어를 따라 diagCss() 가 따로 넣는다.
 const CSS = `
   :root {
@@ -621,17 +560,6 @@ const CSS = `
   .sec__title { margin: 0 0 10px; font-size: 16px; font-weight: 600; color: var(--text-2); }
   .empty { margin: 0; color: var(--text-3); font-size: 16px; }
   .muted { color: var(--text-3); }
-  .hint { margin: 0 0 10px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
-  .hint--fresh { border-color: var(--accent); }
-  .hint__btn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; min-height: 44px; padding: 12px 16px; border: 0; background: transparent; text-align: left; }
-  .hint__btn:active { background: var(--surface-2); }
-  .hint__head { font-size: 14px; font-weight: 600; color: var(--accent-ink); display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .hint__at { font-size: 14px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-  .hint__body { grid-column: 1 / -1; font-size: 17px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
-  .hint__more { grid-column: 1 / -1; font-size: 14px; color: var(--text-3); }
-  .hint__detail { padding: 0 16px 14px; font-size: 16px; color: var(--text-2); word-break: keep-all; overflow-wrap: anywhere; }
-  .hint__detail p { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); line-height: 1.6; }
-  .hint__detail a { color: var(--accent-ink); display: inline-block; min-height: 44px; padding: 10px 0; }
   .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 14px; font-weight: 600; line-height: 1.6; background: var(--accent-soft); color: var(--accent-ink); white-space: nowrap; }
   .tag--now { background: var(--accent); color: #fff; }
   .tag--next { background: var(--amber-soft); color: var(--amber); }

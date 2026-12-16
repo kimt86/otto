@@ -61,7 +61,7 @@ export class SongFinder {
   constructor(deps: {
     repo: Repo;
     recognize: (pcm: Int16Array) => Promise<SongHit | null>;
-    /** 확정해 기록한 곡(안경 힌트로) */
+    /** 확정해 기록한 곡(G2 화면 오른쪽 아래 「가수 - 제목」으로) */
     onSong?: (s: ListenSong) => void;
     now?: () => number;
     log?: (m: string) => void;

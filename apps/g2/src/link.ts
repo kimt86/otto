@@ -2,7 +2,6 @@ import { isLang, type Lang } from "@otto/shared/i18n";
 import { isTimeZone } from "@otto/shared/tz";
 import { mulawEncode } from "@otto/shared/mulaw";
 import { t } from "./i18n.ts";
-import type { Hint } from "./hint.ts";
 // OTTO 서버와의 연결(WebSocket). 연결 번호로 짝을 맺고, 소리 조각을 녹음 시각과 함께 보낸다.
 // 끊기면 다시 붙고(1초 → 30초까지 늘림), 그 사이 소리는 최대 3분까지 모아 뒀다가 다시 붙으면 보낸다.
 // 프레임 모양은 core 의 g2/stream.ts 와 같다: [8바이트 float64 LE 녹음 시작 시각(ms)] + [PCM s16le 16kHz 모노].
@@ -68,14 +67,6 @@ export interface G2Settings {
   screenSec: number;
   /** 위쪽 줄 늘 켜 두기 */
   screenAlways: boolean;
-  hints: {
-    /** 힌트를 안경에 띄우기 */
-    glasses: boolean;
-    /** n분에 하나(0 = 제한 없음, 0~60) */
-    intervalMin: number;
-    /** 힌트 보이는 초(3~60) */
-    showSec: number;
-  };
   /** 들릴 수 있는 언어(0.5.0~, core g2/languages.ts — Soniox 언어 힌트). 옛 core 는 안 보낸다 */
   langs?: string[];
   /** 고를 수 있는 언어 후보(core 가 정함) */
@@ -90,7 +81,6 @@ export interface G2Settings {
 export interface G2SettingsPatch {
   screenSec?: number;
   screenAlways?: boolean;
-  hints?: Partial<G2Settings["hints"]>;
   langs?: string[];
 }
 
@@ -105,11 +95,10 @@ export interface AgendaItem {
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /** settings 메시지 읽기 — 칸이 하나라도 이상하면 null(옛·다른 모양은 버린다) */
-export function parseSettings(m: { screenSec?: unknown; screenAlways?: unknown; hints?: unknown; langs?: unknown; langOptions?: unknown; timeZone?: unknown; language?: unknown }): G2Settings | null {
-  const h = m.hints as { glasses?: unknown; intervalMin?: unknown; showSec?: unknown } | null | undefined;
-  if (!num(m.screenSec) || typeof m.screenAlways !== "boolean" || !h || typeof h !== "object") return null;
-  if (typeof h.glasses !== "boolean" || !num(h.intervalMin) || !num(h.showSec)) return null;
-  const out: G2Settings = { screenSec: m.screenSec, screenAlways: m.screenAlways, hints: { glasses: h.glasses, intervalMin: h.intervalMin, showSec: h.showSec } };
+export function parseSettings(m: { screenSec?: unknown; screenAlways?: unknown; langs?: unknown; langOptions?: unknown; timeZone?: unknown; language?: unknown }): G2Settings | null {
+  // 힌트 설정 칸(hints)은 2026-12-17 없앴다 — 옛 core 가 보내도 무시한다
+  if (!num(m.screenSec) || typeof m.screenAlways !== "boolean") return null;
+  const out: G2Settings = { screenSec: m.screenSec, screenAlways: m.screenAlways };
   // 언어(0.5.0~): 둘 다 모양이 맞을 때만(아니면 그 칸만 없는 것 — 옛 core)
   const opts = Array.isArray(m.langOptions)
     ? (m.langOptions as { code?: unknown; name?: unknown }[])
@@ -163,8 +152,6 @@ export interface LinkHooks {
   hud?(h: unknown): void;
   /** 글라스 화면 배치(옛 플러그인용 — 0.2.0 은 안 쓴다, OTTO가 연결할 때마다 보낸다) */
   layout?(l: unknown): void;
-  /** 실시간 비서 힌트 카드(core g2/suggestions.ts) */
-  hint?(h: Hint): void;
   /** 한 번 눌렀을 때 화면 보이는 초(플러그인 설정 시트 — 연결할 때와 바꿀 때 온다) */
   screen?(litSec: unknown, always: unknown): void;
   /** 플러그인 설정(0.3.0~ — 옛 core 는 안 보낸다) */
@@ -347,16 +334,10 @@ export class MomoLink {
         scene?: unknown;
         kind?: unknown;
         title?: unknown;
-        due?: unknown;
-        time?: unknown;
-        showMs?: unknown;
         litSec?: unknown;
         always?: unknown;
-        head?: unknown;
-        detail?: unknown;
         screenSec?: unknown;
         screenAlways?: unknown;
-        hints?: unknown;
         items?: unknown;
         lines?: unknown;
         by?: unknown;
@@ -387,20 +368,6 @@ export class MomoLink {
           ...(typeof m.stream === "number" ? { stream: m.stream } : {}),
           ...(typeof m.lang === "string" && m.lang ? { lang: m.lang } : {}),
         });
-      else if (m.t === "hint" && typeof m.id === "number" && typeof m.title === "string" && m.title)
-        this.hooks.hint?.({
-          id: m.id,
-          scene: typeof m.scene === "string" ? m.scene : "",
-          kind: typeof m.kind === "string" ? m.kind : "",
-          title: m.title,
-          due: typeof m.due === "string" ? m.due : null,
-          time: typeof m.time === "string" ? m.time : null,
-          ...(typeof m.showMs === "number" ? { showMs: m.showMs } : {}),
-          // 0.2.7~: core 가 정한 머리글(새 장면도 플러그인을 고치지 않고 그린다)
-          ...(typeof m.head === "string" && m.head.trim() ? { head: m.head.trim().slice(0, 20) } : {}),
-          // 0.3.0~: 근거·출처(폰 화면용 — 안경엔 안 쓴다)
-          ...(typeof m.detail === "string" && m.detail.trim() ? { detail: m.detail.trim().slice(0, 2000) } : {}),
-        });
       else if (m.t === "settings") {
         const st = parseSettings(m);
         if (st) this.hooks.settings?.(st);
@@ -409,7 +376,6 @@ export class MomoLink {
         if (items) this.hooks.agenda?.(items);
       } else if (m.t === "situation" && typeof m.text === "string") this.hooks.situation?.(m.text.replace(/\s+/g, " ").trim().slice(0, 60));
       else if (m.t === "song" && typeof m.text === "string") this.hooks.song?.(m.text.replace(/\s+/g, " ").trim().slice(0, 80));
-      // 「stash」(0.3.14~0.4.4 쌓아 둔 힌트 수)는 0.4.5 에 없앰 — core(hint-queue)는 n:0 만 보내고 받아서 버린다
       else if (m.t === "recap" && Array.isArray(m.lines))
         this.hooks.recap?.(
           (m.lines as unknown[])

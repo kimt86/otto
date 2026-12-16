@@ -1,5 +1,5 @@
 // 자리 「coreG2」(core) 한국어 글 — 원본. 열쇠는 영어 camelCase, 값은 화면에 보이는 글 그대로. 규칙: packages/shared/src/i18n/index.ts·areas.ts, docs/decisions.md O-51 ②-2a.
-// 안경 HUD·힌트에 core 가 내는 글, 들은 것(회의록) 글. 모델 지시문·한국어 말 처리(낱말 목록·정규식)는 여기 넣지 않는다(i18n-ignore).
+// G2 HUD·듣는 기기에 core 가 내는 글, 들은 것(회의록) 글. 모델 지시문·한국어 말 처리(낱말 목록·정규식)는 여기 넣지 않는다(i18n-ignore).
 export default {
   // g2/hud.ts — 날씨(WMO 코드)·다음 일정
   weatherClear: "맑음",
@@ -17,63 +17,8 @@ export default {
   weatherUnknown: "날씨",
   untitled: "(제목 없음)",
   moreEvents: "외 {count}건",
-  // 안경 힌트 머리글(주제 줄) — hint-*.ts·suggestions.ts SCENE_HEAD
-  headInfo: "찾아봄",
-  headKeypoint: "요점",
-  headQuestion: "질문 답",
-  headRecall: "지난 이야기",
-  headOtto: "오토",
-  headCurious: "궁금증 답",
-  headSchedule: "일정 확인",
-  headSong: "노래",
-  headPhrase: "영어 답",
-  // 찾아봄 출처 짧은 이름(안경 줄 끝 「 (기억)」)·근거 머리
-  srcMemory: "기억",
-  srcCalendar: "일정",
-  srcMail: "메일",
-  srcDrive: "드라이브",
-  srcWeb: "웹",
-  quoteSource: "출처 {ref} · ",
-  // 지난 이야기 — 기억 줄 머리 「기억: 내용」
-  recallMemory: "기억",
-  // 사람 힌트 근거 머리 「[10/21 할 일] …」
-  personMine: "할 일",
-  personTheirs: "상대 약속",
-  // 일정 확인(g2/schedule.ts) — 「월 10/26 15:00에 14:30 팀 회의 일정이 겹칩니다.」
-  schedDay: "{weekday} {m}/{d}",
-  wdSun: "일",
-  wdMon: "월",
-  wdTue: "화",
-  wdWed: "수",
-  wdThu: "목",
-  wdFri: "금",
-  wdSat: "토",
-  partDawn: "새벽",
-  partMorning: "아침",
-  partAm: "오전",
-  partLunch: "점심",
-  partDay: "낮",
-  partPm: "오후",
-  partEvening: "저녁",
-  partNight: "밤",
-  schedBusy: "{head}에 {list} 일정이 있습니다.",
-  schedOverlap: "{head}에 {list} 일정이 겹칩니다.",
-  schedNone: "{head}에는 일정이 없습니다.",
-  schedFree: "{head} 비어 있습니다.",
-  schedAllDay: "(종일 {list})",
-  schedMore: " 외 {count}",
-  // 마감·떠나기 전 안경 글(deadline.ts·leave.ts)과 근거 머리(웹 힌트 기록)
-  deadlineLine: "{time} 마감 · {what}",
-  leaveLine: "떠나기 전: {text}",
-  quoteKeypoint: "[요점 {id}] {text}",
-  quoteSummary: "[정리 {id}] {text}",
-  // 안경 → OTTO 대화(otto-bridge.ts) — 전용 대화 제목·안경 힌트
-  glassesThread: "안경 대화",
-  ottoAck: "「{text}」 알아보는 중입니다.",
-  ottoSendFail: "못 보냄 · {reason}",
-  ottoBusy: "OTTO 가 앞 일을 하는 중",
-  ottoFail: "OTTO 답 실패 — 웹 「안경 대화」에서 확인",
-  ottoDone: "답했어요 — 웹 「안경 대화」에서 확인",
+  // 「오토야」 → OTTO 대화(otto-bridge.ts) — 전용 대화 제목
+  voiceThread: "음성 대화",
   // 들릴 수 있는 언어(languages.ts — 안경 설정 시트)
   langKo: "한국어",
   langEn: "영어",

@@ -3,7 +3,7 @@
 //     SDK(@modelcontextprotocol/sdk)는 쓰지 않았다: 필요한 것이 initialize·ping·tools/list·tools/call 넷뿐이고 의존성을 늘리지 않으려고.
 //   - 인증: Authorization: Bearer <토큰>(설정 화면에서 만든 것, mcp/tokens.ts). 없거나 틀리면 401 빈 본문. IP 별로 실패가 잦으면 잠시 429.
 //   - 여는 범위(읽기만): 실시간 자막·번역(화자) · 실시간 회의록(g2/live-notes.ts, 「회의록 쓰기」 켬일 때) · 지난 대화 목록·상세.
-//     힌트·안경 띄우기·설정 바꾸기는 열지 않는다.
+//     기기 화면 띄우기·설정 바꾸기는 열지 않는다.
 //   - OTTO 더함(U45): 읽기 도구 todo_list·records_read 는 deps.extra 로 받는다(모듈이 할 일·기록 저장소를 감싸 넘김). 쓰기 도구는 두지 않는다 — 바깥에서 쓰는 길은 열지 않음(open-items).
 //   - 감사 로그 mcp.call: 도구 이름·토큰 이름·결과 개수만(대화 글 없음). live_wait 는 25초마다 불리니 토큰마다 모아 AUDIT_FLUSH_MS 에 한 줄.
 import { DEFAULT_TIME_ZONE, localDay, ownerTimeZone } from "@otto/shared/tz";

@@ -1,4 +1,4 @@
-// 대화 정리(docs/insights.md §7): 묶음 목록(기간·찾기·더 보기)·하루 묶음(날짜 목록·그날 대화 — F1-4)·상세(요약·항목·힌트·원문)·다시 정리.
+// 대화 정리(docs/insights.md §7): 묶음 목록(기간·찾기·더 보기)·하루 묶음(날짜 목록·그날 대화 — F1-4)·상세(요약·항목·원문)·다시 정리.
 // 할 일·약속은 여기서 보내지 않는다 — 후보함(/api/candidates, /api/talks/:id/candidates)에서 넣기·버리기로만 OTTO 할 일이 된다.
 import { Hono } from "hono";
 import type { InsightsService } from "../insights.ts";

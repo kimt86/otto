@@ -123,7 +123,6 @@ function fakeG2(feed: LiveFeed, over: Partial<McpG2> = {}): McpG2 & { notesOn: b
           liveNotes: true,
           conversation: { id: 7, startedAt: conv.startedAt, endedAt: conv.endedAt },
           captions: segs.map((s) => ({ id: -s.id, at: s.startAt, text: s.text, final: true, speaker: s.speaker!, lang: "ko" })),
-          hints: [{ id: 1, scene: "curious", kind: "x", title: "비밀 힌트", quote: "q", due: null, dueTime: null, saidAt: "", createdAt: "", shown: null, shownAt: null }],
           interim: null,
           interimKo: null,
           recap: { lines: ["요점"], at: "" },
@@ -131,7 +130,6 @@ function fakeG2(feed: LiveFeed, over: Partial<McpG2> = {}): McpG2 & { notesOn: b
           phrases: null,
           situation: { text: "상황", at: "" },
           song: "",
-          waits: [],
         },
       ],
     }),
@@ -186,7 +184,6 @@ describe("McpLiveBuffer", () => {
     feed.emit(cap(1, "hello there"));
     expect(b.speakingNow()).toEqual([]);
     feed.emit({ t: "translation", deviceId: "dev-a", id: 1, at: cap(1, "").c.at, ko: "안녕", stage: "quick" });
-    feed.emit({ t: "hint_wait", deviceId: "dev-a", w: { key: "k", scene: "s", kind: "k", title: "힌트", quote: "q", saidAt: "" } });
     feed.emit({ t: "recap", deviceId: "dev-a", lines: ["요점"], at: "" });
     feed.emit({ t: "notes", deviceId: "dev-a", notes: NOTES });
     const r = b.read(c0);
@@ -358,7 +355,7 @@ describe("McpServer /mcp", () => {
     expect(await batch.json()).toEqual([{ jsonrpc: "2.0", id: 1, result: {} }]);
   });
 
-  it("live_status·live_transcript: 힌트·요점·상황은 안 나가고, 자막·화자·커서", async () => {
+  it("live_status·live_transcript: 요점·상황은 안 나가고, 자막·화자·커서", async () => {
     const s = await tool("live_status");
     expect(s.data).toMatchObject({ listening: true, liveNotes: "on", translation: "on", devices: [{ deviceId: "dev-a", source: "glasses", micOn: true, conversation: { id: 7 } }] });
     // 기기 종류는 hello 의 kind(옛 판정은 WEB_MIC_ID 아니면 안경이었다 — 바깥 도구도 안경으로 나갔다)
@@ -368,7 +365,6 @@ describe("McpServer /mcp", () => {
     expect(((await tool("live_transcript")).data.devices as { source: string }[])[0]!.source).toBe("phone-mic");
     devKind = "glasses";
     const t = await tool("live_transcript", { limit: 2 });
-    expect(t.text).not.toContain("비밀 힌트");
     expect(t.text).not.toContain("요점");
     expect(t.text).not.toContain("상황");
     const dev = (t.data.devices as { lines: { text: string; speaker: string }[] }[])[0]!;

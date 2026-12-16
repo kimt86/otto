@@ -1,12 +1,12 @@
-// 대화 정리(docs/insights.md): G2 대화 묶음 목록·찾기·하루 묶음(날짜 목록·그날 대화)·상세(요약·핵심·결정·할 일·질문과 답·안경 힌트).
+// 대화 정리(docs/insights.md): G2 대화 묶음 목록·찾기·하루 묶음(날짜 목록·그날 대화)·상세(요약·핵심·결정·할 일·질문과 답).
 //   - 묶음·요약 캐시는 한눈에(glance.ts groupTalks·TalkSummarizer, listen_talk_summaries)와 같은 것. 한눈에 "최근 회의·대화"는 recent() 를 쓴다.
 //   - 목록 범위는 자막 보관 기한(기본 30일) 안만 — 그보다 앞 묶음의 요약을 다시 만들지 않게.
-//   - 근거 발췌(1문장 60자)는 저장하지 않고 볼 때 원문(listen_segments)에서 읽는다. 힌트 기록(listen_suggestions)은 읽기만.
+//   - 근거 발췌(1문장 60자)는 저장하지 않고 볼 때 원문(listen_segments)에서 읽는다.
 //   - O-59: 카드마다 마이크 출처(source), 목록에 버린 소리 수(discarded), 상세에 구간 소제목·알게 된 것·화자 이름·앞뒤 대화,
 //     화자 이름 붙이기(listen_speaker_names), 주간 막대(week — 정리를 부르지 않고 저장된 제목만).
 //   - 할 일·약속은 여기서 어디로도 보내지 않는다. 정리가 저장되면 후보함 모듈(modules/candidates.ts)이 후보로 넣고, 넣기·버리기로만 OTTO 할 일이 된다(O-07·frame 「나오자마자 후보함」, F1-4).
 import { zonedMs } from "@otto/shared/tz";
-import type { ListenSegment, ListenSuggestion, Repo } from "./db/repo.ts";
+import type { ListenSegment, Repo } from "./db/repo.ts";
 import type { VoiceBook } from "./g2/voice-id.ts";
 import { groupTalks, kstDate, TALK_WINDOW_MS, TALKS_SHOWN, type GlanceTalk, type SummaryState, type TalkGroup, type TalkSummarizer } from "./heard/day-view.ts";
 import { findLeaks, insightsText, type InsightItem, type QaItem, type TodoItem } from "./talk-insights.ts";
@@ -42,12 +42,11 @@ export interface InsightCounts {
   decisions: number;
   todos: number;
   questions: number;
-  hints: number;
 }
 
 /** 목록·한눈에 카드 한 장 */
 export interface InsightTalk extends GlanceTalk {
-  /** 항목 수(아직 정리 전이면 null), hints 는 안경 힌트 기록 수 */
+  /** 항목 수(아직 정리 전이면 null) */
   counts: InsightCounts | null;
   /** 찾기가 원문에서 걸렸을 때 그 문장 둘레(화면에만) */
   match?: { at: string; text: string };
@@ -113,21 +112,6 @@ export interface ResolvedQa extends Omit<QaItem, "refs" | "answerRefs"> {
   answerRefs: InsightRef[];
 }
 
-export interface InsightHint {
-  id: number;
-  scene: string;
-  kind: string;
-  title: string;
-  due: string | null;
-  dueTime: string | null;
-  /** 근거 한 문장(힌트 기록의 인용, 60자) */
-  quote: string;
-  saidAt: string;
-  shown: ListenSuggestion["shown"];
-  accepted: boolean;
-  segmentId: number | null;
-}
-
 /** 구간 소제목(O-59) — at 은 첫 근거 문장 시각 */
 export interface ResolvedSection {
   title: string;
@@ -181,7 +165,6 @@ export interface InsightDetail extends InsightTalk {
   /** 앞(이른) 대화·뒤(늦은) 대화 — 보관 기한 안 */
   prev: TalkNeighbour | null;
   next: TalkNeighbour | null;
-  hints: InsightHint[];
   /** 종류별 칸(정리 v2 record — 회의면 주제·사람·정한 것·다음). 들은 것 대화 지면의 「회의록」. 없으면 null */
   record?: Record<string, string | string[]> | null;
   /** 어디서·어떤 상황 한 줄(정리 v2 scene). 없으면 null */
@@ -309,7 +292,7 @@ export class InsightsService {
     return { date, talks: this.cards(page), prev, next };
   }
 
-  /** 상세: 묶음 하나(첫 대화 번호) + 정리 항목(근거 발췌) + 안경 힌트 + 원문. 없으면 null. 항목이 없으면 뒤에서 부른다 */
+  /** 상세: 묶음 하나(첫 대화 번호) + 정리 항목(근거 발췌) + 원문. 없으면 null. 항목이 없으면 뒤에서 부른다 */
   detail(id: number): InsightDetail | null {
     const g = this.group(id);
     if (!g) return null;
@@ -331,13 +314,12 @@ export class InsightsService {
         return s ? [{ id: s.id, at: s.startAt, text: clip(s.text) }] : [];
       });
     const ins = v.insights;
-    const hints = this.s.repo.suggestionsForConversations(g.conversationIds);
     // 앞뒤 대화: 보관 기한 안 묶음(새 것부터)에서 이 묶음의 이웃
     const all = this.kept(this.now());
     const at = all.findIndex((x) => x.id === g.id);
     const near = (x: TalkGroup | undefined): TalkNeighbour | null => (x ? { id: x.id, title: this.s.summarizer.view(x).insights?.title?.trim() || null, startedAt: x.startedAt } : null);
     return {
-      ...this.card(g, v, hints.length),
+      ...this.card(g, v),
       insightsState: v.insightsState,
       retryAt: v.retryAt,
       canRetry: this.s.summarizer.canRetry(g, v),
@@ -358,19 +340,6 @@ export class InsightsService {
       next: at > 0 ? near(all[at - 1]) : null,
       record: ins?.record ?? null,
       scene: ins?.scene ?? null,
-      hints: hints.map((h) => ({
-        id: h.id,
-        scene: h.scene,
-        kind: h.kind,
-        title: h.title,
-        due: h.due,
-        dueTime: h.dueTime,
-        quote: clip(h.quote),
-        saidAt: h.saidAt,
-        shown: h.shown,
-        accepted: h.acceptedAt !== null,
-        segmentId: h.segmentId,
-      })),
       items: segsByConv.map(({ cid, segs: ss }) => {
         const cv = convs.get(cid);
         return {
@@ -553,18 +522,15 @@ export class InsightsService {
   }
 
   private cards(gs: TalkGroup[]): InsightTalk[] {
-    const hints = this.s.repo.suggestionsForConversations(gs.flatMap((g) => g.conversationIds));
-    const byConv = new Map<number, number>();
-    for (const h of hints) if (h.conversationId !== null) byConv.set(h.conversationId, (byConv.get(h.conversationId) ?? 0) + 1);
     return gs.map((g) => {
-      const c = this.card(g, this.s.summarizer.view(g), g.conversationIds.reduce((n, id) => n + (byConv.get(id) ?? 0), 0));
+      const c = this.card(g, this.s.summarizer.view(g));
       if (c.summary || c.title) return c;
       const seg = g.conversationIds.length ? this.s.repo.listSegments(g.conversationIds[0]!).find((x) => x.text.trim()) : undefined;
       return { ...c, first: seg ? clip(seg.text.trim()) : null };
     });
   }
 
-  private card(g: TalkGroup, v: ReturnType<TalkSummarizer["view"]>, hints: number): InsightTalk {
+  private card(g: TalkGroup, v: ReturnType<TalkSummarizer["view"]>): InsightTalk {
     const i = v.insights;
     return {
       id: g.id,
@@ -576,7 +542,7 @@ export class InsightsService {
       conversations: g.conversationIds.length,
       summary: v.summary,
       summaryState: v.summaryState,
-      counts: i || hints ? { points: i?.points.length ?? 0, decisions: i?.decisions.length ?? 0, todos: i?.todos.length ?? 0, questions: i?.questions.length ?? 0, hints } : null,
+      counts: i ? { points: i.points.length, decisions: i.decisions.length, todos: i.todos.length, questions: i.questions.length } : null,
       title: i?.title?.trim() || null,
       kind: i?.kind ?? null,
       source: sourceOf(g.deviceId),

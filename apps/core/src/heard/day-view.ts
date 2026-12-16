@@ -1,5 +1,5 @@
 // 들은 것 하루 보기에 쓰는 함수 모음(대화 묶음·묶음 요약 캐시·날짜).
-// 모모 glance.ts·today.ts 에서 hint-recall(GROUP_GAP_MS)·talk-auto·insights·listen-tools 가 쓰는 부분만 뗀 것이다.
+// 모모 glance.ts·today.ts 에서 talk-auto·insights·listen-tools 가 쓰는 부분만 뗀 것이다.
 // 한눈에 일정·GlanceService·today 는 여기 없다 — glance 는 U35a 에서 다시 짜며 이 파일을 쓴다.
 import type { ListenConversation, Repo } from "../db/repo.ts";
 import { isModelFailureText } from "../agent/model-failure.ts";

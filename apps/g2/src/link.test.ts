@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { BYTES_PER_MS, encodeFrame, MomoLink, type AgendaItem, type G2Settings, type LinkState } from "./link.ts";
-import type { Hint } from "./hint.ts";
 
 class FakeWs {
   static all: FakeWs[] = [];
@@ -145,30 +144,6 @@ describe("OTTO 연결", () => {
     ]);
   });
 
-  it("힌트 카드(hint)를 받아 넘기고, 담기(hint.accept)를 보낸다. 모양이 틀린 힌트는 버린다", () => {
-    FakeWs.all = [];
-    const hints: unknown[] = [];
-    const link = new MomoLink("wss://x", "dev-1234abcd", "tok", { state: () => {}, paired: () => {}, hint: (h) => hints.push(h) }, () => new FakeWs() as never);
-    link.start();
-    const ws = FakeWs.all[0]!;
-    ws.open();
-    ws.recv({ t: "ready" });
-    ws.recv({ t: "hint", id: 7, scene: "commitment", kind: "task", title: "시안 보내기", due: "2026-10-22", time: null, showMs: 8000 });
-    ws.recv({ t: "hint", id: 8, title: "" });
-    ws.recv({ t: "hint", id: "9", title: "x" });
-    // 0.2.7: 머리글(head)도 넘긴다(빈 글·글 아닌 것은 버림)
-    ws.recv({ t: "hint", id: 10, scene: "keypoint", kind: "point", title: "견적 120만원", due: null, time: null, head: "요점" });
-    ws.recv({ t: "hint", id: 11, scene: "keypoint", kind: "point", title: "x", due: null, time: null, head: 3 });
-    expect(hints).toEqual([
-      { id: 7, scene: "commitment", kind: "task", title: "시안 보내기", due: "2026-10-22", time: null, showMs: 8000 },
-      { id: 10, scene: "keypoint", kind: "point", title: "견적 120만원", due: null, time: null, head: "요점" },
-      { id: 11, scene: "keypoint", kind: "point", title: "x", due: null, time: null },
-    ]);
-    link.sendJson({ t: "hint.accept", id: 7 });
-    expect(JSON.parse(ws.sent.at(-1) as string)).toEqual({ t: "hint.accept", id: 7 });
-    link.stop();
-  });
-
   it("못 보낸 소리는 3분까지만 모으고, 넘치면 오래된 것부터 버린다", () => {
     FakeWs.all = [];
     const link = new MomoLink("wss://x", "dev-1234abcd", "tok", { state: () => {}, paired: () => {} }, () => new FakeWs() as never);
@@ -230,15 +205,15 @@ describe("다른 기기로 넘어감(4004 — 소리를 보내는 기기는 한 
   });
 });
 
-describe("0.3.0 새 칸(settings·agenda·hint.detail) — 칸을 골라 넘긴다(NOTES 함정)", () => {
+describe("0.3.0 새 칸(settings·agenda) — 칸을 골라 넘긴다(NOTES 함정)", () => {
   function open() {
     FakeWs.all = [];
-    const got = { settings: [] as G2Settings[], agenda: [] as AgendaItem[][], hints: [] as Hint[] };
+    const got = { settings: [] as G2Settings[], agenda: [] as AgendaItem[][] };
     const link = new MomoLink(
       "wss://x",
       "dev-1234abcd",
       "tok",
-      { state: () => {}, paired: () => {}, settings: (s) => got.settings.push(s), agenda: (a) => got.agenda.push(a), hint: (h) => got.hints.push(h) },
+      { state: () => {}, paired: () => {}, settings: (s) => got.settings.push(s), agenda: (a) => got.agenda.push(a) },
       () => new FakeWs() as never,
     );
     link.start();
@@ -248,19 +223,22 @@ describe("0.3.0 새 칸(settings·agenda·hint.detail) — 칸을 골라 넘긴�
     return { ws, got, link };
   }
 
-  it("settings: 다섯 칸을 넘기고, 모양이 이상하면 버린다", () => {
+  it("settings: 화면 칸을 넘기고, 모양이 이상하면 버린다. 옛 core 의 힌트 칸(hints)은 무시한다(2026-12-17 힌트 없앰)", () => {
     const { ws, got, link } = open();
     ws.recv({ t: "settings", screenSec: 15, screenAlways: true, hints: { glasses: false, intervalMin: 5, showSec: 20 }, extra: 1 });
-    ws.recv({ t: "settings", screenSec: "15", screenAlways: true, hints: { glasses: false, intervalMin: 5, showSec: 20 } });
-    ws.recv({ t: "settings", screenSec: 15, screenAlways: true });
-    ws.recv({ t: "settings", screenSec: 15, screenAlways: true, hints: { glasses: 1, intervalMin: 5, showSec: 20 } });
-    expect(got.settings).toEqual([{ screenSec: 15, screenAlways: true, hints: { glasses: false, intervalMin: 5, showSec: 20 } }]);
+    ws.recv({ t: "settings", screenSec: "15", screenAlways: true });
+    ws.recv({ t: "settings", screenSec: 15, screenAlways: "yes" });
+    ws.recv({ t: "settings", screenSec: 20, screenAlways: false });
+    expect(got.settings).toEqual([
+      { screenSec: 15, screenAlways: true },
+      { screenSec: 20, screenAlways: false },
+    ]);
     link.stop();
   });
 
   it("settings 언어(0.5.0): 후보·고른 것이 맞으면 넘기고(고른 것은 후보 안·후보 차례), 모양이 틀리면 그 칸만 뺀다", () => {
     const { ws, got, link } = open();
-    const base = { t: "settings", screenSec: 15, screenAlways: true, hints: { glasses: false, intervalMin: 5, showSec: 20 } };
+    const base = { t: "settings", screenSec: 15, screenAlways: true };
     const langOptions = [
       { code: "ko", name: "한국어" },
       { code: "en", name: "영어" },
@@ -362,21 +340,10 @@ describe("0.3.0 새 칸(settings·agenda·hint.detail) — 칸을 골라 넘긴�
     link.stop();
   });
 
-  it("hint.detail 을 넘기고, 없거나 빈 글이면 칸이 없다(옛 core)", () => {
-    const { ws, got, link } = open();
-    ws.recv({ t: "hint", id: 1, scene: "curious", kind: "answer", title: "답", due: null, time: null, head: "찾아봄", detail: "출처 https://a.example/x · 문장" });
-    ws.recv({ t: "hint", id: 2, scene: "curious", kind: "answer", title: "답", due: null, time: null });
-    ws.recv({ t: "hint", id: 3, scene: "curious", kind: "answer", title: "답", due: null, time: null, detail: "  " });
-    expect(got.hints[0]!.detail).toBe("출처 https://a.example/x · 문장");
-    expect(got.hints[1]).not.toHaveProperty("detail");
-    expect(got.hints[2]).not.toHaveProperty("detail");
-    link.stop();
-  });
-
   it("settings.set 은 연결됐을 때 그대로 보낸다", () => {
     const { ws, link } = open();
-    link.sendJson({ t: "settings.set", hints: { showSec: 15 } });
-    expect(JSON.parse(ws.sent.at(-1) as string)).toEqual({ t: "settings.set", hints: { showSec: 15 } });
+    link.sendJson({ t: "settings.set", screenSec: 15 });
+    expect(JSON.parse(ws.sent.at(-1) as string)).toEqual({ t: "settings.set", screenSec: 15 });
     link.stop();
   });
 });

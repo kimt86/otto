@@ -6,7 +6,6 @@ import { parseKst } from "../agent/listen-tools.ts";
 import { kstDay as previewDay } from "../agent/preview-answers.ts";
 import { pickRain, weatherUrl } from "../g2/hud.ts";
 import { cutoffDay } from "../g2/retention.ts";
-import { kstDate as suggestDay } from "../g2/suggestions.ts";
 import { TOOLS } from "../mcp/server.ts";
 import { isQuiet, quietEnd } from "../notify/policy.ts";
 import { kstDay as consolidateDay } from "../otto/consolidate.ts";
@@ -28,7 +27,7 @@ describe("서울(기본) — 옛 +9시간 셈과 같은 값", () => {
   it("하루 경계·날짜 글", () => {
     for (const ms of [Date.parse("2026-12-14T14:59:59Z"), Date.parse("2026-12-14T15:00:00Z")]) {
       const old = new Date(ms + KST).toISOString().slice(0, 10);
-      expect([previewDay(ms), suggestDay(ms), consolidateDay(new Date(ms).toISOString())]).toEqual([old, old, old]);
+      expect([previewDay(ms), consolidateDay(new Date(ms).toISOString())]).toEqual([old, old]);
       expect(previewDay(ms, 1)).toBe(new Date(ms + KST + 86_400_000).toISOString().slice(0, 10));
       expect(cutoffDay(ms, 7)).toBe(new Date(ms - 7 * 86_400_000 + KST).toISOString().slice(0, 10));
     }
@@ -70,7 +69,7 @@ describe("America/New_York — 그곳 날짜·시각(서머타임 포함)", () =
   it("하루 경계·날짜 글", () => {
     setOwnerTimeZone("America/New_York");
     const ms = Date.parse("2026-12-15T03:30:00Z"); // 뉴욕 12/14 22:30
-    expect([previewDay(ms), suggestDay(ms), consolidateDay(new Date(ms).toISOString())]).toEqual(["2026-12-14", "2026-12-14", "2026-12-14"]);
+    expect([previewDay(ms), consolidateDay(new Date(ms).toISOString())]).toEqual(["2026-12-14", "2026-12-14"]);
     expect(previewDay(ms, 1)).toBe("2026-12-15");
     expect(parseKst("2026-07-01 09:30")).toBe(Date.parse("2026-07-01T09:30:00-04:00"));
   });

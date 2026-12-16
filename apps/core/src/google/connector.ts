@@ -155,7 +155,7 @@ export class GoogleConnector {
     return t !== undefined && Date.now() - t <= 10 * 60_000;
   }
 
-  /** 읽기 도구만 든 서버(안경 힌트 「찾아봄」 g2/hint-info.ts) — 쓰기 도구는 아예 넣지 않는다 */
+  /** 읽기 도구만 든 서버 — 쓰기 도구는 아예 넣지 않는다 */
   createReadServer(names?: readonly string[]) {
     const reads = this.actions.filter((a) => a.kind === "read" && (!names || names.includes(a.name)));
     return createSdkMcpServer({

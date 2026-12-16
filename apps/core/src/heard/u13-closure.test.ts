@@ -8,7 +8,7 @@ const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FILES = [
   "talk-insights.ts",
   "heard/day-view.ts",
-  ...["hint-command", "hint-info", "hint-keypoint", "hint-person", "hint-question", "hint-recall", "suggestions", "suggest-rules", "curious-rules", "relevance", "relevance-rules", "reply-phrases", "deadline", "live-feed", "schedule"].map((n) => `g2/${n}.ts`),
+  ...["relevance", "relevance-rules", "reply-phrases", "live-feed", "schedule", "wake"].map((n) => `g2/${n}.ts`),
 ];
 const FORBIDDEN = /from\s+["'][^"']*\/(glance|today|hud|service)\.ts["']/;
 
@@ -20,8 +20,9 @@ describe("U13 닫힘", () => {
       expect(/from\s+["'][^"']*\/hud(\.ts)?["']/.test(text), f).toBe(false);
     }
   });
-  it("힌트 명령의 부르는 말은 오토(모모 아님)", async () => {
-    const m = await import("../g2/hint-command.ts");
-    expect(m.commandHead()).toBe("오토");
+  it("부르는 말은 오토(모모 아님)", async () => {
+    const m = await import("../g2/wake.ts");
+    expect(m.commandLike("오토야 일정 알려 줘")?.wake).toBe(true);
+    expect(m.commandLike("모모야 지금 몇 시야")).toBeNull();
   });
 });

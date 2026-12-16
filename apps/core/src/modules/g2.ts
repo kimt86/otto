@@ -1,14 +1,13 @@
-// 안경 서비스 모듈(U14b): 모모 main.ts 의 「G2 …」 조립(g2Env·askG2·HUD·Kakao·음악 찾기·힌트 장면·안경 → OTTO 대화·기한·떠남)과
+// 듣기 서비스 모듈(U14b): 모모 main.ts 의 「G2 …」 조립(g2Env·askG2·HUD·Kakao·음악 찾기·「오토야」 → OTTO 대화)과
 // machine 리스너 /g2/stream·/g2/app/*·/g2/probe.*, web 리스너 /api/g2/* 와 폰 마이크 WebSocket 을 한 모듈로 옮긴 것.
 //
 // - setup: G2Service 를 만들되 타이머는 켜지 않는다(start:false). 받아쓰기 엔진·소리 분류는 asr 모듈("g2.asr")에서, 기억은 agent, 일정은 google.
-//   ctx.services "g2"(G2Service)·"g2.limitNotice"(accounts 모듈이 모델 한도 때 부름)를 내준다. 대화 정리(talks)에 둘레 글을 단다.
-// - routes.web: /api/g2/*(연결 번호 허용·기기·설정·실시간 보기·힌트 기록 …). routes.machine: /g2/app/*(서버 판)·/g2/probe.*.
+//   ctx.services "g2"(G2Service)를 내준다. 대화 정리(talks)에 둘레 글을 단다.
+// - routes.web: /api/g2/*(연결 번호 허용·기기·설정·실시간 보기 …). routes.machine: /g2/app/*(서버 판)·/g2/probe.*.
 // - attach: machine 리스너 upgrade /g2/stream(기기 토큰), web 리스너 upgrade WEB_MIC_PATH(폰 마이크 — 웹 API 가 내준 토큰). 뒤 작업 스위치와 상관없음.
-// - background(OTTO_BACKGROUND 가 켜졌을 때만): G2Service.start()(대화 닫기·HUD·지금 상황·요점·회의록·머문 곳 이름·힌트 기록 지우기),
-//   음악 찾기(소리 분류가 있을 때 — AudD), 기한 다시 알림·떠날 때 챙길 것(1분). 끔이면 소리는 받아 쌓지만 대화가 저절로 닫히지 않는다.
+// - background(OTTO_BACKGROUND 가 켜졌을 때만): G2Service.start()(대화 닫기·HUD·지금 상황·요점·회의록·머문 곳 이름·지난 위치 지우기),
+//   음악 찾기(소리 분류가 있을 때 — AudD). 끔이면 소리는 받아 쌓지만 대화가 저절로 닫히지 않는다.
 // 기기 토큰은 kv g2.devices 에 sha256 해시만(모모와 같은 열쇠·모양 — 이어받으면 안경이 다시 짝 맺지 않는다).
-import { wallClock } from "@otto/shared/tz";
 import path from "node:path";
 import { Hono } from "hono";
 import { askOnce, isLimitError } from "../agent/ask.ts";
@@ -16,23 +15,15 @@ import { modelFor } from "../agent/models.ts";
 import { agentDirs, childEnv } from "../agent/runtime.ts";
 import { g2Routes } from "../api/g2.ts";
 import { g2AppRoutes, g2ProbeRoutes } from "../api/g2-app.ts";
-import { calEvents } from "../calendar-pick.ts";
 import type { CoreCtx, OttoModule } from "../core.ts";
 import { DICTATE_PATH } from "../dictate.ts";
 import { SHELL_WS_PATH } from "@otto/shared/shell-wire";
 import { AudD } from "../g2/audd.ts";
 import { finalWithFallback } from "../g2/captions.ts";
-import { DEADLINE_SCENE, DeadlineReminder } from "../g2/deadline.ts";
-import { commandLike, commandSource, kst, makeAnswerer } from "../g2/hint-command.ts";
-import { GOOGLE_READS, infoSource, makeFinder } from "../g2/hint-info.ts";
-import { keypointSource } from "../g2/hint-keypoint.ts";
-import { personSource } from "../g2/hint-person.ts";
-import { questionSource } from "../g2/hint-question.ts";
-import { recallSource } from "../g2/hint-recall.ts";
-import { HudService, type CalItem } from "../g2/hud.ts";
+import type { ListenSegment } from "../db/repo.ts";
+import { HudService } from "../g2/hud.ts";
 import { hudEventsSource } from "../g2/hud-events.ts";
 import { KakaoLocal } from "../g2/kakao.ts";
-import { LEAVE_SCENE, LeaveWatcher } from "../g2/leave.ts";
 import { G2OttoBridge } from "../g2/otto-bridge.ts";
 import { OmiBridge } from "../g2/omi.ts";
 import { G2Service, WEB_MIC_PATH } from "../g2/service.ts";
@@ -41,20 +32,18 @@ import { VoiceModel } from "../g2/voiceprint.ts";
 import { SongFinder } from "../g2/song.ts";
 import { SonioxStream } from "../g2/soniox.ts";
 import type { SttCallbacks } from "../g2/sonioxline.ts";
-import type { HintSource } from "../g2/suggestions.ts";
 import { ClaudeTranslator, claudeEngines } from "../g2/translate.ts";
+import { commandLike, WakeRouter } from "../g2/wake.ts";
 import { hasBrain } from "../brain/router.ts";
 import { t as tr } from "../i18n.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
-    /** 안경 서비스(소리 받기·짝 맺기·자막·힌트·실시간 보기) — U29 알림 입구·U45 MCP 가 받아 쓴다 */
+    /** 듣기 서비스(소리 받기·짝 맺기·자막·실시간 보기) — U45 MCP 가 받아 쓴다 */
     g2: G2Service;
   }
 }
 
-/** 기한·떠남 살피기 주기(모모 main 1분) */
-export const G2_TICK_MS = 60_000;
 /** /g2/stream 경로(machine 리스너만) */
 export const G2_STREAM_PATH = "/g2/stream";
 
@@ -68,14 +57,6 @@ export interface G2ModuleOptions {
 }
 
 const off = (v: string | undefined) => v === "off";
-
-/** 일정 한 줄씩(오늘·내일 끝나지 않은 것 12개) — 모모 main eventLines 그대로 */
-export const eventLines = (items: CalItem[], now: number) =>
-  calEvents(items, now)
-    .filter((e) => !e.ended && e.s <= now + 2 * 86_400_000)
-    .sort((a, b) => a.s - b.s)
-    .slice(0, 12)
-    .map((e) => `${e.allDay ? e.start : wallClock(e.s).toISOString().slice(5, 16).replace("T", " ")} ${e.title}`);
 
 export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
   let g2: G2Service | null = null;
@@ -93,14 +74,12 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       // i18n-ignore — 모듈 차례 불변식(로그)
       if (!asr) throw new Error("g2 모듈은 asr 모듈 뒤에 와야 한다(받아쓰기 엔진)");
       const agent = ctx.services.get("agent");
-      const google = ctx.services.get("google");
       const talks = ctx.services.get("talks");
       const accounts = ctx.services.get("accounts");
       const dirs = agentDirs(cfg);
       // 안경 쪽 모델 호출은 한도 아닌 계정 열쇠로(accounts.realtimeToken — 모모 g2Env), 한도면 다른 계정으로 한 번 더
       const g2Env = childEnv(cfg, dirs.configDir, () => accounts?.service.realtimeToken());
       const light = modelFor(cfg, "light");
-      const chat = modelFor(cfg, "chat");
       const askWith = async (more: { effort?: "low" }, system: string, prompt: string): Promise<string> => {
         const opts = { model: light, cwd: dirs.workDir, env: g2Env, ...more };
         const before = accounts?.service.realtimeAccount() ?? null;
@@ -125,8 +104,6 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         ...(o.fetch ? { fetch: o.fetch } : {}),
         log,
       });
-      const events = () => eventLines(hud.calendar(Date.now())?.items ?? [], Date.now());
-      const recall = (text: string) => agent?.facts.recall(text, 5).map((f) => `${f.subject}: ${f.text}`) ?? [];
 
       // 번역: Soniox 한 방향 번역(초벌) + Claude 가벼운 모델(다듬기) — 켬/끔은 kv g2.translate(기본 켬)
       translator = hasModel ? new ClaudeTranslator({ model: light, cwd: dirs.workDir, env: g2Env, log }) : null;
@@ -134,20 +111,17 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       const vadMode = env.OTTO_G2_VAD ?? "shadow";
       const silero = vadMode === "energy" ? null : await SileroModel.load(path.join(cfg.dataDir, "models", "silero_vad.onnx"), log);
 
-      const answer = hasModel ? makeAnswerer({ model: chat, cwd: dirs.workDir, env: g2Env, ownerName: cfg.ownerName, ...(google ? { google: () => google.createReadServer(GOOGLE_READS) } : {}) }) : null;
-      // 안경 → OTTO 대화(「오토야 …」): 런타임은 처음 보낼 때 만든다(setup 에서 agent.core() 를 부르지 않는다 — NOTES 함정)
+      // 듣는 기기 → OTTO 대화(「오토야 …」): 런타임은 처음 보낼 때 만든다(setup 에서 agent.core() 를 부르지 않는다 — NOTES 함정)
       const bridge = agent
         ? new G2OttoBridge({
             repo,
             bus,
             runtime: { send: (t, text, o) => agent.core().runtime.send(t, text, o?.wake ? { wake: o.wake } : {}), isBusy: (id) => agent.core().runtime.isBusy(id) },
-            hint: (d, title, quote, key) => g2?.ottoHint(d, title, quote, key),
-            ...(hasModel ? { ask: askG2 } : {}),
             log,
           })
         : null;
       // 「오토야」 말 명령(U29): 「오토야」로 시작한 말은 말 명령 서비스(commands 모듈 — 이 뒤에 붙음, 부를 때 찾는다)가 먼저 —
-      // 규칙으로 읽으면 바로 실행(결과 HUD 는 알림 엔진이 안경 입구로)·되돌릴 수 없는 일은 확인 카드, 못 읽으면 OTTO 대화 「오토야」 턴(쓰기 바로 실행).
+      // 규칙으로 읽으면 바로 실행·되돌릴 수 없는 일은 확인 카드(결과는 알림 엔진이 웹으로), 못 읽으면 OTTO 대화 「오토야」 턴(쓰기 바로 실행).
       // 부름이 뒤에 있거나 맨 「오토,」로 연 말은 보통 OTTO 대화(쓰기는 승인 카드).
       // 브라우저 마이크(폰·맥 — O-25 브라우저마다 따로)는 phone, 안경·바깥 마이크는 glass
       const viaOf = (d: string) => (g2?.kindOf(d) === "phone" ? ("phone" as const) : ("glass" as const));
@@ -158,52 +132,11 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         try {
           const r = await commands.handle({ text, via, wake: true });
           if (r.status === "unknown" || r.status === "agent") return bridge?.send(d, text, { wake: { utterance: text, via } });
-          // 바로 실행의 결과(done·undone·실행 실패)는 알림 엔진이 안경 HUD 로 보냈다(told). 그 밖(확인 카드·읽기·되돌릴 것 없음 등)은 여기서 한 줄
-          if (!r.told && r.notice) g2?.ottoHint(d, r.notice, text, `cmd:${r.run?.id ?? Date.now()}:${r.status}`);
         } catch (e) {
-          g2?.ottoHint(d, tr("coreApi.cmdFailed", { why: e instanceof Error ? e.message : String(e) }).slice(0, 50), text, `cmd:fail:${Date.now()}`);
+          log(`말 명령 실패: ${e instanceof Error ? e.message : String(e)}`);
         }
       };
-      // 부름 없이 감지된 부탁: 쓰기면 확인 카드(모모 그대로)·정책 자동 실행 결과 한 줄, 읽기·못 읽음은 답 찾기로
-      const heardCommand = async (d: string, request: string): Promise<string | null> => {
-        const commands = ctx.services.get("commands");
-        if (!commands) return null;
-        // 쓰기만 처리(읽기는 handle 을 부르지 않고 답 찾기로 — commands.heard)
-        return commands.heard(request, viaOf(d));
-      };
-      const mineLookup = (prefix: string) => async (question: string, context: string) => {
-        const a = await answer!({ request: `${prefix} ${question}`, transcript: context, events: events(), facts: recall(question), now: kst(Date.now()) });
-        return a && !/못\s*찾/.test(a) ? a : null;
-      };
-      const hintSources: HintSource[] =
-        hasModel && answer
-          ? [
-              recallSource({ repo, ownerName: cfg.ownerName, facts: { recall: (text: string, limit?: number) => agent?.facts.recall(text, limit) ?? [] }, ask: askG2 }),
-              keypointSource({ ask: askG2, ownerName: cfg.ownerName }),
-              ...(!off(env.OTTO_G2_PERSON) ? [personSource({ repo, ownerName: cfg.ownerName, ask: askG2 })] : []),
-              infoSource({
-                find: makeFinder({
-                  ownerName: cfg.ownerName,
-                  ownerProfile: cfg.ownerProfile,
-                  model: chat,
-                  cwd: dirs.workDir,
-                  env: g2Env,
-                  ...(google ? { google: () => google.createReadServer(GOOGLE_READS) } : {}),
-                  check: askG2,
-                  onReject: (why, src) => log(`찾아봄 버림(${src}): ${why}`),
-                }),
-                recall,
-                events,
-              }),
-              ...(!off(env.OTTO_G2_QUESTION)
-                // i18n-ignore — 모델 지시문
-                ? [questionSource({ ask: askG2, ownerName: cfg.ownerName, lookup: mineLookup("(대화 중 누가 물은 말 — 사용자의 일정·메일·문서·기억에서 찾아 답만 한 줄로, 못 찾으면 「못 찾음」)"), nowText: (ms: number) => kst(ms) })]
-                : []),
-              ...(!off(env.OTTO_G2_COMMAND)
-                ? [commandSource({ ask: askG2, ownerName: cfg.ownerName, answer, recall, events, command: heardCommand, ...(bridge ? { otto: (d: string, text: string) => void toOtto(d, text) } : {}) })]
-                : []),
-            ]
-          : [];
+      const wake = bridge ? new WakeRouter({ onWake: (d, text) => void toOtto(d, text), log }) : null;
 
       const w = asr.whispers;
       const sonioxKey = asr.sonioxKey;
@@ -227,11 +160,6 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         ownerName: cfg.ownerName,
         ownerProfile: cfg.ownerProfile,
         ...(hasModel ? { ask: askG2, notesAsk: askG2Quick } : {}),
-        ...(hasModel && answer
-          // i18n-ignore — 모델 지시문
-          ? { hintMine: (_d: string, q: string, c: string) => mineLookup("(사용자가 혼잣말로 떠올리려는 자기 일 — 기록에서 찾아 답, 날짜를 꼭 붙임)")(q, c) }
-          : {}),
-        ...(hintSources.length ? { hintSources } : {}),
         ...(silero ? { vad: { make: (onRegion: (r: Region) => void) => new SileroStream(silero, onRegion), mode: vadMode === "silero" ? ("silero" as const) : ("shadow" as const) } } : {}),
         ...(w
           ? {
@@ -249,11 +177,11 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
             }
           : {}),
         ...(sonioxKey || translator ? { translate: claudeEngines(translator) } : {}),
+        ...(wake && !off(env.OTTO_G2_COMMAND) ? { onLine: (d: string, seg: ListenSegment) => wake.handle(d, seg) } : {}),
         ...(o.now ? { now: o.now } : {}),
       });
       g2 = svc;
       ctx.services.provide("g2", svc);
-      ctx.services.provide("g2.limitNotice", (text, account, until) => svc.limitNotice(text, account, until));
       talks?.setSurroundings((from, to) => svc.surroundings(from, to));
     },
     routes: {
@@ -331,14 +259,6 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       }
       const hooked = !!songs;
       log(`음악 찾기: ${songs ? "켬(AudD)" : sounds ? "끔(AudD 키 없음 또는 OTTO_G2_SONG=off)" : "끔(소리 분류 꺼짐)"}`);
-      if (!off(env.OTTO_G2_DEADLINE)) {
-        const deadlines = new DeadlineReminder({ repo: ctx.repo, devices: () => svc.liveDevices(), offer: (d, draft) => svc.sceneHint(d, DEADLINE_SCENE, draft, { force: true }), log });
-        every(() => deadlines.tick(), G2_TICK_MS);
-      }
-      if (!off(env.OTTO_G2_LEAVE)) {
-        const leaves = new LeaveWatcher({ repo: ctx.repo, devices: () => svc.liveDevices(), offer: (d, draft) => svc.sceneHint(d, LEAVE_SCENE, draft), log });
-        every(() => leaves.tick(), G2_TICK_MS);
-      }
       return () => {
         stopped = true;
         for (const t of timers) clearInterval(t);

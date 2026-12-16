@@ -1,4 +1,4 @@
-// 기록 캘린더 일정이 안경 HUD 다음 일정·「오토야」 답의 일정 줄에도 든다(H1-2). 시험 자료는 모두 가짜.
+// 기록 캘린더 일정이 G2 HUD 다음 일정에도 든다(H1-2). 시험 자료는 모두 가짜.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,7 +7,6 @@ import type { CalItem } from "../calendar-pick.ts";
 import { buildCore, type Core, type Services } from "../core.ts";
 import { HudService, calendarEventsUntil, pickNextEvent } from "../g2/hud.ts";
 import { hudEventsSource } from "../g2/hud-events.ts";
-import { eventLines } from "./g2.ts";
 import { MODULES } from "./index.ts";
 
 const KST = (s: string) => Date.parse(`${s}+09:00`);
@@ -80,7 +79,7 @@ describe("안경 HUD 다음 일정 — 기록 캘린더 일정도(H1-2)", () => 
     expect(titles(r.items)).toEqual(["가짜 치과"]);
   });
 
-  it("Google 이 던지고 기록도 없으면 받기 실패로 둔다(일정 확인 힌트를 띄우지 않음)", async () => {
+  it("Google 이 던지고 기록도 없으면 받기 실패로 둔다", async () => {
     const t = await make();
     const r = await t.hudWith(t.withGoogle(boom));
     expect(r.hud.calendar(NOW)).toBeNull();
@@ -102,13 +101,5 @@ describe("안경 HUD 다음 일정 — 기록 캘린더 일정도(H1-2)", () => 
     t.add({ title: "가짜 워크숍", date: DAY, startTime: "20:00", endDate: "2026-12-10", endTime: "12:00" });
     const r = await t.hudWith(t.withGoogle(null));
     expect(titles(r.items)).toEqual(["가짜 워크숍"]);
-  });
-
-  it("안경 「오토야 오늘 일정 알려 줘」 답 재료(eventLines)에 기록 일정 줄이 든다", async () => {
-    const t = await make();
-    t.add({ title: "가짜 치과", date: DAY, startTime: "15:00" });
-    t.add({ title: "먼 일", date: "2026-12-20", startTime: "15:00" });
-    const r = await t.hudWith(t.withGoogle(null));
-    expect(eventLines(r.items, NOW)).toEqual(["12-08 15:00 가짜 치과"]);
   });
 });

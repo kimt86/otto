@@ -3,8 +3,8 @@
 //   plan.goal_add(목표 만들기 — 되돌리기 = 그 목표 지우기, H4-1. 결과 알림에 세는 법 한 줄 — O-17 「한 줄로 확인」).
 //   일정·Google 할 일은 커넥터 선언(connectors/google actions.ts reversible·undo), OTTO 할 일은 todos/tools.ts todoActions 에 있다.
 //   메일 보내기 등 reversible 이 없는 행동은 되돌릴 수 없는 것으로 본다 — 「오토야」로 불러도 확인 카드.
-// - 결과 알림은 알림 엔진(ctx.notify, kind command)만 거친다. 안경 HUD 한 줄은 엔진의 안경 입구(setGlass) ← 안경 서비스 notice(U14b).
-// - 들은 것(g2 모듈 hint-command)·입력칸(대화 보내기 — api/chat.ts)·에이전트 「오토야」 턴(agent 모듈 wakeWrite)이 이 서비스를 부를 때 찾는다.
+// - 결과 알림은 알림 엔진(ctx.notify, kind command)만 거친다(기기 화면에는 띄우지 않는다 — 2026-12-17 힌트 없앰).
+// - 들은 것(g2 모듈 g2/wake.ts 「오토야」)·입력칸(대화 보내기 — api/chat.ts)·에이전트 「오토야」 턴(agent 모듈 wakeWrite)이 이 서비스를 부를 때 찾는다.
 // records·record-lines·projects·todos·google·g2·agent 뒤(modules/index.ts).
 import { zonedMs } from "@otto/shared/tz";
 import { commandRoutes } from "../api/commands.ts";
@@ -122,9 +122,6 @@ export const commandsModule: OttoModule = {
       if (typeof id !== "string") return;
       svc.reflectApproval(id).catch((err: unknown) => ctx.log(`명령 결과 되비치기 실패(${id}): ${err instanceof Error ? err.message : String(err)}`));
     });
-    // 안경 HUD 한 줄: 알림 엔진 → 안경 서비스 알림 입구(U14b). 안경 서비스가 없는 core(시험)면 푸시만
-    const g2 = services.get("g2");
-    if (g2) ctx.notify.setGlass({ notice: (text, key) => g2.notice(text, key) });
   },
   routes: {
     web(ctx) {

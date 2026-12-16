@@ -56,7 +56,7 @@ describe("talks 모듈", () => {
     const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     const files = [
       "insights.ts", "insights-regen-cli.ts", "talk-auto.ts", "agent/listen-tools.ts", "api/insights.ts", "modules/talks.ts",
-      "g2/hud.ts", "g2/places.ts", "g2/song.ts", "g2/audd.ts", "g2/kakao.ts", "g2/leave.ts", "g2/otto-bridge.ts",
+      "g2/hud.ts", "g2/places.ts", "g2/song.ts", "g2/audd.ts", "g2/kakao.ts", "g2/otto-bridge.ts", "g2/wake.ts",
       "g2/voices.ts", "g2/situation.ts",
     ];
     for (const f of files) {

@@ -18,8 +18,10 @@ let server: Server;
 let g2: G2Service;
 let repo: Repo;
 let port: number;
+let lines: string[];
 
 beforeEach(async () => {
+  lines = [];
   const dir = mkdtempSync(path.join(tmpdir(), "otto-g2live-"));
   repo = new Repo(openDb(":memory:"));
   g2 = new G2Service({
@@ -27,9 +29,8 @@ beforeEach(async () => {
     bus: new EventBus(repo),
     dataDir: dir,
     latestBuildFile: path.join(dir, "g2-version.json"),
-    // 약속·기한 장면으로 힌트 한 개를 만든다(장면 공통 길 — service.test.ts 와 같은 방식)
-    hintScenes: ["commitment"],
-    ask: async () => '{"kind":"task","title":"시안 보내기","due":"2026-10-22","time":null,"quote":"목요일까지 시안 보내기로 했어","confidence":0.9}',
+    // 확정 문장마다 부르는 곳(「오토야」 부름 알아보기 자리 — wake.ts)
+    onLine: (d, seg) => void lines.push(`${d}:${seg.text}`),
   });
   server = createServer((_q, s) => s.writeHead(404).end());
   g2.attach(server);
@@ -62,7 +63,7 @@ const translatedOf = (svc: G2Service) =>
 const at = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 describe("앱 실시간 보기(service)", () => {
-  it("자막·번역·힌트가 안경과 함께 liveFeed 로도 나가고, 스냅숏에 지금 대화 문장·힌트(근거 포함)·말하는 중 자막이 모인다", async () => {
+  it("자막·번역이 기기와 함께 liveFeed 로도 나가고, 스냅숏에 지금 대화 문장·말하는 중 자막이 모인다, 확정 문장은 onLine 으로", async () => {
     const p = await plugin("dev-livelive");
     const events: LiveEvent[] = [];
     const off = g2.liveFeed.subscribe((e) => events.push(e));
@@ -73,7 +74,6 @@ describe("앱 실시간 보기(service)", () => {
     caption("dev-livelive", { id: 2, at: at2, endAt: at(5000), text: "Nice weather.", final: true, speaker: "2", stream: 1, lang: "en" });
     translatedOf(g2)("dev-livelive", { id: 2, at: at2, ko: "날씨 좋네요.", stage: "polished" });
     caption("dev-livelive", { id: 3, at: at(3000), endAt: at(1000), text: "목요일까지 시안 보내기로 했어", final: true, speaker: "1", stream: 1, lang: "ko" });
-    for (let i = 0; i < 100 && !events.some((e) => e.t === "hint"); i++) await sleep(10);
     caption("dev-livelive", { id: 4, at: at(500), text: "그럼 다음", final: false, speaker: "2", stream: 1, lang: "ko" });
     await sleep(300); // 말하는 중 자막은 250ms 에 한 번(앞 것과 가까우면 미뤄 둠)
 
@@ -86,9 +86,8 @@ describe("앱 실시간 보기(service)", () => {
       [4, false],
     ]);
     expect(events.find((e) => e.t === "translation")).toMatchObject({ id: 2, ko: "날씨 좋네요.", stage: "polished" });
-    const hint = events.find((e) => e.t === "hint");
-    expect(hint).toMatchObject({ deviceId: "dev-livelive", h: { scene: "commitment", title: "시안 보내기", quote: "목요일까지 시안 보내기로 했어", shown: "glasses" } });
-    expect(p.got.some((m) => m.t === "hint")).toBe(true);
+    expect(lines).toEqual(["dev-livelive:오늘 날씨 진짜 좋다", "dev-livelive:Nice weather.", "dev-livelive:목요일까지 시안 보내기로 했어"]);
+    expect(p.got.some((m) => m.t === "hint")).toBe(false);
 
     const snap = g2.liveSnapshot();
     expect(snap.devices).toHaveLength(1);
@@ -102,14 +101,8 @@ describe("앱 실시간 보기(service)", () => {
       [3, "목요일까지 시안 보내기로 했어", null],
     ]);
     expect(d.captions[0]).toMatchObject({ speaker: "1", stream: 1, lang: "ko", final: true });
-    expect(d.hints.map((h) => [h.title, h.quote])).toEqual([["시안 보내기", "목요일까지 시안 보내기로 했어"]]);
     expect(d.interim).toMatchObject({ id: 4, text: "그럼 다음" });
     expect(d).toMatchObject({ micOn: null, battery: null, translate: false });
-
-    // 안경이 힌트를 그렸다고 알리면 그것도
-    p.ws.send(JSON.stringify({ t: "hint.glass", id: d.hints[0]!.id, at: Date.now() }));
-    for (let i = 0; i < 100 && !events.some((e) => e.t === "hint_glass"); i++) await sleep(10);
-    expect(events.find((e) => e.t === "hint_glass")).toMatchObject({ id: d.hints[0]!.id });
 
     // 연결이 끊기면 스냅숏에서 빠진다
     off();

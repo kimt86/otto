@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ListenSegment } from "../db/repo.ts";
-import { englishQuestion, glassPhrase, looksEnglish, parsePhrases, PHRASES_ASK_MS, phrasesPrompt, ReplyPhraseTeller, type ReplyPhrases } from "./reply-phrases.ts";
+import { englishQuestion, looksEnglish, parsePhrases, PHRASES_ASK_MS, phrasesPrompt, ReplyPhraseTeller, type ReplyPhrases } from "./reply-phrases.ts";
 
 const seg = (id: number, text: string, o: Partial<ListenSegment> = {}): ListenSegment => ({ id, conversationId: 1, startAt: "2026-11-17T01:00:00.000Z", endAt: "2026-11-17T01:00:03.000Z", text, speaker: "2", stream: 1, lang: "en", ...o });
 const answer = (o: object = {}) =>
@@ -54,15 +54,6 @@ describe("parsePhrases — 모델 답 읽기", () => {
     const p = phrasesPrompt(["[10:00:00 사람1] We need it by Friday."], "Can you do that?");
     expect(p).toContain("<question>\nCan you do that?\n</question>");
     expect(p).toContain("[10:00:00 사람1] We need it by Friday.");
-  });
-});
-
-describe("glassPhrase — 안경 카드 글", () => {
-  const ph = (...en: string[]) => ({ phrases: en.map((e) => ({ en: e, ko: "", example: "" })) });
-  it("첫 틀, 자리가 되면(100자 안) 둘째 틀까지", () => {
-    expect(glassPhrase(ph("Yes, we can ___ by ___.", "Let me check and get back to you.", "No, ___."))).toBe("Yes, we can ___ by ___. / Let me check and get back to you.");
-    expect(glassPhrase(ph("a".repeat(60), "b".repeat(40)))).toBe("a".repeat(60));
-    expect(glassPhrase(ph("I think ___."))).toBe("I think ___.");
   });
 });
 

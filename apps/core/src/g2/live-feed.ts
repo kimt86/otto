@@ -1,17 +1,14 @@
-// 앱에서 안경 실시간 보기(2026-11-12 사용자 「g2가 켜져 있고 음성이 들어오고 있을 때 모모앱에서도 실시간으로 힌트를 보고 인식되는 자막도 보는 화면」).
-// 안경으로 보내는 자막·번역·힌트·요점·상황·곡을 웹(GET /api/g2/live SSE — api/g2.ts)에도 낸다.
+// 앱에서 실시간 보기(2026-11-12 사용자 「g2가 켜져 있고 음성이 들어오고 있을 때 모모앱에서도 실시간으로 … 인식되는 자막도 보는 화면」).
+// 듣는 기기로 보내는 자막·번역·요점·상황·곡을 웹(GET /api/g2/live SSE — api/g2.ts)에도 낸다.
 //   - 웹이 그 화면을 열어 둔 동안만 흐른다(구독자가 없으면 내보내지 않는다 — 기억만 한다).
 //   - 말하는 중인 자막·번역(partial)은 기기마다 THROTTLE_MS 에 한 번, 마지막 것만. 확정 자막·다른 것은 바로.
-//   - 말하는 중 자막·요점·상황·곡·차례 기다리는 힌트는 기억해 두어 화면을 열자마자 보여 준다(service.ts liveSnapshot).
+//   - 말하는 중 자막·요점·상황·곡은 기억해 두어 화면을 열자마자 보여 준다(service.ts liveSnapshot).
 // 전역 이벤트 버스(events/bus.ts)는 DB 에 적고 모든 화면에 가므로, 1초에 여러 번 오는 자막은 여기로 따로 보낸다.
-import type { HintShown } from "../db/repo.ts";
-
-/** 말하는 중 자막·번역을 내보내는 가장 짧은 간격(기기마다) */
 import type { LiveNotes } from "./live-notes.ts";
 import type { ReplyPhrases } from "./reply-phrases.ts";
+
+/** 말하는 중 자막·번역을 내보내는 가장 짧은 간격(기기마다) */
 export const THROTTLE_MS = 250;
-/** 차례 기다리는 힌트를 잊는 시간(그 사이 기록되지 않으면 — 보통은 15초 안팎에 기록된다) */
-export const WAIT_FORGET_MS = 10 * 60_000;
 
 export interface LiveCaption {
   /** 같은 말 덩어리의 중간·확정 자막은 같은 번호. 기억에 없던 옛 문장은 음수(-문장 번호) */
@@ -27,40 +24,9 @@ export interface LiveCaption {
   ko?: string;
 }
 
-export interface LiveHint {
-  id: number;
-  scene: string;
-  /** 안경 머리글(궁금증 답·일정 확인 등). 모르면 없음 */
-  head?: string;
-  kind: string;
-  title: string;
-  /** 근거 한 문장(받아쓴 글 그대로) */
-  quote: string;
-  due: string | null;
-  dueTime: string | null;
-  saidAt: string;
-  createdAt: string;
-  shown: HintShown | null;
-  shownAt: string | null;
-}
-
-/** 안경 카드 간격(15초) 때문에 차례를 기다리는 힌트 — 기록되면 같은 key 의 hint 가 온다 */
-export interface LiveWait {
-  key: string;
-  scene: string;
-  head?: string;
-  kind: string;
-  title: string;
-  quote: string;
-  saidAt: string;
-}
-
 export type LiveEvent =
   | { t: "caption"; deviceId: string; c: LiveCaption }
   | { t: "translation"; deviceId: string; id: number; at: string; ko: string; stage: string }
-  | { t: "hint"; deviceId: string; h: LiveHint; key: string }
-  | { t: "hint_wait"; deviceId: string; w: LiveWait }
-  | { t: "hint_glass"; deviceId: string; id: number; at: string | null }
   | { t: "recap"; deviceId: string; lines: string[]; at: string }
   /** 실시간 회의록·대화록(2026-11-16, g2/live-notes.ts) — null 이면 지난 기록을 지움(새 대화) */
   | { t: "notes"; deviceId: string; notes: LiveNotes | null }
@@ -79,19 +45,13 @@ export interface LiveMemory {
   phrases: ReplyPhrases | null;
   situation: { text: string; at: string } | null;
   song: string;
-  waits: LiveWait[];
 }
 
 type Listener = (e: LiveEvent) => void;
 
-/** 힌트 같음 열쇠: 장면 + 띄어쓰기·문장부호를 뺀 제목(suggestions.ts 의 겹침 판단과 같은 방식) */
-export function hintKey(scene: string, title: string): string {
-  return `${scene}|${title.normalize("NFKC").replace(/[\s.,!?~…。！？、'"“”‘’·-]+/g, "").toLowerCase()}`;
-}
-
 export class LiveFeed {
   private readonly listeners = new Set<Listener>();
-  private readonly memory = new Map<string, LiveMemory & { waitAt: Map<string, number> }>();
+  private readonly memory = new Map<string, LiveMemory>();
   /** 기기·종류(caption|translation)마다 미뤄 둔 마지막 것과 마지막으로 보낸 때 */
   private readonly held = new Map<string, LiveEvent>();
   private readonly lastOut = new Map<string, number>();
@@ -125,11 +85,10 @@ export class LiveFeed {
     };
   }
 
-  /** 기억해 둔 것(차례 기다리는 힌트는 오래된 것을 잊고) */
+  /** 기억해 둔 것 */
   remembered(deviceId: string): LiveMemory {
     const m = this.mem(deviceId);
-    this.forgetWaits(m);
-    return { interim: m.interim, interimKo: m.interimKo, recap: m.recap, notes: m.notes, phrases: m.phrases, situation: m.situation, song: m.song, waits: [...m.waits] };
+    return { interim: m.interim, interimKo: m.interimKo, recap: m.recap, notes: m.notes, phrases: m.phrases, situation: m.situation, song: m.song };
   }
 
   /** 연결이 끊김: 말하는 중 자막은 더 이어지지 않는다 */
@@ -159,7 +118,7 @@ export class LiveFeed {
   private mem(deviceId: string) {
     let m = this.memory.get(deviceId);
     if (!m) {
-      m = { interim: null, interimKo: null, recap: null, notes: null, phrases: null, situation: null, song: "", waits: [], waitAt: new Map() };
+      m = { interim: null, interimKo: null, recap: null, notes: null, phrases: null, situation: null, song: "" };
       this.memory.set(deviceId, m);
     }
     return m;
@@ -193,28 +152,9 @@ export class LiveFeed {
       case "song":
         m.song = e.text;
         break;
-      case "hint_wait":
-        if (!m.waits.some((w) => w.key === e.w.key)) {
-          m.waits.push(e.w);
-          m.waitAt.set(e.w.key, this.now());
-        }
-        break;
-      case "hint":
-        m.waits = m.waits.filter((w) => w.key !== e.key);
-        m.waitAt.delete(e.key);
-        break;
       default:
         break;
     }
-  }
-
-  private forgetWaits(m: LiveMemory & { waitAt: Map<string, number> }): void {
-    const now = this.now();
-    m.waits = m.waits.filter((w) => {
-      const keep = now - (m.waitAt.get(w.key) ?? now) < WAIT_FORGET_MS;
-      if (!keep) m.waitAt.delete(w.key);
-      return keep;
-    });
   }
 
   private slotOf(e: LiveEvent): string | null {

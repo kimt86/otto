@@ -2,7 +2,7 @@
 import { setOwnerTimeZone } from "@otto/shared/tz";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseSettings } from "./link.ts";
-import { agendaHtml, agendaRows, applyPatch, langPatch, langsHtml, capsHtml, hintsHtml, linkify, noticeHtml, oldCoreText, patchOf, sheetHtml, speakerColor, statusHtml, type ShownHint } from "./ui.ts";
+import { agendaHtml, agendaRows, applyPatch, langPatch, langsHtml, capsHtml, noticeHtml, oldCoreText, patchOf, sheetHtml, speakerColor, statusHtml } from "./ui.ts";
 
 const NOW = Date.parse("2026-10-28T14:30:00+09:00");
 const kst = (d: string, hm: string) => `${d}T${hm}:00+09:00`;
@@ -50,33 +50,6 @@ describe("자막", () => {
   });
 });
 
-describe("힌트 카드", () => {
-  const h = (id: number, more: Partial<ShownHint> = {}): ShownHint => ({ id, scene: "curious", kind: "answer", title: `답 ${id}`, due: null, time: null, at: NOW - 60_000 * (10 - id), ...more });
-
-  it("새 것이 위, 머리글·내용·시각, 펼친 카드만 근거(주소는 링크)", () => {
-    const html = hintsHtml([h(1, { head: "찾아봄", detail: "출처 https://ko.wikipedia.org/wiki/광합성 · 식물이 빛으로" }), h(2, { head: "지난 이야기" })], new Set([1]), NOW);
-    expect(html.indexOf("답 2")).toBeLessThan(html.indexOf("답 1"));
-    expect(html).toContain("찾아봄");
-    expect(html).toContain(`<a href="https://ko.wikipedia.org/wiki/광합성" target="_blank" rel="noopener noreferrer">ko.wikipedia.org/wiki/광합성</a>`);
-    expect(html).toContain(`aria-expanded="true"`);
-    expect(html.match(/hint__detail/g)).toHaveLength(1);
-    // 근거가 없으면 그렇게 말한다
-    expect(hintsHtml([h(3)], new Set([3]), NOW)).toContain("근거가 남지 않았어요");
-  });
-
-  it("약속·기한은 「할 일?」 머리글과 날짜", () => {
-    const html = hintsHtml([h(1, { scene: "commitment", kind: "task", title: "시안 보내기", due: "2026-10-29" })], new Set(), NOW);
-    expect(html).toContain("할 일?");
-    expect(html).not.toContain("담기");
-    expect(html).toContain("시안 보내기 · 목 10/29까지");
-  });
-
-  it("링크는 http·https 만, 끝 문장부호는 빼고 나머지는 이스케이프", () => {
-    expect(linkify("출처 https://a.example/x?y=1&z=2. 끝")).toBe(`출처 <a href="https://a.example/x?y=1&amp;z=2" target="_blank" rel="noopener noreferrer">a.example/x?y=1&amp;z=2</a>. 끝`);
-    expect(linkify("javascript:alert(1) <script>")).toBe("javascript:alert(1) &lt;script&gt;");
-  });
-});
-
 describe("오늘·내일 일정", () => {
   const items = [
     { start: "2026-10-28", end: "2026-10-29", title: "창립기념일", allDay: true },
@@ -121,14 +94,13 @@ describe("오늘·내일 일정", () => {
 });
 
 describe("설정 시트", () => {
-  const S = { screenSec: 10, screenAlways: false, hints: { glasses: true, intervalMin: 0, showSec: 10 } };
+  const S = { screenSec: 10, screenAlways: false };
 
-  it("다섯 칸을 core 값으로 그린다(목록에 없는 값도 고를 수 있게)", () => {
+  it("화면 칸을 core 값으로 그린다(목록에 없는 값도 고를 수 있게), 힌트 칸은 없다(2026-12-17)", () => {
     const html = sheetHtml({ ...S, screenSec: 7 }, true);
-    for (const k of ["screenSec", "screenAlways", "glasses", "intervalMin", "showSec"]) expect(html).toContain(`data-set="${k}"`);
+    for (const k of ["screenSec", "screenAlways"]) expect(html).toContain(`data-set="${k}"`);
+    for (const k of ["glasses", "intervalMin", "showSec"]) expect(html).not.toContain(`data-set="${k}"`);
     expect(html).toContain(`<option value="7" selected>7초</option>`);
-    expect(html).toContain(`<option value="0" selected>제한 없음</option>`);
-    expect(html).toMatch(/data-set="glasses" id="set-glasses" checked/);
     expect(html).not.toMatch(/data-set="screenAlways" id="set-screenAlways" checked/);
     expect(html).not.toContain("disabled");
   });
@@ -145,13 +117,10 @@ describe("설정 시트", () => {
     expect(patchOf("screenSec", 2)).toBeNull();
     expect(patchOf("screenSec", 61)).toBeNull();
     expect(patchOf("screenAlways", true)).toEqual({ screenAlways: true });
-    expect(patchOf("glasses", false)).toEqual({ hints: { glasses: false } });
-    expect(patchOf("intervalMin", 0)).toEqual({ hints: { intervalMin: 0 } });
-    expect(patchOf("intervalMin", 61)).toBeNull();
-    expect(patchOf("showSec", 3)).toEqual({ hints: { showSec: 3 } });
-    expect(patchOf("showSec", Number.NaN)).toBeNull();
+    expect(patchOf("screenSec", Number.NaN)).toBeNull();
+    expect(patchOf("glasses", false)).toBeNull();
     expect(patchOf("other", 1)).toBeNull();
-    expect(applyPatch(S, { hints: { showSec: 15 } })).toEqual({ ...S, hints: { ...S.hints, showSec: 15 } });
+    expect(applyPatch(S, { screenSec: 15 })).toEqual({ ...S, screenSec: 15 });
   });
 });
 
@@ -173,7 +142,7 @@ describe("위 한 줄", () => {
 });
 
 describe("폰 마이크로 듣기(0.5.1)", () => {
-  const S = { screenSec: 10, screenAlways: false, hints: { glasses: true, intervalMin: 0, showSec: 10 } };
+  const S = { screenSec: 10, screenAlways: false };
   it("설정 시트에 스위치 — 기본 꺼짐, 켜져 있으면 체크, core 와 끊겨도·옛 core 여도 바꿀 수 있다", () => {
     expect(sheetHtml(S, true)).toMatch(/data-mic id="set-mic">/);
     expect(sheetHtml(S, true, true)).toMatch(/data-mic id="set-mic" checked>/);
@@ -196,7 +165,6 @@ describe("들릴 수 있는 언어(0.5.0)", () => {
   const s = {
     screenSec: 10,
     screenAlways: false,
-    hints: { glasses: true, intervalMin: 0, showSec: 10 },
     langs: ["ko", "en"],
     langOptions: [
       { code: "ko", name: "한국어" },
@@ -249,7 +217,7 @@ describe("주인 시간대(O-51 ②-2a)", () => {
     expect(agendaHtml(ny, at)).toContain("22:30–23:30");
   });
   it("settings 메시지의 timeZone 은 맞는 이름만 받는다", () => {
-    const base = { screenSec: 10, screenAlways: false, hints: { glasses: true, intervalMin: 0, showSec: 10 } };
+    const base = { screenSec: 10, screenAlways: false };
     expect(parseSettings({ ...base, timeZone: "America/New_York" })?.timeZone).toBe("America/New_York");
     expect(parseSettings({ ...base, timeZone: "Mars/Base" })?.timeZone).toBeUndefined();
     expect(parseSettings(base)?.timeZone).toBeUndefined();

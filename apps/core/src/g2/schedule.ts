@@ -1,39 +1,19 @@
-// 일정 확인 힌트(scene "schedule", 2026-10-24 계획 R-D1·지시문 S): 확정 자막에 날짜·시각 말(「월요일 3시」, 「다음 주 목요일」, 「11월 6일」,
-// 「내일 오후」)이 나오면 모델 없이 규칙으로 잡고, core 가 이미 들고 있는 가까운 일정(HudService 가 5분마다 받아 둔 것)에서
-// 그날·그 시각을 찾아 안경에 한 줄로 띄운다. 예 `일정 월 10/26 15:00 · 비어 있음`, `일정 목 10/29 · 연차 · 14:00 치과`.
-//   - 날짜 풀이는 말한 때(자막 시각, 한국 시각) 기준. 지난 날짜·애매한 말(「언제 한번」, 「다음 주」만, 오늘이 그 요일인데 요일만)·
-//     SCHEDULE_DAYS(60일, 11-04 전엔 7일) 밖은 띄우지 않는다. 시각은 「3시」처럼 오전/오후가 없으면 1~6시는 오후, 9~11시는 오전, 7·8시는 모름(그날 일정 요약으로).
-//   - 기다림 없음: 풀이·요약은 글과 메모리 캐시만 본다(네트워크·모델 안 부름). 캐시가 없거나 오래됐으면 띄우지 않는다(「비어 있음」을 잘못 말하지 않게).
-// 글만 보는 순수 함수 — 기록·안경 보내기는 suggestions.ts(SuggestionJudge)가 한다.
-// i18n-ignore-file — 남은 한글은 한국어 날짜·때 말 풀이(낱말·정규식)뿐. 안경에 나가는 글은 t("coreG2.sched…")(O-51 ②-2b).
-import { localHm, wallClock, zonedMs } from "@otto/shared/tz";
-import { addDays, calEvents, kstDate, type CalItem } from "../calendar-pick.ts";
-import { language, t } from "../i18n.ts";
+// 한국어 날짜·시각 말 풀이(2026-10-24 계획 R-D1 — 처음엔 안경 일정 확인 힌트용, 그 힌트는 2026-12-17 없앰): 글에 날짜·시각 말(「월요일 3시」,
+// 「다음 주 목요일」, 「11월 6일」, 「내일 오후」)이 있으면 모델 없이 규칙으로 잡는다. 지금 쓰는 곳: 할 일 후보 날짜(candidates/store.ts findWhen).
+//   - 날짜 풀이는 말한 때(한국 시각) 기준. 지난 날짜·애매한 말(「언제 한번」, 「다음 주」만, 오늘이 그 요일인데 요일만)·
+//     SCHEDULE_DAYS(60일) 밖은 ok 가 아니다. 시각은 「3시」처럼 오전/오후가 없으면 1~6시는 오후, 9~11시는 오전, 7·8시는 모름.
+//   - SCHEDULE_DAYS·SCHEDULE_STALE_MS 는 G2 HUD 일정 받기 창(hud.ts)도 쓴다.
+// i18n-ignore-file — 남은 한글은 한국어 날짜·때 말 풀이(낱말·정규식)뿐.
+import { wallClock } from "@otto/shared/tz";
+import { addDays, kstDate } from "../calendar-pick.ts";
 
-/** 장면: 일정 확인 */
-export const SCHEDULE_SCENE = "schedule";
-/** 규칙이 바뀌면 올린다(기록의 rule 이 s1: 처럼) */
-export const SCHEDULE_RULES_VERSION = 2;
-/** 오늘부터 이만큼 뒤 날까지만 띄운다(그 밖은 일정 캐시에 없다) */
-// 11-04 7 → 60(힌트 쓸모 조사 후보 5 — 「11월 14일 결혼식」처럼 먼 날짜를 far 로 버렸다, 14일 동안 9번). 일정은 hud.ts 가 이만큼 받아 둔다
+/** 오늘부터 이만큼 뒤 날까지만 ok(그 밖은 일정 캐시에 없다 — hud.ts 가 이만큼 받아 둔다) */
 export const SCHEDULE_DAYS = 60;
-/** 같은 날짜를 이 안에 다시 띄우지 않는다(기기마다) */
-export const SCHEDULE_DUP_MS = 2 * 60_000;
-/** 일정 캐시가 이보다 오래됐으면 띄우지 않는다(5분마다 받으니 세 번 넘게 실패한 것) */
+/** 일정 캐시가 이보다 오래됐으면 일정을 「모름」으로 본다(5분마다 받으니 세 번 넘게 실패한 것) */
 export const SCHEDULE_STALE_MS = 20 * 60_000;
-/** 이 버전부터의 플러그인만 일정 확인 장면을 그릴 줄 안다(0.1.24 까지는 날짜를 두 번 쓰고 「누르면 담기」를 붙인다) */
-export const SCHEDULE_MIN_PLUGIN = "0.1.25";
-/** 시각을 말하면 그 시각부터 이만큼을 본다(겹침) */
-const SLOT_MS = 60 * 60_000;
-/** 요약에 넣는 일정 수(넘으면 「외 N」), 일정 제목 글자 수 */
-const LIST_MAX = 2;
-const TITLE_MAX = 10;
 
 const DAY_MS = 86_400_000;
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
-/** 안경 글의 요일·때 이름(주인 언어) — 위 WEEKDAY·PARTS 는 한국어 말 풀이용 */
-const WEEKDAY_KEY = ["wdSun", "wdMon", "wdTue", "wdWed", "wdThu", "wdFri", "wdSat"] as const;
-const PART_KEY = { 새벽: "partDawn", 아침: "partMorning", 오전: "partAm", 점심: "partLunch", 낮: "partDay", 오후: "partPm", 저녁: "partEvening", 밤: "partNight" } as const;
 
 /** 하루 중 때 — [시작 시, 끝 시) */
 const PARTS = {
@@ -80,21 +60,6 @@ const HABIT_RE = /마다|매주|매일|매달|격주/;
 const PAST_RE = /(?:었|았|였|했|갔|왔|봤|됐|샀|탔|냈|났|줬|썼|웠|렸|겼|쳤|켰|졌|셨)(?:어|다|는데|고|지|잖|네|더|던|을\s*때)/;
 /** 정한 앞일을 지난 말투로 전함(「월요일에 보기로 했어」, 「온다고 했어」) — 지난 일로 보지 않는다 */
 const PLAN_RE = /기로\s*(?:했|됐|정했|하셨)|(?:자고|다고|라고)\s*(?:했|하셨)/;
-
-/**
- * 약속·계획 말(2026-10-28 힌트 쓸모 계획 「일정 확인 고치기」): 날짜 말이 있어도 앞으로 날짜·시간을 정하거나 묻는 말일 때만 띄운다.
- * 운영 기록(10-25~10-27)에서 지난 일 「일요일에 … 잠을 잤는」, 약속 아닌 미래 「내일 오를 거 같은 종목」에 걸렸다.
- */
-const ASK_RE =
-  /\?|만나|보자|볼까|볼래|봬요|뵐|뵙|할까|하자|할래|하실|할게|갈게|올게|볼게|어때|어떠|어떻|돼요|되나|될까|되세요|괜찮|가능|시간\s*(?:되|있|괜|비)|약속|예약|잡(?:자|을|아|고|았|으)|갈까|가자|갈래|가요|가실|올래|오세요|오실|올\s*수|와요|회의|미팅|일정|비어|비었|뭐\s*해|뭐해|언제|몇\s*시/;
-/** 지난 일(과거 시제) — 날짜 말 뒤 문장에 「~었/았/였/했/갔/왔/잤/봤/됐/났/샀」 + 끝말 */
-const PAST_ANY_RE = /(?:었|았|였|했|갔|왔|잤|봤|됐|났|샀|줬|먹었|탔)(?:어|다|는|던|고|지|네|요|습|음|더|잖)/;
-/** 앞으로 날짜·시간을 정하거나 묻는 말인가 */
-export const planLike = (sentence: string) => {
-  // 「보기로 했어」처럼 정한 앞일을 지난 말투로 전하는 것은 계획으로 본다
-  if (PLAN_RE.test(sentence)) return true;
-  return ASK_RE.test(sentence) && !PAST_ANY_RE.test(sentence.replace(/\?.*$/, ""));
-};
 
 const NATIVE: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열한: 11, 열두: 12 };
 /** (오후) 3시 (30분|반) · 세 시 반 — 「3시간」「한시도」 같은 것은 뺀다 */
@@ -304,17 +269,6 @@ export function findWhen(text: string, said: number): WhenHit | null {
   return skipped;
 }
 
-const hhmm = (ms: number) => localHm(ms);
-const clip = (x: string) => (x.length > TITLE_MAX ? `${x.slice(0, TITLE_MAX - 1).trimEnd()}…` : x);
-/** 앞 둘 + 「외 N」 */
-const list = (xs: string[]) => xs.slice(0, LIST_MAX).join(" · ") + (xs.length > LIST_MAX ? t("coreG2.schedMore", { count: xs.length - LIST_MAX }) : "");
-
-/** 2026-10-26 → "월 10/26" */
-export function dayLabel(date: string): string {
-  const [, m, d] = date.split("-").map(Number);
-  return t("coreG2.schedDay", { weekday: t(`coreG2.${WEEKDAY_KEY[weekdayOf(date)]!}`), m: m!, d: d! });
-}
-
 /** 은/는 — 끝 글자 받침(숫자는 읽는 소리: 2·4·5·9 는 받침 없음) */
 export function topicMark(word: string): "은" | "는" {
   const c = word.trim().at(-1) ?? "";
@@ -323,55 +277,3 @@ export function topicMark(word: string): "은" | "는" {
   if (code < 0 || code > 11171) return "은";
   return code % 28 === 0 ? "는" : "은";
 }
-
-/**
- * 그날·그 시각의 일정 한 문장(11-03~ 안경 모모 아이콘 뒤에 바로 — 「월 10/26 15:00에 14:30 팀 회의 일정이 겹칩니다.」). kind: free(그 시각·그날이 비어 있음) / busy.
- *   시각: 그 시각부터 1시간과 겹치는 시간 일정 — 없으면 「비어 있음」(+ 그날 종일 일정), 있으면 「겹침 14:30 회의」
- *   때(오후 등): 그 때와 겹치는 시간 일정 — 없으면 「비어 있음」(+ 종일), 있으면 그 일정들
- *   날짜만: 종일 일정 → 시간 일정 차례로, 없으면 「일정 없음」
- * 둘까지 쓰고 넘으면 「외 N」. 취소·거절한 일정은 뺀다(calendar-pick.ts).
- */
-export function scheduleLine(w: Extract<WhenHit, { ok: true }>, items: CalItem[], now: number): { kind: "free" | "busy"; title: string } {
-  const dayStart = zonedMs(w.date);
-  const dayEnd = dayStart + DAY_MS;
-  const evs = calEvents(items, now);
-  const allDay = evs.filter((x) => x.allDay && x.s <= dayStart && x.e > dayStart).map((x) => clip(x.title));
-  const timed = evs.filter((x) => !x.allDay && x.s < dayEnd && Math.max(x.e, x.s + 1) > dayStart).sort((a, b) => a.s - b.s || a.e - b.e);
-  const label = (x: (typeof timed)[number]) => (x.s < dayStart ? clip(x.title) : `${hhmm(x.s)} ${clip(x.title)}`);
-  let from = dayStart;
-  let to = dayEnd;
-  if (w.time) {
-    const [hh, mm] = w.time.split(":").map(Number) as [number, number];
-    from = dayStart + (hh * 60 + mm) * 60_000;
-    to = from + SLOT_MS;
-  } else if (w.part) {
-    from = dayStart + PARTS[w.part][0] * 3600_000;
-    to = dayStart + PARTS[w.part][1] * 3600_000;
-  }
-  const hit = timed.filter((x) => x.s < to && Math.max(x.e, x.s + 1) > from);
-  const head = `${dayLabel(w.date)}${w.time ? ` ${w.time}` : w.part ? ` ${t(`coreG2.${PART_KEY[w.part]}`)}` : ""}`;
-  // 문장으로(2026-11-03 사용자 「모모 아이콘에 바로 내용 — 6/13 00시에 ㅇㅇㅇ 일정이 있습니다」 — 머리글 「일정 확인」을 없앴다)
-  if (!w.time && !w.part) {
-    const xs = [...allDay, ...hit.map(label)];
-    return { kind: xs.length ? "busy" : "free", title: xs.length ? t("coreG2.schedBusy", { head, list: list(xs) }) : t("coreG2.schedNone", { head }) };
-  }
-  if (hit.length) return { kind: "busy", title: t(w.time ? "coreG2.schedOverlap" : "coreG2.schedBusy", { head, list: list(hit.map(label)) }) };
-  // 은/는(topicMark)은 한국어 문법이라 ko 에서만 머리에 붙인다(자리표가 언어마다 같아야 해서 글 묶음에 두지 않음)
-  return { kind: "free", title: t("coreG2.schedFree", { head: language() === "ko" ? `${head}${topicMark(head)}` : head }) + (allDay.length ? t("coreG2.schedAllDay", { list: list(allDay) }) : "") };
-}
-
-/** "0.1.25" ≥ "0.1.24" — 숫자 칸끼리. 모르면 false */
-export function versionAtLeast(v: string | null | undefined, min: string): boolean {
-  if (!v || !/^\d+(\.\d+)*$/.test(v)) return false;
-  const a = v.split(".").map(Number);
-  const b = min.split(".").map(Number);
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const x = a[i] ?? 0;
-    const y = b[i] ?? 0;
-    if (x !== y) return x > y;
-  }
-  return true;
-}
-
-/** 이 플러그인 버전이 그 장면을 그릴 줄 아나 — 일정 확인만 버전을 본다(약속·궁금증은 0.1.20~ 부터 그림) */
-export const pluginShows = (scene: string, version: string | null | undefined) => scene !== SCHEDULE_SCENE || versionAtLeast(version, SCHEDULE_MIN_PLUGIN);

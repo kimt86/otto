@@ -1,11 +1,11 @@
 // 「오토야」 말 명령 서비스(U29, docs/decisions.md O-14, docs/migration.md §3.7·frame 4차 「오토야 안전장치」).
 //
-// 들어오는 곳: 들은 것(안경·폰 마이크 — g2 모듈이 hint-command 의 부름을 보고 부름), 입력칸(POST /api/commands·대화 보내기),
+// 들어오는 곳: 들은 것(듣는 기기 — g2 모듈이 g2/wake.ts 로 「오토야」 부름을 보고 부름), 입력칸(POST /api/commands·대화 보내기),
 // 에이전트 쓰기 도구(「오토야」로 연 턴 — agent/registry.ts WakeWriter).
 //
 // 판단(정책 decide 의 O-14 예외):
 //  - wake(「오토야」로 시작한 말) + 되돌릴 수 있는 쓰기(승인 행동 선언 reversible) → 승인 카드 없이 바로 실행. command_runs done,
-//    감사 로그 actor wake(decided_by wake), 결과 알림은 알림 엔진(kind command — 폰 푸시 + 안경 HUD 한 줄) + 「되돌리기」 동작.
+//    감사 로그 actor wake(decided_by wake), 결과 알림은 알림 엔진(kind command — 폰 푸시) + 「되돌리기」 동작.
 //  - wake 라도 되돌릴 수 없는 쓰기(메일 보내기 등) → 실행 전 확인 카드(승인 서비스 propose), command_runs asked.
 //  - wake 가 아닌 감지 명령: 읽기는 바로, 쓰기는 확인 카드(모모 그대로).
 //  - 「오토야 취소」·「오토야 되돌려」 → 가장 최근 done(되돌릴 수 있는 것) 하나만 되돌린다.
@@ -16,7 +16,7 @@ import { ApprovalError, reversibleFor } from "../approvals/service.ts";
 import type { ProposalText, ToolRegistry, ToolResult, WakeContext } from "../agent/registry.ts";
 import type { ExecOutcome, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
-// 말 앞의 부름(「오토야」·「오토,」)을 떼는 규칙은 hint-command 와 같은 것(otto-bridge stripWake)
+// 말 앞의 부름(「오토야」·「오토,」)을 떼는 규칙은 g2/wake.ts 와 같은 것(otto-bridge stripWake)
 import { stripWake as stripWakeWord } from "../g2/otto-bridge.ts";
 import type { NotifyInput, NotifyResult } from "../notify/engine.ts";
 import { kstDay } from "../notify/policy.ts";
@@ -94,13 +94,11 @@ interface Row {
  */
 export interface CommandOutcome {
   status: RunStatus | "read" | "unknown" | "agent" | "nothing";
-  /** 사람이 읽는 한 줄(해요체) — 안경 힌트·API 응답 */
+  /** 사람이 읽는 한 줄(해요체) — 알림·API 응답 */
   notice: string;
   run?: CommandRun;
   /** 읽기 답 */
   text?: string;
-  /** 결과 알림을 알림 엔진이 이미 보냈다(안경 HUD 한 줄 포함) — 부른 쪽이 같은 글을 또 띄우지 않는다 */
-  told?: boolean;
 }
 
 export class CommandError extends Error {
@@ -324,7 +322,7 @@ export class CommandService {
   }
 
   /**
-   * 말 한 줄 처리. wake = 「오토야」로 시작한 말(hint-command commandLike().startsWithWake). text 는 부름이 붙어 있어도 된다.
+   * 말 한 줄 처리. wake = 「오토야」로 시작한 말(g2/wake.ts commandLike().startsWithWake). text 는 부름이 붙어 있어도 된다.
    * 규칙으로 못 읽으면 status unknown(부른 쪽이 에이전트·답 찾기로).
    */
   async handle(i: { text: string; via: CommandVia; wake: boolean; threadId?: string | null }): Promise<CommandOutcome> {
@@ -341,18 +339,6 @@ export class CommandService {
     const w = await this.writeOf(intent);
     if (!w) return { status: "unknown", notice: "" };
     return this.runWrite({ utterance: spoken, via: i.via, wake: i.wake, action: w.action, proposal: w.proposal, ...(w.notice ? { notice: w.notice } : {}), threadId: i.threadId ?? null });
-  }
-
-  /**
-   * 부름 없이 감지된 부탁(안경 hint-command) — 규칙으로 읽은 쓰기만 처리하고 안경에 띄울 한 줄을 돌려준다.
-   * 읽기·못 읽음은 handle 을 부르지 않고 null(답 찾기가 읽는다 — Google 두 번 읽기·화면에 안 쓰인 읽기 기록을 막는다, U29 고침 3).
-   * 정책 auto_approve 로 실행된 것(done)도 그 결과 한 줄을 돌려준다(답 찾기가 또 돌지 않게).
-   */
-  async heard(text: string, via: CommandVia): Promise<string | null> {
-    const intent = parseCommand(stripWakeWord(text.replace(/\s+/g, " ").trim()), kstDay(this.now()));
-    if (!intent || !WRITE_KINDS.has(intent.kind)) return null;
-    const r = await this.handle({ text, via, wake: false });
-    return r.status === "asked" || r.status === "failed" || r.status === "done" ? r.notice || null : null;
   }
 
   /** 규칙 intent → 승인 행동·카드 글 */
@@ -503,8 +489,8 @@ export class CommandService {
       const run = this.insert({ utterance: w.utterance, via: w.via, wake: true, action: reg.id, kind: "write", summary, notice, args: payload, result: { text: msg }, reversible: true, status: "failed", decidedBy: "wake", threadId: w.threadId ?? null });
       this.d.repo.audit(actor, "command.failed", reg.id, { runId: run.id, decided_by: "wake", via: w.via, summary, error: cut(msg, 300) });
       this.publish(run);
-      await this.tell({ kind: "command", title: notice, url: COMMAND_URL, tag: `otto-command-${run.id}`, ref: `command:${run.id}`, glass: notice });
-      return { status: "failed", notice, run, told: true };
+      await this.tell({ kind: "command", title: notice, url: COMMAND_URL, tag: `otto-command-${run.id}`, ref: `command:${run.id}` });
+      return { status: "failed", notice, run };
     }
     const notice = w.notice ?? reg.notice?.(payload, out) ?? t("coreAgent.done", { summary });
     const run = this.insert({ utterance: w.utterance, via: w.via, wake: true, action: reg.id, kind: "write", summary, notice, args: payload, result: out, reversible: true, status: "done", decidedBy: "wake", threadId: w.threadId ?? null });
@@ -517,9 +503,8 @@ export class CommandService {
       tag: `otto-command-${run.id}`,
       ref: `command:${run.id}`,
       actions: [{ action: "undo", title: t("coreAgent.undo"), post: `/api/commands/${run.id}/undo` }],
-      glass: notice,
     });
-    return { status: "done", notice, run, told: true };
+    return { status: "done", notice, run };
   }
 
   /** 확인 카드(되돌릴 수 없는 일, 또는 「오토야」 없이 감지된 쓰기) */
@@ -590,8 +575,8 @@ export class CommandService {
     this.d.repo.audit(actor, "command.undone", run.action, { runId: id, decided_by: actor, summary: run.summary });
     const after = this.get(id)!;
     this.publish(after);
-    await this.tell({ kind: "command", title: notice, url: COMMAND_URL, tag: `otto-command-${id}`, ref: `command:${id}:undone`, glass: notice });
-    return { status: "undone", notice, run: after, told: true };
+    await this.tell({ kind: "command", title: notice, url: COMMAND_URL, tag: `otto-command-${id}`, ref: `command:${id}:undone` });
+    return { status: "undone", notice, run: after };
   }
 
   /**
@@ -651,7 +636,6 @@ export class CommandService {
         tag: `otto-command-${run.id}`,
         ref: `command:${run.id}`,
         ...(status === "done" && run.reversible ? { actions: [{ action: "undo", title: t("coreAgent.undo"), post: `/api/commands/${run.id}/undo` }] } : {}),
-        glass: notice!,
       });
     }
     return run;

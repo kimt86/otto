@@ -120,7 +120,7 @@ describe("대화 정리: 한 묶음 한 번", () => {
     // v2: 할 일은 사용자(me) 것만 — 남이 하기로 한 것(other)은 theirs 로
     expect(d.insights!.todos.map((t) => [t.text, t.who, t.due])).toEqual([["시안 보내기", "me", "2026-10-22"]]);
     expect(d.insights!.questions[0]).toMatchObject({ text: "다음 시험 날짜는?", answer: "다음 주 화요일" });
-    expect(insights.list().talks[0]!.counts).toEqual({ points: 1, decisions: 1, todos: 1, questions: 1, hints: 0 });
+    expect(insights.list().talks[0]!.counts).toEqual({ points: 1, decisions: 1, todos: 1, questions: 1 });
     expect(insights.list().talks[0]!.first).toBeUndefined();
     // 저장된 것: 요약과 항목(글 + 문장 번호)뿐 — 원문 글은 없다
     const row = repo.getTalkSummary(c.id)!;
@@ -228,30 +228,6 @@ describe("대화 정리 목록: 기간·보관 기한·찾기·더 보기", () =
     expect(old.insights.list().talks[0]).toMatchObject({ title: null, kind: "other" });
   });
 
-  it("안경 힌트 기록을 묶음에 붙인다(상세·수)", async () => {
-    const { conv, insights, repo } = setup();
-    const c = conv(100, 5);
-    const seg = repo.listSegments(c.id)[1]!;
-    repo.addSuggestion({
-      scene: "commitment",
-      deviceId: "g2",
-      conversationId: c.id,
-      segmentId: seg.id,
-      kind: "task",
-      title: "목 10/22까지 시안 보내기",
-      due: "2026-10-22",
-      dueTime: null,
-      confidence: 0.9,
-      quote: seg.text,
-      rule: "v1",
-      saidAt: seg.endAt,
-      createdAt: ago(90),
-      lagMs: 1000,
-    });
-    expect(insights.recent()[0]!.counts!.hints).toBe(1);
-    const d = insights.detail(c.id)!;
-    expect(d.hints).toEqual([expect.objectContaining({ scene: "commitment", title: "목 10/22까지 시안 보내기", segmentId: seg.id, accepted: false })]);
-  });
 });
 
 describe("하루 묶음(F1-4 — 날짜 목록·그날 대화)", () => {

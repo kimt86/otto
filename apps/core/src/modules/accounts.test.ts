@@ -177,16 +177,12 @@ describe("한도 알림", () => {
     await vi.waitFor(() => expect(ctl.service.loginTrouble()).not.toBeNull());
   });
 
-  it("모델 호출이 한도 글을 받으면 그 계정을 한도로 적고 안경 쪽 알림을 부른다", async () => {
+  it("모델 호출이 한도 글을 받으면 그 계정을 한도로 적고 폰 알림을 한 번 보낸다", async () => {
     const swap = fakeSwap({ a: usage(10, 10), b: usage(0, 0), c: usage(0, 0) });
     const { core, ctl } = await start({ swap, now: () => T0 });
-    const notices: string[] = [];
-    // g2 모듈(U14b)이 g2.limitNotice 를 내준다 — 그 안경 서비스의 limitNotice 가 불리는지 본다
-    vi.spyOn(core.ctx.services.get("g2")!, "limitNotice").mockImplementation((text) => void notices.push(text));
     ctl.onModelLimit("You've hit your limit · resets 6:30pm (Asia/Seoul)", undefined);
     expect(ctl.service.limitedUntil("acct-a")).toBeGreaterThan(T0);
     expect(audits(core, "model.limit")).toHaveLength(1);
-    expect(notices).toHaveLength(1);
     ctl.onModelLimit("again", undefined); // 이미 한도 — 다시 알리지 않음
     expect(audits(core, "model.limit")).toHaveLength(1);
   });

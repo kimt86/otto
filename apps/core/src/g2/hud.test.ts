@@ -181,7 +181,7 @@ describe("HUD", () => {
       },
     });
     expect((await hud.refresh(ms(13))).next).toEqual({ title: "회의", start: kst(14), allDay: false });
-    // 받기는 SCHEDULE_DAYS(60일) 뒤 날 끝까지 — 일정 확인 힌트(schedule.ts)와 함께 쓴다
+    // 받기는 SCHEDULE_DAYS(60일) 뒤 날 끝까지
     expect(calls).toEqual([{ timeMin: new Date(ms(13)).toISOString(), timeMax: new Date(Date.parse("2026-12-19T00:00:00+09:00")).toISOString(), max: HUD_MAX_EVENTS }]);
     expect(HUD_MAX_EVENTS).toBeGreaterThan(10);
     expect(hudEventsUntil(ms(0, 30))).toBe(ms(0, 0, 2)); // 0시 30분에도 내일 끝(모레 0시)까지

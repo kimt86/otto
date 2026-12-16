@@ -51,8 +51,6 @@ declare module "../core.ts" {
     accounts: AccountsController;
     /** 구독 사용량 표본·집계 */
     "cc.subUsage": SubUsageStore;
-    /** 모델 한도 알림을 안경 화면에도(U11~ g2 모듈이 내준다 — 없으면 폰 알림·기록만) */
-    "g2.limitNotice": (text: string, accountId: string, until: number) => void;
   }
 }
 
@@ -287,9 +285,9 @@ export class AccountsController {
     else if (isLimitText(error)) void this.notifyLimitStop(error);
   }
 
-  /** 모델 호출이 한도 글을 받았을 때(agent/ask.ts onModelLimit): 그 계정을 풀리는 때까지 「한도」로 적고 폰·안경에 알린다 */
+  /** 모델 호출이 한도 글을 받았을 때(agent/ask.ts onModelLimit): 그 계정을 풀리는 때까지 「한도」로 적고 폰에 알린다 */
   onModelLimit(text: string, token: string | undefined): void {
-    const { repo, notify, services, log } = this.ctx;
+    const { repo, notify, log } = this.ctx;
     const svc = this.service;
     const now = this.now();
     const id = svc.accountOfToken(token) ?? svc.currentId();
@@ -298,15 +296,10 @@ export class AccountsController {
     if (!svc.markLimited(id, until, text)) return;
     const alt = svc.realtimeAccount();
     const fallback = alt && alt !== id && svc.limitedUntil(alt) === null ? alt : null;
-    const what = fallback ? t("coreApi.acctHintsFallback", { name: fallback }) : t("coreApi.acctHintsStopped");
+    const what = fallback ? t("coreApi.acctLiveFallback", { name: fallback }) : t("coreApi.acctLiveStopped");
     log(`모델 한도: ${id}(${hhmm(until)}까지) — ${what} · ${text.replace(/\s+/g, " ").slice(0, 120)}`);
     repo.audit("core", "model.limit", id, { until: new Date(until).toISOString(), fallback, text: text.slice(0, 160) });
     void notify.notify({ kind: "my_turn", live: true, title: t("coreApi.modelLimitTitle"), body: t("coreApi.modelLimitBody", { id, when: hhmm(until), what }), url: "/#/settings/usage", tag: "model-limit" }).catch((e: unknown) => log(`한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
-    try {
-      services.get("g2.limitNotice")?.(fallback ? t("coreApi.g2LimitFallback", { name: fallback }) : t("coreApi.g2LimitPaused", { when: hhmm(until) }), id, until);
-    } catch {
-      /* 안경 쪽이 아직 없음 — 폰 알림·기록만 */
-    }
   }
 }
 

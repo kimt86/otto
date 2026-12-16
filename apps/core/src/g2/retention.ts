@@ -8,7 +8,7 @@
 //   줄의 at(UTC ISO)이 "지금 − N일" 보다 앞이면 대상, at 을 못 읽는 줄은 남긴다. 지울 땐 남길 줄로 새 파일을 써 바꿔 놓는다.
 // - 대화 정리 요약·항목(listen_talk_summaries)도 보고에 넣는다 — 그건 스위치와 따로 core 가 한 시간마다 지운다(glance.ts sweep, 자막 기한).
 //   요약은 묶음이 끝난 지 N일(시각까지)이면 지워져 같은 대화의 DB 자막(한국 날짜 단위)보다 늘 먼저 간다.
-// - 건드리지 않는 것: listen_segments 밖 DB 전부(모모 대화·기억·사실, listen_* 대화 줄·판단, 힌트 기록 — 그건 제 7/30일 규칙으로 DB 에서 지운다),
+// - 건드리지 않는 것: listen_segments 밖 DB 전부(모모 대화·기억·사실, listen_* 대화 줄·판단, 옛 힌트 기록 listen_suggestions — 2026-12-17 부터 읽고 쓰지 않음),
 //   data/memory·backups 등 data/g2 밖, data/g2 바로 아래 다른 파일(today.json 등), 날짜 폴더 안 다른 파일. 심볼릭 링크는 따라가지 않는다.
 import { localDay, zonedMs } from "@otto/shared/tz";
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, findWhen, topicMark, pluginShows, scheduleLine, SCHEDULE_SCENE, versionAtLeast, type WhenHit } from "./schedule.ts";
+import { findWhen, topicMark } from "./schedule.ts";
 
 /** 2026-10-24(토) KST 시각 */
 const at = (d: string, h = 11, m = 0) => Date.parse(`${d}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+09:00`);
@@ -141,52 +141,8 @@ describe("일정 확인 — 날짜·시각 풀이(말한 때 기준, 한국 시�
   });
 });
 
-describe("일정 확인 — 한 줄(가짜 일정)", () => {
-  const ev = (summary: string, s: string, e: string, more: Record<string, unknown> = {}) => ({ summary, start: { dateTime: `${s}:00+09:00` }, end: { dateTime: `${e}:00+09:00` }, ...more });
-  const allDay = (summary: string, d: string, end?: string) => ({ summary, start: { date: d }, ...(end ? { end: { date: end } } : {}) });
-  const when = (text: string) => findWhen(text, SAT) as Extract<WhenHit, { ok: true }>;
-  const items = [
-    allDay("연차", "2026-10-29"),
-    ev("치과", "2026-10-29T14:00", "2026-10-29T15:00"),
-    ev("팀 회의", "2026-10-26T14:30", "2026-10-26T15:30"),
-    ev("점심 약속", "2026-10-27T12:00", "2026-10-27T13:00"),
-    ev("병원", "2026-10-27T15:00", "2026-10-27T16:00"),
-    ev("저녁 모임", "2026-10-27T19:00", "2026-10-27T21:00"),
-    ev("취소된 것", "2026-10-28T15:00", "2026-10-28T16:00", { status: "cancelled" }),
-  ];
-
-  it("비어 있음 / 겹침 / 그날 요약 / 외 N / 일정 없음 — 문장으로(11-03), 은·는은 끝소리로", () => {
+describe("은/는(topicMark)", () => {
+  it("끝소리로 고른다", () => {
     expect([topicMark("오후"), topicMark("16:30"), topicMark("10:00"), topicMark("09:05"), topicMark("저녁")]).toEqual(["는", "은", "은", "는", "은"]);
-    expect(scheduleLine(when("다음 주 월요일 4시 반"), items, SAT)).toEqual({ kind: "free", title: "월 10/26 16:30은 비어 있습니다." });
-    expect(scheduleLine(when("월요일 3시"), items, SAT)).toEqual({ kind: "busy", title: "월 10/26 15:00에 14:30 팀 회의 일정이 겹칩니다." });
-    expect(scheduleLine(when("월요일 2시"), items, SAT)).toEqual({ kind: "busy", title: "월 10/26 14:00에 14:30 팀 회의 일정이 겹칩니다." }); // 1시간 안에 시작
-    expect(scheduleLine(when("다음 주 목요일"), items, SAT)).toEqual({ kind: "busy", title: "목 10/29에 연차 · 14:00 치과 일정이 있습니다." });
-    expect(scheduleLine(when("화요일에 봐"), items, SAT)).toEqual({ kind: "busy", title: "화 10/27에 12:00 점심 약속 · 15:00 병원 외 1 일정이 있습니다." });
-    expect(scheduleLine(when("화요일 오후"), items, SAT)).toEqual({ kind: "busy", title: "화 10/27 오후에 12:00 점심 약속 · 15:00 병원 일정이 있습니다." });
-    expect(scheduleLine(when("목요일 10시"), items, SAT)).toEqual({ kind: "free", title: "목 10/29 10:00은 비어 있습니다.(종일 연차)" });
-    expect(scheduleLine(when("수요일 3시"), items, SAT)).toEqual({ kind: "free", title: "수 10/28 15:00은 비어 있습니다." }); // 취소된 일정은 뺌
-    expect(scheduleLine(when("금요일"), items, SAT)).toEqual({ kind: "free", title: "금 10/30에는 일정이 없습니다." });
-  });
-
-  it("긴 제목은 줄이고, 여러 날 종일 일정도 그날에 든다", () => {
-    const long = [allDay("가을 워크숍 제주도 2박 3일", "2026-10-28", "2026-10-31")];
-    expect(scheduleLine(when("목요일"), long, SAT).title).toBe("목 10/29에 가을 워크숍 제주… 일정이 있습니다.");
-    expect(dayLabel("2026-11-06")).toBe("금 11/6");
-  });
-});
-
-describe("옛 플러그인 보호", () => {
-  it("일정 확인은 0.1.25 부터, 다른 장면은 버전과 상관없이", () => {
-    expect(versionAtLeast("0.1.25", "0.1.25")).toBe(true);
-    expect(versionAtLeast("0.1.30", "0.1.25")).toBe(true);
-    expect(versionAtLeast("0.2.0", "0.1.25")).toBe(true);
-    expect(versionAtLeast("0.1.24", "0.1.25")).toBe(false);
-    expect(versionAtLeast("0.1.9", "0.1.25")).toBe(false);
-    expect(versionAtLeast(undefined, "0.1.25")).toBe(false);
-    expect(versionAtLeast("dev", "0.1.25")).toBe(false);
-    expect(pluginShows(SCHEDULE_SCENE, "0.1.23")).toBe(false);
-    expect(pluginShows(SCHEDULE_SCENE, "0.1.25")).toBe(true);
-    expect(pluginShows("curious", "0.1.23")).toBe(true);
-    expect(pluginShows("commitment", undefined)).toBe(true);
   });
 });

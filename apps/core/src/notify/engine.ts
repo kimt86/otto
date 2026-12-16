@@ -37,15 +37,8 @@ export interface NotifyInput {
   live?: boolean;
   /** 푸시 동작 단추(「오토야」 명령 결과의 「되돌리기」 — U29). 표 actions_json 에 남고 푸시 payload 에 실린다 */
   actions?: PushAction[];
-  /** 안경 HUD 한 줄(U29 — kind command). 바로 보낼 때만 안경 알림 입구(setGlass)로 나간다 */
-  glass?: string;
   /** 이때 보낸다(예약 — U32 일정 전 준비: 일정 10분 전). 지났거나 없으면 바로. 조용 시간 판단도 이 시각으로 */
   at?: number;
-}
-
-/** 안경 알림 입구(U14b 안경 서비스 — U29 가 command 결과 한 줄을 보낸다) */
-export interface GlassPort {
-  notice(text: string, key: string): void;
 }
 
 export type NotifyStatus = "sent" | "held" | "capped" | "folded";
@@ -117,18 +110,12 @@ export class NotificationEngine {
   private readonly push: PushPort;
   readonly now: () => number;
   private readonly log: (m: string) => void;
-  private glass: GlassPort | null = null;
 
   constructor(d: { repo: Repo; push: PushPort; now?: () => number; log?: (m: string) => void }) {
     this.repo = d.repo;
     this.push = d.push;
     this.now = d.now ?? Date.now;
     this.log = d.log ?? (() => {});
-  }
-
-  /** 안경 알림 입구를 단다(U29 commands 모듈 — g2 서비스가 있을 때). null 이면 뗀다 */
-  setGlass(g: GlassPort | null): void {
-    this.glass = g;
   }
 
   private view(r: Row): Notification {
@@ -274,14 +261,6 @@ export class NotificationEngine {
     if (capped) return { notification: this.get(id)!, status: "capped" };
     if (deliverAt > now) return { notification: this.get(id)!, status: "held" };
     await this.deliver([id]);
-    // 안경 HUD 한 줄(바로 나간 알림만 — 모아 둔 것을 나중에 안경에 띄우지 않는다)
-    if (input.glass && this.glass) {
-      try {
-        this.glass.notice(input.glass, input.ref ?? `notify:${id}`);
-      } catch (e) {
-        this.log(`안경 알림 실패: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
     return { notification: this.get(id)!, status: "sent" };
   }
 

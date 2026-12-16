@@ -367,7 +367,7 @@ export class AccountService {
 
   // ── 사용 한도(11-05 사용자 「한도면 다른 계정으로 힌트 호출」) ──
   // OTTO 모델 호출이 한도 글을 받으면 그 계정을 until 까지 「한도」로 적는다(agent/ask.ts onModelLimit → main.ts).
-  // 안경 실시간 호출(힌트·요점·번역 다듬기)만 realtimeToken() 으로 한도 아닌 다른 계정 열쇠를 쓴다 — 세션 로그인·지금 계정은 바꾸지 않는다.
+  // 듣기 실시간 호출(요점·번역 다듬기 등)만 realtimeToken() 으로 한도 아닌 다른 계정 열쇠를 쓴다 — 세션 로그인·지금 계정은 바꾸지 않는다.
   private readonly limits = new Map<string, { until: number; text: string }>();
 
   /** 이 열쇠가 어느 계정 것인가(읽어 둔 열쇠만 — 키체인을 새로 읽지 않음) */

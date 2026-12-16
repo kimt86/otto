@@ -16,7 +16,7 @@
     <script>window.onerror = (m, src, l, c, e) => { const p = document.createElement("pre"); p.style.color = "red"; p.textContent = "오류: " + m + " " + (e && e.stack); document.body.prepend(p); };</script>
     <script type="module">
       import { BOXES, PAD, boxLines, boxWidth, captionText, dateText, rainSoon, topBar, topLine, weatherCenter } from "/src/screen.ts";
-      import { hintBlock } from "/src/hint.ts";
+      import { recapBlock } from "/src/text.ts";
       import { connText } from "/src/hud.ts";
       const now = new Date();
       const conn = { link: "ready", micOn: true, rttMs: 85, pongAgeMs: 2000, bufferedMs: 0, audioAgeMs: 100, newer: false };
@@ -26,14 +26,12 @@
       const hud = { weather: { temp: 18, icon: "cloud", lo: 12, hi: 21 }, rain };
       const top = (c = conn, showRain = false) => topBar(dateText(now), weatherCenter(hud), rainSoon(hud, now), connText(c), showRain).text;
       const caps = (finals, partial = null) => captionText(finals, partial, 1, 1);
-      const hint = (h) => hintBlock(h, false, boxWidth(BOXES.mid), boxLines(BOXES.mid)).join("\n");
+      const recap = (points) => recapBlock(points, boxWidth(BOXES.mid), boxLines(BOXES.mid) - 1).join("\n");
       const cases = [
         { name: "평소(빈 화면)", text: {} },
         { name: "한 번 누름 — 위쪽 줄 10초(날씨 차례)", text: { top: top() } },
         { name: "한 번 누름 — 비 소식 차례(4초마다 날씨와 번갈아)", text: { top: top(conn, true) } },
         { name: "빈 화면 · 연결 끊김", text: { top: topLine("", "", connText({ ...conn, link: "down" })) } },
-        { name: "힌트 — 궁금증 답", text: { top: top(), mid: hint({ id: 1, scene: "curious", kind: "answer", title: "식물이 빛 에너지를 써서 물과 이산화탄소로 포도당 같은 양분을 만드는 일", due: null, time: null }) } },
-        { name: "힌트 — 할 일", text: { top: top(), mid: hint({ id: 2, scene: "commitment", kind: "task", title: "시안 보내기", due: "2026-10-29", time: null }) } },
         {
           name: "자막 — 모든 말, 아래 3줄(화자가 바뀌면 줄바꿈)",
           text: {
@@ -48,10 +46,10 @@
           },
         },
         {
-          name: "힌트 + 자막",
+          name: "지금 대화 요점 + 자막",
           text: {
             top: top(),
-            mid: hint({ id: 3, scene: "curious", kind: "answer", title: "식물이 빛 에너지를 써서 물과 이산화탄소로 포도당 같은 양분을 만드는 일", due: null, time: null }),
+            mid: recap(["견적 320만 원 합의", "다음 회의 화요일 3시"]),
             caps: caps([{ text: "광합성이 뭐였지 학교에서 배웠는데", speaker: "1", stream: 1 }]),
           },
         },

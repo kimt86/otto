@@ -9,7 +9,7 @@ import type { AgentRuntime } from "../agent/runtime.ts";
 import type { TurnEvent } from "../agent/session.ts";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
-import { commandLike } from "../g2/hint-command.ts";
+import { commandLike } from "../g2/wake.ts";
 import { AttachError, AttachmentIn, attachmentsOf, MAX_ATTACH, prepareAttachments, readAttachment, removeThreadAttachments, type Prepared } from "../otto/attachments.ts";
 import { t as tr } from "../i18n.ts";
 

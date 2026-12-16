@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openDb } from "../db/db.ts";
-import { Repo } from "../db/repo.ts";
-import { hintKey, LiveFeed, THROTTLE_MS, WAIT_FORGET_MS, type LiveEvent } from "./live-feed.ts";
-import { SuggestionJudge } from "./suggestions.ts";
+import { LiveFeed, THROTTLE_MS, type LiveEvent } from "./live-feed.ts";
 
 /** 시계·타이머를 손으로 돌리는 feed */
 function setup() {
@@ -85,50 +82,11 @@ describe("앱 실시간 보기 내보내기(LiveFeed)", () => {
     expect(feed.size).toBe(0);
   });
 
-  it("차례 기다리는 힌트는 기억해 두었다가 같은 열쇠의 힌트가 기록되면 지우고, 오래되면 잊는다", () => {
-    const { feed, advance } = setup();
-    const w = (title: string): LiveEvent => ({ t: "hint_wait", deviceId: "d1", w: { key: hintKey("curious", title), scene: "curious", kind: "answer", title, quote: "q", saidAt: "x" } });
-    feed.emit(w("광합성: 빛으로 양분"));
-    feed.emit(w("광합성: 빛으로 양분")); // 겹침은 하나
-    feed.emit(w("다른 답"));
-    expect(feed.remembered("d1").waits.map((x) => x.title)).toEqual(["광합성: 빛으로 양분", "다른 답"]);
-    feed.emit({
-      t: "hint",
-      deviceId: "d1",
-      key: hintKey("curious", "광합성 : 빛으로 양분!"),
-      h: { id: 9, scene: "curious", kind: "answer", title: "광합성 : 빛으로 양분!", quote: "q", due: null, dueTime: null, saidAt: "x", createdAt: "x", shown: "glasses", shownAt: "x" },
-    });
-    expect(feed.remembered("d1").waits.map((x) => x.title)).toEqual(["다른 답"]);
-    advance(WAIT_FORGET_MS);
-    expect(feed.remembered("d1").waits).toEqual([]);
-  });
-
   it("연결이 끊기면 말하는 중 자막을 잊는다(요점·상황은 남김)", () => {
     const { feed } = setup();
     feed.emit(cap(1, "가"));
     feed.emit({ t: "situation", deviceId: "d1", text: "회의 중", at: "x" });
     feed.dropped("d1");
     expect(feed.remembered("d1")).toMatchObject({ interim: null, situation: { text: "회의 중" } });
-  });
-});
-
-describe("차례 기다리는 힌트 알림(SuggestionJudge onQueued)", () => {
-  it("카드 간격 안이라 줄에 세운 힌트는 기록 전에 onQueued 로 한 번 알린다(같은 제목은 한 번)", () => {
-    const now = Date.parse("2026-11-12T05:00:00.000Z");
-    const queued: string[] = [];
-    const judge = new SuggestionJudge({
-      repo: new Repo(openDb(":memory:")),
-      ask: null,
-      now: () => now,
-      show: () => true,
-      setTimer: () => 0,
-      onQueued: (v, saidAt) => queued.push(`${v.deviceId}:${v.scene}:${v.title}:${v.quote}:${saidAt}`),
-    });
-    const d = (title: string, key: string) => ({ title, quote: "근거", rule: "l1:0", kind: "leave", key });
-    const said = new Date(now).toISOString();
-    judge.offer("g2", "leave", d("떠나기 전: 주차", "a"), said); // 바로 안경
-    judge.offer("g2", "leave", d("떠나기 전: 우산", "b"), said); // 줄
-    expect(queued).toEqual([`g2:leave:떠나기 전: 우산:근거:${said}`]);
-    expect(judge.waitingCount("g2")).toBe(1);
   });
 });

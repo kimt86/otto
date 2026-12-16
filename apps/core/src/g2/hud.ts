@@ -2,7 +2,7 @@
 // 시각은 플러그인이 폰 시계로 그린다. 바뀔 때만 플러그인으로 보낸다(글라스 그림은 블루투스로 0.5~2초씩 걸린다).
 // 날씨: Open-Meteo(키 없음, 비상업 무료, CC BY 4.0 — 위치만 보낸다). 15분마다. 위치는 설정(기본 부산).
 // 비 소식(플러그인 0.2.0~, 2026-10-27 사용자): 같은 응답의 시간별 강수확률(8일 치)에서 7일 안 50% 이상인 가장 가까운 시간대(pickRain).
-// 일정: 5분마다 7일 뒤 날 끝까지 받아 메모리에 둔다 — 상태 줄(다음 일정)과 일정 확인 힌트(schedule.ts, calendar())가 함께 쓴다.
+// 일정: 5분마다 SCHEDULE_DAYS 뒤 날 끝까지 받아 메모리에 둔다 — 상태 줄(다음 일정)과 플러그인 폰 화면 일정 칸(calendar())이 쓴다.
 import { localDay, localIso, ownerTimeZone, zonedMs } from "@otto/shared/tz";
 import { t } from "../i18n.ts";
 import { SCHEDULE_DAYS, SCHEDULE_STALE_MS } from "./schedule.ts";
@@ -155,7 +155,7 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 /** 상태 줄 일정은 내일 끝(한국 자정)까지에서 고른다 — 오늘 일정이 다 끝나면 내일 것을 보이고, 「외 N건」도 그날 끝까지 센다 */
 export const hudEventsUntil = (now: number) => zonedMs(addDays(kstDate(now), 2));
 /**
- * 받기는 일정 확인 힌트(schedule.ts — 오늘부터 7일 뒤 날까지)를 위해 7일 뒤 날 끝까지 한 번에 받는다(2026-10-24).
+ * 받기는 SCHEDULE_DAYS(schedule.ts) 뒤 날 끝까지 한 번에 받는다(2026-10-24 — 처음엔 일정 확인 힌트용).
  * 상태 줄은 그중 hudEventsUntil 앞에 시작하는 것만 본다.
  */
 export const calendarEventsUntil = (now: number) => zonedMs(addDays(kstDate(now), SCHEDULE_DAYS + 1));
@@ -254,7 +254,7 @@ export class HudService {
   private items: CalItem[] = [];
   private weatherAt = 0;
   private eventsAt = 0;
-  /** 마지막으로 일정을 제대로 받은 시각(실패하면 0 — 일정 확인 힌트가 「비어 있음」을 잘못 말하지 않게) */
+  /** 마지막으로 일정을 제대로 받은 시각(실패하면 0 — 「비어 있음」을 잘못 말하지 않게) */
   private eventsOkAt = 0;
   private readonly s: HudSources;
 
@@ -295,7 +295,7 @@ export class HudService {
 
   /**
    * 받아 둔 가까운 일정(오늘 ~ 7일 뒤 날 끝) — 기다리지 않고 메모리에서 바로. 일정 연결이 없거나, 받기에 실패했거나,
-   * SCHEDULE_STALE_MS 넘게 못 받았으면 null(일정 확인 힌트를 띄우지 않는다).
+   * SCHEDULE_STALE_MS 넘게 못 받았으면 null.
    */
   calendar(now = Date.now()): { items: CalItem[]; at: number } | null {
     if (!this.s.events || !this.eventsOkAt || now - this.eventsOkAt > SCHEDULE_STALE_MS) return null;

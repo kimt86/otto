@@ -123,10 +123,9 @@ describe("말 명령 일정 읽기 — 기록 캘린더도(H3-2)", () => {
     expect(r.text).toContain("Google 다시 연결 필요");
   });
 
-  it("(f) 안경 heard() 는 읽기에 null, 할 일 읽기는 그대로", async () => {
+  it("(f) 할 일 읽기는 그대로", async () => {
     const t = await make({ google: "off" });
     t.add({ title: "가짜 모임", date: "2026-12-08", startTime: "21:00" });
-    expect(await t.c.ctx.services.get("commands")!.heard("오늘 일정 뭐 있어", "glass")).toBeNull();
     const r = await t.ask("오토야 오늘 할 일 뭐 있어");
     expect(r.run?.action).toBe("todos.todo_list");
   });

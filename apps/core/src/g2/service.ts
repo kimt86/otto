@@ -11,17 +11,16 @@ import type { IncomingMessage, Server } from "node:http";
 import path from "node:path";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
-import type { ListenConversation, ListenSegment, ListenSong, ListenSuggestion, Repo } from "../db/repo.ts";
+import type { ListenConversation, ListenSegment, ListenSong, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { AudioRing } from "./rolling.ts";
 import { Captions, toInt16, type Caption, type Engines } from "./captions.ts";
 import { ConversationTracker } from "./conversations.ts";
 import { RelevanceJudge } from "./relevance.ts";
-import { INTERVAL_RANGE, SHOW_SEC_RANGE, showMsFor, type HintDraft, type HintScene, type HintSource, SuggestionJudge } from "./suggestions.ts";
 import { calEvents } from "../calendar-pick.ts";
 import { maskForAi } from "../talk-insights.ts";
 import { MAX_TALK_CHARS as RECAP_TALK_CHARS, RECENT_MS as RECAP_RECENT_MS, RecapTeller, type RecapInput } from "./recap.ts";
-import { glassPhrase, PHRASE_GLASS_MAX, PHRASE_SCENE, PHRASES_CONTEXT_MS, ReplyPhraseTeller } from "./reply-phrases.ts";
+import { PHRASES_CONTEXT_MS, ReplyPhraseTeller } from "./reply-phrases.ts";
 import { LiveNotesTeller, MAX_NEW_CHARS as NOTES_NEW_CHARS, type LiveNotes, type NotesInput } from "./live-notes.ts";
 import { seedBook, VoiceBook, VoiceTracker } from "./voice-id.ts";
 import type { VoiceEmbedder } from "./voiceprint.ts";
@@ -32,7 +31,6 @@ import { NOW_SOUND_MS, SituationTeller, WINDOW_MS as SITUATION_WINDOW_MS, type S
 import { GROUP_LABEL, groupOf, mergeMinutes, soundRuns, type SoundGroup, type SoundScene } from "./sound.ts";
 import { ACC_MAX_M, distM, KEEP_MS as LOC_KEEP_MS, parseLoc, placeKey, stays, type LocPoint } from "./places.ts";
 import type { KakaoLocal, PlaceName } from "./kakao.ts";
-import { pluginShows } from "./schedule.ts";
 import { OMI_GATE } from "./segmenter.ts";
 import type { SonioxDraft, VadOptions } from "./sonioxline.ts";
 import type { ShadowEvent } from "./vadshadow.ts";
@@ -40,7 +38,7 @@ import { AudioTally, Coverage, decodeFrame, pairCode, pcmMs, type Gap } from "./
 import { Translations, type TranslateEngines, type Translation } from "./translations.ts";
 import { hudKey, type Hud, type HudService } from "./hud.ts";
 import { DEFAULT_LANGS, LISTEN_LANGS, normalizeLangs } from "./languages.ts";
-import { hintKey, LiveFeed, type LiveCaption, type LiveHint, type LiveMemory } from "./live-feed.ts";
+import { LiveFeed, type LiveCaption, type LiveMemory } from "./live-feed.ts";
 import { normalizeLayout, toLegacy, type G2Layout } from "@otto/shared/g2-layout";
 import { language, t as tr } from "../i18n.ts";
 
@@ -80,7 +78,7 @@ const TALLY_MS = 60_000;
 const DEVICE_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 /**
  * 웹 앱의 「폰 마이크로 듣기」(2026-11-14 사용자 「모모앱에서 g2 대신 폰마이크로 들을 수도 있는 기능」)가 쓰는 기기 ID.
- * 웹 앱이 브라우저 마이크 소리를 플러그인과 같은 규약(hello → 프레임)으로 /g2/stream 에 보낸다 — 받아쓰기·힌트·대화 정리는 안경과 같은 길.
+ * 웹 앱이 브라우저 마이크 소리를 플러그인과 같은 규약(hello → 프레임)으로 /g2/stream 에 보낸다 — 받아쓰기·대화 정리는 안경과 같은 길.
  * 연결 번호 대신 웹 API(Access 로 사용자 확인)가 이 기기의 토큰을 내준다(webMicToken).
  */
 export const WEB_MIC_ID = "web-phone-mic";
@@ -93,7 +91,7 @@ export const OMI_MIC_NAME = "Omi";
 /**
  * 마이크 출처(O-25, 2026-12-10 사용자 「안경이든 어떤 기기든 마이크가 연결이 되면 그 이후 화면이나 기능은 동일」).
  * 기기 종류: glasses 안경 플러그인, phone 웹 브라우저 마이크(폰·맥 브라우저마다 따로), external 바깥 도구(otto-mic.mjs 등).
- * 연결된 마이크는 모두 붙어 있을 수 있고, 듣는 것(받아쓰기·대화·힌트·기록으로 가는 소리)은 한 번에 하나 — 「고른 마이크」.
+ * 연결된 마이크는 모두 붙어 있을 수 있고, 듣는 것(받아쓰기·대화·기록으로 가는 소리)은 한 번에 하나 — 「고른 마이크」.
  *   - 고르기: kv g2.mic.selected 에 기기 ID(그것만 듣는다 — 꺼져 있으면 아무것도 안 듣는다) 또는 없음(자동).
  *   - 자동: 소리를 보내는(ACTIVE_MS 안, 마이크 꺼짐 아님) 기기 가운데 가장 나중에 「켠」 것(claimAt). 같은 기기가 잠깐 끊겼다 다시 붙으면 앞 순서를 지킨다.
  *   - 고르지 않은 기기의 소리는 버린다(파일·받아쓰기 없음). 연결은 끊지 않는다 — 고르면 바로 그 소리를 듣는다.
@@ -373,9 +371,9 @@ export class G2Service {
   private convTimer: NodeJS.Timeout | undefined;
   /** 상시 청취 ④: 닫힌 대화를 남길지 버릴지(규칙 → haiku → 실패하면 남김) */
   private readonly judge: RelevanceJudge;
-  /** 실시간 비서 2단계: 확정 문장에서 약속·기한(규칙 → haiku) → 안경에 한 줄 카드 + 힌트 기록(나중에 점수) */
-  readonly suggestions: SuggestionJudge;
-  private suggestTimer: NodeJS.Timeout | undefined;
+  /** 확정 문장마다 부르는 곳(「오토야」 부름 알아보기 — wake.ts, g2 모듈이 넣는다) */
+  private readonly onLine: ((deviceId: string, seg: ListenSegment) => void) | null;
+  private sweepTimer: NodeJS.Timeout | undefined;
   private todayDirty = false;
 
   /** 마지막으로 만든 플러그인 설치 파일의 버전 파일(apps/g2/dist/version.json) */
@@ -398,7 +396,7 @@ export class G2Service {
   private get sounds(): SoundScene | null {
     return this.soundsOf();
   }
-  /** 앱에서 안경 실시간 보기(GET /api/g2/live — live-feed.ts): 안경으로 보내는 자막·번역·힌트·요점·상황·곡을 웹에도 */
+  /** 앱에서 안경 실시간 보기(GET /api/g2/live — live-feed.ts): 기기로 보내는 자막·번역·요점·상황·곡을 웹에도 */
   readonly liveFeed: LiveFeed;
   private readonly kakao: KakaoLocal | null;
   private nameTimer: ReturnType<typeof setInterval> | undefined;
@@ -426,15 +424,11 @@ export class G2Service {
     kakao?: KakaoLocal;
     /** 소리 상황 1단계 — 1분마다 소리 종류 요약(g2/sound.ts). 없으면 안 한다 */
     sounds?: SoundScene | (() => SoundScene | null);
-    /** 새 힌트 장면 모듈(지난 이야기·찾아봄·요점 — research/2026-10-28-힌트-쓸모/계획.md) */
-    hintSources?: readonly HintSource[];
-    /** 「내 일」 혼잣말 물음을 사용자의 기록에서 찾아 답(궁금증 kind mine — suggestions.ts). 없으면 버림 */
-    hintMine?: (deviceId: string, question: string, context: string) => Promise<string | null>;
-    /** 힌트 판단 장면(없으면 운영값 — 궁금증 답만). 시험이 약속·기한을 켤 때 */
-    hintScenes?: readonly HintScene[];
+    /** 확정 문장마다(대화에 넣은 뒤) — 「오토야」 부름 알아보기(wake.ts) */
+    onLine?: (deviceId: string, seg: ListenSegment) => void;
     /** 지금 상황 한 줄(안경 맨 아래 줄, 0.3.7~). 기본 켬(ask 가 있을 때). false 면 안 함 */
     situation?: boolean;
-    /** 지금 대화 요점(안경 힌트 칸, 0.3.11~ — g2/recap.ts). 기본 켬(ask 가 있을 때). false 면 안 함 */
+    /** 지금 대화 요점(안경 가운데 칸, 0.3.11~ — g2/recap.ts). 기본 켬(ask 가 있을 때). false 면 안 함 */
     recap?: boolean;
     /** 실시간 회의록·대화록(앱 실시간 보기, g2/live-notes.ts). 기본 켬(ask 가 있을 때). false 면 안 함 */
     liveNotes?: boolean;
@@ -548,8 +542,6 @@ export class G2Service {
             send: (d, p) => {
               this.liveFeed.emit({ t: "phrases", deviceId: d, phrases: p });
               this.log({ t: "phrases", deviceId: d, ...(p ? { conversation: p.conversationId, count: p.phrases.length } : { cleared: true }) });
-              // 안경에도(11-17 사용자): 물음에 바로 답해야 쓸모가 있다 — 빈도·카드 간격을 보지 않는다(같은 기기 15초에 한 번은 ReplyPhraseTeller 가 지킨다)
-              if (p) this.sceneHint(d, PHRASE_SCENE, { title: glassPhrase(p), quote: p.question, rule: "p1", kind: "phrase", key: `seg:${p.segmentId}`, titleMax: PHRASE_GLASS_MAX }, { force: true });
             },
             now: this.now,
             log: (m) => console.log(`[otto-core] ${m}`),
@@ -569,50 +561,7 @@ export class G2Service {
       this.bus.publish("g2.conversation_closed", { id: c.id, deviceId: c.deviceId });
       void this.judge.judge(c.id);
     });
-    this.suggestions = new SuggestionJudge({
-      repo: this.repo,
-      ask: deps.ask ?? null,
-      ...(deps.ownerName ? { ownerName: deps.ownerName } : {}),
-      ...(deps.ownerProfile ? { ownerProfile: deps.ownerProfile } : {}),
-      now: this.now,
-      ...(deps.hintScenes ? { scenes: deps.hintScenes } : {}),
-      ...(deps.hintSources ? { sources: deps.hintSources } : {}),
-      ...(deps.hintMine ? { mine: deps.hintMine } : {}),
-      log: (m) => console.log(`[otto-core] ${m}`),
-      // 그 말을 들은 글라스에만. 안경엔 종류·제목·날짜만(인용·문맥은 안 보냄 — 궁금증 답은 제목이 답). 옛 플러그인은 모르는 메시지라 무시한다
-      show: (s) => {
-        const live = this.live.get(s.deviceId);
-        if (!live) return false;
-        // head: 안경 머리글(0.2.7~ 플러그인이 주제 줄로, 옛 것은 모르는 칸이라 버리고 장면 이름으로 — 새 장면은 「힌트」)
-        const head = this.suggestions.headOf(s.scene);
-        this.send(live.ws, { t: "hint", id: s.id, scene: s.scene, kind: s.kind, title: s.title, due: s.due, time: s.dueTime, showMs: showMsFor(this.suggestions.settings(), s), ...(head ? { head } : {}), detail: s.quote });
-        return true;
-      },
-      // 기록엔 번호·종류·규칙·지연·안경 표시 결과만(글 없음)
-      onSuggested: (s) => {
-        this.log({ t: "suggestion", deviceId: s.deviceId, id: s.id, kind: s.kind, rule: s.rule, lagMs: s.lagMs, shown: s.shown });
-        this.bus.publish("g2.suggestion", { id: s.id });
-        this.liveFeed.emit({ t: "hint", deviceId: s.deviceId, h: this.liveHint(s), key: hintKey(s.scene, s.title) });
-      },
-      // 차례 기다리는 힌트도 앱 실시간 보기엔 바로(안경엔 15초 간격으로 차례대로)
-      onQueued: (v, saidAt) => {
-        const head = this.suggestions.headOf(v.scene);
-        this.liveFeed.emit({
-          t: "hint_wait",
-          deviceId: v.deviceId,
-          w: { key: hintKey(v.scene, v.title), scene: v.scene, ...(head ? { head } : {}), kind: v.kind, title: v.title, quote: v.quote, saidAt },
-        });
-      },
-      onSkipped: (reason, rule) => this.log({ t: "suggestion_skipped", reason, rule }),
-      // 일정 확인 힌트: HUD 가 5분마다 받아 둔 일정(메모리 — 기다리지 않음)
-      ...(this.hud ? { calendar: () => this.hud!.calendar(this.now()) } : {}),
-      // 새 장면(일정 확인)은 그릴 줄 아는 플러그인(0.1.25~)에만 — 옛 플러그인(0.1.24 까지)은 날짜를 두 번 쓰고 「누르면 담기」를 붙여 그린다.
-      // 붙어 있지 않은 기기는 막지 않는다(기록만 「안경 연결 없음」). hello 에 빌드 정보가 없으면 옛 것으로 본다
-      accepts: (deviceId, scene) => {
-        const live = this.live.get(deviceId);
-        return !live || pluginShows(scene, live.build?.version);
-      },
-    });
+    this.onLine = deps.onLine ?? null;
     // OTTO: 타이머·모델을 부르는 이어 하기는 start() 로 뗐다(모듈 background — OTTO_BACKGROUND=off 면 안 돎). 시험(모모 그대로)은 기본 켬
     if (deps.start !== false) this.start();
   }
@@ -621,7 +570,7 @@ export class G2Service {
 
   /**
    * 뒤 작업 시작(OTTO U14b): 대화 닫기(10초)·오늘 합 저장(1분)·HUD(30초)·지금 상황·요점(1분)·회의록(5초)·곡(5초)·머문 곳 이름(10분)·
-   * 힌트 기록 지우기(켤 때·한 시간), 꺼져 있는 동안 닫혔거나 판단하다 끊긴 대화 다시 판단. 모모는 생성자에서 했다.
+   * 지난 위치 지우기(켤 때·한 시간), 꺼져 있는 동안 닫혔거나 판단하다 끊긴 대화 다시 판단. 모모는 생성자에서 했다.
    */
   start(): void {
     if (this.started) return;
@@ -648,9 +597,9 @@ export class G2Service {
       }, 5_000);
     // 꺼져 있는 동안 닫혔거나 판단하다 끊긴 대화
     void this.judge.recover();
-    // 지울 때가 된 힌트 기록(점수 없음 7일·점수 매김/담음 30일) — 켤 때와 한 시간마다
-    this.sweepSuggestions();
-    this.suggestTimer = every(() => this.sweepSuggestions(), 3600_000);
+    // 지울 때가 된 위치 점·머문 곳 이름 — 켤 때와 한 시간마다
+    this.sweepLocations();
+    this.sweepTimer = every(() => this.sweepLocations(), 3600_000);
     this.convTimer = every(() => this.conversations.tick(this.now()), 10_000);
   }
 
@@ -761,13 +710,12 @@ export class G2Service {
     clearInterval(this.hudTimer);
     clearInterval(this.todayTimer);
     clearInterval(this.convTimer);
-    clearInterval(this.suggestTimer);
+    clearInterval(this.sweepTimer);
     clearInterval(this.nameTimer);
     clearInterval(this.situationTimer);
     clearInterval(this.recapTimer);
     clearInterval(this.notesTimer);
     clearInterval(this.songTimer);
-    this.suggestions.close();
     clearInterval(this.voiceTimer);
     this.voiceTracker?.close();
     this.voiceTracker = null;
@@ -1014,7 +962,7 @@ export class G2Service {
   }
 
   /**
-   * 음악 찾기(g2/song.ts)가 곡을 확정했을 때: 안경 오른쪽 아래에 바로(pushSong). 11-05 사용자 「노래 인식되면 하단 우측에」 → 가운데 힌트 카드
+   * 음악 찾기(g2/song.ts)가 곡을 확정했을 때: 안경 오른쪽 아래에 바로(pushSong). 11-05 사용자 「노래 인식되면 하단 우측에」 → 가운데 카드
    * 「지금 노래는 「…」입니다」(10-29~)와 상황 줄 끝 「가수 - 제목」(10-30~)은 없앰(「둘 다 없앰」). 기록(listen_songs)은 song.ts 가 그대로 남긴다.
    */
   songFound(s: ListenSong): void {
@@ -1035,30 +983,6 @@ export class G2Service {
     if (!force || text) this.send(live.ws, { t: "song", text });
     if (!force) this.log({ t: "song", deviceId, text });
     this.liveFeed.emit({ t: "song", deviceId, text });
-  }
-
-  /** OTTO 대화(안경 대화)의 답을 안경 힌트로 바로(머리글 「오토」, 빈도·카드 간격 안 봄 — g2/otto-bridge.ts) */
-  ottoHint(deviceId: string, title: string, quote: string, key: string): void {
-    this.suggestions.offer(deviceId, "otto", { title, quote, rule: "m1", kind: "answer", key }, new Date(this.now()).toISOString(), { force: true });
-  }
-
-  /**
-   * 알림 입구(U29): 알림 엔진이 바로 보낸 알림의 HUD 한 줄(「오토야」 명령 결과)을 붙어 있는 안경마다 오토 힌트로(빈도·카드 간격 안 봄).
-   * key 가 같으면 한 번만(힌트 장치의 key).
-   */
-  notice(text: string, key: string): void {
-    for (const d of this.live.keys()) this.ottoHint(d, text, "", key);
-  }
-
-  /** 모델 사용 한도(11-05, main.ts onModelLimit): 기록에 남기고, 붙어 있는 안경마다 오토 힌트로 한 번 알린다(빈도·카드 간격 안 봄) */
-  limitNotice(text: string, account: string, until: number): void {
-    this.log({ t: "model_limit", account, until: new Date(until).toISOString(), text });
-    for (const d of this.live.keys()) this.ottoHint(d, text, "", `limit:${account}:${until}`);
-  }
-
-  /** 문장 없이 시각·위치로 생기는 힌트(기한 다시 알림 g2/deadline.ts·떠날 때 g2/leave.ts): 지금 시각으로 공통 장치 offer. force 는 빈도·카드 간격 안 봄 */
-  sceneHint(deviceId: string, scene: string, d: HintDraft, o: { force?: boolean } = {}): "ok" | "dup" | "limit" {
-    return this.suggestions.offer(deviceId, scene, d, new Date(this.now()).toISOString(), o);
   }
 
   /** 지금 붙어 있는 기기 */
@@ -1131,12 +1055,10 @@ export class G2Service {
 
   /** 플러그인 설정 화면용(0.3.0~, research/2026-10-28-g2-앱-다시/계획.md) — 옛 플러그인은 모르는 메시지라 버린다 */
   private settingsMessage() {
-    const h = this.suggestions.settings();
     return {
       t: "settings",
       screenSec: this.screenSec(),
       screenAlways: this.screenAlways(),
-      hints: { glasses: h.glasses, intervalMin: h.intervalMin, showSec: h.showSec },
       // 0.5.0~ 플러그인: 들릴 수 있는 언어(고른 것·후보) — 옛 플러그인은 모르는 칸이라 버린다
       langs: this.langs(),
       langOptions: LISTEN_LANGS,
@@ -1145,14 +1067,6 @@ export class G2Service {
       // O-51 ②-2b~ 플러그인: 안경 화면 글을 주인 언어로(ko|en) — 옛 플러그인은 모르는 칸이라 버린다
       language: language(),
     };
-  }
-
-  /** 힌트 설정 바꾸기(웹 API·플러그인 settings.set) — 붙은 글라스에 바로 알림 */
-  setHintSettings(v: unknown, actor: string) {
-    const out = this.suggestions.setSettings(v, actor);
-    for (const l of this.live.values()) this.send(l.ws, this.settingsMessage());
-    this.changed();
-    return out;
   }
 
   /** 플러그인 설정 화면에서 바꾼 칸만(범위 밖·모양이 틀린 값은 무시) */
@@ -1172,12 +1086,6 @@ export class G2Service {
       this.repo.setKv(LANGS_KEY, langs.join(","));
       this.repo.audit(actor, "g2.langs", langs.join(","), {});
     }
-    const h = m.hints && typeof m.hints === "object" ? (m.hints as Record<string, unknown>) : null;
-    const hint: Record<string, unknown> = {};
-    if (typeof h?.glasses === "boolean") hint.glasses = h.glasses;
-    if (typeof h?.intervalMin === "number" && Number.isInteger(h.intervalMin) && h.intervalMin >= INTERVAL_RANGE.min && h.intervalMin <= INTERVAL_RANGE.max) hint.intervalMin = h.intervalMin;
-    if (typeof h?.showSec === "number" && Number.isInteger(h.showSec) && h.showSec >= SHOW_SEC_RANGE.min && h.showSec <= SHOW_SEC_RANGE.max) hint.showSec = h.showSec;
-    if (Object.keys(hint).length) this.suggestions.setSettings(hint, actor);
     // 무엇이 바뀌었든(아무것도 안 바뀌어도) 지금 값을 screen·settings 둘 다 다시 보낸다 — 플러그인 화면이 core 값으로 맞춰지게
     this.pushScreen();
   }
@@ -1325,12 +1233,6 @@ export class G2Service {
     return ok;
   }
 
-  private acceptHint(deviceId: string, id: number): void {
-    const ok = this.suggestions.accept(id, deviceId);
-    this.log({ t: "hint_accept", deviceId, id, ok });
-    if (ok) this.bus.publish("g2.suggestion", { id });
-  }
-
   private locations(deviceId: string, raw: unknown[]): void {
     const now = this.now();
     const pts = raw
@@ -1392,7 +1294,7 @@ export class G2Service {
     return n;
   }
 
-  private sweepSuggestions(): void {
+  private sweepLocations(): void {
     try {
       const before = new Date(this.now() - LOC_KEEP_MS).toISOString();
       this.repo.deletePlaceNamesBefore(before);
@@ -1400,12 +1302,6 @@ export class G2Service {
       if (gone) this.log({ t: "locations_expired", count: gone });
     } catch (err) {
       console.warn(`[otto-core] 위치 지우기 실패: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    try {
-      const n = this.suggestions.sweep();
-      if (n) this.log({ t: "suggestions_expired", count: n });
-    } catch (err) {
-      console.warn(`[otto-core] 들은 제안 지우기 실패: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -1555,21 +1451,9 @@ export class G2Service {
       else if (m.t === "layout.set" && authed && deviceId && m.layout && typeof m.layout === "object") this.setLayout(m.layout, `g2:${deviceId}`);
       // 폰 위치(0.2.4~ — 끊긴 동안 모은 것도 한 번에, 한 번에 500개까지)
       else if (m.t === "locs" && authed && deviceId && Array.isArray(m.points)) this.locations(deviceId, m.points);
-      // 안경에서 힌트 카드를 눌러 담음
       else if (m.t === "settings.set" && authed && deviceId) this.settingsSet(deviceId, m);
-      else if (m.t === "hint.accept" && authed && deviceId && typeof m.id === "number") this.acceptHint(deviceId, m.id);
-      // 0.3.14~ 플러그인은 누를 때 「쌓아 둔 힌트 꺼내기」를 보낸다 — 11-05 부터 쌓지 않고 줄 세워 차례로 띄우므로 받기만 한다
-      else if (m.t === "stash.next") {
-        /* 할 일 없음 */
-      }
       // 원격 코드 시험 결과(플러그인 0.3.15 probe.ts) — 짧게 걸러 기록만
       else if (m.t === "probe" && authed && deviceId && m.r && typeof m.r === "object") this.log({ t: "probe", deviceId, r: probeFields(m.r as Record<string, unknown>) });
-      // 0.3.11~ 힌트 글이 글라스에 닿은 때(플러그인 시계) — 보낸 때와 견줘 안경에 늦게 뜨는지 잰다(2026-10-30 사용자 「회의 때 힌트가 안 떴다」)
-      else if (m.t === "hint.glass" && authed && deviceId && typeof m.id === "number") {
-        const glassAt = typeof m.at === "number" ? new Date(m.at).toISOString() : null;
-        this.log({ t: "hint_glass", deviceId, id: m.id, glassAt });
-        this.liveFeed.emit({ t: "hint_glass", deviceId, id: m.id, at: glassAt });
-      }
     });
     ws.on("close", () => {
       clearTimeout(helloTimer);
@@ -1815,8 +1699,6 @@ export class G2Service {
     if (sit) this.send(ws, { t: "situation", text: sit.text, at: new Date(sit.at).toISOString() });
     // 0.4.6~ 지금 나오는 곡(있을 때만 — 새 연결이라 플러그인은 빈 상태)
     this.pushSong(deviceId, true);
-    // 0.3.14~ 플러그인은 배터리 뒤에 쌓아 둔 힌트 수 「·N」을 띄운다 — 11-05 부터 쌓지 않으니 늘 0(앞서 받은 수를 지움)
-    this.send(ws, { t: "stash", n: 0 });
     // 0.3.11~: 지금 대화 요점
     const rc = this.recap?.current(deviceId);
     if (rc?.lines.length) this.send(ws, { t: "recap", lines: rc.lines, at: new Date(rc.at).toISOString() });
@@ -2028,9 +1910,11 @@ export class G2Service {
       if (seg) {
         const ring = this.voiceRings.get(deviceId);
         if (ring && this.voiceTracker) this.voiceTracker.add(deviceId, seg, ring.extract(Date.parse(seg.startAt) - 100, Date.parse(seg.endAt) + 100));
-        this.suggestions
-          .handle(deviceId, seg, this.now())
-          .catch((e: unknown) => console.warn(`[otto-core] 들은 제안 실패: ${e instanceof Error ? e.message : String(e)}`));
+        try {
+          this.onLine?.(deviceId, seg);
+        } catch (e) {
+          console.warn(`[otto-core] 확정 문장 처리 실패: ${e instanceof Error ? e.message : String(e)}`);
+        }
         this.phrases?.handle(deviceId, seg).catch((e: unknown) => console.warn(`[otto-core] 영어 답 표현 실패: ${e instanceof Error ? e.message : String(e)}`));
       }
     } catch (err) {
@@ -2164,28 +2048,9 @@ export class G2Service {
     }
   }
 
-  /** 힌트 기록 → 앱 실시간 보기 한 칸 */
-  private liveHint(s: ListenSuggestion): LiveHint {
-    const head = this.suggestions.headOf(s.scene);
-    return {
-      id: s.id,
-      scene: s.scene,
-      ...(head ? { head } : {}),
-      kind: s.kind,
-      title: s.title,
-      quote: s.quote,
-      due: s.due,
-      dueTime: s.dueTime,
-      saidAt: s.saidAt,
-      createdAt: s.createdAt,
-      shown: s.shown,
-      shownAt: s.shownAt,
-    };
-  }
-
   /**
    * 앱 실시간 보기를 열 때 한 번(GET /api/g2/live 첫 「snapshot」): 지금 붙은 기기마다 상태 · 지금 대화의 확정 문장(열린 대화가 없으면
-   * 최근 LIVE_RECENT_MS 안 확정 자막) · 그 대화 동안 나온 힌트 · 말하는 중 자막 · 요점·상황·곡 · 차례 기다리는 힌트.
+   * 최근 LIVE_RECENT_MS 안 확정 자막) · 말하는 중 자막 · 요점·상황·곡.
    */
   liveSnapshot(): LiveSnapshot {
     this.syncHeard("look");
@@ -2242,18 +2107,10 @@ export class G2Service {
           };
         });
     } else captions = recent.filter((c) => now - Date.parse(c.at) <= LIVE_RECENT_MS).map((c) => ({ ...liveCaption(c), ...(c.ko ? { ko: c.ko } : {}) }));
-    // 힌트: 이 대화 동안(없으면 최근 LIVE_RECENT_MS) 이 기기에 생긴 것, 오래된 것 먼저
-    const since = conv ? Math.min(Date.parse(conv.startedAt), now - LIVE_RECENT_MS) : now - LIVE_RECENT_MS;
-    const hints = this.repo
-      .listSuggestions({ limit: 200 })
-      .filter((s) => s.deviceId === d && Date.parse(s.createdAt) >= since)
-      .reverse()
-      .map((s) => this.liveHint(s));
     return {
       ...this.liveState(l),
       conversation: conv ? { id: conv.id, startedAt: conv.startedAt, endedAt: conv.endedAt } : null,
       captions,
-      hints,
       ...this.liveFeed.remembered(d),
     };
   }
@@ -2276,7 +2133,7 @@ export type { Gap };
 
 /** 스냅숏에 넣는 지금 대화 확정 문장 수 상한(긴 회의 — 그 앞은 대화 상세에서) */
 export const LIVE_MAX_CAPTIONS = 600;
-/** 열린 대화가 없을 때(2분 조용하면 닫힘) 보여 줄 최근 자막·힌트 폭 */
+/** 열린 대화가 없을 때(2분 조용하면 닫힘) 보여 줄 최근 자막 폭 */
 export const LIVE_RECENT_MS = 10 * 60_000;
 
 /** 자막 → 앱 실시간 보기 한 줄(지연 측정값 lagMs 는 뺀다) */
@@ -2317,7 +2174,6 @@ export interface LiveState {
 export interface LiveDevice extends LiveState, LiveMemory {
   conversation: { id: number; startedAt: string; endedAt: string } | null;
   captions: LiveCaption[];
-  hints: LiveHint[];
 }
 
 export interface LiveSnapshot {

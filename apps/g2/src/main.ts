@@ -6,13 +6,13 @@
 //    연결 상태는 안경에 띄우지 않는다(0.3.8~, 2026-10-30 사용자 「연결 표시 없애고 배터리 표시 넣어줘」 — 폰 화면에만).
 //    자막(0.2.8~, 0.1.26 방식으로 되돌림): 한국어·외국어 모든 말을 아래 3줄에, 마지막 자막 뒤 10초. 번역 모드(좌 원문/우 번역)는 없앴다.
 //    외국어 말은 core 번역이 오면 그 자리가 「» 번역」으로 바뀐다(0.3.6~ ▷, 0.4.2~ » — 다듬은 번역이 오면 다시). 화자가 바뀐 줄 앞엔 화자 기호(0.4.2~). 폰 화면은 원문 아래 번역을 작게.
-//    힌트는 가운데에 주제 / 빈 줄 / 내용(core showMs, 기본 10초) — 자막과 함께 보일 수 있다.
-//    힌트·자막이 떠 있는 동안 위쪽 줄도 함께. 마이크를 켜지 못했으면 그 안내가 가운데에.
+//    가운데 칸은 자막이 떠 있는 동안 지금 대화 요점(core recap), 그리고 연결 번호·마이크 안내. 힌트 카드는 2026-12-17 없앴다.
+//    자막이 떠 있는 동안 위쪽 줄도 함께. 마이크를 켜지 못했으면 그 안내가 가운데에.
 //  - 마이크(0.3.0~, 2026-10-28 사용자 「마이크 멈춤을 완전히 없앤다」): 앱이 켜져 있으면 늘 켠다. 끄는 때는 앱이 끝날 때(SYSTEM_EXIT·ABNORMAL_EXIT·창 닫힘)뿐.
 //    누름으로 멈추기·폰 화면 단추·착용/케이스 자동 끔(0.1.22~0.2.8 wear.ts)은 없앴다 — 케이스 안에선 글라스가 소리를 안 보낸다.
-//  - 누르기: 힌트가 보이면 한 번 누름 = 담기, 아니면 한 번 누름 = 위쪽 줄 켜기(마이크와 무관). 두 번 누르면 나가기.
+//  - 누르기: 한 번 누름 = 위쪽 줄 켜기(마이크와 무관). 두 번 누르면 나가기.
 //  - 앱이 다시 앞으로 나오면 마이크를 다시 켜고 연결을 다시 확인한다(문서: 멈췄다 돌아오면 마이크 스트림이 살아 있다고 보지 말 것).
-//  - 폰 화면(ui.ts): 자막·힌트(근거)·오늘·내일 일정·설정 시트(core settings ↔ settings.set)·진단. 화면 꺼짐은 되면 막는다(wake.ts).
+//  - 폰 화면(ui.ts): 자막·오늘·내일 일정·설정 시트(core settings ↔ settings.set)·진단. 화면 꺼짐은 되면 막는다(wake.ts).
 // 빌드 템플릿: even-realities/evenhub-templates asr (MIT).
 import { setOwnerTimeZone } from "@otto/shared/tz";
 import { applyLanguage, bootLanguage, t } from "./i18n.ts";
@@ -35,12 +35,12 @@ import {
 import type { Hud } from "./hud.ts";
 import { BYTES_PER_MS, MomoLink, type AgendaItem, type G2Settings, type LinkState } from "./link.ts";
 import { GlassQueue } from "./glass-queue.ts";
-import { HintCard, recapBlock, type Hint } from "./hint.ts";
+import { recapBlock } from "./text.ts";
 import { BATT_BAND, BATT_ROOM, batteryOf, replacedNotice, statusLineText, iconSlot, midText, MOMO_BAND, RECAP_MS, BOXES, boxLines, boxWidth, CAPTION_MS, captionView, SITUATION_MS, situationText, songLabel, SONG_GAP, dateText, isForeign, KoBook, LIT_MS, litMsOf, PAD, rainSoon, SPEAKER_BAND, speakerBandItems, TOP_BAND, topBandItems, topBar, weatherNow, type Box, type BoxName } from "./screen.ts";
 import { getTextWidth } from "@evenrealities/pretext";
 import { drawIconBand } from "./icon-png.ts";
 import { bandKey } from "./icon.ts";
-import { applyPatch, mountUi, relabelUi, onMicSource, onReload, onSettingsChange, render, type Line, type MicSource, type ShownHint } from "./ui.ts";
+import { applyPatch, mountUi, relabelUi, onMicSource, onReload, onSettingsChange, render, type Line, type MicSource } from "./ui.ts";
 import { fetchText } from "./fetch-remote.ts";
 import { KEYS } from "./loader.ts";
 import { httpBase, newerRemote, parseBad, UPDATE_CHECK_MS } from "./update.ts";
@@ -115,19 +115,15 @@ function containers() {
 
 // ── 글라스 글자: BLE 가 느려서 바뀐 것만, 모아서 ──
 // 보내기는 하나씩 차례로(글끼리 겹쳐 보내면 연결이 깨진다는 보고 — NOTES 함정, glass-queue.ts), 그때의 마지막 글만 간다.
-// 0.3.11~(2026-10-30 사용자 「회의 때 힌트가 하나도 안 뜬 것 같다」): 글 호출은 늘 하나만 떠 있게 하고, 보내는 동안 바뀐 칸은 마지막 글만 남긴다.
-// 0.3.10 까지는 바뀔 때마다(150ms 마다) 줄에 넣어, 블루투스가 그보다 느리면 회의처럼 자막이 쉬지 않고 바뀔 때 줄이 끝없이 길어져
-// 힌트 글이 그 뒤에 서 있다가 늦게(사라질 때쯤) 보일 수 있었다(가설 — 글라스 쪽 시간 기록이 없어 확인 못 함 → hint.glass 로 잰다).
-// 보낼 칸이 여럿이면 힌트 칸(mid)부터.
+// 0.3.11~(2026-10-30): 글 호출은 늘 하나만 떠 있게 하고, 보내는 동안 바뀐 칸은 마지막 글만 남긴다.
+// 0.3.10 까지는 바뀔 때마다(150ms 마다) 줄에 넣어, 블루투스가 그보다 느리면 회의처럼 자막이 쉬지 않고 바뀔 때 줄이 끝없이 길어졌다.
+// 보낼 칸이 여럿이면 가운데 칸(mid)부터.
 const glass = new GlassQueue();
 const shownText = new Map<string, string>([["mid", t("g2Hud.bootMid")]]);
 const wantText = new Map<string, string>();
 const TEXT_ORDER: BoxName[] = ["mid", "top", "batt", "caps", "status"];
 let paintTimer: ReturnType<typeof setTimeout> | null = null;
 let textSending = false;
-/** 가운데 칸에 그린 힌트 번호(글을 바꿀 때 함께) — 글라스에 닿으면 OTTO에 hint.glass 로 알린다(한 번씩) */
-let midHintId: number | null = null;
-const hintAcked = new Set<number>();
 function paint(name: BoxName, content: string) {
   wantText.set(name, content);
   if (paintTimer) return;
@@ -141,17 +137,10 @@ function flushText() {
   const n = TEXT_ORDER.find((k) => wantText.has(k) && wantText.get(k) !== shownText.get(k));
   if (!n) return;
   const c = wantText.get(n)!;
-  const hintId = n === "mid" ? midHintId : null;
   shownText.set(n, c);
   textSending = true;
   void glass
     .run("text", () => bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: ID[n], containerName: n, content: c })))
-    .then((ok) => {
-      if (ok && hintId !== null && !hintAcked.has(hintId)) {
-        hintAcked.add(hintId);
-        momo.sendJson({ t: "hint.glass", id: hintId, at: Date.now() });
-      }
-    })
     .catch(() => {})
     .finally(() => {
       textSending = false;
@@ -183,7 +172,7 @@ const ICONS: IconChannel[] = [
   { id: 4, name: "icon", band: TOP_BAND, onGlass: NO_ICON, want: NO_ICON, sending: false },
   { id: 5, name: "battery", band: BATT_BAND, onGlass: NO_ICON, want: NO_ICON, sending: false },
   { id: 7, name: "speakers", band: SPEAKER_BAND, onGlass: NO_ICON, want: NO_ICON, sending: false },
-  // 힌트 앞 OTTO 아이콘(0.3.13~ — 2026-11-03 사용자 「머리글을 OTTO를 대표하는 아이콘으로」). 그림 칸 4개 = SDK 한도
+  // 가운데 칸(대화 요점) 앞 OTTO 아이콘(0.3.13~ — 2026-11-03 사용자 「머리글을 OTTO를 대표하는 아이콘으로」). 그림 칸 4개 = SDK 한도
   { id: 8, name: "momo", band: MOMO_BAND, onGlass: NO_ICON, want: NO_ICON, sending: false },
 ];
 function syncIcon(c: IconChannel, want: string) {
@@ -259,10 +248,6 @@ let lastCaptionAt = 0;
 const kos = new KoBook();
 /** 보일 자막(외국어 말이면 번역을 붙인 사본) */
 const withKo = (c: Line): Line => kos.attach(c);
-/** 실시간 비서 힌트 카드(글라스) */
-const hints = new HintCard();
-/** 폰 화면 힌트 목록(받은 차례, 최근 30개) */
-const shownHints: ShownHint[] = [];
 /** core 설정(0.3.0~) — 붙을 때마다 다시 받는다. null: 아직 못 받음(옛 core 면 끝내 안 옴) */
 let settings: G2Settings | null = null;
 /** 오늘·내일 일정(0.3.0~) — null: core 가 안 보냄(옛 core) */
@@ -271,18 +256,8 @@ let agenda: AgendaItem[] | null = null;
 let situation: { text: string; at: number } | null = null;
 /** 지금 나오는 곡 「가수 - 제목」(0.4.6~ core song) — 오른쪽 아래(자막 칸 맨 아래 줄 오른쪽). 다시 붙을 때마다 비우고 core 가 다시 보낸다 */
 let nowSong = "";
-/** 지금 대화 요점(0.3.11~)과 받은 때 — 힌트가 없을 때 가운데 칸에 */
+/** 지금 대화 요점(0.3.11~)과 받은 때 — 자막이 떠 있는 동안 가운데 칸에 */
 let recap: { lines: string[]; at: number } | null = null;
-/**
- * 말하는 중에 온 보통 힌트(0.3.14~ — 11-04 힌트 쓸모 조사 「말 틈에 띄우기」): 말하는 중 자막이 GAP_QUIET_MS 동안 안 바뀌면(말이 끊기면)
- * 띄우고, 그래도 GAP_WAIT_MS 넘게 못 띄우면 그냥 띄운다. 직접 묻거나 부른 것(우선 장면)은 바로.
- */
-let pendingHint: { h: Hint; since: number } | null = null;
-let lastPartialAt = 0;
-const GAP_QUIET_MS = 1500;
-const GAP_WAIT_MS = 6000;
-/** "otto" 는 core U14b 가 OTTO 부름 답에 붙이는 장면, "momo" 는 옛 core 와 섞일 때를 위해 남김 */
-const PRIORITY_HINT_SCENES = new Set(["curious", "command", "otto", "momo", "deadline"]);
 /** 화면 꺼짐 막기 */
 const wake = new KeepAwake(navigator as never, () => refresh());
 /** 앱이 끝남(cleanup) — 그 뒤로는 마이크를 켜지 않고 소리도 보내지 않는다 */
@@ -309,14 +284,7 @@ let device: {
   inCase?: boolean | undefined;
 } = {};
 
-/** 힌트를 띄우고 폰 화면 목록에 남긴다 */
-function showHint(h: Hint, now: number) {
-  hints.show(h, now);
-  shownHints.push({ ...h, at: now });
-  if (shownHints.length > 30) shownHints.splice(0, shownHints.length - 30);
-}
-
-/** 다음에 화면이 바뀔 때(위쪽 줄 꺼짐·힌트·자막 사라짐·시계 분 바뀜) 화면을 고친다 */
+/** 다음에 화면이 바뀔 때(위쪽 줄 꺼짐·자막·요점 사라짐·시계 분 바뀜) 화면을 고친다 */
 let nextTimer: ReturnType<typeof setTimeout> | null = null;
 function armNext(now: number) {
   if (nextTimer) clearTimeout(nextTimer);
@@ -324,11 +292,9 @@ function armNext(now: number) {
   const capsUntil = lastCaptionAt + CAPTION_MS;
   const sitUntil = situation ? situation.at + SITUATION_MS : null;
   const recapUntil = recap ? recap.at + RECAP_MS : null;
-  // 말 틈 기다리는 힌트: 말이 끊길 때나 기다림이 다할 때 다시 본다
-  const pendingAt = pendingHint ? Math.min(lastPartialAt + GAP_QUIET_MS, pendingHint.since + GAP_WAIT_MS) : null;
   const at = Math.min(
     minute,
-    ...[litUntil > now ? litUntil : null, hints.nextChange(now), capsUntil > now ? capsUntil : null, sitUntil !== null && sitUntil > now ? sitUntil : null, recapUntil !== null && recapUntil > now ? recapUntil : null, pendingAt !== null ? Math.max(pendingAt, now + 1) : null].filter(
+    ...[litUntil > now ? litUntil : null, capsUntil > now ? capsUntil : null, sitUntil !== null && sitUntil > now ? sitUntil : null, recapUntil !== null && recapUntil > now ? recapUntil : null].filter(
       (t): t is number => t !== null,
     ),
   );
@@ -346,15 +312,8 @@ function refresh() {
 
 function refreshScreen() {
   const now = Date.now();
-  // 말 틈에 띄우기(0.3.14~): 말이 GAP_QUIET_MS 끊겼거나 GAP_WAIT_MS 기다렸으면 이제 띄운다
-  if (pendingHint && (now - lastPartialAt >= GAP_QUIET_MS || now - pendingHint.since >= GAP_WAIT_MS)) {
-    showHint(pendingHint.h, now);
-    pendingHint = null;
-  }
   const ready = link.kind === "ready";
-  // 가운데 칸 한 줄은 자막 칸과의 구분선 자리(0.3.11~) — 힌트는 3줄까지(0.5.2~ 칸 4줄)
-  const hint = ready ? hints.lines(now, boxWidth(BOXES.mid), boxLines(BOXES.mid) - 1, undefined, iconSlot()) : null;
-  // 자막은 아래 칸에 — 힌트와 함께 보일 수 있다
+  // 자막은 아래 칸에 — 가운데 요점과 함께 보일 수 있다
   // 지금 나오는 곡(0.4.6~ — 11-05 사용자 「노래 인식되면 하단 우측에」, 「노래가 나오면 화면을 켬」): 자막 칸 맨 아래 상태 줄 오른쪽(0.4.8~ 자막 아래 따로 한 줄). 지금 상황은 그만큼 비켜 쓴다
   const song = ready && nowSong ? songLabel(nowSong) : "";
   const reserve = song ? getTextWidth(song) + SONG_GAP : 0;
@@ -367,7 +326,7 @@ function refreshScreen() {
   else if (ready && now < greetUntil) notice = t("g2Hud.connected");
   // 켜기를 3번 다시 해도 안 될 때만(잠깐 켜는 중은 안 띄운다) — 한 번 누르면 다시 켜 본다
   else if (ready && !micOn && micFails > 3) notice = t("g2Hud.micFailedGlass");
-  const lit = always || now < litUntil || !!hint || !!caps || link.kind === "pair";
+  const lit = always || now < litUntil || !!caps || link.kind === "pair";
   // 위쪽 줄(0.3.12~): 요일 날짜 시간  [날씨] 최저/지금/최고°C  [☂] 비 소식 … 오른쪽 [배터리] 45%(0.3.8~ — 연결 표시는 없앰).
   // 아이콘 자리만큼 띄어 쓰고(iconSlot) 그 자리에 그림 칸으로 아이콘
   const wx = lit ? weatherNow(hud) : null;
@@ -378,20 +337,18 @@ function refreshScreen() {
   paint("top", bar ? bar.text : " ");
   // 날씨·우산은 한 그림 칸(0.4.5~)
   syncIcon(ICONS[0]!, bandKey(topBandItems(bar)));
-  // 0.3.14~0.4.4 의 배터리 뒤 쌓아 둔 힌트 수 「·N」은 없앰(0.4.5 — core 가 힌트를 쌓지 않고 차례로 띄움, hint-queue)
   paint("batt", bar && batt ? batt.text : " ");
   syncIcon(ICONS[1]!, bar && batt ? `${batt.icon}@0` : NO_ICON);
-  midHintId = hint ? hints.currentId(now) : null;
   // 자막이 없고 위쪽 줄이 켜져 있으면 맨 아래 줄에 지금 상황(0.3.7~)
   // 맨 아래 상태 줄(0.4.8~ 자막과 함께): 지금 상황 · 오른쪽 곡
   // 0.5.2~ 상태 줄은 자막 칸 아래 따로 칸(사이 STATUS_GAP)
   const statusText = statusLineText(situationText(situation?.text ?? null, situation?.at ?? 0, now, lit, boxWidth(BOXES.status) - reserve), song);
-  // 가운데 칸(0.3.13~): 힌트, 없으면 대화 자막이 떠 있는 동안만 지금 대화 요점(0.3.14~ — 눌러서 켠 화면엔 안 보임, 11-04 사용자 「너무 오래전 대화도 계속 뜬다」)
-  // 둘 다 OTTO 아이콘 + 내용, 자막 칸에 글이 있으면 맨 아래 구분선
-  const recapNow = !hint && !!caps && ready && recap && recap.lines.length && now - recap.at < RECAP_MS ? recapBlock(recap.lines, boxWidth(BOXES.mid), boxLines(BOXES.mid) - 1, undefined, iconSlot()) : null;
-  paint("mid", midText(hint ?? recapNow, notice, !!(caps + statusText).trim()));
-  // OTTO 아이콘: 힌트·대화 요점 모두 첫 줄 앞에 하나만(0.3.13~ — 사용자 「꽃은 항상 1개만」)
-  syncIcon(ICONS[3]!, hint || recapNow ? "momo@0" : NO_ICON);
+  // 가운데 칸(0.3.13~): 대화 자막이 떠 있는 동안만 지금 대화 요점(0.3.14~ — 눌러서 켠 화면엔 안 보임, 11-04 사용자 「너무 오래전 대화도 계속 뜬다」)
+  // OTTO 아이콘 + 내용, 자막 칸에 글이 있으면 맨 아래 구분선(0.5.2~ 칸 4줄 — 요점 3줄 + 구분선)
+  const recapNow = !!caps && ready && recap && recap.lines.length && now - recap.at < RECAP_MS ? recapBlock(recap.lines, boxWidth(BOXES.mid), boxLines(BOXES.mid) - 1, undefined, iconSlot()) : null;
+  paint("mid", midText(recapNow, notice, !!(caps + statusText).trim()));
+  // OTTO 아이콘: 대화 요점 첫 줄 앞에 하나만(0.3.13~ — 사용자 「꽃은 항상 1개만」)
+  syncIcon(ICONS[3]!, recapNow ? "momo@0" : NO_ICON);
   paint("caps", caps || " ");
   paint("status", statusText || " ");
   // 자막 줄마다 화자 그림(0.4.5~) — 자막이 없으면(지금 상황 줄 포함) 비움
@@ -418,7 +375,6 @@ function refreshScreen() {
     device,
     deviceId,
     created,
-    hints: shownHints,
     agenda,
     situation: situation && now - situation.at < SITUATION_MS ? situation.text : null,
     settings,
@@ -602,7 +558,6 @@ const momo = new MomoLink(
         if (finals.length > 200) finals.splice(0, finals.length - 200);
       } else {
         partial = c;
-        lastPartialAt = Date.now();
       }
       // 글라스 자막 칸: 언어를 가리지 않고 모두(0.2.8 — 0.1.26 처럼)
       lastCaptionAt = Date.now();
@@ -610,13 +565,6 @@ const momo = new MomoLink(
     },
     hud: (h) => {
       hud = h as Hud;
-      refresh();
-    },
-    hint: (h) => {
-      const now = Date.now();
-      // 말하는 중이면 말 틈까지 기다린다(우선 장면은 바로)
-      if (!PRIORITY_HINT_SCENES.has(h.scene) && now - lastPartialAt < GAP_QUIET_MS) pendingHint = { h, since: now };
-      else showHint(h, now);
       refresh();
     },
     settings: (st) => {
@@ -718,7 +666,7 @@ const unsubscribe = bridge.onEvenHubEvent((event) => {
     return;
   }
   if (t === OsEventTypeList.CLICK_EVENT) {
-    // 한 번 누름 = 위쪽 줄 켜기 — 마이크는 끄지 않는다(0.3.0~). 힌트 담기는 없앴다(2026-10-28 사용자 「힌트담기 기능은 없애자」).
+    // 한 번 누름 = 위쪽 줄 켜기 — 마이크는 끄지 않는다(0.3.0~).
     // 마이크를 켜지 못한 채 멈춰 있으면(3번 다시 해도 실패) 한 번 누름이 다시 켜 본다
     const now = Date.now();
     litUntil = now + litMs;

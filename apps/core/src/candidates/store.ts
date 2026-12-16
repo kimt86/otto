@@ -124,7 +124,7 @@ const okTime = (t: string | null | undefined) => (t && TIME_RE.test(t) ? t : nul
 
 /**
  * 후보 글의 날짜 말(「금요일에 자료 보내기」, 「다음 주 월요일 3시」, 「12월 20일까지」) → 한국 날짜·시각. base 는 말한 때(ms).
- * 일정 확인 힌트와 같은 풀이(g2/schedule.ts findWhen). 지난 날·애매한 말(오늘이 그 요일인데 요일만)·날짜 말 없음은 null.
+ * 날짜 말 풀이(g2/schedule.ts findWhen). 지난 날·애매한 말(오늘이 그 요일인데 요일만)·날짜 말 없음은 null.
  * 「오늘」만 말해 애매(시각 없음)로 빠진 것은 오늘로 본다.
  */
 export function whenFromText(text: string, base: number): { date: string; time: string | null } | null {

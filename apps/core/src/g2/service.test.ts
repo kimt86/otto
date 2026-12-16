@@ -11,7 +11,6 @@ import { EventBus } from "../events/bus.ts";
 import type { Caption } from "./captions.ts";
 import { HudService } from "./hud.ts";
 import { G2Service, installedBuild, parseShell, probeFields } from "./service.ts";
-import { CARD_GAP_MS } from "./suggestions.ts";
 import { BYTES_PER_MS } from "./stream.ts";
 import { LISTEN_LANGS } from "./languages.ts";
 import { DEFAULT_LAYOUT, normalizeLayout, toLegacy } from "@otto/shared/g2-layout";
@@ -234,22 +233,24 @@ describe("G2 소리 받기", () => {
     a.ws.send(JSON.stringify({ t: "hello", deviceId: "dev-settsett" }));
     const { code } = (await a.next("pair")) as { code: string };
     g2.approve(code, "me");
-    expect(await a.next("settings")).toEqual({ t: "settings", screenSec: 10, screenAlways: false, hints: { glasses: true, intervalMin: 0, showSec: 10 }, langs: ["ko", "en"], langOptions: LISTEN_LANGS, timeZone: "Asia/Seoul", language: "ko" });
+    expect(await a.next("settings")).toEqual({ t: "settings", screenSec: 10, screenAlways: false, langs: ["ko", "en"], langOptions: LISTEN_LANGS, timeZone: "Asia/Seoul", language: "ko" });
     const agenda = (await a.next("agenda")) as { items: { title: string }[] };
     expect(agenda.items.map((x) => x.title)).toEqual(["주간 회의"]);
     a.got.length = 0;
     a.ws.send(JSON.stringify({ t: "settings.set", screenSec: 20, screenAlways: true, hints: { glasses: false, intervalMin: 3, showSec: 99 } }));
     await sleep();
-    expect(a.got.filter((m) => m.t === "settings").at(-1)).toMatchObject({ t: "settings", screenSec: 20, screenAlways: true, hints: { glasses: false, intervalMin: 3, showSec: 10 } });
+    const sent = a.got.filter((m) => m.t === "settings").at(-1)!;
+    expect(sent).toMatchObject({ t: "settings", screenSec: 20, screenAlways: true });
+    // 힌트 설정 칸은 없앴다(2026-12-17) — 옛 플러그인이 보내도 무시
+    expect(sent).not.toHaveProperty("hints");
     expect(a.got.filter((m) => m.t === "screen").at(-1)).toEqual({ t: "screen", litSec: 20, always: true });
     expect(g2.screenSec()).toBe(20);
-    expect(g2.suggestions.settings()).toMatchObject({ glasses: false, intervalMin: 3, showSec: 10 });
     expect(repo.listAudit().some((x) => x.actor === "g2:dev-settsett" && x.action === "g2.screen_sec")).toBe(true);
     // 범위 밖·모양이 틀린 값은 무시하고 지금 값만 다시
     a.got.length = 0;
-    a.ws.send(JSON.stringify({ t: "settings.set", screenSec: 999, screenAlways: "yes", hints: { intervalMin: -1 } }));
+    a.ws.send(JSON.stringify({ t: "settings.set", screenSec: 999, screenAlways: "yes" }));
     await sleep();
-    expect(a.got.filter((m) => m.t === "settings")).toMatchObject([{ t: "settings", screenSec: 20, screenAlways: true, hints: { glasses: false, intervalMin: 3, showSec: 10 } }]);
+    expect(a.got.filter((m) => m.t === "settings")).toMatchObject([{ t: "settings", screenSec: 20, screenAlways: true }]);
     // 들릴 수 있는 언어(11-06): 후보에 있는 것만 후보 차례로 저장, 빈 것·모르는 것만이면 그대로
     a.got.length = 0;
     a.ws.send(JSON.stringify({ t: "settings.set", langs: ["ja", "ko", "xx", "ja"] }));
@@ -261,17 +262,6 @@ describe("G2 소리 받기", () => {
     a.ws.send(JSON.stringify({ t: "settings.set", langs: ["xx"] }));
     await sleep();
     expect(g2.langs()).toEqual(["ko", "ja"]);
-    // 웹 API 쪽(힌트 설정)도 붙은 글라스에 바로
-    a.got.length = 0;
-    // 힌트 칸만 바꿔도 screen·settings 둘 다 다시 간다(측정 M1 P3)
-    a.ws.send(JSON.stringify({ t: "settings.set", hints: { showSec: 12 } }));
-    await sleep();
-    expect(a.got.filter((m) => m.t === "screen")).toHaveLength(1);
-    expect(a.got.filter((m) => m.t === "settings").at(-1)).toMatchObject({ hints: { showSec: 12 } });
-    a.got.length = 0;
-    g2.setHintSettings({ glasses: true }, "me");
-    await sleep();
-    expect(a.got.filter((m) => m.t === "settings").at(-1)).toMatchObject({ hints: { glasses: true } });
     a.ws.close();
   });
 
@@ -554,112 +544,8 @@ describe("소리 받기 1분 합·무음 채움 기록(2026-10-29 끊김 원인 
   });
 });
 
-describe("힌트(실시간 비서 2단계 — 안경에 바로, 나중에 점수)", () => {
-  it("확정 자막에서 약속을 찾으면 그 글라스에 한 줄 카드(종류·제목·날짜만)를 보내고, 누르면 담는다", async () => {
-    // 이 시험만 모델(모의)을 단 서비스로
-    g2.close();
-    server.close();
-    // 약속·기한 장면은 운영에서 없앴다(2026-10-27) — 장면 공통 길(카드·담기·기록)을 재려고 이 시험만 켠다
-    const prompts: string[] = [];
-    const events: string[] = [];
-    const bus = new EventBus(repo);
-    const orig = bus.publish.bind(bus);
-    bus.publish = (type, data) => (events.push(type), orig(type, data));
-    /** 시계를 앞으로 돌려 빈도 한도를 넘기려고 */
-    const shift = { ms: 0 };
-    g2 = new G2Service({
-      repo,
-      bus,
-      dataDir: dir,
-      latestBuildFile: path.join(dir, "g2-version.json"),
-      now: () => Date.now() + shift.ms,
-      hintScenes: ["commitment", "curious"],
-      ask: async (_s, p) => (
-        prompts.push(p),
-        p.includes("<question>")
-          ? '{"kind":"answer","question":"광합성 뜻","answer":"식물이 빛으로 양분을 만드는 일","confidence":0.95}'
-          : '{"kind":"task","title":"시안 보내기","due":"2026-10-22","time":null,"quote":"목요일까지 시안 보내기로 했어","confidence":0.9}'
-      ),
-    });
-    server = createServer((_q, s) => s.writeHead(404).end());
-    g2.attach(server);
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-    port = (server.address() as { port: number }).port;
-
-    const a = client();
-    await a.open;
-    a.ws.send(JSON.stringify({ t: "hello", deviceId: "dev-ssssssss" }));
-    const { code } = (await a.next("pair")) as { code: string };
-    g2.approve(code, "me");
-    await a.next("ready");
-    await sleep();
-    const before = a.got.length;
-    const caption = (g2 as unknown as { caption: (d: string, c: Caption) => void }).caption.bind(g2);
-    const at = (ms: number) => new Date(Date.now() + shift.ms - ms).toISOString();
-    caption("dev-ssssssss", { id: 1, at: at(6000), endAt: at(4000), text: "오늘 날씨 진짜 좋다", final: true, speaker: "1", stream: 1, lang: "ko" });
-    caption("dev-ssssssss", { id: 2, at: at(3000), endAt: at(1000), text: "목요일까지 시안 보내기로 했어", final: true, speaker: "1", stream: 1, lang: "ko" });
-    const hint = (await a.next("hint")) as Record<string, unknown>;
-
-    expect(prompts).toHaveLength(1);
-    expect(a.got.slice(before).map((m) => m.t)).toEqual(["caption", "caption", "hint"]);
-    const [s] = g2.suggestions.list();
-    expect(s).toMatchObject({ scene: "commitment", kind: "task", title: "시안 보내기", quote: "목요일까지 시안 보내기로 했어", shown: "glasses" });
-    // detail(근거 문장)은 플러그인 폰 화면용(0.3.0~, 계획 research/2026-10-28-g2-앱-다시) — 같은 연결로 자막이 이미 오므로 새로 나가는 글은 없다. 안경 그림엔 안 쓴다
-    expect(hint).toEqual({ t: "hint", id: s!.id, scene: "commitment", kind: "task", title: "시안 보내기", due: "2026-10-22", time: null, showMs: 6_000, detail: "목요일까지 시안 보내기로 했어" }); // 한 줄짜리는 설정 10초의 60%(11-04)
-    expect(events).toContain("g2.suggestion");
-
-    // 안경에서 누름 → 담음
-    a.ws.send(JSON.stringify({ t: "hint.accept", id: s!.id }));
-    for (let i = 0; i < 20 && !g2.suggestions.list()[0]!.acceptedAt; i++) await sleep(20);
-    expect(g2.suggestions.list()[0]!.acceptedAt).not.toBeNull();
-
-    // 기록(log.jsonl)엔 번호·종류·표시 결과만 — 글은 없다
-    const log = readFileSync(path.join(dir, "g2", "log.jsonl"), "utf8");
-    const recs = log.split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
-    expect(recs.find((e) => e.t === "suggestion")).toMatchObject({ kind: "task", rule: "v1:deadline+promise+todo", shown: "glasses" });
-    expect(recs.find((e) => e.t === "hint_accept")).toMatchObject({ id: s!.id, ok: true });
-    expect(log).not.toContain("시안");
-
-    // 기본은 빈도 제한 없음: 이어 들은 약속도 안경에 간다(앞 카드 간격 CARD_GAP_MS 뒤). 같은 문장이 또 오면 다시 띄우지 않는다
-    shift.ms = CARD_GAP_MS;
-    const next = a.got.length;
-    caption("dev-ssssssss", { id: 3, at: at(2000), endAt: at(500), text: "그리고 내일 3시에 미팅 잡기로 했어", final: true, speaker: "1", stream: 1, lang: "ko" });
-    for (let i = 0; i < 40 && !a.got.slice(next).some((m) => m.t === "hint"); i++) await sleep(20);
-    const hint2 = a.got.slice(next).find((m) => m.t === "hint")!;
-    caption("dev-ssssssss", { id: 4, at: at(1500), endAt: at(0), text: "목요일까지 시안 보내기로 했어.", final: true, speaker: "1", stream: 1, lang: "ko" });
-    await sleep(50);
-    expect(prompts).toHaveLength(2);
-    expect(a.got.slice(next).map((m) => m.t)).toEqual(["caption", "hint", "caption"]);
-    expect(hint2.id).toBe(g2.suggestions.list()[0]!.id);
-    expect(g2.suggestions.list().map((x) => x.shown)).toEqual(["glasses", "glasses"]);
-
-    // 궁금증 답: 같은 hint 메시지(장면 curious, 제목 = 답). 물음(받아쓴 글)은 안 보낸다
-    // 보이는 시간은 설정 showSec 기준 — 15초로 바꾸면 그다음 힌트부터. 궁금증 답은 물은 것이라 1.5배(11-04 showMsFor)
-    g2.suggestions.setSettings({ showSec: 15 }, "me");
-    shift.ms = 2 * CARD_GAP_MS;
-    const q = a.got.length;
-    caption("dev-ssssssss", { id: 6, at: at(1200), endAt: at(200), text: "아 그 광합성이 뭐더라?", final: true, speaker: "1", stream: 1, lang: "ko" });
-    for (let i = 0; i < 40 && !a.got.slice(q).some((m) => m.t === "hint"); i++) await sleep(20);
-    const answer = a.got.slice(q).find((m) => m.t === "hint")!;
-    const [c] = g2.suggestions.list({ scene: "curious" });
-    expect(answer).toEqual({ t: "hint", id: c!.id, scene: "curious", kind: "answer", title: "식물이 빛으로 양분을 만드는 일", due: null, time: null, showMs: 22_500, head: "궁금증 답", detail: "아 그 광합성이 뭐더라?" });
-    expect(c).toMatchObject({ quote: "아 그 광합성이 뭐더라?", shown: "glasses" });
-    expect(readFileSync(path.join(dir, "g2", "log.jsonl"), "utf8")).not.toContain("광합성");
-
-    // 설정에서 끄면 안경엔 안 보낸다(기록만)
-    g2.suggestions.setSettings({ glasses: false, intervalMin: 1 }, "me");
-    shift.ms = 2 * CARD_GAP_MS + 61_000;
-    const after = a.got.length;
-    const later = (ms: number) => new Date(Date.now() + shift.ms - ms).toISOString();
-    caption("dev-ssssssss", { id: 5, at: later(3000), endAt: later(1000), text: "금요일까지 보고서 내기로 했어", final: true, speaker: "1", stream: 1, lang: "ko" });
-    for (let i = 0; i < 20 && g2.suggestions.list().length < 4; i++) await sleep(20);
-    await sleep();
-    expect(g2.suggestions.list()[0]).toMatchObject({ shown: "off" });
-    expect(a.got.slice(after).map((m) => m.t)).toEqual(["caption"]);
-    a.ws.close();
-  });
-
-  it("영어 답 표현(11-17): 영어 물음이 들리면 앱 실시간 보기에 phrases 를 내고, 안경엔 머리글 「영어 답」 카드 하나를 보낸다", async () => {
+describe("영어 답 표현", () => {
+  it("영어 물음이 들리면 앱 실시간 보기에 phrases 를 낸다 — 안경 카드는 보내지 않는다(2026-12-17 힌트 없앰)", async () => {
     g2.close();
     server.close();
     const prompts: string[] = [];
@@ -668,7 +554,6 @@ describe("힌트(실시간 비서 2단계 — 안경에 바로, 나중에 점수
       bus: new EventBus(repo),
       dataDir: dir,
       latestBuildFile: path.join(dir, "g2-version.json"),
-      hintScenes: [],
       situation: false,
       recap: false,
       liveNotes: false,
@@ -695,10 +580,10 @@ describe("힌트(실시간 비서 2단계 — 안경에 바로, 나중에 점수
     caption("dev-pppppppp", { id: 1, at: at(6000), endAt: at(4000), text: "납품은 금요일입니다", final: true, speaker: "1", stream: 1, lang: "ko" });
     expect(prompts).toHaveLength(0);
     caption("dev-pppppppp", { id: 2, at: at(3000), endAt: at(1000), text: "Can you deliver by next Tuesday?", final: true, speaker: "2", stream: 1, lang: "en" });
-    const hint = (await a.next("hint")) as Record<string, unknown>;
+    for (let i = 0; i < 100 && !live.some((e) => e.t === "phrases"); i++) await sleep(10);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain("납품은 금요일입니다");
-    expect(hint).toMatchObject({ t: "hint", scene: "phrase", kind: "phrase", head: "영어 답", title: "Yes, we can ___ by ___. / Let me check and get back to you.", detail: "Can you deliver by next Tuesday?" });
+    expect(a.got.some((m) => m.t === "hint")).toBe(false);
     const ph = live.find((e) => e.t === "phrases");
     expect(ph?.phrases).toMatchObject({ question: "Can you deliver by next Tuesday?", questionKo: "화요일까지 납품할 수 있나요?" });
     expect(ph?.phrases?.phrases).toHaveLength(2);
@@ -708,59 +593,6 @@ describe("힌트(실시간 비서 2단계 — 안경에 바로, 나중에 점수
     expect(log).not.toContain("deliver");
   });
 
-  it("일정 확인 힌트: 0.1.25~ 플러그인엔 확정 자막 받은 자리에서 보내고, 옛 플러그인(0.1.23)·빌드 정보 없는 플러그인엔 안 보낸다", async () => {
-    g2.close();
-    server.close();
-    // 가짜 일정: 내일 15:00~16:00 회의(한국 날짜)
-    const kstDay = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
-    const tomorrow = kstDay(Date.now() + 86_400_000);
-    const hud = new HudService({
-      place: { lat: 35.18, lon: 129.08, name: "부산" },
-      approvals: () => 0,
-      fetch: (async () => new Response("{}")) as typeof fetch,
-      events: async () => [{ summary: "회의", start: { dateTime: `${tomorrow}T15:00:00+09:00` }, end: { dateTime: `${tomorrow}T16:00:00+09:00` } }],
-    });
-    // 모델 없음 — 일정 확인은 모델 없이 돈다
-    g2 = new G2Service({ repo, bus: new EventBus(repo), dataDir: dir, latestBuildFile: path.join(dir, "g2-version.json"), hud });
-    server = createServer((_q, s) => s.writeHead(404).end());
-    g2.attach(server);
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-    port = (server.address() as { port: number }).port;
-    const build = (version: string) => ({ version, sha: "abc1234", dirty: false, builtAt: "2026-10-24T00:00:00.000Z" });
-    const join = async (deviceId: string, b: ReturnType<typeof build> | null) => {
-      const c = client();
-      await c.open;
-      c.ws.send(JSON.stringify({ t: "hello", deviceId, ...(b ? { build: b } : {}) }));
-      const { code } = (await c.next("pair")) as { code: string };
-      g2.approve(code, "me");
-      await c.next("ready");
-      await c.next("hud"); // 붙을 때 HUD 를 모으며 일정도 받아 둔다
-      return c;
-    };
-    const fresh = await join("dev-nnnnnnnn", build("0.1.25"));
-    const old = await join("dev-oooooooo", build("0.1.23"));
-    const bare = await join("dev-bbbbbbbb", null);
-    const caption = (g2 as unknown as { caption: (d: string, c: Caption) => void }).caption.bind(g2);
-    const at = (ms: number) => new Date(Date.now() - ms).toISOString();
-    for (const [d, c] of [["dev-nnnnnnnn", fresh], ["dev-oooooooo", old], ["dev-bbbbbbbb", bare]] as const) {
-      const before = c.got.length;
-      caption(d, { id: 1, at: at(3000), endAt: at(1000), text: "내일 3시에 보자", final: true, speaker: "1", stream: 1, lang: "ko" });
-      // 동기: caption 이 돌아온 뒤 바로 보낸 메시지가 소켓에 들어가 있다 — 받는 쪽은 조금 기다린다
-      await sleep(80);
-      const ts = c.got.slice(before).map((m) => m.t);
-      if (d === "dev-nnnnnnnn") {
-        expect(ts).toEqual(["caption", "hint"]);
-        const [h] = g2.suggestions.list({ scene: "schedule" });
-        const [, mo, dd] = tomorrow.split("-").map(Number);
-        expect(c.got.at(-1)).toMatchObject({ t: "hint", id: h!.id, scene: "schedule", kind: "busy", due: tomorrow, time: "15:00", showMs: 10_000 });
-        expect(String(c.got.at(-1)!.title)).toMatch(new RegExp(`^. ${mo}/${dd} 15:00에 15:00 회의 일정이 겹칩니다\\.$`));
-      } else expect(ts).toEqual(["caption"]);
-    }
-    expect(g2.suggestions.list({ scene: "schedule" })).toHaveLength(1);
-    const recs = readFileSync(path.join(dir, "g2", "log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
-    expect(recs.filter((e) => e.t === "suggestion_skipped").map((e) => e.reason)).toEqual(["old", "old"]);
-    for (const c of [fresh, old, bare]) c.ws.close();
-  });
 });
 
 describe("probeFields — 원격 코드 시험 결과 거르기", () => {
@@ -860,34 +692,8 @@ describe("껍데기(플러그인 0.4.0~) — hello 의 shell·토큰 확인(기�
   });
 });
 
-describe("모델 한도 알림(11-05)", () => {
-  it("limitNotice: log.jsonl 에 model_limit, 붙어 있는 안경에 오토 힌트 한 번(같은 한도는 한 번)", async () => {
-    const a = client();
-    await a.open;
-    a.ws.send(JSON.stringify({ t: "hello", deviceId: "dev-limitaaa" }));
-    const { code } = (await a.next("pair")) as { code: string };
-    g2.approve(code, "me");
-    await a.next("ready");
-    const until = Date.parse("2026-11-04T09:30:00Z");
-    g2.limitNotice("모델 한도 · fake-acct-b 계정으로 힌트", "fake-acct-a", until);
-    g2.limitNotice("모델 한도 · fake-acct-b 계정으로 힌트", "fake-acct-a", until);
-    const h = (await a.next("hint")) as { title?: string; text?: string };
-    expect(JSON.stringify(h)).toContain("모델 한도");
-    await sleep();
-    expect(a.got.filter((m) => m.t === "hint").length).toBe(1);
-    const recs = readFileSync(path.join(dir, "g2", "log.jsonl"), "utf8")
-      .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l))
-      .filter((e) => e.t === "model_limit");
-    expect(recs.length).toBe(2);
-    expect(recs[0]).toMatchObject({ account: "fake-acct-a", until: "2026-11-04T09:30:00.000Z", text: "모델 한도 · fake-acct-b 계정으로 힌트" });
-    a.ws.close();
-  });
-});
-
 describe("지금 나오는 곡(11-05 — 안경 오른쪽 아래)", () => {
-  it("곡이 확정되면 {t:song, text:「가수 - 제목」}, 바뀔 때만, 음악이 끝나면 빈 글 — 힌트 카드는 안 띄움, 새로 붙으면 지금 곡만", async () => {
+  it("곡이 확정되면 {t:song, text:「가수 - 제목」}, 바뀔 때만, 음악이 끝나면 빈 글 — 가운데 카드는 안 띄움, 새로 붙으면 지금 곡만", async () => {
     g2.close();
     server.close();
     let playing: { artist: string; title: string } | null = null;

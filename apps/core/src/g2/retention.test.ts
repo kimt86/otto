@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { MemoryStore } from "../memory/store.ts";
-import { KEEP_MS, KEEP_SCORED_MS } from "./suggestions.ts";
 import { cutoffDay, describeReport, planRetention, retentionConfig, runRetention, type RetentionConfig } from "./retention.ts";
 
 // 2026-10-20 15:00 KST
@@ -290,7 +289,7 @@ function dumpTables(db: DatabaseSync, skip: string[]): Record<string, unknown[]>
 
 const DAY = 86_400_000;
 
-/** DB 흉내: 기한(자막 30일 → 2026-09-20 KST 앞) 둘레의 G2 대화·문장·요약·힌트 */
+/** DB 흉내: 기한(자막 30일 → 2026-09-20 KST 앞) 둘레의 G2 대화·문장·요약 */
 function dbFixture(file = ":memory:") {
   const db = openDb(file);
   const repo = new Repo(db);
@@ -320,23 +319,6 @@ function dbFixture(file = ":memory:") {
   summary(d, new Date(NOW - 30 * DAY - 1000).toISOString()); // 30일 하고 1초 — 지울 것
   summary(e, new Date(NOW - 30 * DAY + 1000).toISOString()); // 30일이 안 됨
   summary(f, "2026-10-20T05:10:00.000Z");
-  // 점수 매긴 힌트 기록(제 30일 규칙 — 보관 기한은 안 건드림)
-  repo.addSuggestion({
-    scene: "commitment",
-    deviceId: "g2-aaaa",
-    conversationId: a.id,
-    segmentId: a.segs[0]!.id,
-    kind: "task",
-    title: "가",
-    due: null,
-    dueTime: null,
-    confidence: 0.9,
-    quote: "가 하나",
-    rule: "v1:test",
-    saidAt: "2026-09-01T01:00:00.000Z",
-    createdAt: "2026-09-01T01:00:30.000Z",
-    lagMs: 30_000,
-  });
   return { db, repo, conv: { a, b, c, d, e, f } };
 }
 
@@ -389,7 +371,7 @@ describe("DB 자막 원문·대화 정리 요약 보관 기한(작업 #22)", () 
     ro.close();
   });
 
-  it("스위치를 켜면 기한 지난 대화의 문장만 지움 — 대화 줄·요약·힌트 기록·남는 대화는 그대로", () => {
+  it("스위치를 켜면 기한 지난 대화의 문장만 지움 — 대화 줄·요약·남는 대화는 그대로", () => {
     const { g2 } = g2Fixture();
     const { db, repo, conv } = dbFixture();
     const keep = dumpTables(db, ["listen_segments"]);
@@ -401,7 +383,7 @@ describe("DB 자막 원문·대화 정리 요약 보관 기한(작업 #22)", () 
     expect(repo.listSegments(conv.d.id).map((s) => s.text)).toEqual(["라 하나", "라 둘"]);
     expect(repo.listSegments(conv.e.id).map((s) => s.text)).toEqual(["마 하나"]);
     expect(repo.listSegments(conv.f.id).map((s) => s.text)).toEqual(["바 하나"]);
-    // 대화 줄(시각·수·판단)·요약·힌트 기록은 이 정책으로 안 지움(요약은 glance sweep, 힌트는 제 30일 규칙)
+    // 대화 줄(시각·수·판단)·요약은 이 정책으로 안 지움(요약은 glance sweep)
     expect(dumpTables(db, ["listen_segments"])).toEqual(keep);
     expect(repo.getConversation(conv.a.id)?.segments).toBe(2);
     expect(describeReport(r)).toContain("DB 자막 6줄");
@@ -411,11 +393,9 @@ describe("DB 자막 원문·대화 정리 요약 보관 기한(작업 #22)", () 
     expect(again.deleted.segments).toBe(0);
   });
 
-  it("기본값: 자막(파일·DB)·요약 30일, 지우기 꺼짐 — 힌트 기록 기한은 점수 없음·점수 매김 모두 30일(모모 2026-10-26 7일 → 30일)", () => {
+  it("기본값: 자막(파일·DB)·요약 30일, 지우기 꺼짐", () => {
     const c = retentionConfig({});
     expect(c).toEqual({ audioDays: 7, transcriptDays: 30, delete: false });
-    expect(KEEP_MS).toBe(30 * DAY);
-    expect(KEEP_SCORED_MS).toBe(30 * DAY);
   });
 
   it("DB 를 안 넘기면 DB 칸은 null(파일만)", () => {
