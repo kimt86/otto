@@ -298,4 +298,11 @@ export default {
   periodRuleHead: "Over {days} days: {list}.",
   periodEmpty: "Nothing recorded in this period.",
   periodBadRange: "Give the period as day·week·month·year and a date (YYYY-MM-DD)",
+  notifyLedgerAdded: "Added {what} to the ledger",
+  notifyLedgerMerged: "Matched {what} to a ledger entry you wrote",
+  notifyLedgerCancelled: "Payment cancelled — removed {what} from the ledger",
+  notifyLedgerWhat: "ledger change from a notification",
+  notifyLedgerErrNone: "No notification #{id}",
+  notifyLedgerErrNoUndo: "Nothing to undo (already undone, or this notification didn't go into the ledger)",
+  recordsLineMergedLedger: "Matched {what} to a ledger entry from a notification",
 } satisfies Shape<typeof ko>;

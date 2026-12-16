@@ -94,6 +94,7 @@ export default {
   wrapLeft: "남은 할 일 {count}개예요.",
   wrapCandidates: "남은 후보 {count}개가 있어요.",
   wrapGaps: "아직 빈 기록: {list}.",
+  wrapNotifyLedger: "오늘 알림으로 넣은 지출 {count}건({total}).",
   wrapReview: "{label} 돌아보기 자리가 열려요.",
   reviewThisWeek: "이번 주",
   reviewThisMonth: "이번 달",

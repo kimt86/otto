@@ -295,4 +295,12 @@ export default {
   periodRuleHead: "{days}일 동안 {list}.",
   periodEmpty: "이 구간에는 기록이 없어요.",
   periodBadRange: "구간은 day·week·month·year 와 날짜(YYYY-MM-DD)로 주세요",
+  // iPhone 알림 → 가계부(O-57 N8) — 푸시 글·되돌리기 오류
+  notifyLedgerAdded: "가계부에 {what} 넣었어요",
+  notifyLedgerMerged: "적어 둔 가계부 줄에 {what} 맞췄어요",
+  notifyLedgerCancelled: "결제 취소라 가계부에서 {what} 뺐어요",
+  notifyLedgerWhat: "알림으로 바꾼 가계부",
+  notifyLedgerErrNone: "알림 {id}번이 없어요",
+  notifyLedgerErrNoUndo: "되돌릴 것이 없어요(이미 되돌렸거나 가계부에 넣지 않은 알림)",
+  recordsLineMergedLedger: "{what}은 알림으로 들어온 가계부 줄에 맞췄어요",
 } as const;

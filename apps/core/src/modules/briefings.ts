@@ -106,6 +106,8 @@ export function createBriefingsModule(): OttoModule {
         },
         candidates: () => services.get("candidates"),
         gaps: (day) => services.get("records")?.gaps(day) ?? [],
+        // 오늘 iPhone 알림으로 넣은 지출(O-57 N8) — notify-ledger 모듈이 있으면
+        notifySpend: (day) => services.get("notify_ledger")?.spentOn(day) ?? null,
         deferred: (day) => ctx.notify.deferredFor(day),
         // 돌아보기 자리(U32) — reviews 모듈이 뒤에 붙으므로 부를 때 찾는다
         review: (day, which) => services.get("reviews")?.slotFor(day, which) ?? null,

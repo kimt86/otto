@@ -42,8 +42,17 @@
 4. 요청 본문 JSON: `app` = 「토스」(글), `title`·`subtitle`·`body` = 단축어 입력의 제목·부제·본문(칸을 고를 수 없으면 `body` = 단축어 입력 전체).
 5. 현대카드 등 다른 앱도 자동화를 하나씩.
 
-## 다음(N6~)
-- 버스 「phone_notify.received」를 들어 앱별 규칙으로 금액·가맹점을 읽어 가계부에 넣는다(결과는 `result` 칸).
+## 가계부 읽기(N6~N8, 12-17)
+- 코드: `apps/core/src/records/notify-ledger.ts`(규칙·같은 결제 찾기), `notify-ledger-service.ts`(넣기·겹침·취소·되돌리기·따라잡기), `notify-ledger-model.ts`(light 모델), 모듈 `modules/notify-ledger.ts`. 시험 `records/notify-ledger.test.ts`·`modules/notify-ledger.test.ts`(지어낸 값).
+- 버스 「phone_notify.received」 → 바로 처리. core 를 켜면 30초 뒤 `result` 가 빈 옛 알림을 따라잡는다(푸시 없음, 두 번 돌려도 같음).
+- 판정(앱 이름과 상관없이 내용으로): 아는 꼴(카드사 앱 승인·토스 결제/결제 취소·은행 출금/입금 두 꼴·승인 문자 [Web발신]·결제 안내 메일) → 광고·혜택 거르기 → 공통 꼴(금액 + 승인·결제·출금·입금·이체·송금·취소 + 날짜 시각·잔액·누적·일시불·끝자리·카드·계좌 같은 결제 알림 표시). 표시가 없으면(일반 대화) 버리고 모델에도 안 보낸다.
+- 확신 → 가계부 줄(ext_id `notify:<해시>`, 결제 수단 = 알림의 카드·통장 이름, 범주 = 가맹점 → 기존 분류 낱말, 모르면 빈 칸) + 푸시 「가계부에 … 넣었어요」·「되돌리기」(`POST /api/notify-ledger/:id/undo`).
+- 결과 칸 `result`: `ledger:created:<줄>` · `ledger:merged:<줄>:<채운 칸>`(손으로 적은 줄) · `ledger:overlap:<줄>`(다른 원천이 이미 넣음) · `ledger:hint:<줄>`(금액 없는 메일 → 비고) · `ledger:cancel:<줄>`·`ledger:cancel-none` · `candidate:<후보>` · `ignored:<까닭>` · `undone:…` · `failed`.
+- 입금은 후보함(남이 보낸 돈인지 내 통장끼리 옮긴 것인지 모름). 출금 받는 곳이 카드 대금·적금·예금·증권이면 이체(합에서 빠짐), 사람·가게로 간 출금은 지출(H4-2 와 같음).
+- 저녁 정리 한 줄 「오늘 알림으로 넣은 지출 N건(합)」.
+
+## 다음
+- N9 화면(설정 최근 알림의 처리 결과·가계부 줄 출처), 해외 결제 꼴·다른 앱 꼴은 실제 알림이 오면 아는 꼴에 더한다.
 
 ## 공유 — `POST /ingest/share`(O-60)
 - 같은 토큰. 몸 `{ "text": "<단축어 입력>" }` 또는 `{ "url": "…", "text": "…", "title": "…" }`. url 이 없으면 text 에서 첫 http(s) 주소를 찾는다. 둘 다 비면 400.

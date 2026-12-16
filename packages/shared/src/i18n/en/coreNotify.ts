@@ -95,6 +95,7 @@ export default {
   wrapLeft: { one: "{count} to-do left.", other: "{count} to-dos left." },
   wrapCandidates: { one: "{count} candidate is still waiting.", other: "{count} candidates are still waiting." },
   wrapGaps: "Not logged yet: {list}.",
+  wrapNotifyLedger: { one: "{count} expense added from notifications today ({total}).", other: "{count} expenses added from notifications today ({total})." },
   wrapReview: "Time to look back on {label}.",
   reviewThisWeek: "this week",
   reviewThisMonth: "this month",

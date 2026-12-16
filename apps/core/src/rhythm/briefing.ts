@@ -97,6 +97,8 @@ export interface EveningMaterial {
   candidates: { count: number; items: { id: number; kind: string; text: string }[] };
   /** 오늘 기록 빈 곳(날마다 쓰는 앱) */
   gaps: { app: string; label: string }[];
+  /** 오늘 iPhone 알림으로 넣은 지출(O-57 N8) — 하나라도 있을 때만 */
+  notifySpend?: { count: number; total: number };
   /** 하루 상한을 넘어 이 정리로 미뤄진 권유 */
   deferred: { id: number; title: string; body: string }[];
   /** 돌아보기 자리 — 일요일이면 week, 말일이면 month. draft 는 U32 돌아보기 요약({week?, month?} — id·못 이룬 목표 수·안 닿은 짚기·보관 권함 수·주소) */
@@ -168,6 +170,8 @@ export interface BriefingDeps {
   candidates: () => BriefingCandidatePort | undefined;
   /** 그날 기록 빈 곳(U22 RecordStore.gaps) */
   gaps?: ((day: string) => { app: string; label: string }[]) | undefined;
+  /** 그날 iPhone 알림으로 넣은 지출 수·합(O-57 N8) */
+  notifySpend?: ((day: string) => { count: number; total: number } | null) | undefined;
   /** 그날 정리로 미뤄진 권유(U30 engine.deferredFor) */
   deferred?: ((day: string) => { id: number; title: string; body: string }[]) | undefined;
   /** 돌아보기 자리 초안 요약(U32 ReviewService.slotFor) — 일요일이면 주, 말일이면 달 */
@@ -277,6 +281,7 @@ export class BriefingService implements DraftProvider {
     const cands = this.d.candidates();
     const sunday = weekdayOf(day) === 0;
     const monthEnd = isMonthEnd(day);
+    const spend = settle(() => this.d.notifySpend?.(day) ?? null, null);
     return {
       kind: "evening",
       date: day,
@@ -289,6 +294,7 @@ export class BriefingService implements DraftProvider {
         items: settle(() => (cands?.list({ status: "pending", limit: 20 }) ?? []).map((c) => ({ id: c.id, kind: c.kind, text: c.text })), []),
       },
       gaps: settle(() => (this.d.gaps?.(day) ?? []).map((g) => ({ app: g.app, label: g.label })), []),
+      ...(spend && spend.count > 0 ? { notifySpend: { count: spend.count, total: spend.total } } : {}),
       deferred: settle(() => (this.d.deferred?.(day) ?? []).map((n) => ({ id: n.id, title: n.title, body: n.body })), []),
       review: { slot: sunday || monthEnd, week: sunday, month: monthEnd, draft: sunday || monthEnd ? settle(() => this.d.review?.(day, { week: sunday, month: monthEnd }) ?? null, null) : null },
     };
@@ -318,6 +324,7 @@ export class BriefingService implements DraftProvider {
     if (m.left) out.push(t("coreNotify.wrapLeft", { count: m.left }));
     if (m.candidates.count) out.push(t("coreNotify.wrapCandidates", { count: m.candidates.count }));
     if (m.gaps.length) out.push(t("coreNotify.wrapGaps", { list: m.gaps.map((g) => g.label).join("·") }));
+    if (m.notifySpend) out.push(t("coreNotify.wrapNotifyLedger", { count: m.notifySpend.count, total: t("coreWork.recordsLineWon", { n: m.notifySpend.total.toLocaleString("en-US") }) }));
     if (m.review.slot) out.push(t("coreNotify.wrapReview", { label: reviewLabel(m.review) }));
     return { body: out.join("\n"), suggestions: [] };
   }
@@ -358,6 +365,7 @@ export class BriefingService implements DraftProvider {
       lines.push("", `## 남은 할 일 ${m.left}개`, `## 남은 후보 ${m.candidates.count}개`); // i18n-ignore — 코치 지시문
       for (const c of m.candidates.items.slice(0, 5)) lines.push(`- ${c.text}`);
       lines.push("", "## 오늘 기록 빈 곳", m.gaps.length ? m.gaps.map((g) => g.label).join("·") : "(없음)"); // i18n-ignore — 코치 지시문
+      if (m.notifySpend) lines.push("", `## 오늘 알림으로 넣은 지출 ${m.notifySpend.count}건(${m.notifySpend.total.toLocaleString("en-US")}원) — 한 줄로 알린다`); // i18n-ignore — 코치 지시문
       lines.push("", "## 미뤄 둔 권유"); // i18n-ignore — 코치 지시문
       if (!m.deferred.length) lines.push("(없음)"); // i18n-ignore — 코치 지시문
       for (const n of m.deferred) lines.push(`- ${n.title}`);

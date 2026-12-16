@@ -72,6 +72,11 @@ const CATEGORY_WORDS: [RegExp, string][] = [
   [/마트|다이소|생필품|세제|휴지|옷|미용실|이발/, "생활"],
 ];
 
+/** 가맹점·내용 → 지출 범주(CATEGORY_WORDS). 모르면 undefined — iPhone 알림 가계부(notify-ledger.ts)도 쓴다 */
+export function ledgerCategoryOf(text: string): string | undefined {
+  return CATEGORY_WORDS.find(([re]) => re.test(text))?.[1];
+}
+
 const INCOME_RE = /월급|급여|용돈\s*받|받았|입금|수입|들어왔|들어옴/;
 
 /** 쓰고 남은 낱말 중 버릴 것(동사·말꼬리·날짜 말) */

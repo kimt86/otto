@@ -5,6 +5,7 @@
 // 4) record_lines.status = applied(하나라도 만듦) / failed(못 읽음·하나도 못 만듦), parsed_json 에 계획·만든 것·버린 것.
 // 운동 항목은 같은 날 워치·건강 앱 줄이 먼저 있으면(workout.mergeIntoImported — H1-1) 새 줄 대신 그 줄에 맞추고 빈 칸만 채운다.
 //   맞춘 것은 parsed_json.matched 에 남기고(그 줄에 source_line_id 를 붙이지 않음), 알림은 「…은 이미 있는 운동 기록에 맞췄어요」.
+// 가계부 지출 항목은 같은 날·같은 금액 iPhone 알림 줄(ext_id notify: — O-57 N7)이 먼저 있으면 새 줄 대신 그 줄의 빈 칸만 채운다(맞춘 것은 matched, app ledger).
 // 되돌리기(undo): 그 줄로 만든 기록을 모두 지운다(레지스트리 앱 = RecordStore.deleteByLine, 직접 만드는 앱 = CustomStore.deleteByLine — NOTES 함정) → status=undone.
 // 감사 로그: 줄(records.line.added·records.line.status)·기록(records.created·deleted)은 저장소가 남기고, 여기서는 records.line.applied·undone 을 더한다(값 없이 수만).
 // 결과 알림: 응답의 notice(「가계부(지출 12,000원 식비) · 식사(점심 김치찌개)에 넣었어요」)와 이벤트 records.line {id, status, notice}.
@@ -15,6 +16,7 @@ import { t } from "../i18n.ts";
 import type { CustomStore } from "./custom.ts";
 import { modelAppSpecs, sanitizeModelAnswer, type LineModel } from "./line-model.ts";
 import { parseLineByRules, placeOf, type LinePlan, type PlanItem } from "./line-parse.ts";
+import { findNotifyLedgerTwin } from "./notify-ledger.ts";
 import type { RecordRegistry } from "./registry.ts";
 import { RecordError, type LineVia, type RecordLine, type RecordRow, type RecordStore } from "./store.ts";
 import { fmtPace, kstDate, WORKOUT_APP_NAME, WORKOUT_KINDS, type WorkoutMatch, type WorkoutStore } from "./workout.ts";
@@ -101,13 +103,22 @@ export function describeRecord(app: string, label: string, row: Record<string, u
   return joined ? `${label}(${joined})` : label;
 }
 
-/** parsed_json.matched → 맞춘 운동 목록(꼴이 틀린 것은 버림) */
-function matchesOf(parsed: unknown): WorkoutMatch[] {
+/** 알림으로 들어온 가계부 줄에 맞춘 것(O-57 N7 — 되돌릴 때 채운 칸만 비운다) */
+export interface LedgerMatch {
+  app: "ledger";
+  id: number;
+  filled: string[];
+  sets: false;
+}
+export type LineMatch = WorkoutMatch | LedgerMatch;
+
+/** parsed_json.matched → 맞춘 운동·가계부 목록(꼴이 틀린 것은 버림) */
+function matchesOf(parsed: unknown): LineMatch[] {
   const list = parsed && typeof parsed === "object" ? (parsed as { matched?: unknown }).matched : undefined;
   if (!Array.isArray(list)) return [];
   return list.filter(
-    (m): m is WorkoutMatch =>
-      !!m && typeof m === "object" && m.app === WORKOUT_APP_NAME && Number.isInteger(m.id) && Array.isArray(m.filled) && m.filled.every((k: unknown) => typeof k === "string") && typeof m.sets === "boolean",
+    (m): m is LineMatch =>
+      !!m && typeof m === "object" && (m.app === WORKOUT_APP_NAME || m.app === "ledger") && Number.isInteger(m.id) && Array.isArray(m.filled) && m.filled.every((k: unknown) => typeof k === "string") && typeof m.sets === "boolean",
   );
 }
 
@@ -170,7 +181,7 @@ export class LineService {
       return this.finish(failed, [], actor);
     }
     const made: MadeRecord[] = [];
-    const matched: WorkoutMatch[] = [];
+    const matched: LineMatch[] = [];
     const skipped: { app: string; problem: string }[] = [];
     let ledgerId: number | null = null;
     try {
@@ -189,7 +200,7 @@ export class LineService {
       }
     } catch (e) {
       this.removeAll(line.id, actor);
-      for (const m of matched) this.d.workout?.unmerge(m, actor);
+      for (const m of matched) this.unmerge(m, actor);
       this.d.records.setLineStatus(line.id, "failed", { ...base, source: plan.source, items: plan.items, error: e instanceof Error ? e.message.slice(0, 200) : String(e) }, actor);
       throw e;
     }
@@ -198,7 +209,7 @@ export class LineService {
     return this.finish(after, made, actor);
   }
 
-  private create(it: PlanItem, lineId: number, actor: string, ledgerId: number | null): { row: RecordRow; match?: WorkoutMatch } {
+  private create(it: PlanItem, lineId: number, actor: string, ledgerId: number | null): { row: RecordRow; match?: LineMatch } {
     const def = this.d.records.app(it.app);
     const fields: Record<string, unknown> = { ...it.fields };
     // 날짜 칸이 비었으면 오늘(모델이 날짜를 안 줄 때)
@@ -210,7 +221,37 @@ export class LineService {
       if (twin) return { row: twin.row as unknown as RecordRow, match: twin.match };
       return { row: this.d.workout.create(fields, { actor, sourceLineId: lineId, ...sets }) as unknown as RecordRow };
     }
+    if (it.app === "ledger") {
+      const twin = this.notifyTwin(fields);
+      if (twin !== null) {
+        const got = this.d.records.fillEmpty("ledger", twin, fields, { actor })!;
+        return { row: got.record, match: { app: "ledger", id: twin, filled: got.filled, sets: false } };
+      }
+    }
     return { row: this.d.records.create(it.app, fields, { actor, sourceLineId: lineId }) };
+  }
+
+  /** 가계부 지출 항목과 같은 알림 줄(O-57 N7). 값이 틀리면 null(create 가 제 오류로 알린다) */
+  private notifyTwin(fields: Record<string, unknown>): number | null {
+    let v: Record<string, unknown>;
+    try {
+      v = this.d.records.normalize("ledger", fields);
+    } catch (e) {
+      if (e instanceof RecordError) return null;
+      throw e;
+    }
+    const kind = v.kind ?? "expense";
+    if (kind !== "expense" || typeof v.amount !== "number" || typeof v.date !== "string" || (v.currency !== undefined && v.currency !== null && v.currency !== "KRW")) return null;
+    return findNotifyLedgerTwin(this.d.repo.db, { date: v.date, amount: v.amount, ...(typeof v.memo === "string" ? { memo: v.memo } : {}) });
+  }
+
+  /** 맞춘 것 되돌리기: 운동은 WorkoutStore.unmerge, 가계부는 채운 칸만 비운다 */
+  private unmerge(m: LineMatch, actor: string): void {
+    if (m.app === WORKOUT_APP_NAME) {
+      this.d.workout?.unmerge(m, actor);
+      return;
+    }
+    if (m.filled.length && this.d.records.get("ledger", m.id)) this.d.records.update("ledger", m.id, Object.fromEntries(m.filled.map((k) => [k, null])), { actor });
   }
 
   private removeAll(lineId: number, actor: string): number {
@@ -222,7 +263,8 @@ export class LineService {
     const merged = made.filter((m) => m.matched);
     const parts = [
       ...(added.length ? [t("coreWork.recordsLineAdded", { what: added.map((m) => m.text).join(" · ") })] : []),
-      ...(merged.length ? [t("coreWork.recordsLineMerged", { what: merged.map((m) => m.text).join(" · ") })] : []),
+      ...(merged.some((m) => m.app !== "ledger") ? [t("coreWork.recordsLineMerged", { what: merged.filter((m) => m.app !== "ledger").map((m) => m.text).join(" · ") })] : []),
+      ...(merged.some((m) => m.app === "ledger") ? [t("coreWork.recordsLineMergedLedger", { what: merged.filter((m) => m.app === "ledger").map((m) => m.text).join(" · ") })] : []),
     ];
     const notice = parts.length ? parts.join(" · ") : t("coreWork.recordsLineNotUnderstood");
     if (made.length) this.d.repo.audit(actor, "records.line.applied", `line:${line.id}`, { id: line.id, apps: made.map((m) => m.app), count: made.length, ...(merged.length ? { matched: merged.length } : {}) });
@@ -238,7 +280,7 @@ export class LineService {
     const deleted = this.removeAll(lineId, actor);
     // 워치 줄에 맞춘 것은 지우지 않고 이 한 줄로 채운 칸·세트만 비운다
     const matched = matchesOf(line.parsed);
-    for (const m of matched) this.d.workout?.unmerge(m, actor);
+    for (const m of matched) this.unmerge(m, actor);
     const after = this.d.records.setLineStatus(lineId, "undone", undefined, actor)!;
     this.d.repo.audit(actor, "records.line.undone", `line:${lineId}`, { id: lineId, deleted });
     const notice = t("coreWork.recordsLineUndone", { count: deleted }) + (matched.length ? t("coreWork.recordsLineUndoneKept", { count: matched.length }) : "");

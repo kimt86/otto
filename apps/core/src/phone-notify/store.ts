@@ -62,6 +62,8 @@ export interface PhoneNotification {
   receivedAt: string;
   /** 처리 결과(N6~): null = 아직 아무도 안 봄 */
   result: string | null;
+  /** 같은 알림 해시(앱·제목·부제·본문·받은 분) — 가계부 ext_id notify:<해시> */
+  hash: string;
 }
 
 export interface NotifyIngestResult {
@@ -136,7 +138,7 @@ export class PhoneNotifyStore {
       if (res.changes === 0) return void r.duplicate++;
       r.stored++;
       apps.add(appName);
-      stored.push({ id: Number(res.lastInsertRowid), app: appName, title, subtitle, body: text, receivedAt: at, result: null });
+      stored.push({ id: Number(res.lastInsertRowid), app: appName, title, subtitle, body: text, receivedAt: at, result: null, hash });
     });
     this.prune();
     this.repo.audit("phone", "phone_notify.ingest", source, { apps: [...apps], received: r.received, stored: r.stored, duplicate: r.duplicate, skipped: r.skipped, failed: r.failed.length });
@@ -151,6 +153,20 @@ export class PhoneNotifyStore {
 
   recent(limit = 20): PhoneNotification[] {
     const rows = this.repo.db.prepare("SELECT * FROM phone_notifications ORDER BY received_at DESC, id DESC LIMIT ?").all(Math.max(1, Math.min(200, limit))) as unknown as Row[];
+    return rows.map(toView);
+  }
+
+  /** 아직 처리 안 한 알림(result 가 빈 것) — 받은 차례. 가계부 읽기의 켤 때 따라잡기(N6) */
+  unprocessed(limit = 500): PhoneNotification[] {
+    const rows = this.repo.db.prepare("SELECT * FROM phone_notifications WHERE result IS NULL ORDER BY received_at, id LIMIT ?").all(limit) as unknown as Row[];
+    return rows.map(toView);
+  }
+
+  /** 받은 시각이 [from, to](ISO) 안이고 결과가 prefix 로 시작하는 알림 — 겹침 맞추기(N7) */
+  between(from: string, to: string, resultPrefix: string): PhoneNotification[] {
+    const rows = this.repo.db
+      .prepare("SELECT * FROM phone_notifications WHERE received_at >= ? AND received_at <= ? AND result LIKE ? ORDER BY received_at, id")
+      .all(from, to, `${resultPrefix}%`) as unknown as Row[];
     return rows.map(toView);
   }
 
@@ -174,5 +190,6 @@ interface Row {
   body: string;
   received_at: string;
   result: string | null;
+  hash: string;
 }
-const toView = (r: Row): PhoneNotification => ({ id: r.id, app: r.app, title: r.title, subtitle: r.subtitle, body: r.body, receivedAt: r.received_at, result: r.result });
+const toView = (r: Row): PhoneNotification => ({ id: r.id, app: r.app, title: r.title, subtitle: r.subtitle, body: r.body, receivedAt: r.received_at, result: r.result, hash: r.hash });
