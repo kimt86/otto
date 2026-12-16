@@ -429,8 +429,6 @@ export default {
   leafMinutesEmpty: "If you choose to write minutes, topics, decisions and to-dos collect here.",
   sinceAt: "since {time}",
   zonesLabel: "Help right now",
-  zoneReply: "English replies",
-  zoneReplyQ: "Question heard",
   zoneSituation: "Right now",
   zoneSong: "Song",
   leafTalkNotesEmpty: "A conversation summary builds up here as the talk goes on.",

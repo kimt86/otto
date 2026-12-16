@@ -69,16 +69,6 @@ export function notesMarkdown(n: Pick<LiveNotes, "kind" | "title" | "summary" | 
   return out.join("\n");
 }
 
-/** 영어 답 표현(2026-11-17, core g2/reply-phrases.ts ReplyPhrases 와 같은 모양) — 영어 물음에 쓸 쉬운 답 문장 틀 */
-export interface ReplyPhrases {
-  conversationId: number;
-  segmentId: number;
-  question: string;
-  questionKo: string;
-  phrases: { en: string; ko: string; example: string }[];
-  at: string;
-}
-
 export interface LiveDevice extends LiveState {
   conversation: { id: number; startedAt: string; endedAt: string } | null;
   captions: LiveCaption[];
@@ -87,8 +77,6 @@ export interface LiveDevice extends LiveState {
   recap: { lines: string[]; at: string } | null;
   /** 실시간 회의록·대화록 — 옛 core 는 안 준다(undefined) */
   notes?: LiveNotes | null;
-  /** 영어 답 표현 — 옛 core 는 안 준다(undefined) */
-  phrases?: ReplyPhrases | null;
   situation: { text: string; at: string } | null;
   song: string;
 }
@@ -103,7 +91,6 @@ export type LiveEvent =
   | { t: "translation"; deviceId: string; id: number; at: string; ko: string; stage: string }
   | { t: "recap"; deviceId: string; lines: string[]; at: string }
   | { t: "notes"; deviceId: string; notes: LiveNotes | null }
-  | { t: "phrases"; deviceId: string; phrases: ReplyPhrases | null }
   | { t: "situation"; deviceId: string; text: string; at: string }
   | { t: "song"; deviceId: string; text: string };
 
@@ -167,8 +154,6 @@ export function applyEvent(m: LiveModel, e: LiveEvent): LiveModel {
       return set({ recap: { lines: e.lines, at: e.at } });
     case "notes":
       return set({ notes: e.notes });
-    case "phrases":
-      return set({ phrases: e.phrases });
     case "situation":
       return set({ situation: { text: e.text, at: e.at } });
     case "song":
@@ -243,14 +228,10 @@ export function statusParts(d: LiveDevice, now: number): string[] {
 
 // ───────── 듣는 판의 「지금 돕는 말」 칸(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·… 답 힌트」 — 힌트 칸은 2026-12-17 없앰) ─────────
 
-/** 답 표현·상황이 「지금」으로 보이는 시간 — 넘으면 칸을 접는다(조용할 때 빈 칸이 남지 않게, O-59) */
-export const CUE_FRESH_MS = 3 * 60_000;
-/** 상황 한 줄은 조금 더 오래(core 가 몇 분마다 새로 쓴다) */
+/** 상황 한 줄이 「지금」으로 보이는 시간 — 넘으면 칸을 접는다(조용할 때 빈 칸이 남지 않게, O-59. core 가 몇 분마다 새로 쓴다) */
 export const SITUATION_FRESH_MS = 6 * 60_000;
 
 export interface LiveCues {
-  /** 영어 물음에 쓸 답 틀(지금 대화의 마지막 물음) */
-  reply: ReplyPhrases | null;
   situation: string | null;
   song: string | null;
 }
@@ -258,12 +239,10 @@ export interface LiveCues {
 const fresh = (iso: string | null | undefined, now: number, ms: number) => !!iso && now - Date.parse(iso) < ms;
 
 /** 지금 보일 돕는 말(순수) — 오래된 것은 뺀다. 아무것도 없으면 모두 null(칸을 그리지 않는다) */
-export function liveCues(d: Pick<LiveDevice, "phrases" | "situation" | "song" | "conversation"> | null, now: number): LiveCues {
-  if (!d) return { reply: null, situation: null, song: null };
-  const p = d.phrases ?? null;
-  const reply = p && p.phrases.length > 0 && fresh(p.at, now, CUE_FRESH_MS) && (!d.conversation || p.conversationId === d.conversation.id) ? p : null;
+export function liveCues(d: Pick<LiveDevice, "situation" | "song"> | null, now: number): LiveCues {
+  if (!d) return { situation: null, song: null };
   const situation = d.situation && d.situation.text.trim() && fresh(d.situation.at, now, SITUATION_FRESH_MS) ? d.situation.text.trim() : null;
-  return { reply, situation, song: d.song?.trim() || null };
+  return { situation, song: d.song?.trim() || null };
 }
 
-export const hasCues = (c: LiveCues): boolean => !!(c.reply || c.situation || c.song);
+export const hasCues = (c: LiveCues): boolean => !!(c.situation || c.song);

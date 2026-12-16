@@ -238,7 +238,6 @@ describe("기본은 일상 — 회의록 생성 함수가 안 불린다", () => 
       notesAsk: async (_s, p) => (asked.push(`notes:${p}`), "{}"),
       situation: false,
       recap: false,
-      replyPhrases: false,
       start: false,
       now: () => now,
     });

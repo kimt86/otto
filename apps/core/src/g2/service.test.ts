@@ -544,57 +544,6 @@ describe("소리 받기 1분 합·무음 채움 기록(2026-10-29 끊김 원인 
   });
 });
 
-describe("영어 답 표현", () => {
-  it("영어 물음이 들리면 앱 실시간 보기에 phrases 를 낸다 — 안경 카드는 보내지 않는다(2026-12-17 힌트 없앰)", async () => {
-    g2.close();
-    server.close();
-    const prompts: string[] = [];
-    g2 = new G2Service({
-      repo,
-      bus: new EventBus(repo),
-      dataDir: dir,
-      latestBuildFile: path.join(dir, "g2-version.json"),
-      situation: false,
-      recap: false,
-      liveNotes: false,
-      ask: async (_s, p) => (
-        prompts.push(p),
-        '{"show":true,"ko":"화요일까지 납품할 수 있나요?","phrases":[{"en":"Yes, we can ___ by ___.","ko":"네, ~ 까지 ~ 할 수 있습니다.","example":""},{"en":"Let me check and get back to you.","ko":"확인하고 알려 드리겠습니다.","example":""}]}'
-      ),
-    });
-    server = createServer((_q, s) => s.writeHead(404).end());
-    g2.attach(server);
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-    port = (server.address() as { port: number }).port;
-    const a = client();
-    await a.open;
-    a.ws.send(JSON.stringify({ t: "hello", deviceId: "dev-pppppppp" }));
-    const { code } = (await a.next("pair")) as { code: string };
-    g2.approve(code, "me");
-    await a.next("ready");
-    await sleep();
-    const live: { t: string; phrases?: { question: string; phrases: unknown[] } | null }[] = [];
-    g2.liveFeed.subscribe((e) => void live.push(e as never));
-    const caption = (g2 as unknown as { caption: (d: string, c: Caption) => void }).caption.bind(g2);
-    const at = (ms: number) => new Date(Date.now() - ms).toISOString();
-    caption("dev-pppppppp", { id: 1, at: at(6000), endAt: at(4000), text: "납품은 금요일입니다", final: true, speaker: "1", stream: 1, lang: "ko" });
-    expect(prompts).toHaveLength(0);
-    caption("dev-pppppppp", { id: 2, at: at(3000), endAt: at(1000), text: "Can you deliver by next Tuesday?", final: true, speaker: "2", stream: 1, lang: "en" });
-    for (let i = 0; i < 100 && !live.some((e) => e.t === "phrases"); i++) await sleep(10);
-    expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain("납품은 금요일입니다");
-    expect(a.got.some((m) => m.t === "hint")).toBe(false);
-    const ph = live.find((e) => e.t === "phrases");
-    expect(ph?.phrases).toMatchObject({ question: "Can you deliver by next Tuesday?", questionKo: "화요일까지 납품할 수 있나요?" });
-    expect(ph?.phrases?.phrases).toHaveLength(2);
-    // 기록(log.jsonl)엔 수만 — 글은 없다
-    const log = readFileSync(path.join(dir, "g2", "log.jsonl"), "utf8");
-    expect(log).toContain('"t":"phrases"');
-    expect(log).not.toContain("deliver");
-  });
-
-});
-
 describe("probeFields — 원격 코드 시험 결과 거르기", () => {
   it("소문자 이름 12자·값 160자·12칸, 객체·이상한 이름은 버림", () => {
     const r: Record<string, unknown> = { tag: "ok ran 30ms", fn: "x".repeat(300), Bad: "y", "a-b": "z", n: 3, b: true, o: { x: 1 } };

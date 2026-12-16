@@ -20,7 +20,6 @@ import { RelevanceJudge } from "./relevance.ts";
 import { calEvents } from "../calendar-pick.ts";
 import { maskForAi } from "../talk-insights.ts";
 import { MAX_TALK_CHARS as RECAP_TALK_CHARS, RECENT_MS as RECAP_RECENT_MS, RecapTeller, type RecapInput } from "./recap.ts";
-import { PHRASES_CONTEXT_MS, ReplyPhraseTeller } from "./reply-phrases.ts";
 import { LiveNotesTeller, MAX_NEW_CHARS as NOTES_NEW_CHARS, type LiveNotes, type NotesInput } from "./live-notes.ts";
 import { seedBook, VoiceBook, VoiceTracker } from "./voice-id.ts";
 import type { VoiceEmbedder } from "./voiceprint.ts";
@@ -361,7 +360,6 @@ export class G2Service {
   private readonly recap: RecapTeller | null;
   private recapTimer: NodeJS.Timeout | undefined;
   private readonly notes: LiveNotesTeller | null;
-  private readonly phrases: ReplyPhraseTeller | null;
   private notesTimer: NodeJS.Timeout | undefined;
   /** 지금 나오는 곡 보내기(11-05~): 기기마다 마지막으로 보낸 「가수 - 제목」(끝나면 빈 글) */
   private readonly songSent = new Map<string, string>();
@@ -434,8 +432,6 @@ export class G2Service {
     liveNotes?: boolean;
     /** 실시간 기록을 물을 곳(없으면 ask) — main.ts 가 생각 없이 바로 답하는 호출을 준다 */
     notesAsk?: (system: string, prompt: string) => Promise<string>;
-    /** 영어 답 표현(앱 실시간 보기, g2/reply-phrases.ts). 기본 켬(ask 가 있을 때). false 면 안 함 */
-    replyPhrases?: boolean;
     /** 지금 나오는 곡(음악 찾기 SongFinder.nowPlaying) — 지금 상황 줄에 「가수 - 제목」 */
     nowPlaying?: (deviceId: string) => { artist: string; title: string } | null;
     now?: () => number;
@@ -524,24 +520,6 @@ export class G2Service {
             send: (d, n) => {
               this.liveFeed.emit({ t: "notes", deviceId: d, notes: n });
               this.log({ t: "notes", deviceId: d, ...(n ? { conversation: n.conversationId, kind: n.kind, lines: n.lines, topics: n.topics.length, ended: n.ended } : { cleared: true }) });
-            },
-            now: this.now,
-            log: (m) => console.log(`[otto-core] ${m}`),
-          })
-        : null;
-    this.phrases =
-      deps.ask && deps.replyPhrases !== false
-        ? new ReplyPhraseTeller({
-            ask: deps.ask,
-            ...(deps.ownerName ? { ownerName: deps.ownerName } : {}),
-            context: (seg) => {
-              const from = Date.parse(seg.startAt) - PHRASES_CONTEXT_MS;
-              return this.repo.listSegments(seg.conversationId).filter((x) => x.id < seg.id && Date.parse(x.startAt) >= from);
-            },
-            mask: maskForAi,
-            send: (d, p) => {
-              this.liveFeed.emit({ t: "phrases", deviceId: d, phrases: p });
-              this.log({ t: "phrases", deviceId: d, ...(p ? { conversation: p.conversationId, count: p.phrases.length } : { cleared: true }) });
             },
             now: this.now,
             log: (m) => console.log(`[otto-core] ${m}`),
@@ -1915,7 +1893,6 @@ export class G2Service {
         } catch (e) {
           console.warn(`[otto-core] 확정 문장 처리 실패: ${e instanceof Error ? e.message : String(e)}`);
         }
-        this.phrases?.handle(deviceId, seg).catch((e: unknown) => console.warn(`[otto-core] 영어 답 표현 실패: ${e instanceof Error ? e.message : String(e)}`));
       }
     } catch (err) {
       console.warn(`[otto-core] 대화에 문장 넣기 실패: ${err instanceof Error ? err.message : String(err)}`);

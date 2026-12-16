@@ -445,8 +445,6 @@ export default {
   sinceAt: "{time}부터",
   // 듣는 판 칸(2026-12-15 — 힌트 칸은 2026-12-17 없앰) — live-stage.tsx LiveCues
   zonesLabel: "지금 돕는 말",
-  zoneReply: "영어 답 표현",
-  zoneReplyQ: "들은 물음",
   zoneSituation: "지금 상황",
   zoneSong: "노래",
   leafTalkNotesEmpty: "이야기가 조금 쌓이면 대화 요약이 여기에 쌓여요.",

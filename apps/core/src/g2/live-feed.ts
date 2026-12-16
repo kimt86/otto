@@ -5,7 +5,6 @@
 //   - 말하는 중 자막·요점·상황·곡은 기억해 두어 화면을 열자마자 보여 준다(service.ts liveSnapshot).
 // 전역 이벤트 버스(events/bus.ts)는 DB 에 적고 모든 화면에 가므로, 1초에 여러 번 오는 자막은 여기로 따로 보낸다.
 import type { LiveNotes } from "./live-notes.ts";
-import type { ReplyPhrases } from "./reply-phrases.ts";
 
 /** 말하는 중 자막·번역을 내보내는 가장 짧은 간격(기기마다) */
 export const THROTTLE_MS = 250;
@@ -30,8 +29,6 @@ export type LiveEvent =
   | { t: "recap"; deviceId: string; lines: string[]; at: string }
   /** 실시간 회의록·대화록(2026-11-16, g2/live-notes.ts) — null 이면 지난 기록을 지움(새 대화) */
   | { t: "notes"; deviceId: string; notes: LiveNotes | null }
-  /** 영어 답 표현(2026-11-17, g2/reply-phrases.ts) — null 이면 지난 것을 지움(새 대화) */
-  | { t: "phrases"; deviceId: string; phrases: ReplyPhrases | null }
   | { t: "situation"; deviceId: string; text: string; at: string }
   | { t: "song"; deviceId: string; text: string };
 
@@ -42,7 +39,6 @@ export interface LiveMemory {
   interimKo: { id: number; ko: string } | null;
   recap: { lines: string[]; at: string } | null;
   notes: LiveNotes | null;
-  phrases: ReplyPhrases | null;
   situation: { text: string; at: string } | null;
   song: string;
 }
@@ -88,7 +84,7 @@ export class LiveFeed {
   /** 기억해 둔 것 */
   remembered(deviceId: string): LiveMemory {
     const m = this.mem(deviceId);
-    return { interim: m.interim, interimKo: m.interimKo, recap: m.recap, notes: m.notes, phrases: m.phrases, situation: m.situation, song: m.song };
+    return { interim: m.interim, interimKo: m.interimKo, recap: m.recap, notes: m.notes, situation: m.situation, song: m.song };
   }
 
   /** 연결이 끊김: 말하는 중 자막은 더 이어지지 않는다 */
@@ -118,7 +114,7 @@ export class LiveFeed {
   private mem(deviceId: string) {
     let m = this.memory.get(deviceId);
     if (!m) {
-      m = { interim: null, interimKo: null, recap: null, notes: null, phrases: null, situation: null, song: "" };
+      m = { interim: null, interimKo: null, recap: null, notes: null, situation: null, song: "" };
       this.memory.set(deviceId, m);
     }
     return m;
@@ -142,9 +138,6 @@ export class LiveFeed {
         break;
       case "notes":
         m.notes = e.notes;
-        break;
-      case "phrases":
-        m.phrases = e.phrases;
         break;
       case "situation":
         m.situation = { text: e.text, at: e.at };

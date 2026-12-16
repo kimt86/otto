@@ -2,9 +2,9 @@ import { localHm } from "@otto/shared/tz";
 // 듣는 중 — docs/design.md §5.5. 화면 전체 종이 판(Stage tone="paper" — 테마를 따른다, O-25). 자막이 주인공이다.
 //   가장 새 문장이 판 아래 1/3 에 명조 28/40, 앞 문장은 위로 밀리며 ink-2 → ink-3 → 사라진다. 번역은 원문 아래 caption, 화자는 줄 앞 label.
 //   위: 왼쪽 숨쉬는 인주 점 + 경과 시간(명조, 같은 줄) · 그 아래 출처 caption, 오른쪽 「접기」 「그만 듣기」. 그 아래 회의록 권함 한 줄(자막을 가리지 않는다).
-//   자막 아래 「지금 돕는 말」 칸(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·힌트 영역·답 힌트」 — 모모 g2-live-view 의 「영어 답 표현」·「지금 상황」을 판으로):
-//     영어 답 표현(들은 영어 물음 + 쉬운 답 틀 2~3, core g2/reply-phrases.ts) · 지금 상황·노래. 힌트 칸은 2026-12-17 사용자 「힌트를 완전히 삭제」로 없앴다.
-//     3분(상황 6분)이 지나면 접힌다 — 조용할 때 빈 칸이 남지 않는다(O-59). 칸이 없으면 자막이 그 자리를 다 쓴다.
+//   자막 아래 「지금 돕는 말」 칸(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·힌트 영역·답 힌트」 — 모모 g2-live-view 의 「지금 상황」을 판으로):
+//     지금 상황·노래. 힌트 칸은 2026-12-17 사용자 「힌트를 완전히 삭제」로, 영어 답 표현 칸은 같은 날 「영어 답 표현 <- 이 기능 삭제하자」로 없앴다.
+//     6분이 지나면 접힌다 — 조용할 때 빈 칸이 남지 않는다(O-59). 칸이 없으면 자막이 그 자리를 다 쓴다.
 //   폰: 아래 곁 지면(side-leaf.tsx) 「요점 · 회의록/대화 요약 · 단신」. 판을 아래로 당기면 접힌다(「접기」와 같은 일).
 //   넓은 화면: 자막 본문 단(자막 + 돕는 말 두 칸 나란히) + 오른쪽 여백 단(요점·회의록/대화 요약·단신을 다 편다).
 import { useEffect, useState, type CSSProperties } from "react";
@@ -121,56 +121,25 @@ export function Captions({ lines, waiting }: { lines: StageLine[]; waiting?: boo
   );
 }
 
-/** 자막 아래 「지금 돕는 말」 칸: 영어 답 표현 · 지금 상황·노래. 아무것도 없으면 그리지 않는다 */
-export function CuesZone({ cues, wide }: { cues: LiveCues; wide?: boolean | undefined }) {
+/** 자막 아래 「지금 돕는 말」 칸: 지금 상황·노래. 아무것도 없으면 그리지 않는다 */
+export function CuesZone({ cues }: { cues: LiveCues }) {
   useT();
   if (!hasCues(cues)) return null;
-  const r = cues.reply;
-  const side = !!(cues.situation || cues.song);
   return (
-    <div className={`heard-cues${r && side ? " heard-cues--two" : ""}`} data-block="cues" role="region" aria-label={tr("heard.zonesLabel")}>
-      {r && (
-        <section className="heard-cue heard-cue--reply" data-zone="reply" aria-label={tr("heard.zoneReply")}>
-          <h2 className="t-label heard-cue__head">{tr("heard.zoneReply")}</h2>
-          {/* 폰은 물음(영어)이 바로 위 자막에 있으니 뜻만 — 넓은 화면은 둘 다 */}
-          {(wide || !r.questionKo) && (
-            <p className="heard-cue__q" lang="en" aria-label={tr("heard.zoneReplyQ")}>
-              {r.question}
-            </p>
-          )}
-          {r.questionKo && <p className="t-caption heard-cue__qko">{r.questionKo}</p>}
-          <ol className="heard-cue__phrases">
-            {r.phrases.map((x, i) => (
-              <li key={i} className="heard-cue__phrase" data-phrase={i}>
-                <span className="heard-cue__en" lang="en">
-                  {x.en}
-                </span>
-                {x.ko && <span className="t-caption heard-cue__ko">{x.ko}</span>}
-                {wide && x.example && (
-                  <q className="t-caption heard-cue__ex" lang="en">
-                    {x.example}
-                  </q>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {side && (
-        <section className="heard-cue heard-cue--side" data-zone="side" aria-label={tr("heard.zoneSituation")}>
-          <h2 className="t-label heard-cue__head">{tr("heard.zoneSituation")}</h2>
-          {cues.situation && (
-            <p className="t-caption heard-cue__sit" data-zone="situation">
-              {cues.situation}
-            </p>
-          )}
-          {cues.song && (
-            <p className="t-caption heard-cue__song" data-zone="song">
-              ♪ {cues.song}
-            </p>
-          )}
-        </section>
-      )}
+    <div className="heard-cues" data-block="cues" role="region" aria-label={tr("heard.zonesLabel")}>
+      <section className="heard-cue heard-cue--side" data-zone="side" aria-label={tr("heard.zoneSituation")}>
+        <h2 className="t-label heard-cue__head">{tr("heard.zoneSituation")}</h2>
+        {cues.situation && (
+          <p className="t-caption heard-cue__sit" data-zone="situation">
+            {cues.situation}
+          </p>
+        )}
+        {cues.song && (
+          <p className="t-caption heard-cue__song" data-zone="song">
+            ♪ {cues.song}
+          </p>
+        )}
+      </section>
     </div>
   );
 }
@@ -202,7 +171,7 @@ export function LiveStageBody(p: LiveStageProps & { pull?: number; drag?: DragHa
           <MeetingLine asks={p.asks} busy={p.busy} onAccept={p.onAcceptMeeting} onDismiss={p.onDismissMeeting} />
           {p.stopNote && <p className="t-caption heard-stage__note">{p.stopNote}</p>}
           <Captions lines={lines} waiting={p.waiting} />
-          <CuesZone cues={cues} wide={p.wide} />
+          <CuesZone cues={cues} />
         </div>
       </div>
       {p.wide ? <SideColumn device={p.device} runs={p.runs} undoBusy={p.undoBusy} onUndo={p.onUndo} /> : <SideLeaf device={p.device} runs={p.runs} undoBusy={p.undoBusy} onUndo={p.onUndo} />}

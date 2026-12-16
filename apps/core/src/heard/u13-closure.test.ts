@@ -8,7 +8,7 @@ const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FILES = [
   "talk-insights.ts",
   "heard/day-view.ts",
-  ...["relevance", "relevance-rules", "reply-phrases", "live-feed", "schedule", "wake"].map((n) => `g2/${n}.ts`),
+  ...["relevance", "relevance-rules", "live-feed", "schedule", "wake"].map((n) => `g2/${n}.ts`),
 ];
 const FORBIDDEN = /from\s+["'][^"']*\/(glance|today|hud|service)\.ts["']/;
 

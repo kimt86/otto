@@ -1,30 +1,15 @@
 // 모델 지시문의 주인 이름·신상(F2-1): 지시문은 owner(cfg.ownerName — OTTO_OWNER_NAME, 기본 「사용자」)와
 // profile(cfg.ownerProfile — OTTO_OWNER_PROFILE, 기본 빈 글)을 받는다. 이름을 안 주면 「사용자」로 조사까지 맞고(「사용자가」),
-// 신상이 비면 신상 문장이 지시에 없다. 시험 이름·신상은 가짜(「가짜민준」 — 받침 있음, 「가짜하나」 — 받침 없음).
+// 신상이 비면 신상 문장이 지시에 없다. 시험 이름·신상은 가짜(「가짜민준」).
 import { describe, expect, it } from "vitest";
 import { decisionHead, findDecisions } from "../cc/decisions.ts";
 import { loadConfig } from "../config.ts";
-import type { ListenSegment } from "../db/repo.ts";
 import { summarySystem } from "../talk-insights.ts";
 import { notesSystem } from "./live-notes.ts";
 import { recapSystem } from "./recap.ts";
-import { phrasesPrompt, phrasesSystem, ReplyPhraseTeller } from "./reply-phrases.ts";
 
 const OWNER = "가짜민준"; // 받침 있음 → 「가짜민준이」
-const OWNER2 = "가짜하나"; // 받침 없음 → 「가짜하나가」
 const PROFILE = "가짜 신상 문장이다. 시험용이다.";
-
-const seg = (id: number, text: string, o: Partial<ListenSegment> = {}): ListenSegment => ({
-  id,
-  conversationId: 1,
-  startAt: "2026-11-17T01:00:00.000Z",
-  endAt: "2026-11-17T01:00:03.000Z",
-  text,
-  speaker: "1",
-  stream: 1,
-  lang: "ko",
-  ...o,
-});
 
 /** 기본값에서 틀린 조사(「사용자이 」·「사용자은」·「사용자을」)가 없다 */
 const noBadJosa = (s: string) => {
@@ -48,8 +33,6 @@ describe("지시문 — 이름을 안 주면 「사용자」(조사까지)", () 
     summarySystem(),
     recapSystem(),
     notesSystem(),
-    phrasesSystem(),
-    phrasesPrompt([], "Can you do it?"),
   ];
   it("모든 지시문에 「사용자」가 들어가고 틀린 조사가 없다", () => {
     for (const s of all()) {
@@ -57,13 +40,8 @@ describe("지시문 — 이름을 안 주면 「사용자」(조사까지)", () 
       noBadJosa(s);
     }
   });
-  it("조사가 붙는 자리는 「사용자가」", () => {
-    expect(phrasesPrompt([], "Can you do it?")).toContain("사용자가 답할 때");
-    expect(phrasesPrompt([], "Can you do it?")).toContain("사용자가 채울 자리");
-  });
   it("빈 이름·공백 이름도 「사용자」", () => {
     expect(recapSystem("  ")).toBe(recapSystem());
-    expect(phrasesSystem("")).toBe(phrasesSystem());
   });
 });
 
@@ -72,8 +50,6 @@ describe("지시문 — owner 를 바꿔 넣으면 그 이름이 들어간다", 
     ["summarySystem", (o) => summarySystem(o)],
     ["recapSystem", (o) => recapSystem(o)],
     ["notesSystem", (o) => notesSystem(o)],
-    ["phrasesSystem", (o) => phrasesSystem(o)],
-    ["phrasesPrompt", (o) => phrasesPrompt([], "Can you do it?", o)],
   ];
   for (const [name, f] of cases) {
     it(name, () => {
@@ -82,10 +58,6 @@ describe("지시문 — owner 를 바꿔 넣으면 그 이름이 들어간다", 
       expect(s).not.toContain("사용자");
     });
   }
-  it("조사는 이름 끝 받침으로(이/가)", () => {
-    expect(phrasesPrompt([], "Can you do it?", OWNER2)).toContain(`${OWNER2}가 답할 때`);
-    expect(phrasesPrompt([], "Can you do it?", OWNER)).toContain(`${OWNER}이 답할 때`);
-  });
 });
 
 describe("신상 문장(OTTO_OWNER_PROFILE)", () => {
@@ -119,22 +91,4 @@ describe("cc 결정 칸 머리 — 「사용자」 + 설정 이름", () => {
     // 정규식 글자는 가린다
     expect(decisionHead("a.b").test("axb 결정이 필요한 것")).toBe(false);
   });
-});
-
-describe("호출 자리에서 owner 가 지시로 간다", () => {
-  it("ReplyPhraseTeller: ownerName 이 system·prompt 로", async () => {
-    const asked: { s: string; p: string }[] = [];
-    const t = new ReplyPhraseTeller({
-      ask: async (s, p) => (asked.push({ s, p }), '{"show":false}'),
-      context: () => [],
-      mask: (x) => x,
-      send: () => {},
-      ownerName: OWNER,
-    });
-    await t.handle("g2", seg(2, "Can we move the delivery to next week?", { lang: "en" }));
-    expect(asked).toHaveLength(1);
-    expect(asked[0]!.s).toContain(OWNER);
-    expect(asked[0]!.p).toContain(`${OWNER}이 답할 때`);
-  });
-
 });

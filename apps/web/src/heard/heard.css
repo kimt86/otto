@@ -985,7 +985,7 @@
   margin-top: 2px;
 }
 
-/* ── 지금 돕는 말(영어 답 표현 · 힌트) ───────────────── */
+/* ── 지금 돕는 말(지금 상황 · 노래) ───────────────── */
 /* 돕는 말이 먼저 자리를 잡고(줄지 않음), 자막 칸이 남는 자리를 쓴다. 너무 길면 칸 안에서 밀어 본다 */
 .heard-cues {
   flex: none;
@@ -1003,75 +1003,18 @@
   padding: var(--s-2) 0 0 var(--s-3);
   border-left: 2px solid var(--rule-strong);
 }
-.heard-cue--reply {
-  border-left-color: var(--seal);
-}
 .heard-cue__head {
   margin: 0 0 2px;
   color: var(--ink-3);
-}
-.heard-cue--reply .heard-cue__head {
-  color: var(--seal);
-}
-.heard-cue__q {
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-.heard-cue__qko {
-  margin: 0;
-  color: var(--ink-3);
-}
-.heard-cue__phrases {
-  list-style: none;
-  margin: var(--s-1) 0 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-.heard-cue__phrase {
-  display: grid;
-  gap: 1px;
-}
-.heard-cue__en {
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  line-height: 1.375rem;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.heard-cue__ko,
-.heard-cue__ex {
-  color: var(--ink-3);
-}
-.heard-cue__ex {
-  font-style: italic;
 }
 .heard-cue__sit,
 .heard-cue__song {
   margin: 2px 0 0;
   color: var(--ink-3);
 }
-.heard-stage--wide .heard-cues--two {
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  align-items: start;
-}
 .heard-stage--wide .heard-cues {
   max-height: 50%;
   gap: var(--s-6);
-}
-.heard-stage--wide .heard-cue__phrases {
-  gap: var(--s-2);
-}
-.heard-stage--wide .heard-cue__en {
-  font-size: 1.25rem;
-  line-height: 1.75rem;
-}
-.heard-stage--wide .heard-cue__q {
-  font-size: 1rem;
-  line-height: 1.5rem;
 }
 
 /* ── 곁 지면(폰) ─────────────────────────────────── */

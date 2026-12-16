@@ -52,7 +52,7 @@ export interface NowLive {
   lines: StageLine[];
   /** 지금 대화의 요점(recap) */
   points: string[];
-  /** 지금 돕는 말(영어 답 표현·상황 — liveCues). 오래되면 비어 칸을 그리지 않는다 */
+  /** 지금 돕는 말(상황 — liveCues). 오래되면 비어 칸을 그리지 않는다 */
   cues?: LiveCues | null;
   /** 마지막 말 시각(ms) — 자막이 없으면 오늘 마지막 대화가 끝난 때, 그것도 없으면 null */
   lastAt: number | null;
@@ -75,15 +75,11 @@ export function lastSaidText(lastAt: number, now: number): string {
   return tr("heard.nowLastHours", { n: Math.floor(m / 60) });
 }
 
-/** 지금 칸에 보이는 영어 답 틀 수(나머지는 판에서) */
-export const NOW_PHRASES = 2;
-
-/** 말이 흐를 때의 몸: 자막 끝 몇 줄(가장 새 줄을 진하게) + 영어 답 표현·지금 상황(있을 때만) + 요점. 누르면 판을 연다 */
+/** 말이 흐를 때의 몸: 자막 끝 몇 줄(가장 새 줄을 진하게) + 지금 상황(있을 때만) + 요점. 누르면 판을 연다 */
 export function NowLines({ live }: { live: NowLive }) {
   useT();
   const lines = live.lines.slice(-NOW_LINES);
   const points = live.points.slice(-NOW_POINTS);
-  const reply = live.cues?.reply ?? null;
   const situation = live.cues?.situation ?? null;
   return (
     // 누르면 판 — 키보드는 같은 줄 「크게 보기」 낱말로 간다
@@ -99,25 +95,6 @@ export function NowLines({ live }: { live: NowLive }) {
           </li>
         ))}
       </ol>
-      {reply && (
-        <div className="hp-now__cue hp-now__cue--reply" data-zone="reply">
-          <span className="t-label">{tr("heard.zoneReply")}</span>
-          <div className="hp-now__cuebody">
-            {/* 물음(영어)은 바로 위 자막에 있으니 뜻만(뜻이 없을 때만 물음) */}
-            <p className="hp-now__q" {...(reply.questionKo ? {} : { lang: "en" })}>
-              {reply.questionKo || reply.question}
-            </p>
-            <ol className="hp-now__phrases">
-              {reply.phrases.slice(0, NOW_PHRASES).map((x, i) => (
-                <li key={i}>
-                  <b lang="en">{x.en}</b>
-                  {x.ko && <span className="hp-now__ko"> {x.ko}</span>}
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
-      )}
       {situation && (
         <div className="hp-now__cue" data-zone="situation">
           <span className="t-label">{tr("heard.zoneSituation")}</span>

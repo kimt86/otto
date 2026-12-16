@@ -127,7 +127,6 @@ function fakeG2(feed: LiveFeed, over: Partial<McpG2> = {}): McpG2 & { notesOn: b
           interimKo: null,
           recap: { lines: ["요점"], at: "" },
           notes: null,
-          phrases: null,
           situation: { text: "상황", at: "" },
           song: "",
         },
