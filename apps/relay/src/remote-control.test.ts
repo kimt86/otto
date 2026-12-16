@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { HerdrPane } from "@otto/shared";
 import { describe, expect, it } from "vitest";
-import { inProjects, readSessions, RemoteControlKeeper, type RcSession } from "./remote-control.ts";
+import { inProjects, policyRefusals, readAccountKey, readSessions, RemoteControlKeeper, type RcSession } from "./remote-control.ts";
 
 const RULE = "─".repeat(40);
 const screen = (input: string) => `⏺ 답\n\n${RULE}\n❯ ${input}\n${RULE}\n  mac │ otto\n  ⏵⏵ auto mode on`;
@@ -18,6 +18,7 @@ function setup(o: { input?: string; works?: boolean; panel?: boolean; refused?: 
     projects: ["otto"],
     home: "/Users/me",
     sessions: () => [{ ...s }, { ...s, pid: 2, sessionId: "s2", cwd: "/Users/me/Projects/other" }],
+    account: () => "a/personal",
     log: (m) => void logs.push(m),
     now: () => x.now,
     sleep: async (ms) => void (x.now += ms),
@@ -108,5 +109,69 @@ describe("Remote Control 켜 두기", () => {
     put(4, {});
     writeFileSync(path.join(dir, "5.json"), "{");
     expect(readSessions(dir, (p) => p !== 4).map((s) => [s.pid, s.on])).toEqual([[1, true], [2, false]]);
+  });
+});
+
+describe("조직 정책으로 막힘", () => {
+  const LINE = "❯ /remote-control\n  ⎿  Remote Control is disabled by your organization's policy. Contact your organization admin for access.\n";
+  function policy() {
+    const x = { now: 0, account: "a/company" as string | null, blocked: true };
+    const ss: RcSession[] = [1, 2, 3].map((n) => ({ pid: n, sessionId: `s${n}`, cwd: "/Users/me/Projects/otto", name: `otto-${n}`, on: false }));
+    const typed: string[] = [];
+    const logs: string[] = [];
+    const shown = new Map<string, string>();
+    const k = new RemoteControlKeeper({
+      projects: ["otto"],
+      home: "/Users/me",
+      sessions: () => ss.map((s) => ({ ...s })),
+      account: () => x.account,
+      log: (m) => void logs.push(m),
+      now: () => x.now,
+      sleep: async (ms) => void (x.now += ms),
+      herdr: {
+        list: async () => ss.map((s) => ({ pane: `p${s.pid}`, sessionId: s.sessionId })) as HerdrPane[],
+        prompt: async (pane) => {
+          typed.push(pane);
+          if (x.blocked) shown.set(pane, (shown.get(pane) ?? "") + LINE);
+          else ss.find((s) => `p${s.pid}` === pane)!.on = true;
+        },
+        sendKeys: async () => {},
+        readVisibleAnsi: async () => screen(""),
+        readVisible: async (pane) => `${shown.get(pane) ?? ""}${screen("")}`,
+      },
+    });
+    return { x, typed, logs, k };
+  }
+  it("한 세션에서 거절되면 모든 세션에서 멈추고, 계정이 바뀌면 모두 다시 켠다", async () => {
+    const { x, typed, logs, k } = policy();
+    await k.check();
+    x.now += 24 * 3600_000;
+    await k.check();
+    x.account = null; // 파일을 잠깐 못 읽어도 풀리지 않는다
+    await k.check();
+    expect(typed).toEqual(["p1"]);
+    expect(logs).toHaveLength(1);
+    Object.assign(x, { account: "a/personal", blocked: false });
+    await k.check();
+    expect(typed).toEqual(["p1", "p1", "p2", "p3"]);
+  });
+  it("계정이 막 바뀐 뒤의 거절은 10분 뒤 한 번 더 본다", async () => {
+    const { x, typed, k } = policy();
+    await k.check();
+    x.account = "a/personal"; // 세션은 아직 옛 계정으로 답한다
+    await k.check();
+    await k.check();
+    expect(typed).toHaveLength(2);
+    x.now += 11 * 60_000;
+    x.blocked = false;
+    await k.check();
+    expect(typed).toEqual(["p1", "p1", "p1", "p2", "p3"]);
+  });
+  it("줄이 바뀐 거절도 알아보고, 계정 열쇠는 없는 파일이면 null", () => {
+    expect(policyRefusals("Remote Control is disabled by\n     your organization's policy.")).toBe(1);
+    const f = path.join(mkdtempSync(path.join(tmpdir(), "rc-acct-")), "c.json");
+    expect(readAccountKey(f)).toBeNull();
+    writeFileSync(f, JSON.stringify({ oauthAccount: { accountUuid: "u", organizationUuid: "o" } }));
+    expect(readAccountKey(f)).toBe("u/o");
   });
 });

@@ -33,7 +33,7 @@ import { listCommands } from "./commands.ts";
 import { answerDocs } from "./docs.ts";
 import { answerFiles } from "./files.ts";
 import { answerMemo } from "./memo.ts";
-import { readSessions, RemoteControlKeeper } from "./remote-control.ts";
+import { readAccountKey, readSessions, RemoteControlKeeper } from "./remote-control.ts";
 import { UsageWatcher } from "./usage.ts";
 import { CORE_CAP_TOKENS, TokenSender } from "./tokens.ts";
 import { bootLanguage, t as tr } from "./i18n.ts";
@@ -92,6 +92,7 @@ const remoteControl = new RemoteControlKeeper({
   projects: cfg.remoteControlProjects ?? [],
   home: os.homedir(),
   sessions: () => readSessions(path.join(os.homedir(), ".claude", "sessions")),
+  account: () => readAccountKey(path.join(os.homedir(), ".claude.json")),
   log,
 });
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
