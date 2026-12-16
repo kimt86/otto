@@ -98,6 +98,7 @@
 모모 소스 파일 중 OTTO 에 옮기지 않는 것. 이 목록에도 없고 OTTO 에도 없는 모모 소스 파일이 있으면 U49 시험이 실패한다(O-02 기계 확인 — `node scripts/cutover/momo-coverage.mjs`). 한 줄에 경로 패턴(모모 저장소 기준, 백틱 안, `*` 한 조각·`**` 여러 조각 — 시험 파일도 같이 맞게), 「 — 」 뒤에 까닭. 이름만 바뀐 파일은 여기가 아니라 momo-coverage.mjs 의 이름 바꿈 표(RENAMES)에 둔다.
 - `apps/core/src/momo/nanalog-*` · `apps/core/src/google/nanalog*` · `apps/core/src/api/nanalog*` — 기록 원본이 OTTO DB(O-15)
 - `apps/core/src/momo/briefing*`·`apps/core/src/momo/reporter*` — 다시 짜서 OTTO 리듬·알림 엔진으로(U30·U31). 시험은 그 단위로(open-items U31 「옮긴 시험」)
+- `apps/core/src/g2/hint-*`·`apps/core/src/g2/suggest*`·`apps/core/src/g2/curious-rules*`·`apps/core/src/g2/deadline*`·`apps/core/src/g2/leave*`·`apps/core/src/api/g2-hints*`·`apps/g2/src/hint*`·`apps/web/src/hints*` — 안경 힌트를 옮긴 뒤 통째로 지웠다(2026-12-17 사용자 「힌트를 완전히 삭제, 새로 구현」 — a3469f5·52778e2). 「오토야」 부름은 g2/wake.ts
 - `apps/core/src/talk-cards*` — 후보함으로 바뀜(U27). 모모 자리는 g2/ 가 아니라 src/ 바로 아래
 - `apps/core/src/api/talks.ts` — 모든 경로가 talk-cards 에 묶여 옮기지 않음. 대화 목록은 /api/insights/talks, 후보·프로젝트는 /api/talks/:id/candidates·project(modules/candidates — open-items U14·U44)
 - `apps/core/src/glance*`·`apps/core/src/today.ts`·`apps/core/src/today.test.ts`·`apps/core/src/api/glance*` — heard/day-view(U13)와 /api/today 다시 짜기(U35a)로 대체
