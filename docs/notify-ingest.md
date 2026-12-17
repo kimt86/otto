@@ -61,6 +61,13 @@
 - 끝나면 버스 `notify_read.done` {id, kind, roomId, quiet}. 켤 때 45초 뒤 따라잡기(결과가 있고 읽은 것이 없는 알림 + pending). 두 번 돌려도 같다.
 - 방 중요도: 끔 → muted, 넣은 후보 ≥ 버린 후보×2(하나 이상) → high, 버린 후보 3 이상이고 넣은 것의 두 배 넘음 → low, 200건 넘게 왔는데 넣은 것 0 → low, 그 밖 normal.
 
+## 할 일 후보(O-65 B, 12-17)
+- 코드 `apps/core/src/phone-notify/notify-candidates.ts`, 시험 `notify-candidates.test.ts`·`modules/notify-reads.test.ts`.
+- 읽기가 끝나면(`notify_read.done`) 나에게 온 부탁(request + 나에게 묻나)과 행동이 필요한 만료 안내(신청·연장·등록·제출·갱신·해지·변경)를 후보함 kind todo 로. 글 「요약 (방 · 보낸 이)」, 기한이 읽히면 due.
+- 같은 방·같은 보낸 이가 1시간 안에 또 부탁하면 새 후보 대신 앞 후보에 잇는다(notify_reads.candidate_id 가 같음).
+- 넣지 않는 것: 꺼진 방, 중요도 low 인 단톡방, 기한이 지난 것, 따라잡기 중 받은 지 48시간 넘은 것.
+- 넣거나 버리면 그 방이 배운다(P0 roomLevel).
+
 ## 다음
 - N9 화면(설정 최근 알림의 처리 결과·가계부 줄 출처), 해외 결제 꼴·다른 앱 꼴은 실제 알림이 오면 아는 꼴에 더한다.
 

@@ -43,4 +43,24 @@ describe("알림 읽기 모듈", () => {
     await until(() => reads.counts().unread === 0);
     expect(reads.counts()).toMatchObject({ pay: 1, chat: 1, unread: 0 });
   });
+
+  it("B: 나에게 온 부탁은 할 일 후보 한 줄(같은 사람이 1시간 안에 또 보내면 같은 후보), 넣으면 방이 배운다", async () => {
+    const now = new Date().toISOString();
+    const later = new Date(Date.now() + 10 * 60_000).toISOString();
+    await send(core, token, [
+      { app: "Gmail", title: "가나 • 채팅", body: "보고서 금일까지 회신 부탁드립니다", at: now },
+      { app: "Gmail", title: "가나 • 채팅", body: "급한 건이라 확인 부탁드려요", at: later },
+      { app: "Gmail", title: "다라 • 공간 • 가짜팀", body: "@가짜팀장 결재 부탁 드립니다", at: now },
+    ]);
+    const reads = core.ctx.services.get("notify_reads")!;
+    await until(() => reads.counts().unread === 0);
+    const cands = core.ctx.services.get("candidates")!.list({ status: "pending" });
+    expect(cands.map((c) => ({ kind: c.kind, text: c.text, ref: c.talkRef?.startsWith("notify:") }))).toEqual([{ kind: "todo", text: "보고서 금일까지 회신 부탁드립니다 (가나)", ref: true }]);
+    expect(cands[0]!.dueDate).toBe(new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }));
+    const linked = core.ctx.repo.db.prepare("SELECT COUNT(*) AS n FROM notify_reads WHERE candidate_id = ?").get(cands[0]!.id) as { n: number };
+    expect(linked.n).toBe(2);
+    await core.ctx.services.get("candidates")!.accept(cands[0]!.id);
+    await until(() => reads.rooms().some((r) => r.level === "high"));
+    expect(reads.rooms().find((r) => r.name === "가나")!.level).toBe("high");
+  });
 });

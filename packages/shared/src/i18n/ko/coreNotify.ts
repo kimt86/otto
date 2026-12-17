@@ -266,4 +266,6 @@ export default {
   dailyEvening: "저녁 질문",
   dailyLeadCount: "{name} {count}개",
   dailyLeadMore: "{text} (질문 {count}개)",
+  // iPhone 알림 → 후보(O-65 B·C)
+  notifyTodoText: "{text} ({who})",
 } as const;

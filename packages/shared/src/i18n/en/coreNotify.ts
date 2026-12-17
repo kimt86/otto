@@ -267,4 +267,5 @@ export default {
   dailyEvening: "Evening question",
   dailyLeadCount: { one: "{name}: {count}", other: "{name}s: {count}" },
   dailyLeadMore: { one: "{text} ({count} question)", other: "{text} ({count} questions)" },
+  notifyTodoText: "{text} ({who})",
 } satisfies Shape<typeof ko>;
