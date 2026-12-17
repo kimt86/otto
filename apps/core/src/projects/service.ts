@@ -254,6 +254,16 @@ export class ProjectsService {
     return best;
   }
 
+  /** 이름이 같고(대소문자 무시) 저장소 줄이 없는, 보관 안 한 직접 만든 프로젝트 id — 여럿이면 가장 최근 것 */
+  private emptyManual(name: string): string | null {
+    const r = this.db
+      .prepare(
+        "SELECT id FROM projects p WHERE p.created_by != 'auto' AND p.archived_at IS NULL AND lower(trim(p.name)) = lower(trim(?)) AND NOT EXISTS (SELECT 1 FROM project_repos r WHERE r.project_id = p.id) ORDER BY p.created_at DESC LIMIT 1",
+      )
+      .get(name) as { id: string } | undefined;
+    return r?.id ?? null;
+  }
+
   /** 세션이 속한 프로젝트 id(만들지 않음). 프로젝트에 넣지 않는 세션이면 null */
   projectOf(s: ProjSession): string | null {
     if (!inProjects(s)) return null;
@@ -288,7 +298,10 @@ export class ProjectsService {
       // 저장소 맨 위 폴더를 알면(F2-4) 그 폴더로 — 아래 폴더 세션이 먼저 보여도 프로젝트가 갈리지 않게
       if (!root || (ws && isShallowDir(root))) return null;
       const dir = top ?? root;
-      id = this.insert({ name: ws ?? (folderName(dir) || dir), kind: ws ? "workspace" : "repo", by: "auto", at: iso(now) });
+      const name = ws ?? (folderName(dir) || dir);
+      // 같은 이름으로 직접 만든 빈 프로젝트(폴더 없이 만들고 그 폴더에서 세션을 띄움)가 있으면 거기에 붙인다 — 같은 이름 프로젝트가 둘 생기지 않게(2026-12-17)
+      const waiting = this.emptyManual(name);
+      id = waiting ?? this.insert({ name, kind: ws ? "workspace" : "repo", by: "auto", at: iso(now) });
       this.attach(id, s.host, dir, ws, now);
       changed = true;
     } else {

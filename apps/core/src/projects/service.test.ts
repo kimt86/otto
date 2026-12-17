@@ -129,6 +129,19 @@ describe("세션에서 저절로", () => {
     off();
   });
 
+  it("폴더 없이 직접 만든 같은 이름 프로젝트가 있으면 새 폴더 세션은 거기에 붙는다(둘이 생기지 않음)", () => {
+    const { p, count } = setup();
+    const mine = p.create({ name: "Akadia", by: "user" });
+    const old = p.create({ name: "akadia", by: "user", repos: [{ host: "mbp", path: "/p/other" }] });
+    const id = p.observe(sess({ sessionId: "a", workspace: "akadia", cwd: "/p/akadia" }))!;
+    expect(id).toBe(mine.id);
+    expect(id).not.toBe(old.id);
+    expect(count()).toBe(2);
+    expect(p.repos(id).map((r) => r.path)).toEqual(["/p/akadia"]);
+    // 이름이 다르면 예전처럼 새로 만든다
+    expect(p.observe(sess({ sessionId: "b", workspace: null, cwd: "/p/zeta" }))).not.toBe(mine.id);
+  });
+
   it("herdr 워크스페이스가 있으면 kind=workspace 로 묶인다(다른 저장소도, 워크스페이스 없는 같은 저장소 세션도)", () => {
     const { p, count } = setup();
     const a = p.observe(sess({ sessionId: "a", workspace: "shop", cwd: "/p/shop-api" }))!;
