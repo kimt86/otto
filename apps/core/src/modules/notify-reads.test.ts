@@ -83,4 +83,36 @@ describe("알림 읽기 모듈", () => {
     expect((await core.web.request(`/api/phone-notify/reads/${q}/close`, { method: "POST" })).status).toBe(409);
     expect((await core.web.request(`/api/phone-notify/reads/99999/close`, { method: "POST" })).status).toBe(404);
   });
+
+  it("N9: 처리 결과·방 목록, 방 끄기(끈 방은 후보를 넣지 않는다)", async () => {
+    const at = new Date().toISOString();
+    await send(core, token, [{ app: "카카오톡", title: "김가짜", body: "그 책 다 읽었어?", at }]);
+    const reads = core.ctx.services.get("notify_reads")!;
+    await until(() => reads.counts().unread === 0);
+    const r = await core.web.request("/api/phone-notify/reads");
+    expect(r.status).toBe(200);
+    const j = (await r.json()) as { counts: Record<string, number>; rooms: { id: number; name: string; muted: boolean }[]; recent: { kind: string }[] };
+    expect(j.counts.chat).toBe(1);
+    expect(j.rooms.map((x) => x.name)).toEqual(["김가짜"]);
+    expect(j.recent[0]!.kind).toBe("chat");
+    const m = await core.web.request(`/api/phone-notify/rooms/${j.rooms[0]!.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ muted: true }) });
+    expect(m.status).toBe(200);
+    expect(((await m.json()) as { muted: boolean; level: string })).toMatchObject({ muted: true, level: "muted" });
+    expect((await core.web.request(`/api/phone-notify/rooms/${j.rooms[0]!.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(400);
+    expect((await core.web.request("/api/phone-notify/rooms/9999", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ muted: true }) })).status).toBe(404);
+    await send(core, token, [{ app: "카카오톡", title: "김가짜", body: "내일까지 자료 확인 부탁드려요", at: new Date(Date.now() + 1000).toISOString() }]);
+    await until(() => reads.counts().unread === 0);
+    expect(core.ctx.services.get("candidates")!.list({ status: "pending" })).toEqual([]);
+  });
+
+  it("오늘 띠: 놓친 알림은 묶음(missed)으로, 규칙 글에서는 그 줄을 뺀다", async () => {
+    await send(core, token, [{ app: "카카오톡", title: "김가짜", body: "그 책 다 읽었어?", at: new Date().toISOString() }]);
+    const reads = core.ctx.services.get("notify_reads")!;
+    await until(() => reads.counts().unread === 0);
+    const r = await core.web.request("/api/today?strip=evening");
+    const j = (await r.json()) as { strip: { body: string; by: string; missed: { questions: { text: string }[] } | null } };
+    expect(j.strip.missed?.questions.map((q) => q.text)).toEqual(["그 책 다 읽었어?"]);
+    expect(j.strip.by).toBe("rules");
+    expect(j.strip.body).not.toContain("답 기다리는 물음");
+  });
 });

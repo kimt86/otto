@@ -21,6 +21,16 @@ import { recordCalItems, type RecordCalItem, type RecordEventRow } from "../reco
 import type { Todo } from "../todos/store.ts";
 import { Slot } from "./slot.ts";
 import type { MissedQuestion, MissedRoom } from "../phone-notify/reads.ts";
+import { missedRules } from "../rhythm/briefing.ts";
+
+/** 글에서 그 줄들을 뺀다 */
+const withoutLines = (body: string, lines: string[]) => {
+  const drop = new Set(lines);
+  return body
+    .split("\n")
+    .filter((l) => !drop.has(l))
+    .join("\n");
+};
 import { t as tr } from "../i18n.ts";
 import { zonedMs } from "@otto/shared/tz";
 
@@ -384,7 +394,8 @@ export class TodayService {
       date: b.date,
       id: b.id,
       title: b.title,
-      body: b.body,
+      // 규칙 글의 놓친 알림 줄은 띠의 「놓친 알림」 묶음이 따로 그린다(같은 말 두 번 없음)
+      body: b.by === "rules" && b.material.missed ? withoutLines(b.body, missedRules(b.material.missed)) : b.body,
       by: b.by,
       final: b.final,
       suggestions: b.kind === "morning" ? this.freshSuggestions(b) : [],

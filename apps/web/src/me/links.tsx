@@ -3,7 +3,19 @@
 // 토큰 값은 만든 그 순간 이 컴포넌트 상태에만 둔다(저장소·로그 없음).
 import { useEffect, useState } from "react";
 import { api, AuthError, type CcHost, type McpTokens, type PushState, type Settings } from "../api.ts";
-import { notificationLine, PHONE_NOTIFY_STEPS, SHARE_STEPS, phoneNotifyApi, phoneNotifyUrl, type PhoneNotifyState } from "../phone-notify-api.ts";
+import {
+  countsLine,
+  notificationLine,
+  PHONE_NOTIFY_STEPS,
+  resultLabel,
+  roomLine,
+  SHARE_STEPS,
+  phoneNotifyApi,
+  phoneNotifyUrl,
+  type NotifyReadsState,
+  type NotifyRoomView,
+  type PhoneNotifyState,
+} from "../phone-notify-api.ts";
 import { closeHealthIngest, HEALTH_STEPS, healthIngestApi, healthIngestUrl, makeHealthToken, type HealthIngestState } from "../health-ingest-api.ts";
 import { cannotDo, googlePhase, scopeLabels, startWaiting, WAIT_LIMIT_MS, WAIT_POLL_MS, WAIT_TOAST, waitOutcome, type Waiting } from "../settings-google.ts";
 import { Field } from "../design/field.tsx";
@@ -439,9 +451,78 @@ export function HealthPanel({ s, reload, onError }: { s: HealthIngestState; relo
 
 // ── iPhone 알림(O-57) ────────────────────────────
 
-export function PhoneNotifyPanel({ s, reload, onError }: { s: PhoneNotifyState; reload: () => void; onError: (e: unknown) => void }) {
+/** 방 목록에서 처음 보이는 수(나머지는 「모두 보기」) */
+export const ROOMS_SHOWN = 8;
+
+/** 방 한 줄 + 끄기·켜기(O-65 N9). 끈 방은 후보·놓친 것 요약·다시 알림·모델에서 빠진다(원문·가계부는 그대로) */
+function RoomRow({ r, onMute }: { r: NotifyRoomView; onMute: (r: NotifyRoomView, muted: boolean) => void }) {
+  const t = useT();
+  return (
+    <li className="me-notify-room" data-room={r.id} data-level={r.level}>
+      <span className="t-caption">
+        <span className={r.muted ? "me-notify-room__name me-notify-room__name--off" : "me-notify-room__name"}>{roomLine(r)}</span>
+        {r.level !== "normal" && <span className="me-notify-room__level"> · {t(`me.notifyLevel_${r.level}` as "me.notifyLevel_high")}</span>}
+        {r.voice && <span className="me-notify-room__voice"> · {t("me.notifyVoiceHint", { name: r.voice.name })}</span>}
+      </span>
+      <WordLink label={r.muted ? t("me.notifyUnmute") : t("me.notifyMute")} onClick={() => onMute(r, !r.muted)} />
+    </li>
+  );
+}
+
+/** 처리 결과(종류별 수)·방 목록(O-65 N9) */
+function NotifyReadsPart({ init }: { init: NotifyReadsState }) {
+  const t = useT();
+  const [reads, setReads] = useState<NotifyReadsState>(init);
+  const [all, setAll] = useState(false);
+  useEffect(() => setReads(init), [init]);
+  const mute = async (r: NotifyRoomView, muted: boolean) => {
+    try {
+      const next = await phoneNotifyApi.mute(r.id, muted);
+      setReads((x) => ({ ...x, rooms: x.rooms.map((y) => (y.id === next.id ? next : y)) }));
+      ok(muted ? t("me.notifyMuted", { name: r.name }) : t("me.notifyUnmuted", { name: r.name }));
+    } catch (e) {
+      fail(t("me.notifyMuteFailed"), e);
+    }
+  };
+  const line = countsLine(reads.counts);
+  const rooms = all ? reads.rooms : reads.rooms.slice(0, ROOMS_SHOWN);
+  return (
+    <>
+      <div className="me-notify-reads" data-part="reads">
+        <p className="t-label">{t("me.notifyReadsTitle")}</p>
+        <p className="t-caption">{line || t("me.notifyReadsNone")}</p>
+      </div>
+      {reads.rooms.length > 0 && (
+        <div className="me-notify-rooms" data-part="rooms">
+          <p className="t-label">{t("me.notifyRoomsTitle")}</p>
+          <p className="t-caption">{t("me.notifyRoomsSay")}</p>
+          <ul className="me-notify-rooms__list">
+            {rooms.map((r) => (
+              <RoomRow key={r.id} r={r} onMute={(x, m) => void mute(x, m)} />
+            ))}
+          </ul>
+          {reads.rooms.length > ROOMS_SHOWN && <WordLinks items={[{ label: all ? t("me.notifyRoomsFewer") : t("me.notifyRoomsAll", { count: reads.rooms.length }), onClick: () => setAll(!all) }]} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function PhoneNotifyPanel({ s, reload, onError, reads }: { s: PhoneNotifyState; reload: () => void; onError: (e: unknown) => void; reads?: NotifyReadsState | null }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<NotifyReadsState | null>(reads ?? null);
+  useEffect(() => {
+    if (reads !== undefined || !s.configured) return;
+    let live = true;
+    phoneNotifyApi.reads().then(
+      (r) => live && setResult(r),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [reads, s.configured, s.recent.length]);
   const [asking, setAsking] = useState<"remake" | "close" | null>(null);
   const [issued, setIssued] = useState<string | null>(null);
   const [steps, setSteps] = useState(!s.configured);
@@ -547,15 +628,20 @@ export function PhoneNotifyPanel({ s, reload, onError }: { s: PhoneNotifyState; 
             <p className="t-caption">{t("me.phoneNotifyNone")}</p>
           ) : (
             <ul className="me-notify-recent__list">
-              {s.recent.slice(0, 10).map((n) => (
-                <li key={n.id} className="t-caption">
-                  {notificationLine(n)}
-                </li>
-              ))}
+              {s.recent.slice(0, 10).map((n) => {
+                const label = resultLabel(result?.recent.find((x) => x.id === n.id));
+                return (
+                  <li key={n.id} className="t-caption">
+                    {notificationLine(n)}
+                    {label && <span className="me-notify-recent__result"> → {label}</span>}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
       )}
+      {s.configured && result && <NotifyReadsPart init={result} />}
     </div>
   );
 }

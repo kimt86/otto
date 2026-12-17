@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PhoneNotifyPanel } from "./me/links.tsx";
-import { notificationLine, PHONE_NOTIFY_STEPS, phoneNotifyUrl, SHARE_STEPS } from "./phone-notify-api.ts";
+import { countsLine, notificationLine, PHONE_NOTIFY_STEPS, phoneNotifyUrl, resultLabel, roomLine, SHARE_STEPS, type NotifyReadsState } from "./phone-notify-api.ts";
 
 const N = { id: 1, app: "토스", title: "결제 완료", subtitle: "", body: "가짜상점에서 12,300원 결제했어요", receivedAt: "2026-12-15T02:32:00Z", result: null };
 const noop = () => {};
@@ -32,5 +32,27 @@ describe("iPhone 알림 줄", () => {
     // 공유 단축어(O-60) 칸은 늘 보이고, 단계는 펼쳤을 때만
     expect(on).toContain('data-part="share"');
     expect(off).toContain("공유 시트에 표시");
+  });
+
+  it("처리 결과·방 목록(O-65 N9): 종류별 수, 결과 꼬리, 방 끄기 낱말, 목소리 제안", () => {
+    const reads: NotifyReadsState = {
+      counts: { pay: 3, request: 1, meeting: 0, chat: 12, notice: 2, ad: 4, security: 0, expiry: 1, other: 0, pending: 0, unread: 0 },
+      rooms: [
+        { id: 1, app: "카카오톡", key: "가짜 단톡", name: "가짜 단톡", isGroup: true, muted: false, received: 12, accepted: 0, dropped: 0, level: "normal", voice: null, lastAt: "2030-03-04T01:00:00Z" },
+        { id: 2, app: "카카오톡", key: "김가짜", name: "김가짜", isGroup: false, muted: true, received: 2, accepted: 0, dropped: 0, level: "muted", voice: { id: 9, name: "김가짜" }, lastAt: "2030-03-04T01:00:00Z" },
+      ],
+      recent: [{ id: 1, kind: "pay", by: "rule", candidateId: null, ledgerLine: 12 }],
+    };
+    expect(countsLine(reads.counts)).toBe("결제 3 · 부탁 1 · 대화 12 · 공지 2 · 광고 4 · 구독·만료 1");
+    expect(resultLabel(reads.recent[0])).toBe("가계부 줄 12");
+    expect(resultLabel({ id: 2, kind: "request", by: "model", candidateId: 4, ledgerLine: null })).toBe("후보함");
+    expect(roomLine(reads.rooms[0]!)).toBe("가짜 단톡 · 카카오톡 · 단톡 · 받은 12");
+    const html = renderToStaticMarkup(<PhoneNotifyPanel s={{ configured: true, path: "/ingest/notify", recent: [N] }} reload={noop} onError={noop} reads={reads} />);
+    expect(html).toContain('data-part="reads"');
+    expect(html).toContain("→ 가계부 줄 12");
+    expect(html).toContain('data-part="rooms"');
+    expect(html).toContain(">끄기<");
+    expect(html).toContain(">켜기<");
+    expect(html).toContain("들은 것의 「김가짜」와 같은 사람일 수도");
   });
 });
