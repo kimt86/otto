@@ -114,6 +114,19 @@ describe("목소리 장부", () => {
   });
 });
 
+describe("소리 조각에 든 말(2026-12-17 사용자 「음성이랑 자막이 안 맞아」)", () => {
+  it("처음 판단한 묶음의 문장을 8초까지 — 넘친 문장은 잘림 표시, 다음 판단의 문장은 넣지 않는다", () => {
+    const { book, seg } = setup();
+    const [a, b, c] = [seg(4000, "3"), seg(3000, "3"), seg(4000, "3")];
+    const id = book.assign({ vec: vec(9), secs: 11, segmentIds: [a.id, b.id, c.id], pcm: pcm(11_000), text: c.text, at: c.endAt })!;
+    expect(book.clipText(id)).toEqual({ text: `${a.text} ${b.text} ${c.text}`, cut: true });
+    const d = seg(4000, "3");
+    book.assign({ vec: vec(9, 0.01), secs: 4, segmentIds: [d.id], pcm: pcm(4000), text: d.text, at: d.endAt });
+    expect(book.clipText(id)?.text).not.toContain(d.text);
+    expect(book.clipText(9999)).toBeNull();
+  });
+});
+
 describe("화자별로 모아 판단", () => {
   it("짧은 말은 모아서 3초가 넘어야 판단하고, 판단한 화자의 짧은 뒷말은 같은 목소리로", async () => {
     const { book, seg, of, clock } = setup();

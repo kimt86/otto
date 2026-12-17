@@ -162,6 +162,8 @@ export interface InsightDetail extends InsightTalk {
   } | null;
   /** 화자 번호 → 주인이 붙인 이름(O-59) */
   speakers: Record<string, string>;
+  /** 알아본 목소리(v번호) → 그 소리 조각에 든 말(이름 붙이기에서 소리와 함께 — 2026-12-17). 조각 문장이 지워졌으면 없음 */
+  voiceClips: Record<string, { text: string; cut: boolean }>;
   /** 앞(이른) 대화·뒤(늦은) 대화 — 보관 기한 안 */
   prev: TalkNeighbour | null;
   next: TalkNeighbour | null;
@@ -336,6 +338,12 @@ export class InsightsService {
         facts: (ins.facts ?? []).map((x) => ({ text: x.text, refs: ref(x.refs) })),
       },
       speakers,
+      voiceClips: Object.fromEntries(
+        [...new Set([...(heard?.values() ?? [])].map((x) => x.id))].flatMap((vid) => {
+          const c = this.s.voices?.()?.clipText(vid);
+          return c ? [[`v${vid}`, c] as const] : [];
+        }),
+      ),
       prev: at >= 0 ? near(all[at + 1]) : null,
       next: at > 0 ? near(all[at - 1]) : null,
       record: ins?.record ?? null,

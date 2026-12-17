@@ -154,6 +154,14 @@ describe("알아본 목소리(O-63)", () => {
     expect(h).not.toContain("/api/g2/voices/heard/13/audio");
     expect(h).toContain("조금 말한 목소리 1개 더 보기");
   });
+  it("소리 옆에는 그 소리 조각에 든 말, 이 대화의 한 마디는 따로 표시", () => {
+    const voices = { v12: { lines: 4, sample: "가짜 이 대화 말" } };
+    const h = renderToStaticMarkup(<Byline speakers={["v12"]} names={{}} voices={voices} clips={{ v12: { text: "가짜 조각 말", cut: true } }} naming onToggle={noop} />);
+    expect(h).toContain("소리 속 말");
+    expect(h).toContain("가짜 조각 말…」");
+    expect(h).toContain("이 대화에서");
+    expect(h).toContain("「가짜 이 대화 말」");
+  });
   it("목소리 칸 맨 위에 「누구인가요?」 — 소리와 이름 고르기. 없으면 안 보인다", () => {
     const data = { samples: [], names: ["가짜갑"], unknown: [{ id: 12, turns: 5, secs: 130, text: "가짜 말", lastAt: "2026-12-15T01:00:00Z" }] };
     const h = renderToStaticMarkup(<VoicesBody data={data} onName={noop} onHeard={noop} />);

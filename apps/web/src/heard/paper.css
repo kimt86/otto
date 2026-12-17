@@ -918,7 +918,8 @@
 
 /* ── 한 대화(d1 2-talk) ────────────────────────────── */
 .hp-byline {
-  margin-top: calc(-1 * var(--s-5));
+  /* 제목과 함께 줄 사이(2026-12-17 사용자 「여백이 너무 없다」 — 옛 -s-5 는 폰에서 8px 만 남았다 → 폰 20 · 넓은 화면 36) */
+  margin-top: calc(-1 * var(--s-3));
   margin-bottom: var(--s-2);
 }
 .hp-byline__line {
@@ -961,6 +962,13 @@
   font-size: 0.875rem;
   line-height: 1.375rem;
   color: var(--ink-2);
+}
+.hp-voice__tag {
+  color: var(--ink-3);
+  margin-right: var(--s-1);
+}
+.hp-voice__sample--talk {
+  color: var(--ink-3);
 }
 .hp-voice__noclip {
   color: var(--ink-3);

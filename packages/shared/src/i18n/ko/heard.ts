@@ -419,6 +419,8 @@ export default {
   voiceLines: "{n}마디",
   voiceNoClip: "소리 없음 — 아래 문장으로 짐작해 주세요",
   voicesMore: "조금 말한 목소리 {n}개 더 보기",
+  voiceClipSays: "소리 속 말",
+  voiceTalkSays: "이 대화에서",
   whoOther: "상대",
   legendBlack: "검정",
   legendHeard: "들은 말",

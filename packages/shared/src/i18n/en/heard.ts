@@ -404,6 +404,8 @@ export default {
   voiceLines: "{n} lines",
   voiceNoClip: "No audio — guess from the line below",
   voicesMore: "Show {n} more voices that spoke a little",
+  voiceClipSays: "In the clip",
+  voiceTalkSays: "In this talk",
   whoOther: "Other",
   legendBlack: "Black",
   legendHeard: "what was said",

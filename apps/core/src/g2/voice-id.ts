@@ -162,6 +162,36 @@ export class VoiceBook {
     this.changed();
   }
 
+  /**
+   * 소리 조각(clipPath)에 든 말(2026-12-17 사용자 「이름 붙이기에서 음성이랑 자막이 안 맞아」): 조각은 그 목소리를 처음 판단한 소리 묶음의 앞 CLIP_MS 다.
+   * 그 판단의 문장들(첫 문장과 같은 특징 vec)을 시각 순으로, 길이를 더해 CLIP_MS 에 닿을 때까지. 넘쳐 잘린 문장이 있으면 cut. 문장이 지워졌으면(보관 기한) null.
+   */
+  clipText(id: number): { text: string; cut: boolean } | null {
+    const rows = this.db
+      .prepare(
+        `SELECT v.vec, s.start_at, s.end_at, s.text FROM voice_segments v JOIN listen_segments s ON s.id = v.segment_id
+         WHERE v.voice_id = ? AND v.vec IS NOT NULL ORDER BY s.start_at LIMIT 40`,
+      )
+      .all(id) as { vec: Uint8Array; start_at: string; end_at: string; text: string }[];
+    if (!rows.length) return null;
+    const first = Buffer.from(rows[0]!.vec).toString("base64");
+    const out: string[] = [];
+    let ms = 0;
+    let cut = false;
+    for (const r of rows) {
+      if (Buffer.from(r.vec).toString("base64") !== first) break;
+      if (ms >= CLIP_MS) {
+        cut = true;
+        break;
+      }
+      out.push(r.text.trim());
+      ms += Math.max(0, Date.parse(r.end_at) - Date.parse(r.start_at));
+      if (ms > CLIP_MS) cut = true;
+    }
+    const text = out.filter(Boolean).join(" ");
+    return text ? { text, cut } : null;
+  }
+
   clipPath(id: number): string {
     return path.join(this.dir, `${Math.trunc(id)}.wav`);
   }

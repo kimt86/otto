@@ -767,6 +767,8 @@ export interface InsightDetail extends GlanceTalk {
   items: { id: number; startedAt: string; endedAt: string; segments: { id: number; startAt: string; speaker: string | null; text: string }[] }[];
   /** 화자 번호 → 붙인 이름(O-59, 옛 core 는 없음) */
   speakers?: Record<string, string>;
+  /** 알아본 목소리(v번호) → 그 소리 조각에 든 말(옛 core 는 없음) */
+  voiceClips?: Record<string, { text: string; cut: boolean }>;
   /** 앞뒤 대화(O-59, 옛 core 는 없음) */
   prev?: { id: number; title: string | null; startedAt: string } | null;
   next?: { id: number; title: string | null; startedAt: string } | null;

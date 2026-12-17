@@ -373,7 +373,7 @@ export const MANY_LINES = 3;
  * 「함께: 나 · 민서 · 모르는 목소리 12개 — 이름 붙이기」(2026-12-17 사용자 「모르는 목소리 다 표시하는 게 맞냐? 00개라고 하면 되지」).
  * 펼치면 이름 없는 목소리마다 소리(알아본 목소리 v… 는 목소리 조각 wav)·이 대화의 한 마디·이름 칸(사용자 「소리도 못 듣는데 어떻게 이름 붙이냐」).
  */
-export function Byline({ speakers, names, voices, naming, onToggle, onName }: { speakers: string[]; names: Record<string, string>; voices?: Record<string, VoiceInTalk>; naming: boolean; onToggle: () => void; onName?: ((speaker: string, name: string) => void) | undefined }) {
+export function Byline({ speakers, names, voices, clips, naming, onToggle, onName }: { speakers: string[]; names: Record<string, string>; voices?: Record<string, VoiceInTalk>; clips?: Record<string, { text: string; cut: boolean }> | undefined; naming: boolean; onToggle: () => void; onName?: ((speaker: string, name: string) => void) | undefined }) {
   useT();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [more, setMore] = useState(false);
@@ -413,11 +413,23 @@ export function Byline({ speakers, names, voices, naming, onToggle, onName }: { 
                 <span className="t-caption hp-voice__n">{tr("heard.voiceLines", { n: lines(sp) })}</span>
               </div>
               {sp.startsWith("v") ? (
-                <audio className="hp-voice__audio" controls preload="none" src={`/api/g2/voices/heard/${sp.slice(1)}/audio`} />
+                <>
+                  <audio className="hp-voice__audio" controls preload="none" src={`/api/g2/voices/heard/${sp.slice(1)}/audio`} />
+                  {clips?.[sp] && (
+                    <p className="hp-voice__sample">
+                      <span className="t-caption hp-voice__tag">{tr("heard.voiceClipSays")}</span> 「{clips[sp]!.text}
+                      {clips[sp]!.cut ? "…" : ""}」
+                    </p>
+                  )}
+                </>
               ) : (
                 <p className="t-caption hp-voice__noclip">{tr("heard.voiceNoClip")}</p>
               )}
-              {voices?.[sp]?.sample && <p className="hp-voice__sample">「{voices[sp]!.sample}」</p>}
+              {voices?.[sp]?.sample && voices[sp]!.sample !== clips?.[sp]?.text && (
+                <p className="hp-voice__sample hp-voice__sample--talk">
+                  <span className="t-caption hp-voice__tag">{tr("heard.voiceTalkSays")}</span> 「{voices[sp]!.sample}」
+                </p>
+              )}
               <div className="hp-voice__name">
                 <input
                   className="d-field__input hp-byline__input"
@@ -505,7 +517,7 @@ export function TalkPageBody({
   const showTranscript = fullTranscript || sections.length === 0 || (focus !== null && focusSection < 0);
   return (
     <Page className="hp heard-talkpage" eyebrow={eyebrow} title={t.title || (t.summary ? t.summary.slice(0, 24) : tr("heard.talk"))} label={tr("heard.talk")}>
-      <Byline speakers={speakers} names={names} voices={voicesInTalk(segs)} naming={naming} onToggle={() => onNaming?.()} onName={onName} />
+      <Byline speakers={speakers} names={names} voices={voicesInTalk(segs)} clips={t.voiceClips} naming={naming} onToggle={() => onNaming?.()} onName={onName} />
       <div className="heard-talkpage__attach">
         {picking ? (
           <p className="t-label heard-talkpage__picking">{tr("heard.projectToAttach")}</p>
