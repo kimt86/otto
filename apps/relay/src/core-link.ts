@@ -46,6 +46,8 @@ export interface LinkHandlers {
   onFiles?(m: Extract<CoreToRelay, { t: "files" }>): void;
   /** 세션 메모 파일(caps cc.memo) */
   onMemo?(m: Extract<CoreToRelay, { t: "memo" }>): void;
+  /** 폴더 둘러보기·만들기(caps dirs.browse) */
+  onDirs?(m: Extract<CoreToRelay, { t: "dirs" }>): void;
   /** 다른 회사 에이전트(O-55): 다시 살피기 · 화면 읽기 · 키 · 글 · 닫기 */
   onAgent?(m: Extract<CoreToRelay, { t: "agents.probe" | "agent.screen" | "agent.keys" | "agent.text" | "agent.close" }>): void;
   /** ACP 세션(O-58): 띄우기 · 보내기 · 멈추기 · 바꾸기 · 승인 답 · 닫기 · 판 맞추기 */
@@ -277,6 +279,9 @@ export class CoreLink {
         return;
       case "memo":
         this.o.handlers.onMemo?.(m);
+        return;
+      case "dirs":
+        this.o.handlers.onDirs?.(m);
         return;
       case "agents.probe":
       case "agent.screen":

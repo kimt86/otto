@@ -18,6 +18,7 @@ import {
   CAP_FILES,
   CAP_ICON,
   CAP_MEMO,
+  CAP_DIRS,
   CAP_TRUST,
   CAP_MODEL,
   CAP_MODEL_LABEL,
@@ -115,6 +116,10 @@ export type Delivery = { ok: true } | { ok: false; error: string };
 export type ShellListReply = { ok: true; shells: ShellInfo[] } | { ok: false; error: string };
 export type TranscriptReply = { ok: true; page: TranscriptPage } | { ok: false; error: string };
 export type FoldersReply = { ok: true; folders: SessionFolder[] } | { ok: false; error: string };
+/** 폴더 둘러보기 답(새 프로젝트 시트, caps dirs.browse). oldRelay: relay 가 dirs 를 모름 */
+export type DirsReply =
+  | { ok: true; path: string; home: string; parent: string | null; dirs: { name: string; repo: boolean }[]; more?: boolean }
+  | { ok: false; oldRelay?: boolean; error: string };
 /** trust: 신뢰 질문이 떠서 사용자의 답을 기다림(relay caps cc.trust — 옛 relay 는 보내지 않는다) */
 export type StartReply = { ok: true; pane: string; note?: string; workspace?: string; worktreePath?: string } | { ok: false; error: string; trust?: TrustAsk };
 /**
@@ -171,7 +176,7 @@ export type AgentScreenReply = { ok: true; screen: string; status?: string } | {
 export type AgentsProbeReply = { ok: true } | { ok: false; oldRelay?: boolean; error: string };
 /** ACP 새 세션 답(O-58) */
 export type AcpStartReply = { ok: true; sessionId: string; note?: string } | { ok: false; error: string };
-export type Reply = AcpStartReply | AgentScreenReply | Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
+export type Reply = DirsReply | AcpStartReply | AgentScreenReply | Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
 /** relay 가 화면 진행 상태를 읽어 답하기를 기다리는 시간(원문 3.3절) */
 export const LIVE_WAIT_MS = 5000;
 /** relay 가 명령·스킬 목록을 읽어 답하기를 기다리는 시간 */
@@ -404,6 +409,13 @@ export class RelayHub {
     if (this.conns.has(host) && !this.hasCap(host, CAP_MEMO)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayLive", { host, what: t("coreWork.ccOwMemo") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `memo:${cmdId}`, { t: "memo", cmdId, cwd, ...cmd } as CoreToRelay, DOCS_WAIT_MS);
+  }
+
+  /** 폴더 둘러보기·만들기(새 프로젝트 시트). relay 가 dirs.browse 를 알아야 한다 — 홈 아래만은 relay 가 지킨다 */
+  dirs(host: string, op: "list" | "make", path: string, name?: string): Promise<DirsReply> {
+    if (this.conns.has(host) && !this.hasCap(host, CAP_DIRS)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayLive", { host, what: t("coreWork.ccOwDirs") }) });
+    const cmdId = randomBytes(12).toString("base64url");
+    return this.request(host, `dirs:${cmdId}`, { t: "dirs", cmdId, op, path, ...(name ? { name } : {}) }, 10_000);
   }
 
   /** 폴더 하나의 목록(파일 탭). path 는 레포 뿌리 기준 상대 경로("" 는 뿌리) — relay 가 다시 검사한다 */
@@ -778,6 +790,14 @@ export class RelayHub {
         return;
       case "session.folders.result":
         this.settle(`fo:${m.cmdId}`, { ok: true, folders: m.folders });
+        return;
+      case "dirs.result":
+        this.settle(
+          `dirs:${m.cmdId}`,
+          m.ok && m.path && m.home
+            ? { ok: true, path: m.path, home: m.home, parent: m.parent ?? null, dirs: m.dirs ?? [], ...(m.more ? { more: true } : {}) }
+            : { ok: false, error: m.error ?? t("coreWork.ccOwDirs") },
+        );
         return;
       case "status.doc.result":
         this.settle(

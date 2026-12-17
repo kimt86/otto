@@ -1,6 +1,11 @@
 // 자리 「relay」(relay) 한국어 글 — 원본. 열쇠는 영어 camelCase, 값은 화면에 보이는 글 그대로. 규칙: packages/shared/src/i18n/index.ts·areas.ts, docs/decisions.md O-51 ②-2a.
 export default {
   // 세션 폴더·파일 공통(파일 탭·문서·메모·상태 문서·명령 목록)
+  dirsBadPath: "폴더 경로는 ~ 나 / 로 시작해야 합니다",
+  dirsOutsideHome: "홈 폴더 아래만 볼 수 있습니다",
+  dirsExists: "같은 이름이 이미 있습니다",
+  dirsBadName: "폴더 이름에 쓸 수 없는 글자가 있습니다",
+  dirsMakeFailed: "폴더를 만들지 못했습니다: {error}",
   cwdNotAbsolute: "세션 폴더가 절대 경로가 아닙니다",
   cwdNotDir: "세션 폴더가 폴더가 아닙니다",
   cwdMissing: "세션 폴더를 찾지 못했습니다",

@@ -481,6 +481,33 @@ a.ws-line__in:hover .ws-line__title {
   gap: var(--s-5);
   padding-top: var(--s-3);
 }
+/* 맥 폴더 둘러보기 */
+.ws-browse {
+  margin-top: var(--s-3);
+}
+.ws-browse__where {
+  margin: 0 0 var(--s-2);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ws-browse__new {
+  display: grid;
+  gap: var(--s-3);
+  justify-items: end;
+  margin-top: var(--s-3);
+}
+.ws-browse__new > :first-child {
+  justify-self: stretch;
+}
+.ws-browse__err {
+  margin: var(--s-2) 0 0;
+  color: var(--seal);
+}
+.ws-browse__list {
+  max-height: 50vh;
+}
 .ws-form__hosts {
   margin: 0;
 }

@@ -155,6 +155,7 @@ export default {
   ccOwFilesTab: "파일 탭을 모릅니다",
   ccOwScratch: "스크래치 파일을 모릅니다",
   ccOwMemo: "메모 파일을 다루지 못합니다",
+  ccOwDirs: "폴더를 둘러보지 못합니다",
   ccOwDir: "폴더 목록을 읽지 못합니다",
   ccOwIcon: "대표 이미지를 찾지 못합니다",
   ccOwRefresh: "새로고침을 못 합니다",

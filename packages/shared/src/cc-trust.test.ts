@@ -50,7 +50,7 @@ describe("프로토콜(caps cc.trust)", () => {
   it("relay hello caps 에 cc.trust", () => {
     expect(CAP_TRUST).toBe("cc.trust");
     expect(RELAY_CAPS).toContain(CAP_TRUST);
-    expect(RELAY_CAPS.length).toBeLessThanOrEqual(20);
+    expect(RELAY_CAPS.length).toBeLessThanOrEqual(40);
   });
 
   it("session.start.result 의 trust(선택), session.trust·session.trust.result 모양", () => {

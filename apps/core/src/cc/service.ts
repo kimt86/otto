@@ -21,7 +21,7 @@ import { t } from "../i18n.ts";
 import { decisionQuestions, decisionReply, digestOf, findDecisions, mayAskUser, type Decision, type DecideQuestion } from "./decisions.ts";
 import { docSummaryLines, fallbackSituation, fallbackTaskLine, fallbackTimeline, SITUATION_HISTORY, skipPrompt, type CcAssistant, type CcContext, type SituationLines, type StatusSummary, type TimelineItem } from "./assist.ts";
 import { ACTION_ACP_PERMISSION, acpCommands, acpLive, type AcpService } from "./acp.ts";
-import type { EffortReply, InstallUpdateReply, RestartReply, CommandsReply, Delivery, DocDirReply, DocIconReply, DocReadReply, ExitReply, MemoCmd, MemoReply, FoldersReply, LiveReply, ModeReply, ModelReply, RelayHub, RelaySink, StatusDocReply, TranscriptReply } from "./hub.ts";
+import type { EffortReply, InstallUpdateReply, RestartReply, CommandsReply, Delivery, DocDirReply, DocIconReply, DocReadReply, ExitReply, MemoCmd, MemoReply, FoldersReply, DirsReply, LiveReply, ModeReply, ModelReply, RelayHub, RelaySink, StatusDocReply, TranscriptReply } from "./hub.ts";
 
 /** 같은 세션 화면을 이 시간 안에 다시 물으면 지난 값을 준다(여러 탭·기기가 같은 세션을 볼 때 relay 에 겹쳐 묻지 않게, 원문 3.3절) */
 export const LIVE_CACHE_MS = 500;
@@ -1072,6 +1072,13 @@ export class CcService implements RelaySink {
   // ── 새 세션 ───────────────────────────────
 
   /** 새 세션을 띄울 수 있는 폴더. 최근 30일 이 호스트 세션 폴더를 앞에(relay 가 신뢰한 폴더만 남긴다). */
+  /** 폴더 둘러보기·만들기(새 프로젝트 시트). 만들면 감사 로그 */
+  async dirs(host: string, op: "list" | "make", path: string, name?: string): Promise<DirsReply> {
+    const r = await this.hub.dirs(host, op, path, name);
+    if (op === "make" && r.ok) this.repo.audit("me", "cc.dir.make", host, { path: r.path });
+    return r;
+  }
+
   async sessionFolders(host: string): Promise<FoldersReply> {
     const since = new Date(Date.now() - 30 * 86400_000).toISOString();
     const recent = [...new Set(this.repo.listCcSessions(since).filter((s) => s.host === host && s.cwd).map((s) => s.cwd!))].slice(0, 50);

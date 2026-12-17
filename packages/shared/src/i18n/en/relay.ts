@@ -4,6 +4,11 @@ import type ko from "../ko/relay.ts";
 
 export default {
   // 세션 폴더·파일 공통(파일 탭·문서·메모·상태 문서·명령 목록)
+  dirsBadPath: "A folder path must start with ~ or /",
+  dirsOutsideHome: "Only folders under your home folder can be browsed",
+  dirsExists: "Something with that name already exists",
+  dirsBadName: "That folder name has characters that can't be used",
+  dirsMakeFailed: "Couldn't create the folder: {error}",
   cwdNotAbsolute: "The session folder is not an absolute path",
   cwdNotDir: "The session folder is not a folder",
   cwdMissing: "Couldn't find the session folder",

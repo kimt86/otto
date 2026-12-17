@@ -558,3 +558,13 @@ describe("폰 밀도 · 승인까지 2탭(O-47)", () => {
     expect(room.indexOf("</header>")).toBeLessThan(room.indexOf('class="ws-brief"'));
   });
 });
+
+describe("둘러보기 첫 폴더", () => {
+  it("칸에 쓴 경로가 있으면 거기, 없으면 ~/Projects", async () => {
+    const { browseStart } = await import("./workshop-list.tsx");
+    expect(browseStart("")).toBe("~/Projects");
+    expect(browseStart(" ~/Desk ")).toBe("~/Desk");
+    expect(browseStart("/Users/me/x")).toBe("/Users/me/x");
+    expect(browseStart("app")).toBe("~/Projects");
+  });
+});

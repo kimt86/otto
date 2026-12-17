@@ -33,6 +33,7 @@ import { listCommands } from "./commands.ts";
 import { answerDocs } from "./docs.ts";
 import { answerFiles } from "./files.ts";
 import { answerMemo } from "./memo.ts";
+import { answerDirs } from "./dirs.ts";
 import { readAccountKey, readSessions, RemoteControlKeeper } from "./remote-control.ts";
 import { UsageWatcher } from "./usage.ts";
 import { CORE_CAP_TOKENS, TokenSender } from "./tokens.ts";
@@ -494,6 +495,10 @@ const link: CoreLink = new CoreLink({
     // 세션 메모 파일(.momo/memos, 11-26). 기록에는 종류·길이만
     onMemo: (m) => {
       void answerMemo(m, log).then(send);
+    },
+    // 폴더 둘러보기·만들기(새 프로젝트 시트) — 만들 때만 기록
+    onDirs: (m) => {
+      void answerDirs(m, log).then(send);
     },
     // 다른 회사 에이전트(O-55): 기록에는 종류·칸만(화면·글은 남기지 않는다)
     onAgent: (m) => {

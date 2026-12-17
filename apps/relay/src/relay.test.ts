@@ -501,7 +501,7 @@ describe("core 연결", () => {
     link.start();
     await new Promise((r) => setTimeout(r, 0));
     const ws = FakeWS.last;
-    expect(ws.sent[0]).toMatchObject({ t: "hello", caps: ["prompt.files", "prompt.anyfile", "status.doc", "refresh", "cc.live", "cc.commands", "docs", "files", "files.tab", "cc.trust", "cc.model", "cc.mode", "cc.effort", "cc.restart", "cc.model.label", "cc.memo", "files.icon", "cc.repoRoot", "shell.bin", "files.scratch"] });
+    expect(ws.sent[0]).toMatchObject({ t: "hello", caps: ["prompt.files", "prompt.anyfile", "status.doc", "refresh", "cc.live", "cc.commands", "docs", "files", "files.tab", "cc.trust", "cc.model", "cc.mode", "cc.effort", "cc.restart", "cc.model.label", "cc.memo", "files.icon", "cc.repoRoot", "shell.bin", "files.scratch", "dirs.browse"] });
     ws.receive({ t: "welcome", lastSeq: 0 });
     const file = { mime: "application/pdf", name: "설계서.pdf", data: "JVBERi0xLjc=" };
     ws.receive({ t: "prompt", cmdId: "c1", pane: "w1:p1", text: "설계대로", files: [file] });
@@ -526,8 +526,8 @@ describe("core 연결", () => {
     expect(RelayToCore.parse({ ...withRoot, pane })).not.toHaveProperty("pane.repoRoot");
     expect(RelayToCore.parse(withRoot)).toMatchObject({ pane: { repoRoot: "/p/foo" } });
     expect(RelayToCore.safeParse({ t: "event", seq: 1, at: "2026-12-08T00:00:00.000Z", ev: { ...ev(1), repoRoot: "p" } }).success).toBe(false);
-    // 옛 core 의 hello caps 상한(20) 안
-    expect(RELAY_CAPS.length).toBeLessThanOrEqual(20);
+    // core hello caps 상한(O-55 부터 40) 안
+    expect(RELAY_CAPS.length).toBeLessThanOrEqual(40);
     expect(RELAY_CAPS).toContain(CAP_REPO_ROOT);
   });
 

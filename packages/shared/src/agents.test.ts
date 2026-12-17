@@ -57,8 +57,9 @@ describe("에이전트 목록(O-55)", () => {
 });
 
 describe("에이전트 메시지(O-55)", () => {
-  it("relay caps 는 옛 core 상한 20 을 넘지 않고, core 는 agents 를 알린다", () => {
-    expect(RELAY_CAPS.length).toBeLessThanOrEqual(20);
+  // core 는 O-55(421efdb)부터 hello caps 40 까지 받는다 — 21번째(dirs.browse, 12-17)부터는 core 를 먼저 올린다
+  it("relay caps 는 core 상한 40 을 넘지 않고, core 는 agents 를 알린다", () => {
+    expect(RELAY_CAPS.length).toBeLessThanOrEqual(40);
     expect(RELAY_CAPS).not.toContain("agents");
     expect(CORE_CAPS).toContain("agents");
   });

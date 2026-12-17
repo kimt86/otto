@@ -158,6 +158,7 @@ export default {
   ccOwFilesTab: "doesn't support the Files tab",
   ccOwScratch: "doesn't support scratch files",
   ccOwMemo: "can't handle memo files",
+  ccOwDirs: "can't browse folders",
   ccOwDir: "can't list folders",
   ccOwIcon: "can't find the project image",
   ccOwRefresh: "can't refresh",

@@ -1106,6 +1106,15 @@ export interface VideoPostMeta {
   thumbnail?: string | null;
 }
 
+/** 맥 폴더 하나의 목록(새 프로젝트 시트) */
+export interface DirsView {
+  path: string;
+  home: string;
+  parent: string | null;
+  dirs: { name: string; repo: boolean }[];
+  more?: boolean;
+}
+
 /** 서버가 409 등으로 거절했을 때(이미 결정됨·만료) */
 export class ConflictError extends Error {
   readonly approval: Approval | null;
@@ -1396,6 +1405,10 @@ export const api = {
     }),
   shellKill: (host: string, shellId: string) =>
     call<{ ok: boolean }>(`/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}`, { method: "DELETE" }),
+  /** 맥 폴더 둘러보기(새 프로젝트 시트, 홈 아래만). path 는 ""·~·~/…·절대 경로 — 답의 path 는 푼 절대 경로 */
+  ccDirs: (host: string, path: string) => call<DirsView>(`/api/cc/hosts/${encodeURIComponent(host)}/dirs?path=${encodeURIComponent(path)}`),
+  /** path 안에 name 폴더를 만들고 그 폴더의 목록 */
+  ccMakeDir: (host: string, path: string, name: string) => call<DirsView>(`/api/cc/hosts/${encodeURIComponent(host)}/dirs`, { method: "POST", body: JSON.stringify({ path, name }) }),
   /** 새 세션을 띄울 수 있는 폴더(Claude Code 가 이미 신뢰한 곳). recent: 최근 세션 폴더 */
   ccFolders: (host: string) => call<{ folders: { path: string; recent: boolean }[] }>(`/api/cc/hosts/${encodeURIComponent(host)}/folders`),
   /** herdr 새 탭에 Claude Code 를 띄운다. sessionId 는 세션이 목록에 늦게 나타나면 null */

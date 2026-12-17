@@ -285,9 +285,17 @@ export const CAP_FILES_TAB = "files.tab";
 /**
  * 스크래치 파일 읽기(O-50, 2026-12-14): files 명령의 scratch.read·scratch.raw(Claude Code 스크래치 폴더 /tmp/claude-<uid>/ 의 파일, 읽기만)를 아는 relay.
  * core 는 이 caps 가 없으면 보내지 않는다(옛 relay 는 모르는 op 가 든 files 명령을 통째로 버려 기다리다 끝난다) — 웹은 「못 열어요」 줄.
- * 이것으로 RELAY_CAPS 가 옛 core 의 hello caps 상한 20 에 닿았다 — 다음 기능은 caps 를 늘리지 말고 묶거나 core 상한부터 올린다(NOTES).
+ * 이것으로 RELAY_CAPS 가 옛 core 의 hello caps 상한 20 에 닿았다. core 는 O-55 부터 40 까지 받는다 — 21번째부터는 core 를 먼저 올린다.
  */
 export const CAP_FILES_SCRATCH = "files.scratch";
+/**
+ * 폴더 둘러보기·만들기(dirs → dirs.result, 2026-12-17 새 프로젝트 시트): 홈 아래 폴더만 — 숨긴 폴더 빼고, 만들기는 한 칸 이름만.
+ * core 는 이 caps 가 있을 때만 dirs 를 보낸다(옛 core 의 hello caps 상한 20 을 넘긴다 — core 를 먼저 올린다).
+ */
+export const CAP_DIRS = "dirs.browse";
+/** 폴더 이름 하나(만들기): 숨김·경로 문자 없이 */
+export const DirName = z.string().min(1).max(100).regex(/^[^/\\\0.][^/\\\0]*$/);
+export const DIRS_MAX = 500;
 /**
  * 프로젝트 대표 이미지 찾기(docs.icon → docs.icon.result, 2026-12-03 리디자인 7 — 규칙은 cc-icon.ts)를 아는 relay.
  * core 는 이 caps 가 있을 때만 docs.icon 을 보낸다(없으면 웹은 이미지 없이 그린다).
@@ -503,7 +511,7 @@ const trustAskSame: Same<z.infer<typeof TrustAskSchema>, TrustAsk> = true;
 void trustSpotSame;
 void trustAskSame;
 /** 이 relay 가 hello 로 알리는 기능 전부 */
-export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH];
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH, CAP_DIRS];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
 export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS, CORE_CAP_ACP];
 export const PDF_MIME = "application/pdf";
@@ -690,6 +698,18 @@ export const RelayToCore = z.discriminatedUnion("t", [
   /** 설치 판 올리기 결과: installed 는 올린 뒤 `claude --version` */
   z.object({ t: z.literal("cc.install.update.result"), cmdId: z.string(), ok: z.boolean(), installed: z.string().max(40).optional(), error: z.string().max(500).optional() }),
   z.object({ t: z.literal("session.folders.result"), cmdId: z.string(), folders: z.array(SessionFolder).max(MAX_FOLDERS) }),
+  /** 폴더 둘러보기(caps dirs.browse): path 는 푼 절대 경로, parent 는 홈이면 null, dirs 는 숨기지 않은 아래 폴더(repo: .git 있음). ok=false 는 error */
+  z.object({
+    t: z.literal("dirs.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    path: FolderPath.optional(),
+    home: FolderPath.optional(),
+    parent: FolderPath.nullable().optional(),
+    dirs: z.array(z.object({ name: z.string().max(300), repo: z.boolean() })).max(DIRS_MAX).optional(),
+    more: z.boolean().optional(),
+    error: z.string().max(500).optional(),
+  }),
   /** 에이전트 살핌(O-55, core caps agents 일 때만): 시작 때·6시간마다·agents.probe 답(cmdId) */
   z.object({ t: z.literal("agents.report"), at: z.iso.datetime(), cmdId: z.string().max(64).optional(), agents: z.array(AgentProbeSchema).max(40) }),
   /** Claude 가 아닌 herdr 에이전트 칸 전부(O-55, core caps agents 일 때만). available=false 면 herdr 에 못 붙음(목록을 지우지 않는다) */
@@ -893,6 +913,8 @@ export const CoreToRelay = z.discriminatedUnion("t", [
   z.object({ t: z.literal("shell.list"), cmdId: z.string() }),
   /** recent: core 가 아는 최근 세션 폴더(앞에 보이게). relay 가 신뢰한 폴더인지 다시 걸러 준다. */
   z.object({ t: z.literal("session.folders"), cmdId: z.string(), recent: z.array(FolderPath).max(MAX_FOLDERS) }),
+  /** 폴더 둘러보기(caps dirs.browse): path 는 ""·~·~/…·절대 경로(그 호스트의 홈 아래만). make 는 path 안에 name 폴더를 만들고 그 폴더 목록을 준다. 답은 dirs.result */
+  z.object({ t: z.literal("dirs"), cmdId: z.string(), op: z.enum(["list", "make"]), path: z.string().max(1000), name: DirName.optional() }),
   /** worktree: 그 저장소에 새 브랜치 작업 폴더(<cwd>/.momo-worktrees/<branch>)를 만들어 거기서 띄운다 — 팀원 세션이 같은 작업 폴더를 덮어쓰지 않게 */
   z.object({
     t: z.literal("session.start"),

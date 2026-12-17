@@ -2,7 +2,7 @@
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { AGENT_ID_PATTERN, AGENT_KEYS, AGENT_KEYS_MAX, AGENT_TEXT_MAX, EFFORT_LEVELS, MEMO_MAX, MemoName, DOC_PATH_MAX, DOC_RAW_MAX, DOC_READ_MAX, docRawType, Sha256, HostName, isPdfData, isPdfFile, MAX_PROMPT_CHARS, MAX_PROMPT_IMAGES, MAX_SHELL_INPUT, MODEL_FAMILIES, PromptFiles, SETTABLE_MODES, PromptImage, SESSION_ID_RE, SessionName, ShellId, StartCwd } from "@otto/shared";
+import { AGENT_ID_PATTERN, AGENT_KEYS, AGENT_KEYS_MAX, AGENT_TEXT_MAX, DirName, EFFORT_LEVELS, MEMO_MAX, MemoName, DOC_PATH_MAX, DOC_RAW_MAX, DOC_READ_MAX, docRawType, Sha256, HostName, isPdfData, isPdfFile, MAX_PROMPT_CHARS, MAX_PROMPT_IMAGES, MAX_SHELL_INPUT, MODEL_FAMILIES, PromptFiles, SETTABLE_MODES, PromptImage, SESSION_ID_RE, SessionName, ShellId, StartCwd } from "@otto/shared";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { hashToken, newRelayToken, type RelayHub } from "../cc/hub.ts";
@@ -539,6 +539,17 @@ export function ccRoutes(deps: {
 
   // ── 새 세션 ── herdr 새 탭에 Claude Code 를 띄운다. 처음 여는 폴더라 신뢰 질문이 뜨면(새 relay) 200 에 trust(승인함 카드)를 실어 준다 —
   // 세션은 사용자가 카드에서 「신뢰하고 열기」를 누른 뒤에 열린다. 옛 relay 는 신뢰한 폴더에서만 띄운다(409).
+  // 폴더 둘러보기·만들기(새 프로젝트 시트, 2026-12-17): 홈 아래만(relay 가 지킴). 만들기는 감사 로그에 남는다
+  app.get("/cc/hosts/:host/dirs", async (c) => {
+    const r = await cc.dirs(c.req.param("host"), "list", (c.req.query("path") ?? "").slice(0, 1000));
+    return r.ok ? c.json(r) : c.json({ error: "unavailable", message: r.error }, 409);
+  });
+  app.post("/cc/hosts/:host/dirs", async (c) => {
+    const b = z.object({ path: z.string().max(1000), name: DirName }).safeParse(await c.req.json().catch(() => null));
+    if (!b.success) return c.json({ error: "bad_request" }, 400);
+    const r = await cc.dirs(c.req.param("host"), "make", b.data.path, b.data.name);
+    return r.ok ? c.json(r) : c.json({ error: "unavailable", message: r.error }, 409);
+  });
   app.get("/cc/hosts/:host/folders", async (c) => {
     const r = await cc.sessionFolders(c.req.param("host"));
     return r.ok ? c.json({ folders: r.folders }) : c.json({ error: "unavailable", message: r.error }, 409);
