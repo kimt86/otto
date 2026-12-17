@@ -1579,6 +1579,28 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX notify_reads_room ON notify_reads(room_id, received_at);
   CREATE INDEX notify_reads_pending ON notify_reads(by) WHERE by = 'pending';
   `,
+  // 49 — 「곧 끝나는 것」(O-65 F, phone-notify/expiries.ts): 체험 종료·정기 결제 갱신·서비스 종료·계좌 만기 안내를 한 줄씩.
+  //   원문(30일)보다 오래 남아야 해서(석 달 뒤 만기도 있음) 따로 둔다 — notification_id 는 처음 알림 번호(원문이 지워져도 줄은 남음, FK 없음).
+  //   key = 방 + 끝나는 날(날짜를 모르면 방 + 요약) — 같은 안내가 또 와도 한 줄. ledger_* = 가계부에서 같은 이름으로 다달이 나간 지출(있으면).
+  //   status open → done(끝남·처리함) | dismissed(목록에서 뺌). reminded_at = 사흘 전 알림을 보낸 때.
+  // 되돌리기: DROP TABLE notify_expiries; PRAGMA user_version = 48;
+  `
+  CREATE TABLE notify_expiries (
+    id              INTEGER PRIMARY KEY,
+    key             TEXT NOT NULL UNIQUE,
+    title           TEXT NOT NULL,
+    source          TEXT NOT NULL,
+    ends_on         TEXT,
+    notification_id INTEGER,
+    ledger_memo     TEXT,
+    ledger_amount   INTEGER,
+    status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'dismissed')),
+    reminded_at     TEXT,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+  );
+  CREATE INDEX notify_expiries_open ON notify_expiries(status, ends_on);
+  `,
 ];
 
 /**

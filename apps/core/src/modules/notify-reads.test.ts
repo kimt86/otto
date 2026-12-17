@@ -115,4 +115,18 @@ describe("알림 읽기 모듈", () => {
     expect(j.strip.by).toBe("rules");
     expect(j.strip.body).not.toContain("답 기다리는 물음");
   });
+
+  it("곧 끝나는 것(F): 만료 안내 → GET 목록, POST dismiss 로 빼기", async () => {
+    await send(core, token, [{ app: "네이버 메일", title: "", body: "Fake Trial ends in 5 days", at: new Date().toISOString() }]);
+    const get = async () => ((await (await core.web.request("/api/phone-notify/expiries")).json()) as { items: { id: number; daysLeft: number }[] }).items;
+    const ex = core.ctx.services.get("notify_expiries")!;
+    await until(() => ex.list().length === 1);
+    const [x] = await get();
+    expect(x!.daysLeft).toBe(5);
+    const r = await core.web.request(`/api/phone-notify/expiries/${x!.id}/dismiss`, { method: "POST" });
+    expect(r.status).toBe(200);
+    expect(await get()).toEqual([]);
+    expect((await core.web.request(`/api/phone-notify/expiries/${x!.id}/dismiss`, { method: "POST" })).status).toBe(409);
+    expect((await core.web.request("/api/phone-notify/expiries/999/done", { method: "POST" })).status).toBe(404);
+  });
 });

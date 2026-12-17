@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api, AuthError, type CcHost, type McpTokens, type PushState, type Settings } from "../api.ts";
 import {
   countsLine,
+  expiryWhen,
   notificationLine,
   PHONE_NOTIFY_STEPS,
   resultLabel,
@@ -12,6 +13,7 @@ import {
   SHARE_STEPS,
   phoneNotifyApi,
   phoneNotifyUrl,
+  type NotifyExpiry,
   type NotifyReadsState,
   type NotifyRoomView,
   type PhoneNotifyState,
@@ -508,15 +510,69 @@ function NotifyReadsPart({ init }: { init: NotifyReadsState }) {
   );
 }
 
-export function PhoneNotifyPanel({ s, reload, onError, reads }: { s: PhoneNotifyState; reload: () => void; onError: (e: unknown) => void; reads?: NotifyReadsState | null }) {
+/** 곧 끝나는 것(O-65 F): 끝나는 날 차례, 줄마다 「처리함」·「빼기」. 사흘 전에 알림이 간다 */
+function ExpiriesPart({ init }: { init: NotifyExpiry[] }) {
+  const t = useT();
+  const [items, setItems] = useState(init);
+  useEffect(() => setItems(init), [init]);
+  if (!items.length) return null;
+  const close = async (x: NotifyExpiry, op: "done" | "dismiss") => {
+    try {
+      setItems((await phoneNotifyApi.closeExpiry(x.id, op)).items);
+    } catch (e) {
+      fail(t("me.expiryCloseFailed"), e);
+    }
+  };
+  return (
+    <div className="me-notify-expiries" data-part="expiries">
+      <p className="t-label">{t("me.expiriesTitle")}</p>
+      <p className="t-caption">{t("me.expiriesSay")}</p>
+      <ul className="me-notify-rooms__list">
+        {items.map((x) => (
+          <li key={x.id} className="me-notify-room" data-expiry={x.id}>
+            <span className="t-caption">
+              <span className="me-notify-room__name">{x.title}</span>
+              <span className="me-notify-room__level"> · {x.source} · {expiryWhen(x)}</span>
+            </span>
+            <WordLinks
+              items={[
+                { label: t("me.expiryDone"), onClick: () => void close(x, "done") },
+                { label: t("me.expiryDismiss"), onClick: () => void close(x, "dismiss") },
+              ]}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function PhoneNotifyPanel({
+  s,
+  reload,
+  onError,
+  reads,
+  expiries,
+}: {
+  s: PhoneNotifyState;
+  reload: () => void;
+  onError: (e: unknown) => void;
+  reads?: NotifyReadsState | null;
+  expiries?: NotifyExpiry[];
+}) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<NotifyReadsState | null>(reads ?? null);
+  const [ends, setEnds] = useState<NotifyExpiry[]>(expiries ?? []);
   useEffect(() => {
     if (reads !== undefined || !s.configured) return;
     let live = true;
     phoneNotifyApi.reads().then(
       (r) => live && setResult(r),
+      () => {},
+    );
+    phoneNotifyApi.expiries().then(
+      (r) => live && setEnds(r.items),
       () => {},
     );
     return () => {
@@ -641,6 +697,7 @@ export function PhoneNotifyPanel({ s, reload, onError, reads }: { s: PhoneNotify
           )}
         </div>
       )}
+      {s.configured && ends.length > 0 && <ExpiriesPart init={ends} />}
       {s.configured && result && <NotifyReadsPart init={result} />}
     </div>
   );

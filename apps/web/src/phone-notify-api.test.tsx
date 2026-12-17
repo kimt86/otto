@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PhoneNotifyPanel } from "./me/links.tsx";
-import { countsLine, notificationLine, PHONE_NOTIFY_STEPS, phoneNotifyUrl, resultLabel, roomLine, SHARE_STEPS, type NotifyReadsState } from "./phone-notify-api.ts";
+import { countsLine, expiryWhen, notificationLine, PHONE_NOTIFY_STEPS, phoneNotifyUrl, resultLabel, roomLine, SHARE_STEPS, type NotifyReadsState } from "./phone-notify-api.ts";
 
 const N = { id: 1, app: "토스", title: "결제 완료", subtitle: "", body: "가짜상점에서 12,300원 결제했어요", receivedAt: "2026-12-15T02:32:00Z", result: null };
 const noop = () => {};
@@ -54,5 +54,15 @@ describe("iPhone 알림 줄", () => {
     expect(html).toContain(">끄기<");
     expect(html).toContain(">켜기<");
     expect(html).toContain("들은 것의 「김가짜」와 같은 사람일 수도");
+  });
+
+  it("곧 끝나는 것(O-65 F): 남은 날·날짜·가계부, 처리함·빼기", () => {
+    const x = { id: 3, title: "가짜앱 체험 종료", source: "네이버 메일", endsOn: "2030-03-07", daysLeft: 3, ledger: { memo: "가짜앱", amount: 9900 }, status: "open" as const };
+    expect(expiryWhen(x)).toBe("3일 뒤 · 2030-03-07 · 가계부 가짜앱 9,900원");
+    expect(expiryWhen({ ...x, endsOn: null, daysLeft: null, ledger: null })).toBe("날짜 모름");
+    const html = renderToStaticMarkup(<PhoneNotifyPanel s={{ configured: true, path: "/ingest/notify", recent: [N] }} reload={noop} onError={noop} reads={null} expiries={[x]} />);
+    expect(html).toContain('data-part="expiries"');
+    expect(html).toContain(">처리함<");
+    expect(html).toContain(">빼기<");
   });
 });

@@ -961,6 +961,7 @@
   padding: 2px 0;
 }
 .me-notify-reads,
+.me-notify-expiries,
 .me-notify-rooms {
   margin-top: var(--s-4);
 }

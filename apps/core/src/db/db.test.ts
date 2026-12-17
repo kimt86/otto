@@ -354,3 +354,20 @@ describe("v48: iPhone 알림 읽기 바탕(O-65 P0)", () => {
     expect(version(db)).toBe(48);
   });
 });
+
+describe("v49: 곧 끝나는 것(O-65 F)", () => {
+  it("v48 에서 올리면 표가 생기고 key 는 하나, 되돌리기 SQL 로 걷힌다", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateTo(db, 48);
+    migrateTo(db, 49);
+    expect(version(db)).toBe(49);
+    const ins = db.prepare("INSERT INTO notify_expiries (key, title, source, ends_on, created_at, updated_at) VALUES (?, '가짜 체험 종료', '가짜앱', '2030-01-05', 't', 't')");
+    ins.run("k1");
+    expect(() => ins.run("k1")).toThrow();
+    expect(() => db.prepare("INSERT INTO notify_expiries (key, title, source, status, created_at, updated_at) VALUES ('k2', 'x', 'y', 'nope', 't', 't')").run()).toThrow();
+    db.exec("DROP TABLE notify_expiries; PRAGMA user_version = 48;");
+    expect(version(db)).toBe(48);
+    migrateTo(db, 49);
+    expect(version(db)).toBe(49);
+  });
+});

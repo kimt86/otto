@@ -44,6 +44,24 @@ export interface NotifyReadsState {
   recent: { id: number; kind: ReadKind | null; by: "rule" | "model" | "pending" | null; candidateId: number | null; ledgerLine: number | null }[];
 }
 
+/** 곧 끝나는 것(O-65 F) */
+export interface NotifyExpiry {
+  id: number;
+  title: string;
+  source: string;
+  endsOn: string | null;
+  daysLeft: number | null;
+  ledger: { memo: string; amount: number | null } | null;
+  status: "open" | "done" | "dismissed";
+}
+
+/** 곧 끝나는 것 한 줄 끝: 「3일 뒤 · 2030-03-11 · 가계부 가짜앱 9,900원」 */
+export function expiryWhen(x: NotifyExpiry): string {
+  const when = x.daysLeft === null ? t("me.expiryUndated") : x.daysLeft === 0 ? t("me.expiryToday") : t("me.expiryInDays", { count: x.daysLeft });
+  const money = x.ledger ? t("me.expiryLedger", { memo: x.ledger.memo, amount: (x.ledger.amount ?? 0).toLocaleString("en-US") }) : "";
+  return [when, x.endsOn ?? "", money].filter(Boolean).join(" · ");
+}
+
 /** 처리 결과 한 줄: 「결제 3 · 부탁 1 · 대화 12」 (0 은 빼고 많은 차례가 아니라 종류 차례) */
 export function countsLine(c: NotifyReadsState["counts"]): string {
   const parts = READ_KINDS.filter((k) => c[k] > 0).map((k) => `${t(`me.notifyKind_${k}` as "me.notifyKind_pay")} ${c[k]}`);
@@ -75,6 +93,9 @@ export const phoneNotifyApi = {
   revoke: () => call<{ ok: boolean }>("/api/phone-notify/token", { method: "DELETE" }),
   /** 처리 결과·방 목록(O-65 N9) */
   reads: () => call<NotifyReadsState>("/api/phone-notify/reads"),
+  /** 곧 끝나는 것(O-65 F) */
+  expiries: () => call<{ items: NotifyExpiry[] }>("/api/phone-notify/expiries"),
+  closeExpiry: (id: number, op: "done" | "dismiss") => call<{ items: NotifyExpiry[] }>(`/api/phone-notify/expiries/${id}/${op}`, { method: "POST" }),
   /** 방 끄기·켜기(O-65 N9) */
   mute: (id: number, muted: boolean) => call<NotifyRoomView>(`/api/phone-notify/rooms/${id}`, { method: "PATCH", body: JSON.stringify({ muted }) }),
 };

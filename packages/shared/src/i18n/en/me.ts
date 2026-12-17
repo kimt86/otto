@@ -570,4 +570,13 @@ export default {
   notifyRoomsSay: "Rooms you turn off are left out of the inbox, the missed summary and reminders. Saved text and the ledger stay as they are.",
   notifyRoomsAll: "Show all ({count})",
   notifyRoomsFewer: "Show fewer",
+  expiriesTitle: "Ending soon",
+  expiriesSay: "Trial ends, renewals, service shutdowns and maturity notices in one place. You'll get a reminder three days before (nothing is cancelled or renewed for you).",
+  expiryUndated: "No date",
+  expiryToday: "Today",
+  expiryInDays: { one: "In {count} day", other: "In {count} days" },
+  expiryLedger: "ledger {memo} {amount} KRW",
+  expiryDone: "Handled",
+  expiryDismiss: "Remove",
+  expiryCloseFailed: "Couldn't remove it",
 } satisfies Shape<typeof ko>;

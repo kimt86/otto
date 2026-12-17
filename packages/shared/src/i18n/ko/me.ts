@@ -571,4 +571,14 @@ export default {
   notifyRoomsSay: "끈 방은 후보·놓친 알림 요약·다시 알림에서 빠져요. 원문 보관과 가계부는 그대로예요.",
   notifyRoomsAll: "모두 보기({count})",
   notifyRoomsFewer: "접기",
+  // 곧 끝나는 것(O-65 F)
+  expiriesTitle: "곧 끝나는 것",
+  expiriesSay: "체험 종료·정기 결제 갱신·서비스 종료·만기 안내를 모았어요. 사흘 전에 알려 드려요(해지·연장은 하지 않아요).",
+  expiryUndated: "날짜 모름",
+  expiryToday: "오늘",
+  expiryInDays: "{count}일 뒤",
+  expiryLedger: "가계부 {memo} {amount}원",
+  expiryDone: "처리함",
+  expiryDismiss: "빼기",
+  expiryCloseFailed: "목록에서 빼지 못했어요",
 } as const;

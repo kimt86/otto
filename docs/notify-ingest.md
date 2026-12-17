@@ -86,6 +86,14 @@
 - 날짜·시각이 읽히면 함께(규칙이 어림한 것은 tentative). 그때 일정(Google + 기록 캘린더, 앞 1시간~끝)과 겹치면 글 끝에 「· 같은 때 일정: 제목」.
 - 같은 방에서 하루 안에 같은 날 약속 말이 또 오면 한 후보. 꺼진 방·지난 날·오래된 따라잡기는 B 와 같게 뺀다.
 
+## 곧 끝나는 것(O-65 F, 12-17, DB v49)
+- `phone-notify/expiries.ts` + `modules/notify-remind.ts`. 읽기 결과 expiry(체험 종료·정기 결제 갱신·서비스 종료·만기 안내)를 표 `notify_expiries` 에 한 줄씩 — 원문(30일)보다 오래 남는다(FK 없음).
+- key = 방 + 끝나는 날(날짜 모름은 방 + 요약). 같은 안내는 한 줄. 날짜 없이 온 줄은 같은 방의 뒤 안내가 날짜를 알려 주면 채운다.
+- 가계부 맞춤: 방 이름·요약의 보낸 곳 낱말(앱 이름 낱말은 뺌)과 가맹점이 비슷한 지출이 400일 안 서로 다른 두 달 이상이면 가맹점·마지막 금액을 붙인다.
+- 사흘 전 알림: 리듬 한 차례(30초, OTTO_BACKGROUND=off 면 안 돎)마다 끝나는 날이 오늘~사흘 뒤인 열린 줄 하나에 한 번(알림 엔진 kind my_turn — 조용 시간엔 모음). 해지·연장은 하지 않는다.
+- 화면: 설정 › iPhone 알림 「곧 끝나는 것」(처리함·빼기). API `GET /api/phone-notify/expiries`, `POST /api/phone-notify/expiries/:id/done|dismiss`.
+- 되돌리기: `DROP TABLE notify_expiries; PRAGMA user_version = 48;`
+
 ## 다음
 - 해외 결제 꼴·다른 앱 꼴은 실제 알림이 오면 아는 꼴에 더한다.
 
