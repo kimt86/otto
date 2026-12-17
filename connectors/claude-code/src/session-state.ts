@@ -246,6 +246,11 @@ export function applyHook(prev: CcSession | undefined, host: string, ev: HookEve
     s.pane = ev.pane;
     s.viaHerdr = true;
   }
+  // 백그라운드 세션(relay 가 가림)은 herdr 칸이 없다 — 전에 물려받은 남의 칸을 기억했으면 지운다(그 칸의 세션을 끝내지 않게)
+  if (ev.bgSession) {
+    s.pane = null;
+    s.viaHerdr = false;
+  }
 
   switch (ev.hook) {
     case "SessionStart":

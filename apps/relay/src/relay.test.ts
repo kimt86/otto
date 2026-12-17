@@ -137,7 +137,7 @@ describe("hook 입력", () => {
 });
 
 describe("hook 서버", () => {
-  async function setup(holdMs = 5000) {
+  async function setup(holdMs = 5000, background?: (sessionId: string) => boolean) {
     const got: { events: HookEvent[]; perms: PermRequest[]; closed: [string, string][] } = { events: [], perms: [], closed: [] };
     // 진짜 시계(몇 ms 기다리기) 대신, 서버가 sink 를 부를 때마다 조건을 다시 본다 — 부하가 커도 사건이 오면 바로 넘어간다
     const waiters: (() => void)[] = [];
@@ -164,7 +164,7 @@ describe("hook 서버", () => {
           changed();
         },
       },
-      { holdMs },
+      { holdMs, ...(background ? { background } : {}) },
     );
     const port = await srv.listen(0);
     const post = (body: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) =>
@@ -216,6 +216,23 @@ describe("hook 서버", () => {
     expect(got.events.map((e) => e.sessionId)).toEqual(["s1"]);
     expect(got.perms).toHaveLength(0);
     expect([undefined, "", "cli", "claude-vscode"].map((v) => isAutomated(v))).toEqual([false, false, false, false]);
+    srv.close();
+  });
+
+  it("백그라운드 세션(데몬이 띄움)이 실어 온 칸은 버린다 — 남의 칸이라 그 칸의 세션을 끝내게 된다", async () => {
+    const { srv, got, post, perms } = await setup(5000, (id) => id === "bg1");
+    await post({ hook_event_name: "SessionStart", session_id: "bg1", cwd: "/other", source: "startup" }, { "x-herdr-pane": "w2X:p1" });
+    await post({ hook_event_name: "UserPromptSubmit", session_id: "s1", prompt: "사람" }, { "x-herdr-pane": "w2X:p1" });
+    expect(got.events.map((e) => [e.sessionId, e.pane, e.bgSession])).toEqual([
+      ["bg1", null, true],
+      ["s1", "w2X:p1", undefined],
+    ]);
+    // 칸이 없으면 권한 요청도 붙잡지 않는다(herdr 밖 세션과 같이)
+    const r = await post({ ...perm, session_id: "bg1" }, { "x-herdr-pane": "w2X:p1" });
+    expect(r.status).toBe(200);
+    void post(perm);
+    await perms(1);
+    expect(got.perms.map((p) => p.sessionId)).toEqual(["s1"]);
     srv.close();
   });
 

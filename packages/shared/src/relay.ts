@@ -169,6 +169,11 @@ export const HookEvent = z.object({
   sessionId: z.string(),
   pane: z.string().nullable(),
   cwd: z.string().nullable(),
+  /**
+   * Claude Code 데몬이 띄운 백그라운드 세션(kind "bg"). 데몬을 띄운 터미널의 칸을 물려받아 싣기 때문에
+   * relay 가 칸을 버리고 이 표시를 붙인다 → core 는 전에 잘못 기억한 칸도 지운다(2026-12-17).
+   */
+  bgSession: z.literal(true).optional(),
   /** UserPromptSubmit 의 요청(앞부분) */
   prompt: z.string().optional(),
   /** Stop 의 last_assistant_message(앞부분) */

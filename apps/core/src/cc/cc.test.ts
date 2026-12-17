@@ -233,6 +233,26 @@ describe("세션 상태 — hook 과 herdr", () => {
     await sleep();
     expect(repo.getCcSession("mbp", "B")!.state).toBe("ended");
   });
+
+  it("백그라운드 세션(bgSession)은 칸을 잊고, 그 칸의 진짜 세션을 끝내지 않는다(2026-12-17 pocoling)", async () => {
+    const r = await relay();
+    await r.next((m) => m.t === "welcome");
+    r.send({ t: "event", seq: 1, at: T(1), ev: { hook: "UserPromptSubmit", sessionId: "P", pane: "w1:p1", cwd: "/p", prompt: "일" } });
+    // 옛 relay 처럼 남의 칸을 실은 백그라운드 세션 → 그 칸의 P 가 끝남(고치기 전 모습)
+    r.send({ t: "event", seq: 2, at: T(2), ev: { hook: "SessionStart", sessionId: "BG", pane: "w1:p1", cwd: "/q" } });
+    await sleep();
+    expect(repo.getCcSession("mbp", "P")!.state).toBe("ended");
+    // 새 relay: 칸을 버리고 bgSession 을 붙인다 → core 는 BG 의 남은 칸을 지운다
+    r.send({ t: "event", seq: 3, at: T(3), ev: { hook: "UserPromptSubmit", sessionId: "BG", pane: null, cwd: "/q", prompt: "뒤", bgSession: true } });
+    await sleep();
+    expect(repo.getCcSession("mbp", "BG")).toMatchObject({ pane: null, viaHerdr: false, state: "working" });
+    // P 의 다음 차례로 살아나고, BG 의 다음 hook 도 P 를 끝내지 않는다
+    r.send({ t: "event", seq: 4, at: T(4), ev: { hook: "Stop", sessionId: "P", pane: "w1:p1", cwd: "/p", lastMessage: "끝" } });
+    r.send({ t: "event", seq: 5, at: T(5), ev: { hook: "Stop", sessionId: "BG", pane: null, cwd: "/q", lastMessage: "뒤 끝", bgSession: true } });
+    await sleep();
+    expect(repo.getCcSession("mbp", "P")!.state).toBe("done");
+    expect(repo.getCcSession("mbp", "BG")!.state).toBe("done");
+  });
 });
 
 describe("권한 요청", () => {

@@ -13,6 +13,7 @@ import { loadRelayConfig } from "./config.ts";
 import { CoreLink } from "./core-link.ts";
 import { currentPane, HerdrClient } from "./herdr.ts";
 import { HookServer } from "./hooks.ts";
+import { readKinds, SessionKinds } from "./session-kind.ts";
 import { switchMode } from "./mode-switch.ts";
 import { switchModel } from "./model-switch.ts";
 import { switchEffort } from "./effort-switch.ts";
@@ -222,6 +223,7 @@ async function sendSnapshot(): Promise<void> {
   }
 }
 
+const sessionKinds = new SessionKinds(() => readKinds(path.join(os.homedir(), ".claude", "sessions")));
 const hooks = new HookServer(
   {
     event: (raw) => {
@@ -251,7 +253,7 @@ const hooks = new HookServer(
     },
     permClosed: (reqId, reason) => void send({ t: "perm.closed", reqId, reason }),
   },
-  { holdMs: cfg.holdSeconds * 1000 },
+  { holdMs: cfg.holdSeconds * 1000, background: (id) => sessionKinds.isBackground(id) },
 );
 
 const link: CoreLink = new CoreLink({

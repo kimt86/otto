@@ -135,10 +135,13 @@ export class HookServer {
   private readonly holdMs: number;
   private readonly held = new Map<string, Held>();
   private server: Server | undefined;
+  /** 백그라운드 세션(데몬이 띄움)인가 — 그 hook 의 칸은 남의 칸이다(session-kind.ts) */
+  private readonly background: (sessionId: string) => boolean;
 
-  constructor(sink: HookSink, opts: { holdMs: number }) {
+  constructor(sink: HookSink, opts: { holdMs: number; background?: (sessionId: string) => boolean }) {
     this.sink = sink;
     this.holdMs = opts.holdMs;
+    this.background = opts.background ?? (() => false);
   }
 
   listen(port: number, host = "127.0.0.1"): Promise<number> {
@@ -216,7 +219,10 @@ export class HookServer {
       return;
     }
     const paneHeader = req.headers["x-herdr-pane"];
-    const pane = paneFrom(Array.isArray(paneHeader) ? paneHeader[0] : paneHeader);
+    const headerPane = paneFrom(Array.isArray(paneHeader) ? paneHeader[0] : paneHeader);
+    // 백그라운드 세션은 데몬을 띄운 터미널의 칸을 물려받아 싣는다 → herdr 밖 세션으로 본다
+    const bg = this.background(typeof body.session_id === "string" ? body.session_id : "");
+    const pane = bg ? null : headerPane;
 
     if (body.hook_event_name === "PermissionRequest") {
       this.holdPermission(body, pane, res);
@@ -233,7 +239,7 @@ export class HookServer {
     }
     if (TURN_OVER.has(hookName)) for (const [id, h] of this.held) if (h.sessionId === sessionId) this.closeByTerminal(id);
     const ev = toHookEvent(body, pane);
-    if (ev) this.sink.event(ev);
+    if (ev) this.sink.event(bg ? { ...ev, bgSession: true } : ev);
     res.writeHead(200).end();
   }
 
