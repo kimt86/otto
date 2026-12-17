@@ -51,6 +51,16 @@
 - 입금은 후보함(남이 보낸 돈인지 내 통장끼리 옮긴 것인지 모름). 출금 받는 곳이 카드 대금·적금·예금·증권이면 이체(합에서 빠짐), 사람·가게로 간 출금은 지출(H4-2 와 같음).
 - 저녁 정리 한 줄 「오늘 알림으로 넣은 지출 N건(합)」.
 
+## 알림 읽기 바탕(O-65 P0, 12-17)
+- 코드: `apps/core/src/phone-notify/read-rules.ts`(규칙·방 가르기), `read-model.ts`(light 모델 묶음), `reads.ts`(저장·묶음·따라잡기·방 학습), 모듈 `modules/notify-reads.ts`. 시험 `phone-notify/read-rules.test.ts`·`reads.test.ts`·`modules/notify-reads.test.ts`(지어낸 값).
+- 표(DB v48): `notify_rooms`(대화 상대 — 앱 + 방, 받은 수·후보 넣음/버림·끔·같은 이름 목소리 제안), `notify_reads`(알림 하나 = 한 줄 — 종류·보낸 이·나에게 묻나·기한·금액·한 줄 요약·by rule/model/pending). 원문이 지워지면 읽은 것도 함께.
+- 차례: 가계부 읽기가 result 를 적으면(버스 `notify_ledger.handled`) 읽는다. 결제(`ledger:*`·`candidate:*`·`undone:*`·`ignored:mail-no-amount`)는 그 결과를 그대로 pay 로 — 다시 가르지 않는다.
+- 종류: pay · request(나에게 온 부탁) · meeting(약속 말) · chat · notice · ad · security · expiry(구독·만료) · other.
+- 방: 카카오톡 = 부제(단톡방) 또는 제목(1:1·알림톡), Gmail 의 Google Chat = 제목 「보낸 이 • 공간 • 방」·「보낸 이 • 채팅」, 메일 = 보낸 이(제목이 비면 앱 하나), 문자 = 보낸 번호·이름, 카드·은행 앱 = 앱 하나.
+- 규칙이 먼저: 보안·광고·개인정보 안내·회사 알림·짧은 맞장구·방 놀이 줄은 규칙으로 끝(모델 안 감). 사람이 보낸 대화·메일만 두뇌가 있으면 같은 방 5분 묶음(20건까지)으로 light 모델 한 번. 기다리는 동안 by = pending(규칙 값 미리), 모델 실패·두뇌 없음·꺼진 방 → 규칙 값 그대로.
+- 끝나면 버스 `notify_read.done` {id, kind, roomId, quiet}. 켤 때 45초 뒤 따라잡기(결과가 있고 읽은 것이 없는 알림 + pending). 두 번 돌려도 같다.
+- 방 중요도: 끔 → muted, 넣은 후보 ≥ 버린 후보×2(하나 이상) → high, 버린 후보 3 이상이고 넣은 것의 두 배 넘음 → low, 200건 넘게 왔는데 넣은 것 0 → low, 그 밖 normal.
+
 ## 다음
 - N9 화면(설정 최근 알림의 처리 결과·가계부 줄 출처), 해외 결제 꼴·다른 앱 꼴은 실제 알림이 오면 아는 꼴에 더한다.
 

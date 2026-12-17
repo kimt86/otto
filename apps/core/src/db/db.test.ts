@@ -333,3 +333,24 @@ describe("v47: 「지금 상황」 쌓기·하루 흐름 표(O-66)", () => {
     expect((db.prepare("SELECT count(*) AS n FROM situation_lines").get() as { n: number }).n).toBe(0);
   });
 });
+
+describe("v48: iPhone 알림 읽기 바탕(O-65 P0)", () => {
+  it("v47 에서 올리면 방·읽은 것 표가 생기고, 원문을 지우면 읽은 것도 지워지며, 되돌리기 SQL 로 걷힌다", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    migrateTo(db, 47);
+    migrateTo(db, 48);
+    expect(version(db)).toBe(48);
+    db.prepare("INSERT INTO phone_notifications (id, app, title, subtitle, body, received_at, source, hash, created_at) VALUES (1, '가짜톡', '홍길동', '가짜방', '내일 7시 어때?', 't', 's', 'h1', 't')").run();
+    db.prepare("INSERT INTO notify_rooms (id, app, room_key, name, is_group, last_at, created_at) VALUES (1, '가짜톡', '가짜방', '가짜방', 1, 't', 't')").run();
+    db.prepare("INSERT INTO notify_reads (notification_id, room_id, sender, kind, by, received_at, created_at, updated_at) VALUES (1, 1, '홍길동', 'meeting', 'rule', 't', 't', 't')").run();
+    expect(() => db.prepare("INSERT INTO notify_reads (notification_id, kind, by, received_at, created_at, updated_at) VALUES (1, 'nope', 'rule', 't', 't', 't')").run()).toThrow();
+    db.prepare("DELETE FROM phone_notifications WHERE id = 1").run();
+    expect((db.prepare("SELECT count(*) AS n FROM notify_reads").get() as { n: number }).n).toBe(0);
+    expect((db.prepare("SELECT count(*) AS n FROM notify_rooms").get() as { n: number }).n).toBe(1);
+    db.exec("DROP TABLE notify_reads; DROP TABLE notify_rooms; PRAGMA user_version = 47;");
+    expect(version(db)).toBe(47);
+    migrateTo(db, 48);
+    expect(version(db)).toBe(48);
+  });
+});

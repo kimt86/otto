@@ -1534,6 +1534,51 @@ export const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL
   );
   `,
+  // 48 — iPhone 알림 읽기 바탕(O-65 P0, phone-notify/reads.ts).
+  //   notify_rooms: 「대화 상대」(앱 + 방 — 카카오톡 단톡방은 부제, 1:1·메일은 보낸 이, 카드·은행 앱은 앱 하나). 받은 수·후보 넣음/버림 수·끔 → 중요도.
+  //     voice_id = 들은 것의 사람(O-63 voices)과 이름이 같으면 그 번호(제안만 — 합치지 않는다). 방 줄은 지우지 않는다(끔·학습이 남게).
+  //   notify_reads: 알림 하나를 한 번 읽은 것(종류·보낸 이·나에게 묻나·기한·금액·한 줄 요약). by = rule | model | pending(모델 차례 기다림).
+  //     원문(phone_notifications)이 30일 뒤 지워지면 함께 지워진다(CASCADE). candidate_id = 이 알림으로 만든·이은 후보, closed_at = 「확인」으로 닫은 물음,
+  //     reminded_at = 다시 알림(E)을 보낸 때.
+  // 되돌리기: DROP TABLE notify_reads; DROP TABLE notify_rooms; PRAGMA user_version = 47; (옛 core 는 이 표를 모른 채 돈다 — 가계부는 그대로)
+  `
+  CREATE TABLE notify_rooms (
+    id         INTEGER PRIMARY KEY,
+    app        TEXT NOT NULL,
+    room_key   TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    is_group   INTEGER NOT NULL DEFAULT 0,
+    muted      INTEGER NOT NULL DEFAULT 0,
+    received   INTEGER NOT NULL DEFAULT 0,
+    accepted   INTEGER NOT NULL DEFAULT 0,
+    dropped    INTEGER NOT NULL DEFAULT 0,
+    voice_id   INTEGER,
+    last_at    TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (app, room_key)
+  );
+  CREATE TABLE notify_reads (
+    notification_id INTEGER PRIMARY KEY REFERENCES phone_notifications(id) ON DELETE CASCADE,
+    room_id      INTEGER REFERENCES notify_rooms(id) ON DELETE SET NULL,
+    sender       TEXT NOT NULL DEFAULT '',
+    kind         TEXT NOT NULL CHECK (kind IN ('pay', 'request', 'meeting', 'chat', 'notice', 'ad', 'security', 'expiry', 'other')),
+    asks_me      INTEGER NOT NULL DEFAULT 0,
+    due_date     TEXT,
+    due_time     TEXT,
+    amount       INTEGER,
+    summary      TEXT NOT NULL DEFAULT '',
+    by           TEXT NOT NULL CHECK (by IN ('rule', 'model', 'pending')),
+    candidate_id INTEGER,
+    closed_at    TEXT,
+    reminded_at  TEXT,
+    received_at  TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE INDEX notify_reads_at ON notify_reads(received_at);
+  CREATE INDEX notify_reads_room ON notify_reads(room_id, received_at);
+  CREATE INDEX notify_reads_pending ON notify_reads(by) WHERE by = 'pending';
+  `,
 ];
 
 /**

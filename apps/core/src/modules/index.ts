@@ -40,6 +40,7 @@ import { voiceModule } from "./voice.ts";
 import { workoutModule } from "./workout.ts";
 import { phoneNotifyModule } from "./phone-notify.ts";
 import { notifyLedgerModule } from "./notify-ledger.ts";
+import { notifyReadsModule } from "./notify-reads.ts";
 import { shareModule } from "./share.ts";
 
 export const MODULES: OttoModule[] = [
@@ -81,6 +82,8 @@ export const MODULES: OttoModule[] = [
   phoneNotifyModule,
   // iPhone 알림 → 가계부(O-57 N6~N8) — records·phone-notify·candidates 뒤
   notifyLedgerModule,
+  // iPhone 알림 읽기 바탕(O-65 P0) — 가계부 결과를 읽은 뒤 종류·방·기한. phone-notify·notify-ledger·candidates 뒤
+  notifyReadsModule,
   // 폰 공유(O-60) — /ingest/share(phone-notify 토큰)·비서 도구 reach. agent·phone-notify 뒤
   shareModule,
   customAppsModule,
