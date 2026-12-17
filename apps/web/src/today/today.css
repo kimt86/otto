@@ -1156,3 +1156,21 @@ button.today-add:hover {
 .today-lead__gaps .d-slot:first-child {
   border-top: 1px solid var(--rule);
 }
+
+/* 놓친 알림(O-65 D) */
+.today-missed__room {
+  font-weight: 600;
+}
+.today-missed__lines {
+  margin: var(--s-1) 0 0 !important;
+  padding-left: var(--s-4) !important;
+}
+.today-missed__lines li {
+  padding: 2px 0;
+}
+.today-missed__q {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}

@@ -138,4 +138,34 @@ describe("알림 읽기", () => {
     expect(svc.get(a)).toBeNull();
     expect(svc.rooms()).toHaveLength(1);
   });
+
+  it("놓친 것(D): 방별(중요도 높은 방 먼저, 1:1 먼저), 앞 셋 방은 셋까지 펼침, 꺼진 방·결제·광고 빼고, 물음은 「확인」으로 닫힌다", () => {
+    const svc = svcOf();
+    const at = (m: number) => new Date(now + m * 60_000).toISOString();
+    for (let i = 0; i < 4; i++) put({ title: `가${i}`, subtitle: "가짜 단톡", body: `이야기 ${i}번 길게 이어지는 말입니다`, at: at(i) });
+    const q = put({ title: "김가짜", body: "그 책 다 읽었어?", at: at(5) });
+    put({ title: "박가짜", body: "오늘 날씨 좋다 산책 갈 만하네", at: at(6) });
+    const off = put({ title: "꺼짐", subtitle: "꺼진 단톡", body: "아무 말이나 길게 해 봅니다", at: at(7) });
+    put({ app: "가짜카드", body: "승인 9,000원", result: "ledger:created:1", at: at(8) });
+    put({ app: "메시지", title: "가짜폰", body: "[Web발신] (광고) 특가 무료거부 080", at: at(9) });
+    for (const n of phone.recent(20)) svc.handle(n.id);
+    svc.setMuted(svc.get(off)!.roomId!, true);
+    const m = svc.missed(new Date(now - 1).toISOString(), at(60))!;
+    expect(m.total).toBe(6);
+    expect(m.rooms.map((r) => [r.name, r.count, r.lines.length])).toEqual([
+      ["김가짜", 1, 1],
+      ["박가짜", 1, 1],
+      ["가짜 단톡", 4, 3],
+    ]);
+    expect(m.rooms[2]!.lines[0]).toMatch(/^가\d: 이야기/);
+    expect(m.questions).toEqual([{ id: q, room: "김가짜", sender: "", text: "그 책 다 읽었어?", at: at(5) }]);
+    // 넣은 후보가 있는 방은 중요도 high → 맨 앞
+    svc.linkCandidate(phone.recent(20).find((n) => n.subtitle === "가짜 단톡")!.id, 7);
+    svc.learn(7, "accepted");
+    expect(svc.missed(new Date(now - 1).toISOString(), at(60))!.rooms[0]!.name).toBe("가짜 단톡");
+    svc.close(q);
+    expect(svc.openQuestions(at(60))).toEqual([]);
+    // 조용한 때
+    expect(svc.missed(at(100), at(200))).toBeNull();
+  });
 });

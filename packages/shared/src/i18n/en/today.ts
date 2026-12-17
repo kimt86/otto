@@ -246,4 +246,10 @@ export default {
   foldHead: "{date} · Day closed",
   notRead: "Couldn't read",
   wsUnread: "Couldn't read Workshop news yet",
+  missedHead: { one: "{count} missed notification", other: "{count} missed notifications" },
+  missedCount: "{count}",
+  missedMore: { one: "and {count} more room", other: "and {count} more rooms" },
+  missedQuestions: "Questions waiting for you",
+  missedConfirm: "Done",
+  missedConfirmFailed: "Couldn't close it. Please try again.",
 } satisfies Shape<typeof ko>;

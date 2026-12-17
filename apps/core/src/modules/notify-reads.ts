@@ -2,8 +2,10 @@
 //  - 가계부 읽기가 결과를 적으면(버스 notify_ledger.handled) 그 알림을 읽는다. 가계부 모듈이 없으면 phone_notify.received 에 바로.
 //  - 후보를 넣거나 버리면(candidates.changed) 그 알림의 방 학습(넣음·버림 수).
 //  - 읽기가 끝나면(notify_read.done) 후보함에 할 일 후보(B)를 넣는다(phone-notify/notify-candidates.ts).
+//  - web POST /api/phone-notify/reads/:id/close — 답하지 않은 물음 「확인」(D).
 //  - 켤 때 따라잡기: 가계부 따라잡기(30초) 뒤 45초에 — 결과가 있고 읽은 것이 없는 알림 + 모델을 기다리던 것.
 // phone-notify·notify-ledger·candidates 뒤(modules/index.ts). light 모델은 두뇌가 있을 때만(hasBrain) — 없으면 규칙 읽기만.
+import { Hono } from "hono";
 import { modelFor } from "../agent/models.ts";
 import { agentDirs, childEnv } from "../agent/runtime.ts";
 import { hasBrain } from "../brain/router.ts";
@@ -55,6 +57,20 @@ export const notifyReadsModule: OttoModule = {
         if (typeof d?.id === "number") cands.handle(d.id, { quiet: d.quiet === true });
       } else if (e.type === "candidates.changed" && typeof data?.id === "number" && (data.op === "accepted" || data.op === "dropped")) svc.learn(data.id, data.op);
     });
+  },
+  routes: {
+    web(ctx) {
+      const svc = ctx.services.get("notify_reads")!;
+      const app = new Hono();
+      // 「확인」 — 답하지 않은 물음 닫기(O-65 D). 이미 닫혔으면 409, 없으면 404
+      app.post("/phone-notify/reads/:id/close", (c) => {
+        const id = Number(c.req.param("id"));
+        if (!Number.isInteger(id) || id <= 0 || !svc.get(id)) return c.json({ error: "not_found" }, 404);
+        if (!svc.close(id, "me")) return c.json({ error: "conflict" }, 409);
+        return c.json({ ok: true, questions: svc.openQuestions() });
+      });
+      return app;
+    },
   },
   background(ctx) {
     const svc = ctx.services.get("notify_reads")!;

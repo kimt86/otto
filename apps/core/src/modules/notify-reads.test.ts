@@ -63,4 +63,24 @@ describe("알림 읽기 모듈", () => {
     await until(() => reads.rooms().some((r) => r.level === "high"));
     expect(reads.rooms().find((r) => r.name === "가나")!.level).toBe("high");
   });
+
+  it("D: 정리 재료에 놓친 알림이 실리고, 「확인」으로 물음을 닫는다", async () => {
+    const at = new Date().toISOString();
+    await send(core, token, [
+      { app: "카카오톡", title: "김가짜", body: "그 책 다 읽었어?", at },
+      { app: "카카오톡", title: "홍길동", subtitle: "가짜 동호회", body: "오늘 모임 사진 올렸어요 보세요", at },
+    ]);
+    const reads = core.ctx.services.get("notify_reads")!;
+    await until(() => reads.counts().unread === 0);
+    const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+    const m = await core.ctx.services.get("briefings")!.material("evening", day);
+    // 저녁 재료는 오늘 브리핑 시각 뒤부터 — 시험이 도는 때에 따라 방 줄이 빌 수 있어 물음만 늘 본다
+    expect(m.missed?.questions.map((q) => q.text)).toEqual(["그 책 다 읽었어?"]);
+    const q = m.missed!.questions[0]!.id;
+    const r = await core.web.request(`/api/phone-notify/reads/${q}/close`, { method: "POST" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, questions: [] });
+    expect((await core.web.request(`/api/phone-notify/reads/${q}/close`, { method: "POST" })).status).toBe(409);
+    expect((await core.web.request(`/api/phone-notify/reads/99999/close`, { method: "POST" })).status).toBe(404);
+  });
 });

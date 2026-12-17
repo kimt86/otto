@@ -29,6 +29,7 @@ export function createTodayModule(o: { timeoutMs?: number } = {}): OttoModule {
         todos: () => services.get("todos"),
         candidates: () => services.get("candidates"),
         gaps: (day) => services.get("records")?.gaps(day) ?? [],
+        questions: () => services.get("notify_reads")?.openQuestions() ?? [],
         projects: () => services.get("projects"),
         notes: (id) => services.get("meetings")?.projectNotes(id) ?? [],
         asideRunning: () => services.get("aside")?.runningByProject() ?? new Map<string, number>(),

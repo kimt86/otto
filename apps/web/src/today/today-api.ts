@@ -38,6 +38,13 @@ export interface TodayStrip {
   candidates: { count: number; items: { id: number; kind: string; text: string }[] };
   gaps: { app: string; label: string }[];
   review: { week: boolean; month: boolean } | null;
+  /** 놓친 iPhone 알림(O-65 D) — 없으면 null(옛 core 는 칸이 없음) */
+  missed?: {
+    total: number;
+    rooms: { roomId: number; name: string; app: string; isGroup: boolean; level: "muted" | "high" | "normal" | "low"; count: number; lines: string[] }[];
+    more: number;
+    questions: { id: number; room: string; sender: string; text: string; at: string }[];
+  } | null;
 }
 
 export type Level = "year" | "month" | "week";
@@ -146,6 +153,8 @@ export const todayApi = {
       `/api/briefings/${briefingId}/suggestions/${encodeURIComponent(key)}/accept`,
       { method: "POST" },
     ),
+  /** 답하지 않은 물음 「확인」(O-65 D) */
+  closeQuestion: (id: number) => call<{ ok: boolean }>(`/api/phone-notify/reads/${id}/close`, { method: "POST" }),
   bulkCandidates: (ids: number[], action: "accept" | "drop") => call<BulkResult>("/api/candidates/bulk", { method: "POST", body: JSON.stringify({ ids, action }) }),
 };
 

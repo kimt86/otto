@@ -13,6 +13,7 @@ import type { OttoModule } from "../core.ts";
 import type { CalItem } from "../calendar-pick.ts";
 import { byStart, recordCalItems, recordEventRows, type RecordCalItem } from "../records/calendar-items.ts";
 import { BriefingService, type EventLine } from "../rhythm/briefing.ts";
+import { addDays, readRhythm, rhythmAt } from "../notify/policy.ts";
 import { CoachTurnWriter } from "../rhythm/coach-writer.ts";
 import { hasBrain } from "../brain/router.ts";
 import { t as tr } from "../i18n.ts";
@@ -108,6 +109,15 @@ export function createBriefingsModule(): OttoModule {
         gaps: (day) => services.get("records")?.gaps(day) ?? [],
         // 오늘 iPhone 알림으로 넣은 지출(O-57 N8) — notify-ledger 모듈이 있으면
         notifySpend: (day) => services.get("notify_ledger")?.spentOn(day) ?? null,
+        // 놓친 iPhone 알림(O-65 D) — 아침은 어제 정리 시각 뒤, 저녁은 오늘 브리핑 시각 뒤부터 지금까지(notify-reads 모듈이 있으면)
+        missed: (kind, day) => {
+          const reads = services.get("notify_reads");
+          if (!reads) return null;
+          const s = readRhythm(repo);
+          const from = kind === "morning" ? (rhythmAt("wrap", addDays(day, -1), s) ?? zonedMs(day)) : (rhythmAt("briefing", day, s) ?? zonedMs(day));
+          const to = Math.min(ctx.now(), zonedMs(addDays(day, 1)));
+          return to > from ? reads.missed(new Date(from).toISOString(), new Date(to).toISOString()) : null;
+        },
         deferred: (day) => ctx.notify.deferredFor(day),
         // 돌아보기 자리(U32) — reviews 모듈이 뒤에 붙으므로 부를 때 찾는다
         review: (day, which) => services.get("reviews")?.slotFor(day, which) ?? null,

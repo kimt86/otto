@@ -268,4 +268,8 @@ export default {
   dailyLeadMore: "{text} (질문 {count}개)",
   // iPhone 알림 → 후보(O-65 B·C)
   notifyTodoText: "{text} ({who})",
+  // 브리핑·정리의 놓친 알림(O-65 D)
+  missedHead: "놓친 알림 {count}건 — {list}.",
+  missedMore: " 외 {count}곳",
+  missedQuestions: "답 기다리는 물음 {count}개 — {list}.",
 } as const;

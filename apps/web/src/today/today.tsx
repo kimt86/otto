@@ -15,6 +15,7 @@ import { HEARD_PICKS_HASH } from "../nav.ts";
 import { liveRefresh, TODAY_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { fillLine, showDeskReceipt, type DeskReceiptOpen } from "../shell/line-events.ts";
 import { DailyCard } from "./daily-card.tsx";
+import { MissedNotify } from "./missed-notify.tsx";
 import { monthDay } from "./dates.ts";
 import { FoldedDay, foldDay, useDayFold } from "./day-fold.tsx";
 import { DayLine, emptyDayUi, type DayActions, type DayUi } from "./day-line.tsx";
@@ -448,6 +449,7 @@ function MorningLead({ s, time, act }: { s: TodayStrip; time: string | null; act
           />
         </div>
       )}
+      {s.missed && <MissedNotify m={s.missed} />}
     </section>
   );
 }
@@ -537,6 +539,7 @@ function EveningLead({ s, view, time, act, onClose }: { s: TodayStrip; view: Tod
           )}
         </div>
       )}
+      {s.missed && <MissedNotify m={s.missed} />}
       {s.gaps.length > 0 && (
         <div className="today-lead__gaps" data-group="gaps">
           {s.gaps.map((g) => (

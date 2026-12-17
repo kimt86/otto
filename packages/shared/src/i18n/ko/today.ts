@@ -257,4 +257,11 @@ export default {
   foldHead: "{date} · 닫은 하루",
   notRead: "못 읽음",
   wsUnread: "작업실 소식을 아직 못 읽었어요",
+  // 놓친 알림(O-65 D)
+  missedHead: "놓친 알림 {count}건",
+  missedCount: "{count}건",
+  missedMore: "외 {count}곳",
+  missedQuestions: "답 기다리는 물음",
+  missedConfirm: "확인",
+  missedConfirmFailed: "닫지 못했어요. 다시 눌러 주세요.",
 } as const;

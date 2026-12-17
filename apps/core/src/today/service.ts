@@ -20,6 +20,7 @@ import type { Briefing, BriefingKind, DoneLine, EveningMaterial, Suggestion } fr
 import { recordCalItems, type RecordCalItem, type RecordEventRow } from "../records/calendar-items.ts";
 import type { Todo } from "../todos/store.ts";
 import { Slot } from "./slot.ts";
+import type { MissedQuestion, MissedRoom } from "../phone-notify/reads.ts";
 import { t as tr } from "../i18n.ts";
 import { zonedMs } from "@otto/shared/tz";
 
@@ -48,6 +49,8 @@ export interface TodayStrip {
   gaps: { app: string; label: string }[];
   /** 저녁: 돌아보기 자리(일요일 week · 말일 month). 아니면 null */
   review: { week: boolean; month: boolean } | null;
+  /** 놓친 iPhone 알림(O-65 D): 방 줄은 브리핑 재료 그대로, 물음은 부를 때마다 새로(「확인」으로 닫은 것은 빠짐). 없으면 null */
+  missed: { total: number; rooms: MissedRoom[]; more: number; questions: MissedQuestion[] } | null;
 }
 
 export interface LadderGoal {
@@ -177,6 +180,8 @@ export interface TodayDeps {
   todos: () => { listToday(o?: { date?: string }): Todo[] } | undefined;
   candidates: () => { pendingCount(): number; list(o?: { status?: "pending"; limit?: number }): { id: number; kind: string; text: string }[] } | undefined;
   gaps?: ((day: string) => { app: string; label: string }[]) | undefined;
+  /** 답하지 않은 물음(O-65 D) — 띠를 부를 때마다 새로 */
+  questions?: (() => MissedQuestion[]) | undefined;
   projects: () => { list(): Promise<ProjectBoard> } | undefined;
   /** 프로젝트 회의록(MeetingWatcher.projectNotes) */
   notes?: ((projectId: string) => { live: boolean; pending: number }[]) | undefined;
@@ -388,7 +393,16 @@ export class TodayService {
       candidates: { count: 0, items: [] },
       gaps: [],
       review: null,
+      missed: null,
     };
+    const missed = b.material.missed;
+    let questions = missed?.questions ?? [];
+    try {
+      if (this.d.questions) questions = this.d.questions();
+    } catch {
+      /* 받아 둔 값 */
+    }
+    if (missed || questions.length) out.missed = { total: missed?.total ?? 0, rooms: missed?.rooms ?? [], more: missed?.more ?? 0, questions };
     if (b.material.kind !== "evening") return out;
     const m: EveningMaterial = b.material;
     out.reached = m.reached;

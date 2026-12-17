@@ -129,6 +129,46 @@ const readView = (r: ReadRow): NotifyRead => ({
   receivedAt: r.received_at,
 });
 
+/** 놓친 것 요약(D)의 방 한 줄 */
+export interface MissedRoom {
+  roomId: number;
+  name: string;
+  app: string;
+  isGroup: boolean;
+  level: RoomLevel;
+  count: number;
+  /** 요약 줄 — 중요도 높은 앞 셋 방은 셋까지 펼침, 나머지는 마지막 한 줄 */
+  lines: string[];
+}
+
+/** 답하지 않은 물음(D) — 답했는지는 모른다(내가 보낸 말은 알림이 안 옴). 「확인」으로 닫는다 */
+export interface MissedQuestion {
+  id: number;
+  room: string;
+  sender: string;
+  text: string;
+  at: string;
+}
+
+export interface MissedNotify {
+  /** 세는 종류(대화·부탁·약속·공지·만료)의 알림 수 — 꺼진 방·결제·광고·보안 빼고 */
+  total: number;
+  rooms: MissedRoom[];
+  /** 목록에 못 넣은 방 수 */
+  more: number;
+  questions: MissedQuestion[];
+}
+
+/** 요약에 세는 종류 */
+export const MISSED_KINDS: readonly ReadKind[] = ["chat", "request", "meeting", "notice", "expiry"];
+/** 요약에 펼치는 방 수 · 펼친 방의 줄 수 · 목록 방 수 · 물음 수 · 물음을 들고 있는 날 수 */
+export const MISSED_OPEN = 3;
+export const MISSED_LINES = 3;
+export const MISSED_ROOMS = 8;
+export const MISSED_QUESTIONS = 5;
+export const QUESTION_DAYS = 3;
+const LEVEL_RANK: Record<RoomLevel, number> = { high: 0, normal: 1, low: 2, muted: 3 };
+
 export interface NotifyReadDeps {
   repo: Repo;
   phone: PhoneNotifyStore;
@@ -250,6 +290,50 @@ export class NotifyReadService {
     }
     out.unread = (this.db.prepare("SELECT COUNT(*) AS n FROM phone_notifications p WHERE NOT EXISTS (SELECT 1 FROM notify_reads r WHERE r.notification_id = p.id)").get() as { n: number }).n;
     return out;
+  }
+
+  /**
+   * 놓친 것(D): 받은 때 [from, to) 의 읽은 것을 방별로(중요도 높은 방 먼저, 같으면 1:1 먼저, 그다음 많이 온 방).
+   * 답하지 않은 물음은 to 앞 QUESTION_DAYS 날 안에서 나에게 묻고 닫지 않았고 후보로 옮기지 않은 것. 둘 다 없으면 null(조용한 날).
+   */
+  missed(from: string, to: string): MissedNotify | null {
+    const rooms = new Map(this.rooms().map((r) => [r.id, r]));
+    const groups = new Map<number, NotifyRead[]>();
+    let total = 0;
+    for (const r of this.between(from, to)) {
+      if (!MISSED_KINDS.includes(r.kind) || r.roomId === null) continue;
+      const room = rooms.get(r.roomId);
+      if (!room || room.muted) continue;
+      total++;
+      const list = groups.get(r.roomId) ?? [];
+      list.push(r);
+      groups.set(r.roomId, list);
+    }
+    const ordered = [...groups.entries()]
+      .map(([id, list]) => ({ room: rooms.get(id)!, list }))
+      .sort((a, b) => LEVEL_RANK[a.room.level] - LEVEL_RANK[b.room.level] || Number(!a.list.some((r) => r.asksMe)) - Number(!b.list.some((r) => r.asksMe)) || Number(a.room.isGroup) - Number(b.room.isGroup) || b.list.length - a.list.length || b.room.lastAt.localeCompare(a.room.lastAt));
+    const outRooms: MissedRoom[] = ordered.slice(0, MISSED_ROOMS).map(({ room, list }, i) => {
+      const weight = (r: NotifyRead) => (r.asksMe ? 0 : r.kind === "request" || r.kind === "meeting" || r.kind === "expiry" ? 1 : 2);
+      const pick = i < MISSED_OPEN ? [...list].sort((a, b) => weight(a) - weight(b) || b.receivedAt.localeCompare(a.receivedAt)).slice(0, MISSED_LINES) : list.slice(-1);
+      const line = (r: NotifyRead) => (room.isGroup && r.sender ? `${r.sender}: ${r.summary}` : r.summary);
+      return { roomId: room.id, name: room.name, app: room.app, isGroup: room.isGroup, level: room.level, count: list.length, lines: pick.map(line).filter(Boolean) };
+    });
+    const questions = this.openQuestions(to);
+    if (!total && !questions.length) return null;
+    return { total, rooms: outRooms, more: Math.max(0, ordered.length - MISSED_ROOMS), questions };
+  }
+
+  /** 답하지 않은 물음: to 앞 QUESTION_DAYS 날 안, 나에게 묻고, 닫지 않았고, 후보로 옮기지 않았고, 꺼진 방이 아님(새것 먼저) */
+  openQuestions(to: string = new Date(this.now()).toISOString()): MissedQuestion[] {
+    const from = new Date(Date.parse(to) - QUESTION_DAYS * 86_400_000).toISOString();
+    const rows = this.db
+      .prepare(
+        `SELECT r.*, m.name AS room_name, m.is_group AS room_group FROM notify_reads r JOIN notify_rooms m ON m.id = r.room_id
+         WHERE r.asks_me = 1 AND r.kind IN ('chat', 'request', 'meeting') AND r.closed_at IS NULL AND r.candidate_id IS NULL AND r.by <> 'pending'
+           AND m.muted = 0 AND r.received_at >= ? AND r.received_at < ? ORDER BY r.received_at DESC LIMIT ?`,
+      )
+      .all(from, to, MISSED_QUESTIONS) as unknown as (ReadRow & { room_name: string; room_group: number })[];
+    return rows.map((r) => ({ id: r.notification_id, room: r.room_name, sender: r.room_group ? r.sender : "", text: r.summary, at: r.received_at }));
   }
 
   linkCandidate(id: number, candidateId: number): void {
