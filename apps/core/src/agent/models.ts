@@ -29,6 +29,8 @@ export const TASK_TIERS = {
   diary: "heavy",
   /** 기록 주·달·해 요약(O-64 — 큰 일 고르기·한두 문장, 구간마다 받아 둠) */
   period: "chat",
+  /** 하루 흐름(O-66 — 그날 「지금 상황」 줄을 밤에 한 장으로, 하루 한 번) */
+  situationDay: "light",
   /** 음성 조작 말 풀기(O-37 V3 — 규칙이 못 읽은 말 한 마디 → 화면 조작 하나, 말할 때마다라 빨라야 함) */
   voice: "light",
 } as const satisfies Record<string, ModelTier>;

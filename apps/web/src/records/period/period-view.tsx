@@ -3,6 +3,7 @@
 //   요약(PeriodSummary): 주·달·해 — OTTO 가 쓴 것이면 Lead(인주 점) 머리 문장 + 큰 일 줄(여백 날짜 · 한 줄), 규칙 목록이면 점 없이 같은 꼴.
 //     줄을 누르면 그날(해는 그날) 지면으로. 뒤에서 쓰는 중이면 OTTO 점이 생각 중 + caption.
 //   주의 날 줄(WeekDays) · 해의 달 줄(YearMonths): 여백 날짜 · 큰 일 둘 · 오른쪽 수. 누르면 그날·그 달.
+//   하루 흐름(SituationDay, O-66): 하루 지면 맨 위 — 눈썹 「하루 흐름」 + 머리 문장 + 시간 순 줄(안경 「지금 상황」을 밤 12시에 정리한 것).
 //   하루의 들은 대화·끝낸 할 일 줄(ExtraRow): 장부 줄과 같은 틀(시각 · 점 · 눈썹 낱말 + 내용 + caption). 들은 대화는 그 대화 지면으로.
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import { GrainDot, Lead, WordLink } from "../../design/index.ts";
@@ -237,6 +238,31 @@ export function YearMonths({ year, days, today, onPickMonth }: { year: string; d
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/** 하루 흐름(O-66) — 그날 「지금 상황」 줄을 밤에 정리한 한 장 */
+export function SituationDay({ item }: { item: PeriodItem }) {
+  const t = useT();
+  const lines = (item.detail ?? "")
+    .split("\n")
+    .map((l) => l.replace(/^\s*[-*]\s*/, "").trim())
+    .filter(Boolean);
+  return (
+    <section className="period-sit" aria-label={t("records.periodSituation")} data-part="situation-day">
+      <p className="t-label period-sit__eyebrow">{t("records.periodSituation")}</p>
+      <p className="t-lead period-sit__head">{item.title}</p>
+      {lines.length > 0 && (
+        <ul className="period-sit__lines">
+          {lines.map((l, i) => (
+            <li key={i} className="t-body period-sit__line">
+              {l}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="t-caption period-sit__note">{t("records.periodSituationNote")}</p>
     </section>
   );
 }

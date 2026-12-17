@@ -10,7 +10,7 @@ export type PeriodKind = "day" | "week" | "month" | "year";
 export interface PeriodItem {
   date: string;
   time: string | null;
-  source: "record" | "custom" | "heard" | "todo" | "photo";
+  source: "record" | "custom" | "heard" | "todo" | "photo" | "situation";
   app: string;
   kind: string;
   title: string;
@@ -59,6 +59,10 @@ export type PeriodApi = typeof periodApi;
 
 /** 하루 지면에서 렌즈 줄이 아닌 core 줄 — 들은 대화·끝낸 할 일·일정(캘린더는 렌즈가 아니라 달 한 장에만 있었다) */
 export const isDayExtra = (x: PeriodItem) => x.source === "heard" || x.source === "todo" || (x.source === "record" && x.app === "calendar");
+
+/** 하루 흐름(O-66 — 안경 「지금 상황」 줄을 밤에 정리한 한 장, title = 머리 문장 · detail = 시간 순 줄) */
+export const daySituation = (v: PeriodView | null, day: string): PeriodItem | null =>
+  v?.kind === "day" && v.key === day ? (v.items.find((x) => x.source === "situation") ?? null) : null;
 
 /** 들은 대화 줄이 가는 곳(core ref talk:<번호>) */
 export const talkHref = (ref: string): string | null => (ref.startsWith("talk:") ? `#/heard/talks/${enc(ref.slice(5))}` : null);

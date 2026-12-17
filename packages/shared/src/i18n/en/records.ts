@@ -558,6 +558,8 @@ export default {
   periodMonths: "Month by month",
   periodQuietDay: "Nothing recorded",
   periodQuietDayLong: "Nothing was recorded on this day.",
+  periodSituation: "Day flow",
+  periodSituationNote: "Put together at midnight from the glasses' \"now\" line, written every 2 minutes.",
   periodSeeWeek: "See the week",
   periodSeeMonth: "See the month",
   periodSeeFlow: "See as a stream",

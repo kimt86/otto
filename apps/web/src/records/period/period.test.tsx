@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { Entry } from "../lens-types.ts";
 import { dayThings } from "../book/book-data.ts";
 import { actionCount, isMeetingSpec, MeetingRecord, parseActions, toggleAction } from "../lenses/custom/meeting.tsx";
-import { talkHref, type PeriodItem, type PeriodView } from "./period-api.ts";
-import { ExtraRow, factLine, PeriodSummary, weekTitle, WeekDays, YearMonths } from "./period-view.tsx";
+import { daySituation, isDayExtra, talkHref, type PeriodItem, type PeriodView } from "./period-api.ts";
+import { ExtraRow, factLine, PeriodSummary, SituationDay, weekTitle, WeekDays, YearMonths } from "./period-view.tsx";
 import { t } from "../../i18n.ts";
 
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -69,6 +69,18 @@ describe("구간 조각", () => {
     expect(h).toContain('href="#/heard/talks/41"');
     expect(text(h)).toContain("10:00 들은 회의 가짜 기획 회의 40분");
     expect(renderToStaticMarkup(<ExtraRow item={X("todo:1", "15:00", { source: "todo", kind: "끝낸 할 일" })} index={1} />)).not.toContain("href");
+  });
+  it("하루 흐름(O-66): 그날 지면 items 의 source situation 하나 — 눈썹 · 머리 문장 · 시간 순 줄(앞 「- 」는 뗌) · 밤 정리 설명. 장부 줄(isDayExtra)에는 안 섞임", () => {
+    const sit = X("situation:2026-12-08", null, { source: "situation", app: "situation", kind: "하루 흐름", title: "가짜 바닷가에서 보낸 하루.", detail: "- 10:00~12:00 가짜 해변 · 산책\n- 13:00 가짜 식당 · 점심", weight: 2 });
+    const v = view({ kind: "day", key: "2026-12-08", start: "2026-12-08", end: "2026-12-08", items: [X("talk:3", "10:00"), sit], summary: null });
+    expect(daySituation(v, "2026-12-08")).toBe(sit);
+    expect(daySituation(v, "2026-12-09")).toBeNull();
+    expect(daySituation(view(), "2026-12-08")).toBeNull();
+    expect(isDayExtra(sit)).toBe(false);
+    const h = renderToStaticMarkup(<SituationDay item={sit} />);
+    expect(h).toContain('data-part="situation-day"');
+    expect(h.match(/period-sit__line"/g)).toHaveLength(2);
+    expect(text(h)).toBe("하루 흐름 가짜 바닷가에서 보낸 하루. 10:00~12:00 가짜 해변 · 산책 13:00 가짜 식당 · 점심 안경이 2분마다 적은 「지금 상황」을 밤 12시에 정리했어요.");
   });
 });
 

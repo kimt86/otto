@@ -1504,6 +1504,36 @@ export const MIGRATIONS: string[] = [
   DROP TABLE a46;
   DROP TABLE m46;
   `,
+  // 47 — 「지금 상황」 쌓기 + 하루 흐름(O-66, g2/situation-log.ts).
+  //   situation_lines: 안경 맨 아래 「장소 · 하는 일」 한 줄(2분마다)을 받을 때마다. 같은 기기에서 같은 글이 이어지면(30분 안) 새 줄 대신 last_at 만 늘린다.
+  //     place = 줄의 장소 칸(모델이 준 곳 또는 동 이름), area = 마지막 폰 위치의 동 이름, doing = 하는 일 칸, sounds = 최근 3분 소리, event = 지금 일정.
+  //   situation_days: 지난 하루(주인 시간대 날짜)의 줄을 밤 12시 지나 한 장으로 정리한 것. from = otto(모델) | rule(두뇌 없음·모델 실패).
+  //   지우는 일은 없다(원래 줄은 계속 쌓는다).
+  // 되돌리기: DROP TABLE situation_days; DROP TABLE situation_lines; PRAGMA user_version = 46; (옛 core 는 이 표를 모른 채 돈다 — 하루 흐름만 안 보임)
+  `
+  CREATE TABLE situation_lines (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id TEXT NOT NULL,
+    at        TEXT NOT NULL,
+    last_at   TEXT NOT NULL,
+    text      TEXT NOT NULL,
+    place     TEXT,
+    area      TEXT,
+    doing     TEXT,
+    sounds    TEXT,
+    event     TEXT
+  );
+  CREATE INDEX situation_lines_at ON situation_lines(at);
+  CREATE INDEX situation_lines_device ON situation_lines(device_id, id);
+  CREATE TABLE situation_days (
+    date       TEXT PRIMARY KEY,
+    headline   TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    lines      INTEGER NOT NULL,
+    "from"     TEXT NOT NULL CHECK ("from" IN ('otto', 'rule')),
+    created_at TEXT NOT NULL
+  );
+  `,
 ];
 
 /**

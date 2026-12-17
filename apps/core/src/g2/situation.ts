@@ -8,7 +8,8 @@
 //     모델에는 노래 이름을 주지 않고 코드가 붙인다(곡 힌트 카드는 2026-12-17 힌트와 함께 없앰 — 곡 기록은 그대로).
 //   - 10-30 사용자 「10분 전에 음악 듣다 조용한 곳에 왔는데 계속 음악 듣는 중」: EVERY_MS 5분 → 2분, 하는 일은 최근 3분(NOW_SOUND_MS) 소리로 — 10분 소리는 배경.
 //   - 자료가 하나도 없으면(소리·말·위치 모두 없음) 묻지 않는다. 자료가 지난번과 같으면(같은 곳·같은 소리·새 말 없음) 다시 묻지 않는다.
-//   - 받은 줄은 메모리에만(기록 안 함). 다시 붙으면 STALE_MS 안의 것을 바로 보낸다. 플러그인도 받은 지 STALE_MS 지나면 지운다.
+//   - 받은 줄은 기록한다(2026-12-17 사용자 「지금 상황 데이터는 쭉 쌓아뒀다가 매일 자정에 정리해서 기록으로」 — record → g2/situation-log.ts, O-66).
+//     다시 붙으면 STALE_MS 안의 것을 바로 보낸다. 플러그인도 받은 지 STALE_MS 지나면 지운다.
 //   - 모델에 보내는 말은 maskForAi 로 가린다. 좌표는 보내지 않고 장소 이름만.
 
 export const EVERY_MS = 2 * 60_000;
@@ -74,8 +75,19 @@ ${i.talk.length ? i.talk.join("\n") : "(최근 받아쓴 말 없음)"}
 JSON 한 줄로만 답한다: {"place":"…","doing":"…"}`;
 }
 
+/** 줄의 두 칸(쌓기용 — situation-log.ts) */
+export interface SituationParts {
+  place: string | null;
+  doing: string | null;
+}
+
 /** 모델 답 → 한 줄(없으면 null): 「장소 · 하는 일」. 장소를 못 주면 area(동 이름), 지금 나오는 곡을 알면 하는 일 대신 「가수 - 제목」 */
 export function parseSituation(text: string, area: string | null = null, song: string | null = null): string | null {
+  return parseSituationParts(text, area, song).line;
+}
+
+/** parseSituation + 두 칸 */
+export function parseSituationParts(text: string, area: string | null = null, song: string | null = null): SituationParts & { line: string | null } {
   const m = text.match(/\{[\s\S]*\}/);
   let j: Record<string, unknown> = {};
   if (m) {
@@ -91,9 +103,11 @@ export function parseSituation(text: string, area: string | null = null, song: s
     return !t || /^(none|모름|알 수 없음)$/i.test(t) ? "" : t;
   };
   const place = clean(j.place) || (area?.trim() ?? "");
-  const line = [place, song?.trim() || clean(j.doing)].filter(Boolean).join(" · ");
-  if (!line) return null;
-  return line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS - 1)}…` : line;
+  const doing = song?.trim() || clean(j.doing);
+  const line = [place, doing].filter(Boolean).join(" · ");
+  const parts = { place: place || null, doing: doing || null };
+  if (!line) return { ...parts, line: null };
+  return { ...parts, line: line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS - 1)}…` : line };
 }
 
 /** 같은 자료면 다시 묻지 않으려고 — 말은 마지막 문장 번호로만 */
@@ -105,22 +119,36 @@ export interface SituationLine {
   at: number;
 }
 
+/** 쌓을 때 줄과 함께 남기는 둘레(값싼 것만 — 좌표·받아쓴 말은 넣지 않는다) */
+export interface SituationContext extends SituationParts {
+  area: string | null;
+  /** 최근 3분 소리 */
+  sounds: string | null;
+  event: string | null;
+}
+
+type Last = { askedAt: number; key: string; line: SituationLine | null; ctx?: SituationContext };
+
 export class SituationTeller {
   private readonly ask: (system: string, prompt: string) => Promise<string>;
   private readonly input: (deviceId: string) => Promise<SituationInput | null>;
   private readonly send: (deviceId: string, s: SituationLine) => void;
   private readonly now: () => number;
   private readonly log: (m: string) => void;
-  private readonly last = new Map<string, { askedAt: number; key: string; line: SituationLine | null }>();
+  private readonly record: ((deviceId: string, s: SituationLine, ctx: SituationContext) => void) | null;
+  private readonly last = new Map<string, Last>();
   private readonly busy = new Set<string>();
 
   constructor(deps: {
     ask: (system: string, prompt: string) => Promise<string>;
     input: (deviceId: string) => Promise<SituationInput | null>;
     send: (deviceId: string, s: SituationLine) => void;
+    /** 빈 줄이 아닌 줄을 보낼 때마다(같은 줄을 다시 보낼 때도) — 쌓기(situation-log.ts). 실패는 로그만 */
+    record?: (deviceId: string, s: SituationLine, ctx: SituationContext) => void;
     now?: () => number;
     log?: (m: string) => void;
   }) {
+    this.record = deps.record ?? null;
     this.ask = deps.ask;
     this.input = deps.input;
     this.send = deps.send;
@@ -151,7 +179,16 @@ export class SituationTeller {
     ).then(() => {});
   }
 
-  private async once(deviceId: string, prev: { askedAt: number; key: string; line: SituationLine | null } | undefined): Promise<void> {
+  private keep(deviceId: string, line: SituationLine, ctx: SituationContext | undefined): void {
+    if (!this.record || !ctx || !line.text) return;
+    try {
+      this.record(deviceId, line, ctx);
+    } catch (e) {
+      this.log(`지금 상황 쌓기 실패: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  private async once(deviceId: string, prev: Last | undefined): Promise<void> {
     let input: SituationInput | null;
     try {
       input = await this.input(deviceId);
@@ -165,21 +202,26 @@ export class SituationTeller {
     if (prev && prev.key === key) {
       // 자료가 그대로면 묻지 않고 지난 줄을 이어 보낸다(플러그인이 오래됐다고 지우지 않게)
       const line = prev.line ? { text: prev.line.text, at: now } : null;
-      this.last.set(deviceId, { askedAt: now, key, line });
-      if (line) this.send(deviceId, line);
+      this.last.set(deviceId, { askedAt: now, key, line, ...(prev.ctx ? { ctx: prev.ctx } : {}) });
+      if (line) {
+        this.send(deviceId, line);
+        this.keep(deviceId, line, prev.ctx);
+      }
       return;
     }
-    let text: string | null;
+    let parts: SituationParts & { line: string | null };
     try {
-      text = parseSituation(await this.ask(SITUATION_SYSTEM, situationPrompt(input)), input.area, input.song ?? null);
+      parts = parseSituationParts(await this.ask(SITUATION_SYSTEM, situationPrompt(input)), input.area, input.song ?? null);
     } catch (e) {
       this.log(`지금 상황 실패: ${e instanceof Error ? e.message : String(e)}`);
-      this.last.set(deviceId, { askedAt: now, key: prev?.key ?? "", line: prev?.line ?? null });
+      this.last.set(deviceId, { askedAt: now, key: prev?.key ?? "", line: prev?.line ?? null, ...(prev?.ctx ? { ctx: prev.ctx } : {}) });
       return;
     }
-    const line = text ? { text, at: this.now() } : null;
-    this.last.set(deviceId, { askedAt: now, key, line });
+    const line = parts.line ? { text: parts.line, at: this.now() } : null;
+    const ctx: SituationContext = { place: parts.place, doing: parts.doing, area: input.area, sounds: input.nowSounds ?? null, event: input.event };
+    this.last.set(deviceId, { askedAt: now, key, line, ctx });
     // 모르겠다는 답이면 빈 줄을 보내 지난 줄을 지운다
     this.send(deviceId, line ?? { text: "", at: this.now() });
+    if (line) this.keep(deviceId, line, ctx);
   }
 }

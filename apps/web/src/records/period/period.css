@@ -196,3 +196,29 @@
     grid-template-columns: 72px minmax(0, 1fr) auto;
   }
 }
+
+/* 하루 흐름(O-66) — 하루 지면 맨 위 한 장 */
+.period-sit {
+  margin: var(--s-4) 0 var(--s-5);
+}
+.period-sit__eyebrow {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.period-sit__head {
+  margin: 0;
+}
+.period-sit__lines {
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.period-sit__line {
+  margin: 0;
+  padding: 2px 0;
+  color: var(--ink-2);
+}
+.period-sit__note {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-3);
+}

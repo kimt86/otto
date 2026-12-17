@@ -317,3 +317,19 @@ describe("v46: 기록 「회의록」 하나로 합침(O-64)", () => {
     expect(JSON.stringify([apps(db), rows(db, 1), rows(db, 2)])).toBe(before);
   });
 });
+
+describe("v47: 「지금 상황」 쌓기·하루 흐름 표(O-66)", () => {
+  it("v46 에서 올리면 두 표가 생기고, 되돌리기 SQL 로 걷힌다", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateTo(db, 46);
+    migrateTo(db, 47);
+    expect(version(db)).toBe(47);
+    db.prepare("INSERT INTO situation_lines (device_id, at, last_at, text, place) VALUES ('g2-a', '2030-01-01T00:00:00.000Z', '2030-01-01T00:02:00.000Z', '가짜카페 · 이야기 중', '가짜카페')").run();
+    db.prepare(`INSERT INTO situation_days (date, headline, body, lines, "from", created_at) VALUES ('2030-01-01', '가짜 하루.', '- 가짜', 1, 'otto', 'now')`).run();
+    expect(() => db.prepare(`INSERT INTO situation_days (date, headline, body, lines, "from", created_at) VALUES ('2030-01-02', 'x', 'x', 1, 'nope', 'now')`).run()).toThrow();
+    db.exec("DROP TABLE situation_days; DROP TABLE situation_lines; PRAGMA user_version = 46;");
+    expect(version(db)).toBe(46);
+    migrateTo(db, 47);
+    expect((db.prepare("SELECT count(*) AS n FROM situation_lines").get() as { n: number }).n).toBe(0);
+  });
+});

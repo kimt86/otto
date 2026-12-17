@@ -572,6 +572,8 @@ export default {
   periodMonths: "달마다",
   periodQuietDay: "적은 것 없음",
   periodQuietDayLong: "이 날은 적은 것이 없어요.",
+  periodSituation: "하루 흐름",
+  periodSituationNote: "안경이 2분마다 적은 「지금 상황」을 밤 12시에 정리했어요.",
   periodSeeWeek: "이 주 보기",
   periodSeeMonth: "이 달 보기",
   periodSeeFlow: "흐름으로 보기",

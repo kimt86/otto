@@ -13,6 +13,7 @@ import { ccModule } from "./cc.ts";
 import { commandsModule } from "./commands.ts";
 import { customAppsModule } from "./custom-apps.ts";
 import { dailyModule } from "./daily.ts";
+import { situationDaysModule } from "./situation-days.ts";
 import { dispatchModule } from "./dispatch.ts";
 import { draftsModule } from "./drafts.ts";
 import { g2Module } from "./g2.ts";
@@ -108,6 +109,8 @@ export const MODULES: OttoModule[] = [
   reviewsModule,
   // 매일 질문(O-29) — 아침·저녁 질문·밤 일기 초안·알게 된 것. rhythm 스케줄러에 일을 더하고 plan·records·agent(기억)를 부를 때 찾으므로 그 뒤
   dailyModule,
+  // 하루 흐름(O-66) — 「지금 상황」 줄(g2 가 쌓음)을 밤 12시 지나 한 장으로. rhythm 스케줄러에 일을 더하므로 그 뒤
+  situationDaysModule,
   // 프로젝트에 시키기(U42a) — projects·cc·aside 서비스를 잇기만 하므로 그 뒤. 모델은 요청이 올 때만(cc 상황 줄과 같은 light 모델)
   dispatchModule,
   // 「오토야」 말 명령(U29) — 기록 한 줄·프로젝트·할 일·Google 행동 선언(reversible·undo)과 알림 엔진·안경 서비스(HUD 한 줄)를 잇는다.

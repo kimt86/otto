@@ -83,7 +83,7 @@ export function shiftPeriod(p: PeriodRange, n: number): PeriodRange {
   return periodOf("year", `${Number(p.key) + n}`)!;
 }
 
-export type ItemSource = "record" | "custom" | "heard" | "todo" | "photo";
+export type ItemSource = "record" | "custom" | "heard" | "todo" | "photo" | "situation";
 
 /** 그 구간에 있었던 일 하나 */
 export interface PeriodItem {
@@ -272,6 +272,13 @@ export function dbPeriodSource(d: DbSourceDeps): PeriodSource {
         for (const [date, n] of byDay) out.push({ date, time: null, source: "photo", app: "photos", kind: t("coreWork.periodPhotos"), title: t("coreWork.periodPhotoCount", { n }), detail: null, weight: n > 5 ? 4 : 1, ref: `photos:${date}` });
       } catch {
         /* 사진 표가 없는 core */
+      }
+      try {
+        // 하루 흐름(O-66, g2/situation-log.ts) — 그날 「지금 상황」 줄을 밤에 정리한 한 장. 하루 지면 맨 위, 주·달·해 재료엔 한 줄
+        const days = d.db.prepare("SELECT date, headline, body FROM situation_days WHERE date >= ? AND date <= ? ORDER BY date").all(from, to) as { date: string; headline: string; body: string }[];
+        for (const x of days) out.push({ date: x.date, time: null, source: "situation", app: "situation", kind: t("coreWork.periodSituation"), title: x.headline, detail: x.body, weight: 2, ref: `situation:${x.date}` });
+      } catch {
+        /* 하루 흐름 표가 없는 core */
       }
       return sortItems(out.map((x) => ({ ...x, title: redactSecrets(x.title), detail: x.detail ? redactSecrets(x.detail) : null })));
     },

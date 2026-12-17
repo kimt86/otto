@@ -25,6 +25,7 @@ import type { VoiceEmbedder } from "./voiceprint.ts";
 import { VoiceSamples } from "./voices.ts";
 /** 지금 나오는 곡이 바뀌었나 보는 간격(음악이 끝나면 nowPlaying 이 1분 뒤 null — 그 뒤 이만큼 안에 지움) */
 export const SONG_TICK_MS = 5_000;
+import { SituationLog } from "./situation-log.ts";
 import { NOW_SOUND_MS, SituationTeller, WINDOW_MS as SITUATION_WINDOW_MS, type SituationInput } from "./situation.ts";
 import { GROUP_LABEL, groupOf, mergeMinutes, soundRuns, type SoundGroup, type SoundScene } from "./sound.ts";
 import { ACC_MAX_M, distM, KEEP_MS as LOC_KEEP_MS, parseLoc, placeKey, stays, type LocPoint } from "./places.ts";
@@ -346,6 +347,8 @@ export class G2Service {
   private todayTimer: NodeJS.Timeout | undefined;
   /** 지금 상황 한 줄(g2/situation.ts) — 모델이 없거나 꺼 두면 null */
   private readonly situation: SituationTeller | null;
+  /** 지금 상황 줄 쌓기(O-66, g2/situation-log.ts) — 밤 정리는 situation-days 모듈 */
+  readonly situationLog: SituationLog;
   /** 목소리 이름 붙이기 샘플(웹 G2 → 목소리, g2/voices.ts) */
   readonly voices: VoiceSamples;
   /** 목소리 장부·알아보기(O-63, voice-id.ts) — 모델이 없으면 tracker 없이 장부만 */
@@ -475,6 +478,7 @@ export class G2Service {
     this.now = deps.now ?? Date.now;
     this.liveFeed = new LiveFeed({ now: this.now });
     this.loadToday();
+    this.situationLog = new SituationLog(deps.repo.db);
     this.situation =
       deps.ask && deps.situation !== false
         ? new SituationTeller({
@@ -486,6 +490,7 @@ export class G2Service {
               this.liveFeed.emit({ t: "situation", deviceId: d, text: l.text, at: new Date(l.at).toISOString() });
               this.log({ t: "situation", deviceId: d, chars: l.text.length });
             },
+            record: (d, l, ctx) => this.situationLog.record(d, l, ctx),
             now: this.now,
             log: (m) => console.log(`[otto-core] ${m}`),
           })

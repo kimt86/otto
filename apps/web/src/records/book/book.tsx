@@ -35,8 +35,8 @@ import { landPieces } from "./split-land.ts";
 import { ZoomMonth, type CalEvent } from "./zoom-month.tsx";
 import { ZoomYear } from "./zoom-year.tsx";
 import "./book.css";
-import { ExtraRow, PeriodSummary, PeriodTitle, WeekDays, YearMonths } from "../period/period-view.tsx";
-import { isDayExtra, usePeriod, type PeriodKind } from "../period/period-api.ts";
+import { ExtraRow, PeriodSummary, PeriodTitle, SituationDay, WeekDays, YearMonths } from "../period/period-view.tsx";
+import { daySituation, isDayExtra, usePeriod, type PeriodKind } from "../period/period-api.ts";
 import { language, t as tr, useT } from "../../i18n.ts";
 import { monthName } from "./dates.ts";
 
@@ -722,6 +722,10 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
                 <span className="t-ui">{closedDay.line.replace(/\.$/, "")}</span>
               </p>
             )}
+            {(() => {
+              const sit = daySituation(period.view, dayAt);
+              return sit ? <SituationDay item={sit} /> : null;
+            })()}
             <ol className="book-rows period-dayrows d-enter" aria-label={dayHeadText(dayAt)}>
               {dayThings(
                 shown.entries.filter((e) => !queue.isHidden(e.id)),
@@ -748,7 +752,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
               )}
             </ol>
             {dayAt === today && <SlotLines slots={slots} />}
-            {shown.loaded && period.loaded && !shown.entries.length && !(period.view?.items ?? []).some(isDayExtra) && dayAt !== today && (
+            {shown.loaded && period.loaded && !shown.entries.length && !(period.view?.items ?? []).some(isDayExtra) && !daySituation(period.view, dayAt) && dayAt !== today && (
               <p className="t-caption period-empty">{t("records.periodQuietDayLong")}</p>
             )}
             <p className="d-words period-more">
