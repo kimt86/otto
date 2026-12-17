@@ -924,6 +924,24 @@ export class G2Service {
     this.liveFeed.emit({ t: "song", deviceId, text });
   }
 
+  /**
+   * 바깥에서 온 한 줄(O-65 E iPhone 알림 다시 알림)을 붙어 있는 안경 모두에 — 상황 줄 자리({t:"situation"}, 플러그인 그대로).
+   * 상황 기록(situation_log)에는 남기지 않는다. 보낸 기기 수
+   */
+  notice(text: string): number {
+    const line = text.replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!line) return 0;
+    const at = new Date(this.now()).toISOString();
+    let n = 0;
+    for (const [deviceId, live] of this.live) {
+      this.send(live.ws, { t: "situation", text: line, at });
+      this.liveFeed.emit({ t: "situation", deviceId, text: line, at });
+      n++;
+    }
+    if (n) this.log({ t: "notice", devices: n, chars: line.length });
+    return n;
+  }
+
   /** 지금 붙어 있는 기기 */
   liveDevices(): string[] {
     return [...this.live.keys()];

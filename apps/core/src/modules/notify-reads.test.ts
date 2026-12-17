@@ -129,4 +129,13 @@ describe("알림 읽기 모듈", () => {
     expect((await core.web.request(`/api/phone-notify/expiries/${x!.id}/dismiss`, { method: "POST" })).status).toBe(409);
     expect((await core.web.request("/api/phone-notify/expiries/999/done", { method: "POST" })).status).toBe(404);
   });
+
+  it("다시 알림(E): 오늘까지인 부탁은 읽힌 뒤 한 번 다시 알린다", async () => {
+    await send(core, token, [{ app: "카카오톡", title: "박가짜", body: "오늘까지 자료 확인 부탁드려요", at: new Date().toISOString() }]);
+    const reads = core.ctx.services.get("notify_reads")!;
+    const id = (core.ctx.repo.db.prepare("SELECT MAX(id) AS id FROM phone_notifications").get() as { id: number }).id;
+    await until(() => reads.get(id)?.remindedAt != null);
+    expect(reads.get(id)!.remindedAt).not.toBeNull();
+    expect(core.ctx.services.get("notify_reminder")!.sentToday()).toBe(1);
+  });
 });

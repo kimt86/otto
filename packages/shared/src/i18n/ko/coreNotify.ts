@@ -273,6 +273,9 @@ export default {
   expiryToday: "오늘",
   expiryInDays: "{count}일 뒤",
   expiryLedger: " · 가계부 {memo} {amount}원",
+  // iPhone 알림 다시 알림(O-65 E)
+  remindFrom: "{who}의 알림",
+  remindDueToday: "오늘까지 · {who}의 부탁",
   notifyMeetClash: " · 같은 때 일정: {title}",
   // 브리핑·정리의 놓친 알림(O-65 D)
   missedHead: "놓친 알림 {count}건 — {list}.",

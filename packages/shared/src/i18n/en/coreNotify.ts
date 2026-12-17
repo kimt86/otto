@@ -272,6 +272,8 @@ export default {
   expiryToday: "today",
   expiryInDays: { one: "in {count} day", other: "in {count} days" },
   expiryLedger: " · ledger {memo} {amount} KRW",
+  remindFrom: "From {who}",
+  remindDueToday: "Due today · {who} asked",
   notifyMeetClash: " · clashes with {title}",
   missedHead: { one: "{count} missed notification — {list}.", other: "{count} missed notifications — {list}." },
   missedMore: { one: " and {count} more room", other: " and {count} more rooms" },

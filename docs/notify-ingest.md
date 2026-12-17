@@ -94,6 +94,11 @@
 - 화면: 설정 › iPhone 알림 「곧 끝나는 것」(처리함·빼기). API `GET /api/phone-notify/expiries`, `POST /api/phone-notify/expiries/:id/done|dismiss`.
 - 되돌리기: `DROP TABLE notify_expiries; PRAGMA user_version = 48;`
 
+## 다시 알림(O-65 E, 12-17)
+- `phone-notify/remind.ts`(modules/notify-remind.ts 가 notify_read.done 을 듣는다). 대상: 자주 챙기는 방(high)의 나에게 한 말·1:1 말(부탁·약속·대화), 또는 오늘까지인 나에게 온 부탁.
+- 빼는 것: 꺼진 방·조용히 방, 결제·광고·보안·공지·기타, 따라잡기·받은 지 30분 넘은 것, 이미 알린 것, 같은 방 30분 안, 하루(주인 시간대) 5건 넘음.
+- 보내기: notify_reads.reminded_at 을 먼저 적고 푸시(알림 엔진 kind my_turn, ref `notify-remind:<id>`) + 붙어 있는 안경에 한 줄(G2Service.notice — 상황 줄 자리 {t:"situation"}, 플러그인 그대로).
+
 ## 다음
 - 해외 결제 꼴·다른 앱 꼴은 실제 알림이 오면 아는 꼴에 더한다.
 
