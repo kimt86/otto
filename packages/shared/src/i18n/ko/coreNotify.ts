@@ -268,6 +268,7 @@ export default {
   dailyLeadMore: "{text} (질문 {count}개)",
   // iPhone 알림 → 후보(O-65 B·C)
   notifyTodoText: "{text} ({who})",
+  notifyMeetClash: " · 같은 때 일정: {title}",
   // 브리핑·정리의 놓친 알림(O-65 D)
   missedHead: "놓친 알림 {count}건 — {list}.",
   missedMore: " 외 {count}곳",

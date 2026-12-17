@@ -268,6 +268,7 @@ export default {
   dailyLeadCount: { one: "{name}: {count}", other: "{name}s: {count}" },
   dailyLeadMore: { one: "{text} ({count} question)", other: "{text} ({count} questions)" },
   notifyTodoText: "{text} ({who})",
+  notifyMeetClash: " · clashes with {title}",
   missedHead: { one: "{count} missed notification — {list}.", other: "{count} missed notifications — {list}." },
   missedMore: { one: " and {count} more room", other: " and {count} more rooms" },
   missedQuestions: { one: "{count} question waiting for you — {list}.", other: "{count} questions waiting for you — {list}." },
