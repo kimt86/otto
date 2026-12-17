@@ -1060,6 +1060,39 @@ body:has(.shell) {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* 질문·승인 카드를 기다리는 세션이 있는 프로젝트(asking.css .ask-hl — li 에). 단이 스크롤 칸이라 바탕은 번지지 않고 안쪽 여백으로 */
+.shell-contents__projects li.ask-hl {
+  margin: 2px 0;
+  padding: 0 var(--s-2) 4px calc(var(--s-2) + 3px);
+}
+.shell-contents__projects li.ask-hl .shell-proj {
+  color: var(--ink);
+}
+.shell-proj .ask-mark {
+  margin-left: auto;
+}
+.shell-proj__ask {
+  display: flex;
+  min-width: 0;
+  min-height: 24px;
+  align-items: baseline;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.shell-proj__ask:hover .shell-proj__ask-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.shell-proj__ask-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-proj__ask-more {
+  flex: none;
+  white-space: pre;
+}
 .shell-proj--quiet {
   color: var(--ink-3);
 }

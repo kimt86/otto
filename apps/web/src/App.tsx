@@ -17,6 +17,7 @@ import { countMarks } from "./marks.ts";
 import { NewSessionSheet } from "./new-session.tsx";
 import { refreshMessage } from "./cc-screen/screen.tsx";
 import { sessionHash, sessionKey, SessionsContext, type HostShells } from "./sessions.tsx";
+import { AskingContext, askKindsOf } from "./asking.tsx";
 import { ShellDock, type Dock } from "./shell-dock.tsx";
 import { useTaskList } from "./tasks-view.tsx";
 import { DispatchHost } from "./projects/dispatch-countdown.tsx";
@@ -567,6 +568,8 @@ export function App() {
 
   // 기다리는 승인을 세션별로 센다(세션 줄 「답하기」·자리 알림)
   const bySession = useMemo(() => countMarks(pending, new Set(sessions.map(sessionKey)), new Set()).bySession, [pending, sessions]);
+  // 세션별 기다리는 카드 종류(질문·승인) — 세션이 보이는 모든 자리의 강조(asking.tsx, O-68)
+  const askKinds = useMemo(() => askKindsOf(pending), [pending]);
   const summaries = useSummaries(true, projKey + ccKey);
   const badges = useMemo(
     () => spaceBadges(pending, sessions, bySession, { unread: 0, g2Off: false, newBuild: !!newer, googleReconnect }),
@@ -586,13 +589,13 @@ export function App() {
   const paletteItems = useMemo(
     () => [
       ...convItems(threads, now),
-      ...projectItems(projectList),
+      ...projectItems(projectList, askKinds),
       ...errandItems(errands?.errands ?? []),
-      ...sessionItems(sessions, bySession),
+      ...sessionItems(sessions, bySession, askKinds),
       ...screenItems(),
       ...actionList(hosts.some((h) => h.connected), true, keyboardLike()),
     ],
-    [threads, projectList, errands, sessions, bySession, hosts, now],
+    [threads, projectList, errands, sessions, bySession, askKinds, hosts, now],
   );
   const onPaletteAction = useCallback((a: PaletteAction) => {
     if (a.type === "thread") openChatSheet({ threadId: a.id, context: askContext(routeRef.current) });
@@ -797,6 +800,7 @@ export function App() {
 
   return (
     <SessionsContext.Provider value={sessions}>
+      <AskingContext.Provider value={askKinds}>
       <Frame
         route={route}
         layout={layout}
@@ -902,6 +906,7 @@ export function App() {
           onError={handleError}
         />
       )}
+      </AskingContext.Provider>
     </SessionsContext.Provider>
   );
 }

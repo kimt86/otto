@@ -334,7 +334,8 @@ describe("세션 머리 위 여백(J3-3)", () => {
     );
     // 프로젝트와 상태 낱말은 둘째 줄(메타) 맨 앞 — 이름이 첫 줄을 다 쓴다
     expect(phone).not.toContain('class="ccs-head__proj"');
-    expect(phone).toMatch(/<p class="ccs-head__meta"><span class="ccs-head__projm">otto-ui<\/span><span class="ccs-state ccs-state--needs_attention"/);
+    // 승인 기다림이면 상태 낱말 자리에 공통 낱말 표(asking.tsx, O-68)
+    expect(phone).toMatch(/<p class="ccs-head__meta"><span class="ccs-head__projm">otto-ui<\/span><span class="ask-mark t-label ccs-head__ask" data-ask-kind="approval"/);
   });
   it("머리 줄이기(O-32): 넓은 화면은 한 줄 — 「프로젝트 / 이름 ⌄ · 상태 · 메타 … ‹ › ⋯」, 표제는 display 가 아니라 21/28", () => {
     expect(ruleBody(".ccs-head--one")).toMatch(/display:\s*flex/);

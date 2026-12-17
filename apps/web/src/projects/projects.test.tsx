@@ -137,10 +137,10 @@ describe("프로젝트 방 띠", () => {
     expect(h).toContain('href="#/workshop/session/mbp/s1/files/CURRENT.md"');
     expect(h).toContain('href="#/heard/talks/2"');
   });
-  it("상태는 사실 낱말: 승인 기다림(인주) · 도는 중(숨쉬는 점) · 끝남 · 실패, 띠 이름 줄로 뛴다", () => {
+  it("상태는 사실 낱말: 승인 기다림(공통 낱말 표 — O-68) · 도는 중(숨쉬는 점) · 끝남 · 실패, 띠 이름 줄로 뛴다", () => {
     const h = roomHtml();
     const words = [...h.matchAll(/data-state="([a-z]+)">(?:<span[^>]*><\/span>)?([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
-    expect(words).toContain("ask:승인 기다림");
+    expect(h).toMatch(/<li class="ws-line ws-line--ask ask-hl" data-ask="1">[^]*data-ask-kind="approval"[^]*>승인</);
     expect(words).toContain("failed:실패");
     expect(h).toContain("승인 기다림 1");
     expect(words).toContain("running:도는 중");
@@ -366,7 +366,8 @@ describe("오늘 탭 입력칸 「#otto …」", () => {
 describe("프로젝트 목록과 보관", () => {
   const board: ProjectBoard = {
     now: NOW,
-    projects: [proj("p1", "otto", { approvals: 1 }), proj("p2", "atelier")],
+    // core 의 approvals 는 needs_attention 세션 수 — 그 세션이 sessions 에 함께 온다
+    projects: [proj("p1", "otto", { approvals: 1, sessions: [{ host: "mbp", sessionId: "q1", name: "otto · 리뷰", state: "needs_attention", cwd: null }] }), proj("p2", "atelier")],
     quietOver30d: [proj("p3", "옛 일", { lastAt: NOW - 40 * 86_400_000 })],
     archived: [proj("p4", "보관한 일", { archivedAt: "2026-12-01T00:00:00.000Z" })],
   };
@@ -376,7 +377,7 @@ describe("프로젝트 목록과 보관", () => {
     const order = [...h.matchAll(/<h2 class="t-label ws-group__label[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]!.trim());
     expect(order).toEqual(["움직이는 것", "조용한 것"]);
     expect(h).not.toContain("내 차례");
-    expect(h).toMatch(/<li class="ws-proj ws-proj--ask" data-ask="1"><a class="ws-proj__in" href="#\/workshop\/projects\/p1">/);
+    expect(h).toMatch(/<li class="ws-proj ws-proj--ask ask-hl" data-ask="1"><a class="ws-proj__in" href="#\/workshop\/projects\/p1">/);
     expect(h).toContain("승인 기다림 1");
     // 조용한 것은 이름만(요약·메타 없음)
     expect(h).toMatch(/<li class="ws-quiet__item"><a class="ws-quiet__name t-ui" href="#\/workshop\/projects\/p3">옛 일<\/a><\/li>/);
@@ -526,14 +527,16 @@ describe("방에서 새 세션 · 목록에서 새 프로젝트(2026-12-10 — �
 describe("폰 밀도 · 승인까지 2탭(O-47)", () => {
   const S = (id: string, state: string, name = id) => ({ host: "mbp", sessionId: id, name, state, cwd: null });
   it("askRowFace: 승인 기다리는 첫 세션 이름(저장소 앞머리 뗌) · 주소 · 외 N, 없으면 null", () => {
-    expect(askRowFace([S("a", "working"), S("b", "needs_attention", "otto-ui · 기록 화면 시안"), S("c", "needs_attention")])).toEqual({ title: "기록 화면 시안", href: "#/workshop/session/mbp/b", more: 1 });
+    expect(askRowFace([S("a", "working"), S("b", "needs_attention", "otto-ui · 기록 화면 시안"), S("c", "needs_attention")])).toEqual({ title: "기록 화면 시안", href: "#/workshop/session/mbp/b", more: 1, kind: "approval" });
+    // 판정을 주면 질문을 기다리는 세션이 먼저 선다(O-68)
+    expect(askRowFace([S("b", "needs_attention", "승인 쪽"), S("c", "working", "질문 쪽")], undefined, (s) => (s.sessionId === "c" ? "question" : s.state === "needs_attention" ? "approval" : null))).toMatchObject({ title: "질문 쪽", more: 1, kind: "question" });
     expect(askRowFace([S("a", "working")])).toBeNull();
     expect(askRowFace([S("b", "needs_attention", "옛 이름")], () => "바꾼 이름")?.title).toBe("바꾼 이름");
   });
   it("작업실 목록: 승인 기다리는 줄 아래 「승인 기다림 · 세션 →」 한 줄, 「모든 세션」은 머리에", () => {
     const board: ProjectBoard = { now: NOW, projects: [proj("p1", "otto", { approvals: 1, sessions: [S("s1", "working", "main"), S("s2", "needs_attention", "리뷰")] }), proj("p2", "조용")], quietOver30d: [] };
     const h = renderToStaticMarkup(<ProjectListView board={board} now={NOW} onCreate={() => {}} />);
-    expect(h).toMatch(/<a class="ws-ask-row" href="#\/workshop\/session\/mbp\/s2"[^>]*>[^]*승인 기다림[^]*리뷰[^]*→/);
+    expect(h).toMatch(/<a class="ws-ask-row" href="#\/workshop\/session\/mbp\/s2"[^>]*>[^]*data-ask-kind="approval"[^]*승인[^]*리뷰[^]*→/);
     expect(h.match(/ws-ask-row"/g)).toHaveLength(1);
     const head = h.slice(h.indexOf("ws-list__head"), h.indexOf("</header>"));
     expect(head).toContain(">모든 세션<");

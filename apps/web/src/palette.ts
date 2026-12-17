@@ -10,6 +10,7 @@ import { taskChatHash } from "./tasks-nav.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
 import { INBOX_HASH, TOOLS_HASH, toolHash, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
 import { sessionKey } from "./sessions.tsx";
+import { askingOf, askingOfMany, type AskKind, type AskKinds } from "./asking-model.ts";
 import type { ProjectView } from "./projects/projects-api.ts";
 import { projectHash } from "./projects/room-model.ts";
 import type { IconName } from "./ui/icon.tsx";
@@ -47,6 +48,8 @@ export interface PaletteItem {
   icon?: IconName;
   /** 기록 종류의 삶의 결(money·body·food·words·read·place·seen) — 찾기 결과 줄의 6px 점 */
   grain?: string;
+  /** 질문·승인 카드를 기다리는 세션(또는 그런 세션을 품은 프로젝트) — 끝 글 대신 낱말 표(asking.tsx AskMark) */
+  asking?: AskKind;
   /** 세션 상태 점(일하는 중이면 도는 점) */
   tone?: "working" | "waiting" | "error" | "idle";
   /** 찾기에만 쓰는 글(보이지 않음) */
@@ -64,13 +67,15 @@ const STATE_TEXT: Partial<Record<CcSession["state"], string>> = {
   get ended() { return tr("shell.stateEnded"); },
 };
 
-export function sessionItems(sessions: CcSession[], pendingBySession: Map<string, number>): PaletteItem[] {
-  // 살아 있는 세션 먼저(끝난 세션도 찾을 수는 있게 뒤에)
-  const order = (s: CcSession) => (s.state === "ended" ? 1 : 0);
+export function sessionItems(sessions: CcSession[], pendingBySession: Map<string, number>, kinds: AskKinds = new Map()): PaletteItem[] {
+  // 질문·승인 카드를 기다리는 세션 맨 위(O-68) → 살아 있는 세션 → 끝난 세션(찾을 수는 있게 뒤에)
+  const askOf = (s: CcSession) => askingOf(s, kinds) ?? ((pendingBySession.get(sessionKey(s)) ?? 0) > 0 ? "approval" : null);
+  const order = (s: CcSession) => (askOf(s) ? -1 : s.state === "ended" ? 1 : 0);
   return [...sessions]
     .sort((a, b) => order(a) - order(b) || (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
     .map((s) => {
-      const waiting = (pendingBySession.get(sessionKey(s)) ?? 0) > 0 || s.state === "needs_attention";
+      const asking = askOf(s);
+      const waiting = !!asking;
       const ws = workspaceName(s);
       const line = s.taskLine?.trim() || null;
       return {
@@ -80,6 +85,7 @@ export function sessionItems(sessions: CcSession[], pendingBySession: Map<string
         // 서비스 표지(O-58 — 「Claude」·「Antigravity」)를 앞에
         sub: [serviceShort(s.agent), ws && !sessionDisplayName(s).startsWith(ws) ? ws : "", line ?? ""].filter(Boolean).join(", ") || undefined,
         hint: waiting ? tr("shell.awaitingReply") : (STATE_TEXT[s.state] ?? ""),
+        ...(asking ? { asking } : {}),
         icon: "sessions" as const,
         tone: waiting ? ("waiting" as const) : s.state === "working" ? ("working" as const) : s.state === "error" ? ("error" as const) : ("idle" as const),
         keywords: [ws, s.name ?? "", s.title ?? "", s.cwd ?? "", s.host].join(" "),
@@ -90,17 +96,19 @@ export function sessionItems(sessions: CcSession[], pendingBySession: Map<string
 }
 
 /** 프로젝트(보관 안 한 것 먼저, 보관한 것은 흐린 글 「보관함」). 이름·저장소 폴더·워크스페이스로 찾는다 */
-export function projectItems(projects: ProjectView[]): PaletteItem[] {
+export function projectItems(projects: ProjectView[], kinds: AskKinds = new Map()): PaletteItem[] {
   const order = (p: ProjectView) => (p.archivedAt ? 1 : 0);
   return [...projects]
     .sort((a, b) => order(a) - order(b))
-    .map((p) => ({
+    .map((p) => ({ p, asking: p.archivedAt ? null : askingOfMany(p.sessions, kinds) }))
+    .map(({ p, asking }) => ({
       id: `p:${p.id}`,
       kind: "project" as const,
+      ...(asking ? { asking } : {}),
       title: p.name,
       icon: "folder" as const,
       href: projectHash(p.id),
-      ...(p.archivedAt ? { sub: tr("shell.archive"), hint: tr("shell.archived") } : p.approvals ? { hint: tr("shell.awaitingApproval") } : {}),
+      ...(p.archivedAt ? { sub: tr("shell.archive"), hint: tr("shell.archived") } : p.approvals || asking ? { hint: tr("shell.awaitingApproval") } : {}),
       // i18n-ignore — 찾기 숨은 낱말(두 말 다 걸리게)
       keywords: ["프로젝트 project", p.archivedAt ? "보관 archived" : "", ...p.repos.flatMap((r) => [r.path, r.workspace ?? ""])].join(" "),
     }));

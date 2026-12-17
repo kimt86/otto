@@ -15,6 +15,7 @@ import { Dictate } from "../dictate-button.tsx";
 import { displayState } from "./list-model.ts";
 import { sessionOwnTitle, STATE_WORD } from "./session-header.tsx";
 import { t, useT } from "../i18n.ts";
+import { AskMark, askHl, useAsking } from "../asking.tsx";
 import "./broadcast.css";
 
 export type Result = { key: string; name: string; ok: boolean; error?: string };
@@ -48,7 +49,7 @@ export interface ProjectBunch {
 }
 
 /** 프로젝트별 묶음: 승인 기다림이 있는 묶음 먼저, 그다음 이름 차례. 묶음 안은 승인 기다림 먼저, 그다음 받은 차례 그대로 */
-export function bunchByProject(list: CcSession[]): ProjectBunch[] {
+export function bunchByProject(list: CcSession[], asking: (s: CcSession) => boolean = isAsking): ProjectBunch[] {
   const by = new Map<string, ProjectBunch>();
   for (const s of list) {
     const ws = workspaceName(s);
@@ -57,8 +58,8 @@ export function bunchByProject(list: CcSession[]): ProjectBunch[] {
     b.sessions.push(s);
   }
   const bunches = [...by.values()];
-  for (const b of bunches) b.sessions = [...b.sessions.filter(isAsking), ...b.sessions.filter((s) => !isAsking(s))];
-  const mine = (b: ProjectBunch) => (b.sessions.some(isAsking) ? 0 : 1);
+  for (const b of bunches) b.sessions = [...b.sessions.filter(asking), ...b.sessions.filter((s) => !asking(s))];
+  const mine = (b: ProjectBunch) => (b.sessions.some(asking) ? 0 : 1);
   return bunches.sort((a, b) => mine(a) - mine(b) || (a.key ? 0 : 1) - (b.key ? 0 : 1) || a.label.localeCompare(b.label, "ko"));
 }
 
@@ -96,7 +97,9 @@ export function BroadcastBody({
   onPreset: (p: "mine" | "all" | "none") => void;
 }) {
   const t = useT();
-  const bunches = bunchByProject(pool);
+  // 질문·승인 카드를 기다리는 세션(O-68): 묶음·줄 맨 위 + 줄 강조 + 상태 낱말 자리에 낱말 표
+  const asks = useAsking();
+  const bunches = bunchByProject(pool, (s) => !!asks.of(s));
   const anyMine = pool.some(isAsking);
   const resultOf = (k: string) => results?.find((r) => r.key === k);
   return (
@@ -132,6 +135,7 @@ export function BroadcastBody({
                 const on = fixed || picked.has(k);
                 const note = lineNote(s, now, showHost);
                 const r = resultOf(k);
+                const asking = asks.of(s);
                 const body = (
                   <>
                     <span className={`bcast-mark${on ? " bcast-mark--on" : ""}`} aria-hidden="true" />
@@ -149,7 +153,7 @@ export function BroadcastBody({
                           )
                         ) : (
                           <>
-                            <span className={note.mine ? "bcast-row__mine" : "bcast-row__state"}>{note.state}</span>
+                            {asking ? <AskMark kind={asking} /> : <span className={note.mine ? "bcast-row__mine" : "bcast-row__state"}>{note.state}</span>}
                             {note.rest ? ` · ${note.rest}` : ""}
                           </>
                         )}
@@ -158,7 +162,7 @@ export function BroadcastBody({
                   </>
                 );
                 return (
-                  <li key={k}>
+                  <li key={k} className={askHl(asking).trim() || undefined}>
                     {fixed ? (
                       <div className={`bcast-row bcast-row--on bcast-row--fixed`}>{body}</div>
                     ) : (

@@ -15,6 +15,8 @@ export interface ContentsProject {
   /** 승인·질문 카드를 기다리는 세션 수 */
   approvals: number;
   quiet: boolean;
+  /** 프로젝트 세션(질문·승인 강조 판정 — asking.tsx). 옛 자료·시험은 없다 */
+  sessions?: { host: string; sessionId: string; name: string; state: string }[];
 }
 
 export interface Summaries {
@@ -44,7 +46,7 @@ export function summariesOf(v: TodayView, ask?: string[] | null): Summaries {
   const plan = week && week.count ? t("shell.sumWeek", { reached: week.reached, count: week.count }) : month && month.count ? t("shell.sumMonth", { reached: month.reached, count: month.count }) : t("shell.sumNoPlan");
   const gaps = ask ?? (v.strip?.gaps ?? []).map((g) => g.label);
   const records = gaps.length ? (gaps.length > 2 ? t("shell.sumGapsMore", { list: gaps.slice(0, 2).join(" · "), more: gaps.length - 2 }) : t("shell.sumGaps", { list: gaps.slice(0, 2).join(" · ") })) : ask || v.strip ? t("shell.sumAllWritten") : "";
-  const projects = (v.board?.projects ?? []).map((p) => ({ id: p.id, name: p.name, approvals: p.approvals, quiet: p.folded }));
+  const projects = (v.board?.projects ?? []).map((p) => ({ id: p.id, name: p.name, approvals: p.approvals, quiet: p.folded, sessions: p.sessions ?? [] }));
   const asks = projects.reduce((n, p) => n + p.approvals, 0);
   const moving = projects.filter((p) => !p.quiet).length;
   const workshop = asks ? t("shell.workshopAsks", { count: asks }) : moving ? t("shell.sumMoving", { count: moving }) : projects.length ? t("shell.sumQuiet") : "";

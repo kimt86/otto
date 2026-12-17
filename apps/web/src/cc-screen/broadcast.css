@@ -235,3 +235,9 @@
     transform: none;
   }
 }
+
+/* 질문·승인 카드를 기다리는 줄(asking.css .ask-hl — li 에): 시트는 스크롤 칸이라 바탕을 번지지 않고 안쪽 여백으로 */
+.bcast-lines li.ask-hl .bcast-row {
+  padding-left: var(--s-3);
+  padding-right: var(--s-3);
+}

@@ -117,16 +117,9 @@
   right: 0;
   color: var(--seal);
 }
-/* 승인 기다림 줄: 인주 물 바탕이 왼쪽 여백까지 번진다 */
-.ws-proj--ask .ws-proj__in::before {
-  content: "";
-  position: absolute;
-  inset: 0 calc(-1 * var(--gutter));
-  z-index: -1;
-  background: var(--seal-wash);
-}
-.ws-proj--ask .ws-proj__in {
-  isolation: isolate;
+/* 질문·승인 카드를 기다리는 세션이 있는 프로젝트 줄(asking.css .ask-hl — li 전체, 아래 한 줄까지): 인주 물이 좌우 여백까지 번진다 */
+.ws-proj.ask-hl {
+  --ask-bleed: var(--gutter);
 }
 .ws-group--ask .ws-proj:last-child {
   border-bottom-color: transparent;
@@ -403,15 +396,9 @@ a.ws-line__in:hover .ws-line__title {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-line--ask::before {
-  content: "";
-  position: absolute;
-  inset: 0 calc(-1 * var(--gutter));
-  z-index: -1;
-  background: var(--seal-wash);
-}
-.ws-line--ask {
-  isolation: isolate;
+/* 질문·승인 카드를 기다리는 세션 줄(asking.css .ask-hl): 인주 물이 좌우 여백까지 번진다. 낱말 표는 상태 낱말 자리에 */
+.ws-line.ask-hl {
+  --ask-bleed: var(--gutter);
 }
 
 /* 상태 낱말 */
@@ -783,7 +770,7 @@ a.ws-line__in:hover .ws-line__title {
   justify-content: flex-end;
 }
 
-/* 승인 기다림 한 줄(O-47, ask-row.tsx): 프로젝트 줄 아래, 누름 칸 44 이상, 인주 물이 줄 바탕과 이어진다 */
+/* 기다림 한 줄(O-47, ask-row.tsx): 프로젝트 줄 아래, 누름 칸 44 이상. 바탕은 프로젝트 줄(.ask-hl)의 인주 물을 그대로 */
 .ws-ask-row {
   position: relative;
   isolation: isolate;
@@ -797,26 +784,8 @@ a.ws-line__in:hover .ws-line__title {
   text-decoration: none;
   transition: opacity var(--m-quick);
 }
-.ws-ask-row::before {
-  content: "";
-  position: absolute;
-  inset: 0 calc(-1 * var(--gutter));
-  z-index: -1;
-  background: var(--seal-wash);
-}
 .ws-ask-row:active {
   opacity: 0.6;
-}
-.ws-ask-row__dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-}
-.ws-ask-row__word {
-  flex: none;
-  color: var(--seal);
 }
 .ws-ask-row__title {
   flex: 1;
@@ -866,13 +835,6 @@ a.ws-line__in:hover .ws-line__title {
 .shell[data-layout="phone"] .ws-proj__line.t-body {
   font-size: 0.9375rem;
   line-height: 1.375rem;
-}
-/* 오늘 작업실 장: 줄 전체가 이미 인주 물(today.css .today-ws__proj--ask) — 한 줄은 바탕을 다시 깔지 않는다 */
-.today-ws__proj .ws-ask-row {
-  border-top-color: var(--rule);
-}
-.today-ws__proj .ws-ask-row::before {
-  display: none;
 }
 /* 「지금 상황」 접기: 넓은 화면은 늘 펼침(낱말 없음), 폰은 첫 문장만 + 「더 보기」 */
 .ws-brief__more {

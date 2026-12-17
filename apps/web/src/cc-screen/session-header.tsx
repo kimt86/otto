@@ -21,6 +21,7 @@ import type { PermissionMode } from "@otto/shared/cc-mode";
 import { workspaceName } from "@otto/shared/workspace";
 import { serviceMark } from "@otto/shared/agents";
 import { t, useT } from "../i18n.ts";
+import { AskMark, useAsking } from "../asking.tsx";
 
 /** 요약 한 줄의 조각: strong = 굵게(모델·effort·모드 값), warn = 노랑(auto 꺼짐·연결 끊김).
  *  group = 어느 묶음인가(12-03 리디자인 8 — 「git, 모델 관련 정보는 분리해」): git = 호스트·워크스페이스·브랜치(보이기만), model = 모델·effort·권한 모드(누르면 그 시트). key = model 묶음 조각이 여는 시트 */
@@ -167,6 +168,9 @@ export function SessionHeader({
   const git = sum.filter((p) => p.group === "git");
   const cfg = sum.filter((p) => p.group === "model");
   // 머리 줄이기(O-32): 넓은 화면은 「프로젝트 / 이름 ⌄ · 상태 · 메타 … ‹ › ⋯」 한 줄, 폰은 「← 이름 ⌄ … ⋯」 + 아래 caption 한 줄(프로젝트 · 상태 · 메타)
+  // 질문·승인 카드를 기다리면 상태 낱말 자리에 낱말 표(asking.tsx — O-68)
+  const asks = useAsking();
+  const asking = session ? asks.of(session) : null;
   const vendor = session?.agent ? serviceMark(session.agent) : null;
   const vendorTag = vendor && (
     <span className="ccs-head__vendor svc-tag" aria-label={t("session.acpVendorAria", { mark: vendor })}>
@@ -219,7 +223,7 @@ export function SessionHeader({
               )}
             </h1>
           </div>
-          {d && !narrow && <StateWordCc state={d} />}
+          {d && !narrow && (asking ? <AskMark kind={asking} className="ccs-head__ask" /> : <StateWordCc state={d} />)}
           {/* 좁은 화면은 목차 단(연결 점)이 없다 — 여기서 실시간 연결을 보인다 */}
           {back && <ConnWord />}
         </div>
@@ -269,7 +273,7 @@ export function SessionHeader({
       {hasMeta && session && (
         <p className="ccs-head__meta">
           {narrow && proj && <span className="ccs-head__projm">{proj}</span>}
-          {narrow && d && <StateWordCc state={d} />}
+          {narrow && d && (asking ? <AskMark kind={asking} className="ccs-head__ask" /> : <StateWordCc state={d} />)}
           {/* 서비스 표지(O-58): Claude 가 아닌 세션만 머리에 「Google · Antigravity」. 폰은 누를 모델·모드가 먼저 보이게 뒤에 */}
           {vendor && !narrow && vendorTag}
           {git.length > 0 && (

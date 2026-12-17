@@ -14,6 +14,7 @@ import { revealAfterNav } from "../shell/frame.tsx";
 import { APP_LENS } from "../records/book/base-lenses.ts";
 import { todayIso } from "../records/book/dates.ts";
 import { t, useT } from "../i18n.ts";
+import { AskMark, askHl } from "../asking.tsx";
 import "./otto.css";
 
 // ── 기록 결과 ─────────────────────────────
@@ -366,21 +367,21 @@ export function FindBody({
                   data-kind={it.kind}
                   role="option"
                   aria-selected={n === cur}
-                  className="otto-find__row"
+                  className={`otto-find__row${askHl(it.asking)}`}
                   onMouseMove={() => n !== cur && setActive(n)}
                   onClick={() => go(it)}
                 >
                   <span className="otto-find__mark" aria-hidden="true">
-                    {it.kind === "record" ? <GrainDot grain={it.grain ?? ""} /> : it.kind === "conv" ? <span className="otto-find__otto" /> : it.hint === "승인 기다림" || it.tone === "waiting" ? <span className="otto-find__turn" /> : null /* i18n-ignore — palette 의 옛 hint 글, tone 이 같은 뜻 */}
+                    {it.kind === "record" ? <GrainDot grain={it.grain ?? ""} /> : it.kind === "conv" ? <span className="otto-find__otto" /> : it.asking ? null : it.hint === "승인 기다림" || it.tone === "waiting" ? <span className="otto-find__turn" /> : null /* i18n-ignore — palette 의 옛 hint 글, tone 이 같은 뜻 */}
                   </span>
                   <span className="otto-find__text">
                     <span className="otto-find__title">{it.title}</span>
                     {it.sub && <span className="otto-find__sub">{it.sub}</span>}
                   </span>
-                  {(it.hint || what) && (
+                  {(it.hint || what || it.asking) && (
                     <span className="otto-find__hint">
-                      {it.hint}
-                      {it.hint && what && <span aria-hidden="true"> · </span>}
+                      {it.asking ? <AskMark kind={it.asking} /> : it.hint}
+                      {(it.hint || it.asking) && what && <span aria-hidden="true"> · </span>}
                       {what && <span className="otto-find__what">{what}</span>}
                     </span>
                   )}

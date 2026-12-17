@@ -339,7 +339,7 @@ export default {
 
   sessionsPageWaiting: "Waiting for approval",
   sessionsPageMore: " +{n} more",
-  sessionsPageAsk: "Awaiting approval",
+  sessionsPageAsk: "Awaiting your answer",
   sessionsPageRunning: "Running",
   sessionsPageIdle: "Idle",
   sessionsPageEnded: "Ended",
@@ -359,7 +359,7 @@ export default {
 
   askRowAria: "Awaiting approval — open session {title}{more}",
   askRowMoreAria: " +{n} more",
-  askRowWord: "Awaiting approval",
+  askRowAriaQuestion: "Awaiting your answer — open session {title}{more}",
   askRowMore: " +{n}",
 
   dispatchCountdownPlanning: "Choosing where to send",

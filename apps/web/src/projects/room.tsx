@@ -20,6 +20,7 @@ import { projectsApi, type GoalBrief, type ProjectBrief, type ProjectSessionLine
 import { docsSession, roomBands, taggableGoals, tagViews, type Band, type BandInput, type BandKey, type BandLine, type TagView } from "./room-model.ts";
 import { agoWord } from "./workshop-list.tsx";
 import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
+import { AskMark, askHl, useAsking, type AskKind } from "../asking.tsx";
 import "./workshop.css";
 
 // ── 줄의 얼굴 ─────────────────────────────
@@ -45,6 +46,8 @@ export interface LineFace {
   last?: string;
   /** 승인·질문 카드를 기다리는 세션 줄(인주 물) */
   ask: boolean;
+  /** 기다리는 카드 종류(asking.tsx) — 없으면 ask 가 참일 때 「승인」 */
+  asking?: AskKind | null;
   /** 세션 줄의 서비스 표지(「Claude」·「Antigravity」 — O-58). 세션이 아닌 줄은 없다 */
   svc?: string;
 }
@@ -78,22 +81,30 @@ function fromSub(l: BandLine): { state: LineState; rest: string } {
 }
 
 /** 띠 줄 → 얼굴. 세션은 세션 목록(App)에서 마지막 말을 읽는다 */
-export function lineFaces(key: BandKey, lines: BandLine[], o: { sessions?: ProjectSessionLine[]; live?: CcSession[] } = {}): LineFace[] {
-  return lines.map((l) => {
+export function lineFaces(key: BandKey, lines: BandLine[], o: { sessions?: ProjectSessionLine[]; live?: CcSession[]; askOf?: (s: ProjectSessionLine) => AskKind | null } = {}): LineFace[] {
+  const faces = lines.map((l): LineFace => {
     if (key === "sessions") {
       const raw = (o.sessions ?? []).find((s) => l.id === `s:${s.host}/${s.sessionId}`);
       const cc = raw ? (o.live ?? []).find((s) => s.host === raw.host && s.sessionId === raw.sessionId) : undefined;
-      const state: LineState = raw ? (SESSION_WORD[raw.state] ?? null) : null;
+      const asking = raw && o.askOf ? o.askOf(raw) : null;
+      // 보고판이 늦게 읽은 「승인 기다림」이라도 지금 기다리지 않으면 낱말을 걸지 않는다(App 목록이 더 새로움)
+      const state: LineState = raw ? (o.askOf && SESSION_WORD[raw.state] === "ask" && !asking ? null : (SESSION_WORD[raw.state] ?? null)) : null;
       const last = (cc?.taskLine ?? cc?.lastMessage ?? cc?.lastPrompt ?? "").replace(/\s+/g, " ").trim();
       // 방이 이미 그 프로젝트라 「otto-ui · 」 저장소 앞머리는 뗀다 — 세션 이름만
       const title = cc ? sessionOwnTitle(cc) : l.title.replace(/^[^·]+ · /, "");
       const svc = raw || cc ? serviceShort(raw?.agent ?? cc?.agent) : undefined;
-      return { id: l.id, title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), ask: l.ask, ...(svc ? { svc } : {}) };
+      const ask = o.askOf && raw ? !!asking : l.ask;
+      return { id: l.id, title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), ask, ...(asking ? { asking } : {}), ...(svc ? { svc } : {}) };
     }
     const { state, rest } = fromSub(l);
     return { id: l.id, title: l.title, ...(l.href ? { href: l.href } : {}), state, ...(rest ? { last: rest } : {}), ask: l.ask };
   });
+  // 세션 띠: 질문·승인 카드를 기다리는 줄이 맨 위(O-47·O-68), 나머지는 받은 차례 그대로
+  return key === "sessions" ? [...faces.filter((f) => f.ask), ...faces.filter((f) => !f.ask)] : faces;
 }
+
+/** 줄이 기다리는 카드 종류(없으면 null) */
+export const faceAsking = (f: Pick<LineFace, "ask" | "asking">): AskKind | null => f.asking ?? (f.ask ? "approval" : null);
 
 export function StateWord({ state }: { state: LineState }) {
   if (!state) return null;
@@ -110,18 +121,19 @@ const HANGUL = /[\uac00-\ud7a3]/;
 
 /** 띠 줄 하나: 제목 + 상태 낱말, 아래 마지막 한 줄(caption mono). 승인 기다림은 인주 물. 방 띠·모든 세션 화면이 같이 쓴다 */
 export function FaceLine({ f }: { f: LineFace }) {
+  const asking = faceAsking(f);
   const body = (
     <>
       <span className="ws-line__top">
         <span className="ws-line__title t-body-strong">{f.title}</span>
         {f.svc && <span className="ws-line__svc svc-tag" data-svc={f.svc}>{f.svc}</span>}
-        <StateWord state={f.state} />
+        {asking ? <AskMark kind={asking} className="ws-line__ask" /> : <StateWord state={f.state} />}
       </span>
       {f.last && <span className={`ws-line__last${HANGUL.test(f.last) ? " ws-line__last--words t-caption" : ""}`}>{f.last}</span>}
     </>
   );
   return (
-    <li className={`ws-line${f.ask ? " ws-line--ask" : ""}`} data-ask={f.ask ? "1" : "0"}>
+    <li className={`ws-line${f.ask ? " ws-line--ask" : ""}${askHl(asking)}`} data-ask={f.ask ? "1" : "0"}>
       {f.href ? (
         <a className="ws-line__in" href={f.href}>
           {body}
@@ -419,9 +431,10 @@ export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, band
   const ctx = useContext(SessionsContext);
   const tags = tagViews(room.goalTags, goals);
   const faces: Record<string, LineFace[]> = {};
-  for (const b of bands) faces[b.key] = lineFaces(b.key, b.lines, { sessions: room.sessions, live: live ?? ctx });
-  // 머리 caption: 승인을 기다리는 세션 수(사실만) · 마지막 움직임
-  const turns = room.sessions.filter((s) => s.state === "needs_attention").length;
+  const asks = useAsking();
+  for (const b of bands) faces[b.key] = lineFaces(b.key, b.lines, { sessions: room.sessions, live: live ?? ctx, askOf: asks.of });
+  // 머리 caption: 질문·승인 카드를 기다리는 세션 수(사실만) · 마지막 움직임
+  const turns = room.sessions.filter((s) => asks.of(s)).length;
   const when = now !== undefined ? agoWord(room.lastAt, now) : "";
   // 보관한 방·연결된 맥이 없으면 새 세션 낱말을 그리지 않는다
   const newSession = onNewSession && hosts.length && !room.archivedAt ? { label: t("workshop.roomNewSession"), onClick: () => onNewSession(sessionStartOf(room, hosts)) } : null;

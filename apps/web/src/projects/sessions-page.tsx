@@ -19,6 +19,7 @@ import { CcNav } from "../cc-screen/toolbar.tsx";
 import { sessionHash } from "../sessions.tsx";
 import { collapsedLine } from "../approvals.tsx";
 import { FaceLine, type LineFace, type LineState } from "./room.tsx";
+import { askingOf, askKindOfCard, useAsking, type AskKinds } from "../asking.tsx";
 import { agoWord } from "./workshop-list.tsx";
 import { t as tt, useT } from "../i18n.ts";
 import { shortPath } from "../sessions.tsx";
@@ -39,12 +40,15 @@ export function waitLine(r: CcRow, cards: Approval[], now: number): string {
 }
 
 /** 줄 하나의 얼굴(순수) */
-export function sessionFace(r: CcRow, now: number, cards: Approval[] = []): LineFace {
+export function sessionFace(r: CcRow, now: number, cards: Approval[] = [], kinds: AskKinds = new Map()): LineFace {
   const s = r.s;
   const state: LineState = r.group === "waiting" ? "ask" : r.group === "working" ? "running" : r.dot === "bad" ? "error" : s && !isLive(s) ? "done" : "idle";
   const ws = s ? workspaceName(s) : "";
   const when = s ? agoWord(Date.parse(s.updatedAt), now) : "";
   const text = (r.text ?? "").replace(/\s+/g, " ").trim();
+  // 기다리는 카드 종류(O-68): 세션이면 판정 하나(askingOf), 세션 없는 카드 줄은 그 카드에서. 모르면 「승인」
+  const card = r.key.startsWith("a:") ? cards.find((a) => `a:${a.id}` === r.key) : undefined;
+  const asking = r.group === "waiting" ? ((s ? askingOf(s, kinds) : null) ?? (card ? askKindOfCard(card)?.kind : null) ?? "approval") : null;
   return {
     id: r.key,
     title: s ? sessionOwnTitle(s) : r.name,
@@ -52,6 +56,7 @@ export function sessionFace(r: CcRow, now: number, cards: Approval[] = []): Line
     state,
     last: r.group === "waiting" ? waitLine(r, cards, now) : [ws, text, r.group === "working" ? "" : when].filter(Boolean).join(" · "),
     ask: r.group === "waiting",
+    ...(asking ? { asking } : {}),
     ...(s ? { svc: serviceShort(s.agent) } : {}),
   };
 }
@@ -104,9 +109,10 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
   useKeyAction("new", onNewSession);
   const ccPending = pending.filter((a) => a.source === "cc" && a.status === "pending");
   const rows = ccRows(sessions, ccPending, pendingBySession, now, hosts.length > 1);
+  const { kinds } = useAsking();
   const connected = hosts.some((h) => h.connected);
   const chapters: { key: string; title: string; faces: LineFace[]; link?: WordLinkProps }[] = [
-    { key: "ask", title: t("workshop.sessionsPageAsk"), faces: rows.waiting.map((r) => sessionFace(r, now, ccPending)) },
+    { key: "ask", title: t("workshop.sessionsPageAsk"), faces: rows.waiting.map((r) => sessionFace(r, now, ccPending, kinds)) },
     { key: "running", title: t("workshop.sessionsPageRunning"), faces: rows.working.map((r) => sessionFace(r, now)) },
     { key: "agents", title: t("workshop.sessionsPageAgents"), faces: agentPanes.map((p) => agentFace(p, hosts.length > 1)) },
     { key: "rest", title: t("workshop.sessionsPageIdle"), faces: rows.idle.map((r) => sessionFace(r, now)) },

@@ -348,7 +348,7 @@ export default {
   // projects/sessions-page.tsx — 모든 세션
   sessionsPageWaiting: "승인을 기다려요",
   sessionsPageMore: " 외 {n}개",
-  sessionsPageAsk: "승인 기다림",
+  sessionsPageAsk: "질문·승인 기다림",
   sessionsPageRunning: "도는 중",
   sessionsPageIdle: "쉬는 중",
   sessionsPageEnded: "끝남",
@@ -369,7 +369,7 @@ export default {
   // projects/ask-row.tsx
   askRowAria: "승인 기다림 — {title}{more} 세션 열기",
   askRowMoreAria: " 외 {n}개",
-  askRowWord: "승인 기다림",
+  askRowAriaQuestion: "질문 기다림 — {title}{more} 세션 열기",
   askRowMore: " 외 {n}",
 
   // projects/dispatch-countdown.tsx — 시키기 한 장

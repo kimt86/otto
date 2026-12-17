@@ -45,7 +45,7 @@ describe("한국어는 옮기기 전 글 그대로", () => {
     expect(sendSentence({ target: "cc", session: null, newSession: { cwd: "/Users/x/Projects/otto" } } as never)).toBe("새 세션(otto)으로 보냅니다");
     const html = renderToStaticMarkup(<AskRow face={{ href: "#/x", title: "main", more: 2 }} />);
     expect(html).toContain('aria-label="승인 기다림 — main 외 2개 세션 열기"');
-    expect(text(html)).toContain("승인 기다림main 외 2");
+    expect(text(html)).toContain("승인main 외 2");
   });
 });
 

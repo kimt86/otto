@@ -1,10 +1,11 @@
 // 작업실 소식 — docs/design.md §5.1-6. 장 「작업실」. 「그 밖」 한 줄이 맨 위, 프로젝트마다 이름(명조) + 요약 한 문장 + 세션 줄.
-// 차례는 core 그대로(최근 활동). 승인·질문 카드를 기다리는 세션이 있으면 이름 앞 인주 점 + 줄 아래 「승인 기다림 · 세션 이름 →」(O-47, 누르면 그 세션),
+// 차례는 core 그대로(최근 활동). 질문·승인 카드를 기다리는 세션이 있으면 줄 강조 + 이름 옆 「질문」·「승인」(asking.tsx, O-68) + 줄 아래 「● 질문 · 세션 이름 →」(O-47, 누르면 그 세션),
 // 줄 몸통은 프로젝트 방(사실만 — O-30 「내 차례」 판단 없음).
 // 24시간 조용한 것은 「조용한 프로젝트 4」 한 줄(누르면 이름만 펼친다). 프로젝트가 하나도 없으면 장을 그리지 않는다.
 import { Chapter } from "../design/index.ts";
 import { t, useT } from "../i18n.ts";
 import { AskRow, askRowFace, useSessionTitle } from "../projects/ask-row.tsx";
+import { AskMark, askHl, useAsking } from "../asking.tsx";
 import type { BoardProject, TodayBoard } from "./today-api.ts";
 import { boardOrder, othersHash, projectHash } from "./today-model.ts";
 
@@ -34,18 +35,21 @@ export function sessionWords(p: BoardProject): string {
 }
 
 function ProjectLine({ p }: { p: BoardProject }) {
-  const mine = p.approvals > 0;
+  const asks = useAsking();
+  // 질문·승인 카드를 기다리는 세션이 있는 줄(O-68): 줄 강조 + 이름 옆 낱말 표 + 아래 한 줄
+  const asking = asks.many(p.sessions);
+  const mine = !!asking;
   const titleOf = useSessionTitle();
-  const ask = mine ? askRowFace(p.sessions, titleOf) : null;
+  const ask = mine ? askRowFace(p.sessions, titleOf, asks.of) : null;
   const line = p.doing ?? p.summary;
   const sess = sessionWords(p);
   return (
-    <li className={`today-ws__proj${mine ? " today-ws__proj--ask" : ""}`} data-project={p.id}>
+    <li className={`today-ws__proj${mine ? " today-ws__proj--ask" : ""}${askHl(asking)}`} data-project={p.id}>
       <a className="today-ws__link" href={projectHash(p.id)}>
         <span className="today-ws__head">
           <span className="today-ws__name">
-            {mine && <span className="today-ws__dot" aria-hidden="true" />}
             {p.name}
+            <AskMark kind={asking} />
           </span>
         </span>
         {line && <span className="t-body today-ws__summary">{line}</span>}
@@ -59,8 +63,10 @@ function ProjectLine({ p }: { p: BoardProject }) {
 export function WorkshopNews({ board, quietOpen, onQuiet }: { board: TodayBoard; quietOpen: boolean; onQuiet: () => void }) {
   const t = useT();
   const ps = boardOrder(board.projects);
-  const awake = ps.filter((p) => !p.folded || p.approvals > 0);
-  const quiet = ps.filter((p) => p.folded && !p.approvals);
+  const asks = useAsking();
+  const waits = (p: BoardProject) => p.approvals > 0 || !!asks.many(p.sessions);
+  const awake = ps.filter((p) => !p.folded || waits(p));
+  const quiet = ps.filter((p) => p.folded && !waits(p));
   const others = board.others ? othersWords(board.others) : "";
   if (!ps.length && !others) return null;
   return (

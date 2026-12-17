@@ -190,3 +190,8 @@
     transition: none;
   }
 }
+
+/* 질문·승인 카드를 기다리는 줄(asking.css .ask-hl — li 에): 낱말 표가 시각 자리에 선다 */
+.ccs-switch__ask {
+  justify-self: end;
+}

@@ -990,6 +990,13 @@
   cursor: pointer;
   transition: padding var(--m-quick);
 }
+/* 질문·승인 카드를 기다리는 세션·프로젝트 줄(asking.css .ask-hl): 바탕이 줄 좌우로 조금 번진다. 고른 줄은 제 여백만큼 */
+.otto-find__row.ask-hl {
+  --ask-bleed: var(--s-2);
+}
+.otto-find__row.ask-hl[aria-selected="true"] {
+  --ask-bleed: 0px;
+}
 .otto-find__row[aria-selected="true"] {
   padding-left: var(--s-2);
   padding-right: var(--s-2);

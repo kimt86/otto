@@ -1,6 +1,6 @@
 // 작업실 목록 — docs/design.md §5.4 「목록」. #/workshop/projects(작업실 첫 화면, 자리 줄의 「작업실」을 한 번 더 누르면 여기).
 // 지면 한 장: display 「작업실」 → 움직이는 것(최근 순) → 조용한 것(이름만, ink-3). 「내 차례」 묶음은 없앴다(O-30 — 판단이 헷갈림).
-// 승인·질문 카드를 기다리는 세션이 있는 줄만 이름 앞 인주 점 + caption 「승인 기다림 N」(사실만).
+// 질문·승인 카드를 기다리는 세션이 있는 줄만 강조(asking.tsx — 인주 물 + 왼쪽 인주 괘 + 이름 옆 「질문」·「승인」, O-68) + caption 「승인 기다림 N」(사실만).
 // 프로젝트 줄 = 이름(title 명조) + 한 문장(「지금 상황」 첫 문장 → 진행 한 줄 → 요약 첫 줄, body ink-2, 두 줄 자름) + caption 「세션 2 · 도는 중 1 · 2시간 전」 + caption 목표 태그(「↑ 글 24편」).
 // 머리 첫 줄 오른쪽에 낱말 「모든 세션 · + 새 프로젝트」(2026-12-10 · O-47 — 맨 아래에만 있어 사용자가 못 찾았다). 맨 아래 낱말 링크 「심부름 · 보관함 · + 프로젝트」.
 // 승인 기다리는 세션이 있는 줄 아래 「승인 기다림 · 세션 이름 →」 한 줄(O-47, ask-row.tsx) — 누르면 그 세션. 보관함은 그 자리에서 펼친다(다른 화면으로 가지 않는다).
@@ -11,6 +11,7 @@ import { api, type CcHost } from "../api.ts";
 import { FolderBrowser, browseStart } from "../folder-browser.tsx";
 import { shortPath } from "../sessions.tsx";
 import { AskRow, askRowFace, useSessionTitle } from "./ask-row.tsx";
+import { AskMark, askHl, useAsking } from "../asking.tsx";
 import { Button, EmptyLine, Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
 import { fillLine } from "../shell/line-events.ts";
 import { projectsApi, type GoalBrief, type ProjectBoard, type ProjectView } from "./projects-api.ts";
@@ -40,13 +41,13 @@ export interface ProjectGroups {
 }
 
 /** 목록 차례: 움직이는 것 → 조용한 것. 보관한 것은 빼고(보관함에서), 각 묶음 안은 최근 순 */
-export function groupProjects(board: ProjectBoard | null, now: number): ProjectGroups {
+export function groupProjects(board: ProjectBoard | null, now: number, asking: (p: ProjectView) => boolean = () => false): ProjectGroups {
   const { active, quiet } = listOf(board);
   const recent = (a: ProjectView, b: ProjectView) => (b.lastAt ?? 0) - (a.lastAt ?? 0);
-  const live = (p: ProjectView) => p.approvals > 0 || p.counts.working > 0 || (p.lastAt !== null && now - p.lastAt <= DAY);
+  const live = (p: ProjectView) => p.approvals > 0 || asking(p) || p.counts.working > 0 || (p.lastAt !== null && now - p.lastAt <= DAY);
   return {
-    moving: active.filter(live).sort(recent),
-    quiet: [...active.filter((p) => !live(p)).sort(recent), ...quiet],
+    moving: [...active, ...quiet.filter(asking)].filter(live).sort(recent),
+    quiet: [...active.filter((p) => !live(p)).sort(recent), ...quiet.filter((p) => !asking(p))],
   };
 }
 
@@ -69,16 +70,19 @@ export function goalLine(p: ProjectView, goals: GoalBrief[] | null): string {
 
 function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; goals: GoalBrief[] | null; current: boolean }) {
   const titleOf = useSessionTitle();
-  const ask = p.approvals > 0 ? askRowFace(p.sessions, titleOf) : null;
+  const asks = useAsking();
+  // 질문·승인 카드를 기다리는 세션이 있는 줄(O-68): 줄 강조 + 이름 옆 낱말 표 + 아래 한 줄
+  const asking = asks.many(p.sessions);
+  const ask = asking ? askRowFace(p.sessions, titleOf, asks.of) : null;
   const line = projectLine(p);
   const meta = projectMeta(p, now);
   const goal = goalLine(p, goals);
   return (
-    <li className={`ws-proj${p.approvals ? " ws-proj--ask" : ""}`} data-ask={p.approvals ? "1" : "0"}>
+    <li className={`ws-proj${asking ? " ws-proj--ask" : ""}${askHl(asking)}`} data-ask={asking ? "1" : "0"}>
       <a className="ws-proj__in" href={projectHash(p.id)} aria-current={current ? "page" : undefined}>
         <span className="ws-proj__name t-title">
-          {p.approvals > 0 && <span className="ws-seal-dot" aria-hidden="true" />}
           {p.name}
+          <AskMark kind={asking} />
         </span>
         {line && <span className="ws-proj__line t-body">{line}</span>}
         {meta && <span className="ws-proj__meta t-caption">{meta}</span>}
@@ -116,7 +120,9 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
   const [vault, setVault] = useState(false);
   // J/K 프로젝트 줄(O-38)
   useRovingList(".ws-list", { items: "a.ws-proj__in, a.ws-quiet__name" });
-  const g = groupProjects(board, now);
+  const asks = useAsking();
+  // 30일 조용한 프로젝트라도 지금 질문·승인 카드를 기다리면 움직이는 쪽으로(O-68)
+  const g = groupProjects(board, now, (p) => !!asks.many(p.sessions));
   const archived = (board?.archived ?? []).filter((p) => !!p.archivedAt);
   const total = g.moving.length + g.quiet.length;
   const foot = (

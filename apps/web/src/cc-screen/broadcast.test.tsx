@@ -60,8 +60,10 @@ describe("시트 몸", () => {
     ]);
     expect(h).toMatch(/3<\/span>곳 중 <span class="bcast-num">0<\/span>곳/);
   });
-  it("승인 기다림 상태 낱말은 인주, 보낸 뒤에는 줄마다 「보냄」 / 「확인 필요 · 까닭」", () => {
-    expect(body([])).toContain('<span class="bcast-row__mine">승인 기다림</span>');
+  it("승인 기다림 줄은 공통 강조(낱말 표 「승인」), 보낸 뒤에는 줄마다 「보냄」 / 「확인 필요 · 까닭」", () => {
+    // 질문·승인 카드를 기다리는 줄은 상태 낱말 대신 공통 낱말 표 + 줄 강조(asking.tsx, O-68)
+    expect(body([])).toContain('<li class="ask-hl">');
+    expect(body([])).toContain('data-ask-kind="approval"');
     const h = body([keyOf(pool[0]!), keyOf(pool[2]!)], {
       results: [
         { key: keyOf(pool[0]!), name: "x", ok: true },

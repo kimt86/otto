@@ -2,7 +2,7 @@
 // 세션 화면 머리의 프로젝트·세션 이름을 누르면(넓은 화면은 ⌘K / Ctrl+K 도) 모든 프로젝트의 세션이 한 목록에 뜬다. 한 번 누르면 그 세션으로.
 //   폰: 시트(full). 넓은 화면: 이름 아래 팝오버(--paper-raised, --lift-desk).
 //   줄: 상태 점(승인 기다림·오류 인주 · 도는 중 먹 숨쉬기 · 쉬는 중 ink-3 · 끝 빈 점) + 세션 이름 + 언제, 아래 mono caption 「프로젝트 · 마지막 한 줄」.
-//   차례: 내 답이 필요한 세션(기다리는 승인·질문, 승인 대기, 오류) 먼저, 그다음 최근에 움직인 것부터.
+//   차례: 질문·승인 카드를 기다리는 세션 먼저(줄 강조 + 「질문」·「승인」 낱말 — asking.tsx, O-68), 그다음 최근에 움직인 것부터.
 //   자료: 찾기 글자가 없으면 GET /api/cc/sessions/recent(끝나지 않은 것 + 7일 안에 바뀐 것, 최근 50) + App 의 목록,
 //   글자가 있으면 같은 API 의 ?q= 로 전체(2,224개 — 숨긴 것·오래된 것 포함)에서 찾는다(250ms 쉬고 묻는다).
 import { serviceShort } from "@otto/shared/agents";
@@ -17,6 +17,7 @@ import { lastLineOf, shortAgo } from "./cc-home-model.ts";
 import { matchesQuery } from "./list-model.ts";
 import { sessionOwnTitle } from "./session-header.tsx";
 import { t, useT } from "../i18n.ts";
+import { AskMark, askHl, askingOf, useAsking, type AskKind, type AskKinds } from "../asking.tsx";
 import "./session-switch.css";
 
 /** 상태 점(사실만 — O-30): ask = 승인·질문 카드 기다림 · error = 오류 · working = 일하는 중 · rest = 쉬는 중 · ended = 끝 */
@@ -39,6 +40,8 @@ export interface SwitchRow {
   last: string;
   when: string;
   mark: SwitchMark;
+  /** 질문·승인 카드를 기다림(asking.tsx — 줄 강조 + 낱말 표) */
+  asking: AskKind | null;
   current: boolean;
 }
 
@@ -59,14 +62,18 @@ const atOf = (s: CcSession) => Date.parse(s.updatedAt ?? s.stateAt) || 0;
  * 세션 바꾸기 줄(순수). listed = App 이 읽어 둔 목록(상태가 더 새로움), found = /recent 답(아직 없으면 null).
  * 글자가 있으면 listed 는 그 글자에 맞는 것만 더한다. 같은 세션은 한 번(listed 쪽 값).
  */
-export function switchRows(listed: CcSession[], found: CcSession[] | null, pendingBySession: Map<string, number>, now: number, query: string, current: string | null): SwitchRow[] {
+export function switchRows(listed: CcSession[], found: CcSession[] | null, pendingBySession: Map<string, number>, now: number, query: string, current: string | null, kinds: AskKinds = new Map()): SwitchRow[] {
   const q = query.trim();
   const pool = new Map<string, CcSession>();
   for (const s of found ?? []) pool.set(sessionKey(s), s);
   for (const s of listed) if (!q || matchesQuery(s, q)) pool.set(sessionKey(s), s);
-  const rows = [...pool.values()].map((s) => ({ s, mark: markOf(s, pendingBySession.get(sessionKey(s)) ?? 0) }));
-  rows.sort((a, b) => atOf(b.s) - atOf(a.s));
-  return rows.slice(0, SWITCH_LIMIT).map(({ s, mark }) => ({
+  const rows = [...pool.values()].map((s) => {
+    const pending = pendingBySession.get(sessionKey(s)) ?? 0;
+    return { s, mark: markOf(s, pending), asking: askingOf(s, kinds) ?? (pending > 0 ? ("approval" as const) : null) };
+  });
+  // 질문·승인 카드를 기다리는 세션 맨 위(O-68), 그다음 최근에 움직인 것부터
+  rows.sort((a, b) => (a.asking ? 0 : 1) - (b.asking ? 0 : 1) || atOf(b.s) - atOf(a.s));
+  return rows.slice(0, SWITCH_LIMIT).map(({ s, mark, asking }) => ({
     key: sessionKey(s),
     href: sessionHash(s),
     title: sessionOwnTitle(s),
@@ -75,6 +82,7 @@ export function switchRows(listed: CcSession[], found: CcSession[] | null, pendi
     last: lastLineOf(s),
     when: shortAgo(s.updatedAt ?? s.stateAt, now),
     mark,
+    asking,
     current: sessionKey(s) === current,
   }));
 }
@@ -161,7 +169,8 @@ export function SessionSwitch({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const { found, busy } = useFound(open, query, onError);
-  const rows = useMemo(() => switchRows(sessions, found, pendingBySession, now, query, current), [sessions, found, pendingBySession, now, query, current]);
+  const { kinds } = useAsking();
+  const rows = useMemo(() => switchRows(sessions, found, pendingBySession, now, query, current, kinds), [sessions, found, pendingBySession, now, query, current, kinds]);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -219,7 +228,7 @@ export function SessionSwitch({
       </p>
       <ul className="ccs-switch__list" id="ccs-switch-list" role="listbox" aria-label={t("session.sessionSwitchListAria")} ref={list}>
         {rows.map((r, i) => (
-          <li key={r.key} role="option" id={`ccs-switch-${i}`} aria-selected={i === active} aria-current={r.current ? "page" : undefined} data-i={i}>
+          <li key={r.key} role="option" id={`ccs-switch-${i}`} aria-selected={i === active} aria-current={r.current ? "page" : undefined} data-i={i} className={askHl(r.asking).trim() || undefined}>
             <a
               className={`ccs-switch__row${i === active ? " ccs-switch__row--on" : ""}${r.current ? " ccs-switch__row--now" : ""}`}
               href={r.href}
@@ -232,7 +241,7 @@ export function SessionSwitch({
             >
               <span className={`ccs-switch__dot ccs-switch__dot--${r.mark}`} role="img" aria-label={MARK_WORD[r.mark]} />
               <span className="ccs-switch__title">{r.title}</span>
-              <span className="ccs-switch__when">{r.current ? t("session.sessionSwitchNow") : r.when}</span>
+              {r.asking ? <AskMark kind={r.asking} className="ccs-switch__ask" /> : <span className="ccs-switch__when">{r.current ? t("session.sessionSwitchNow") : r.when}</span>}
               <span className="ccs-switch__last">
                 <span className="svc-tag">{r.svc}</span>
                 {" · "}

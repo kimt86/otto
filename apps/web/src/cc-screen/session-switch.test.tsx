@@ -20,16 +20,19 @@ describe("switchRows", () => {
   ];
   const pending = new Map([["mbp/card", 1]]);
 
-  it("최근 순만 — 승인 기다림을 끌어올리지 않는다(O-30), 프로젝트를 가리지 않는다. 점은 사실(승인 기다림·도는 중·쉬는 중)", () => {
+  it("질문·승인 카드를 기다리는 세션이 맨 위(O-68), 그다음 최근 순. 프로젝트를 가리지 않는다. 점은 사실(승인 기다림·도는 중·쉬는 중)", () => {
     const rows = switchRows(listed, null, pending, now, "", "mbp/work");
-    expect(rows.map((r) => r.key)).toEqual(["mbp/work", "mbp/old-run", "mbp/ask", "mbp/card"]);
-    expect(rows.map((r) => r.mark)).toEqual(["working", "rest", "ask", "ask"]);
-    expect(rows[0]).toMatchObject({ project: "otto", last: "타입 검사 도는 중", when: "1시간", current: true, href: "#/workshop/session/mbp/work" });
+    expect(rows.map((r) => r.key)).toEqual(["mbp/ask", "mbp/card", "mbp/work", "mbp/old-run"]);
+    expect(rows.map((r) => r.mark)).toEqual(["ask", "ask", "working", "rest"]);
+    expect(rows.map((r) => r.asking)).toEqual(["approval", "approval", null, null]);
+    // 카드 종류를 알면 그 낱말(질문)
+    expect(switchRows(listed, null, pending, now, "", null, new Map([["mbp/card", "question" as const]])).find((r) => r.key === "mbp/card")!.asking).toBe("question");
+    expect(rows[2]).toMatchObject({ project: "otto", last: "타입 검사 도는 중", when: "1시간", current: true, href: "#/workshop/session/mbp/work" });
   });
   it("/recent 답(오래된·끝난 세션)과 합치고 같은 세션은 App 목록 값으로 한 번", () => {
     const found = [ses("ended-3d", "ended", { updatedAt: at(72) }), ses("work", "waiting_input", { updatedAt: at(30) })];
     const rows = switchRows(listed, found, new Map(), now, "", null);
-    expect(rows.map((r) => r.key)).toEqual(["mbp/work", "mbp/old-run", "mbp/ask", "mbp/card", "mbp/ended-3d"]);
+    expect(rows.map((r) => r.key)).toEqual(["mbp/ask", "mbp/work", "mbp/old-run", "mbp/card", "mbp/ended-3d"]);
     expect(rows.find((r) => r.key === "mbp/work")!.mark).toBe("working");
     expect(rows.at(-1)!.mark).toBe("ended");
   });

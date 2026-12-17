@@ -3,6 +3,10 @@ import type { Shape } from "../index.ts";
 import type ko from "../ko/common.ts";
 
 export default {
+  askQuestion: "Question",
+  askApproval: "Approval",
+  askQuestionAria: "Waiting for your answer to a question card",
+  askApprovalAria: "Waiting for your approval",
   close: "Close",
   needsCheck: "Needs a look",
   notice: "Notice",

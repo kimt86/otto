@@ -1,0 +1,31 @@
+/* 질문·승인 카드를 기다리는 세션 강조 — 한 모양(asking.tsx, decisions O-68).
+   줄: 인주 물 바탕 + 왼쪽 인주 괘 3px. 바탕은 ::before 로 깔아 자리마다 --ask-bleed 만큼 좌우로 번진다(지면 여백까지).
+   낱말 표: 인주 점 6px + label 낱말 「질문」·「승인」(인주). 아이콘 없음. */
+.ask-hl {
+  position: relative;
+  isolation: isolate;
+}
+.ask-hl::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--ask-bleed, 0px));
+  z-index: -1;
+  background: var(--seal-wash);
+  box-shadow: inset 3px 0 0 var(--seal);
+  pointer-events: none;
+}
+.ask-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--seal);
+  white-space: nowrap;
+}
+.ask-mark__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
