@@ -19,7 +19,6 @@ export default {
   weatherUnknown: "Weather",
   untitled: "(Untitled)",
   moreEvents: "+{count} more",
-  voiceThread: "Voice chat",
   langKo: "Korean",
   langEn: "English",
   langZh: "Chinese",

@@ -17,8 +17,6 @@ export default {
   weatherUnknown: "날씨",
   untitled: "(제목 없음)",
   moreEvents: "외 {count}건",
-  // 「오토야」 → OTTO 대화(otto-bridge.ts) — 전용 대화 제목
-  voiceThread: "음성 대화",
   // 들릴 수 있는 언어(languages.ts — 안경 설정 시트)
   langKo: "한국어",
   langEn: "영어",

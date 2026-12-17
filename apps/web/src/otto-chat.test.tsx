@@ -135,6 +135,11 @@ describe("OTTO 말 조판(말풍선 없음)", () => {
     expect(text(h)).toContain("→ otto · main 에 보냄");
     expect(text(html(<MeLine m={m} />))).toContain("→ 옛 이름 에 보냄");
   });
+  it("「오토야」로 말해 보낸 말(meta.voice, O-67)은 칩 아래 「말로」, 보통 말은 표시 없음", () => {
+    const h = html(<MeLine m={msg({ role: "user", content: "일정 알려 줘", meta: { voice: true } })} />);
+    expect(h).toContain('class="otto-me__spoken">말로<');
+    expect(html(<MeLine m={msg({ role: "user", content: "일정 알려 줘" })} />)).not.toContain("otto-me__note");
+  });
 });
 
 describe("답을 기다리는 동안(스트리밍)", () => {

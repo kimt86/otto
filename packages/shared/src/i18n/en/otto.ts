@@ -211,6 +211,7 @@ export default {
   reconnect: "Reconnect",
   retry: "Retry",
   sentTo: "→ Sent to {name}",
+  spoken: "Spoken",
   briefingAt: "Briefing · {time}",
   reportAt: "Report · {time}",
   stoppedHere: "Stopped here.",

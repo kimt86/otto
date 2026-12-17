@@ -221,6 +221,8 @@ export default {
   reconnect: "다시 연결",
   retry: "다시",
   sentTo: "→ {name} 에 보냄",
+  /** 「오토야」로 말해 보낸 말(O-67 — 안경·폰 마이크, meta.voice) */
+  spoken: "말로",
   briefingAt: "브리핑 · {time}",
   reportAt: "보고 · {time}",
   stoppedHere: "여기서 멈췄어요.",

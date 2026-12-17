@@ -98,6 +98,8 @@ export function MeLine({ m, pending = false }: { m: Pick<Message, "id" | "thread
   const sessions = useContext(SessionsContext);
   const sent = ccSentOf(m.meta);
   const files = m.id ? sentAttachments(m) : [];
+  // 「오토야」로 말해 보낸 말(O-67 — core otto-bridge 가 meta.voice)
+  const spoken = m.meta?.voice === true;
   const target = sent ? sessions.find((s) => s.host === sent.host && s.sessionId === sent.sessionId) : null;
   return (
     <div className="otto-turn otto-turn--me" data-pending={pending ? "" : undefined}>
@@ -107,8 +109,9 @@ export function MeLine({ m, pending = false }: { m: Pick<Message, "id" | "thread
         </time>
         <p className="otto-me__chip">{m.content}</p>
       </div>
-      {(sent || files.length > 0) && (
+      {(sent || spoken || files.length > 0) && (
         <p className="otto-me__note">
+          {spoken && <span className="otto-me__spoken">{t("otto.spoken")}</span>}
           {sent && t("otto.sentTo", { name: target ? sessionDisplayName(target) : sent.name })}
           {files.map((f) => (
             <a key={f.href} className="otto-me__file" href={f.href} target="_blank" rel="noreferrer">

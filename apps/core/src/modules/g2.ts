@@ -113,11 +113,12 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       const vadMode = env.OTTO_G2_VAD ?? "shadow";
       const silero = vadMode === "energy" ? null : await SileroModel.load(path.join(cfg.dataDir, "models", "silero_vad.onnx"), log);
 
-      // 듣는 기기 → OTTO 대화(「오토야 …」): 런타임은 처음 보낼 때 만든다(setup 에서 agent.core() 를 부르지 않는다 — NOTES 함정)
+      // 듣는 기기 → OTTO 기본 대화(「오토야 …」): 런타임은 처음 보낼 때 만든다(setup 에서 agent.core() 를 부르지 않는다 — NOTES 함정)
       const bridge = agent
         ? new G2OttoBridge({
             repo,
-            bus,
+            // 기본 대화(O-67 — 예전 전용 「음성 대화」 대신). agent.core() 는 부를 때만(NOTES 함정)
+            mainThreadId: () => agent.core().line.threadId,
             runtime: { send: (t, text, o) => agent.core().runtime.send(t, text, o?.wake ? { wake: o.wake } : {}), isBusy: (id) => agent.core().runtime.isBusy(id) },
             log,
           })

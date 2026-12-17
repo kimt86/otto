@@ -794,3 +794,10 @@
 - 남음: 고치기·다시 정리 단추 없음(필요하면 situation_days 줄을 지우면 다음 차례에 다시 쓴다 — 14일 안). 자정을 걸친 한 토막은 시작한 날에 든다.
 - 자세히: apps/core/src/g2/situation-log.ts, apps/core/src/modules/situation-days.ts, apps/core/src/db/db.ts v47, apps/web/src/records/period/period-view.tsx(SituationDay).
 - 되돌리기: DROP TABLE situation_days; DROP TABLE situation_lines; PRAGMA user_version = 46; 그다음 core·웹 revert.
+
+## O-67 「오토야」 말은 기본 대화로 (2026-12-17 사용자 「추천대로」)
+- 계기: 「오토야 …」 말(g2/otto-bridge.ts)은 전용 대화 「음성 대화」(kv g2.momo_thread, 옛 「안경 대화」)에 들어갔는데 사용자는 그 대화를 보지 않았고, 힌트를 없앤 뒤(2026-12-17)로는 답이 어디에도 안 보였다.
+- 정한 것 1: 말은 기본 대화(웹 OTTO 탭 첫 대화 — agent 모듈 line.threadId, api/chat.ts 의 mainId)에 사용자 말로 넣는다. 말 명령 서비스가 먼저 읽는 길(U29)·wake 넘기기·음성 지침(VOICE_NOTE)·바쁘면 기다리기(최대 2분)는 그대로.
+- 정한 것 2: 저장되는 말의 meta 에 voice: true → 웹 내 말 칩 아래 작은 「말로」(en "Spoken").
+- 정한 것 3: 옛 전용 대화와 kv g2.momo_thread 는 DB 에 그대로 둔다(지우지 않음 — 웹 대화 목록에서 보이고 사용자가 지울 수 있다). 코드는 더 읽지도 쓰지도 않는다. 쓰이지 않게 된 i18n coreG2.voiceThread 는 뺐다.
+- 되돌리기: revert(데이터 바뀜 없음 — 기본 대화에 들어간 말은 남는다).
