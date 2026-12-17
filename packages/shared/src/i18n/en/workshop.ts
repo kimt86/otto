@@ -319,6 +319,7 @@ export default {
   workshopListRepoFolder: "Repository folder",
   workshopListSearch: "Search or ~/Projects/…",
   workshopListRepoNote: "Optional. It attaches on its own when you start a session.",
+  newSessionBrowsed: "Picked",
   workshopBrowseOpen: "Browse folders",
   workshopBrowseClose: "Close browser",
   workshopBrowseTitle: "Browse Mac folders",

@@ -8,9 +8,15 @@ import { useEffect, useMemo, useState } from "react";
 import { api, AuthError, type CcHost } from "./api.ts";
 import { shortPath } from "./sessions.tsx";
 import { Button, Field, Sheet, WordLink, WordLinks } from "./design/index.ts";
-import { agentChoices, agentGuideHash, agentPaneHash, useAgentHosts } from "./workshop-agents.ts";
+import {
+  agentChoices,
+  agentGuideHash,
+  agentPaneHash,
+  useAgentHosts,
+} from "./workshop-agents.ts";
 import { toast } from "./ui/index.ts";
 import { Dictate } from "./dictate-button.tsx";
+import { FolderBrowser, browseStart } from "./folder-browser.tsx";
 import { t as tt, useT } from "./i18n.ts";
 import "./tasks.css";
 
@@ -23,7 +29,11 @@ export function typedPathOf(q: string): string | null {
 }
 
 /** 미리 고른 폴더(프로젝트 방에서 열 때 그 저장소) — 고른 맥이 그 맥일 때만. 목록에 없어도(신뢰 전 폴더) 맨 위 줄로 보인다 */
-export function presetFolder(host: string, initialHost: string | undefined, initialPath: string | undefined): string | null {
+export function presetFolder(
+  host: string,
+  initialHost: string | undefined,
+  initialPath: string | undefined,
+): string | null {
   const p = initialPath?.trim();
   return p && host === initialHost ? p.replace(/\/+$/, "") || "/" : null;
 }
@@ -48,7 +58,11 @@ export function NewSessionSheet({
   onError: (e: unknown) => void;
 }) {
   const t = useT();
-  const [host, setHost] = useState(initialHost && hosts.some((h) => h.name === initialHost) ? initialHost : (hosts[0]?.name ?? ""));
+  const [host, setHost] = useState(
+    initialHost && hosts.some((h) => h.name === initialHost)
+      ? initialHost
+      : (hosts[0]?.name ?? ""),
+  );
   const preset = presetFolder(host, initialHost, initialPath);
   const [folders, setFolders] = useState<Folder[] | null>(null);
   const [filter, setFilter] = useState("");
@@ -58,14 +72,21 @@ export function NewSessionSheet({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [agent, setAgent] = useState("claude");
+  const [browse, setBrowse] = useState(false);
   const { hosts: agentHosts } = useAgentHosts();
   const choices = agentChoices(agentHosts?.find((h) => h.host === host));
   const okChoices = choices.filter((c) => c.ok);
   const offChoices = choices.filter((c) => !c.ok);
   // 고른 에이전트를 이 맥에서 못 쓰면 Claude 로 돌린다
-  const agentNow = okChoices.some((c) => c.spec.id === agent) ? agent : "claude";
+  const agentNow = okChoices.some((c) => c.spec.id === agent)
+    ? agent
+    : "claude";
   // ACP 로 띄우는 에이전트(O-58): 맥 터미널에 보이지 않는다는 한 줄 · 신뢰 질문 안내 없음
-  const acpNow = agentNow !== "claude" ? (choices.find((c) => c.spec.id === agentNow && c.spec.acp)?.spec.short ?? null) : null;
+  const acpNow =
+    agentNow !== "claude"
+      ? (choices.find((c) => c.spec.id === agentNow && c.spec.acp)?.spec
+          .short ?? null)
+      : null;
 
   useEffect(() => {
     if (!host) return;
@@ -88,37 +109,84 @@ export function NewSessionSheet({
     const all = (folders ?? []).filter((f) => f.path !== preset);
     if (!q) return all;
     const needle = q.toLowerCase();
-    return all.filter((f) => shortPath(f.path).toLowerCase().includes(needle) || f.path.toLowerCase().includes(needle));
+    return all.filter(
+      (f) =>
+        shortPath(f.path).toLowerCase().includes(needle) ||
+        f.path.toLowerCase().includes(needle),
+    );
   }, [folders, q, preset]);
-  const typedIsListed = typedPath !== null && (folders ?? []).some((f) => f.path === typedPath || shortPath(f.path) === typedPath);
-  const target = picked ?? (typedPath && !typedIsListed ? typedPath : shown.length === 1 ? shown[0]!.path : null);
+  const typedIsListed =
+    typedPath !== null &&
+    (folders ?? []).some(
+      (f) => f.path === typedPath || shortPath(f.path) === typedPath,
+    );
+  // 둘러보기로 고른 폴더가 목록에 없으면 따로 한 줄로 보인다
+  const browsed =
+    picked &&
+    picked !== preset &&
+    !(folders ?? []).some((f) => f.path === picked)
+      ? picked
+      : null;
+  const target =
+    picked ??
+    (typedPath && !typedIsListed
+      ? typedPath
+      : shown.length === 1
+        ? shown[0]!.path
+        : null);
 
   const start = async () => {
     if (!target || busy) return;
     setBusy(true);
     setProblem(null);
     try {
-      const r = await api.ccStartSession(host, target, prompt.trim() || undefined, name.trim() || undefined, agentNow);
+      const r = await api.ccStartSession(
+        host,
+        target,
+        prompt.trim() || undefined,
+        name.trim() || undefined,
+        agentNow,
+      );
       // ACP 로 띄웠으면(O-58 — relay 가 ACP 세션을 앎) Claude 세션처럼 그 세션 화면으로
       if (agentNow !== "claude" && r.acp && r.sessionId) {
-        toast(tt("workshop.newSessionStarted"), { tone: r.note ? "warn" : "success", body: r.note ?? shortPath(target), timeout: 3500 });
+        toast(tt("workshop.newSessionStarted"), {
+          tone: r.note ? "warn" : "success",
+          body: r.note ?? shortPath(target),
+          timeout: 3500,
+        });
         onStarted(host, r.sessionId, r.note);
         return;
       }
       if (agentNow !== "claude") {
-        toast(tt("workshop.newSessionStarted"), { tone: r.note ? "warn" : "success", body: r.note ?? shortPath(target), timeout: 3500 });
+        toast(tt("workshop.newSessionStarted"), {
+          tone: r.note ? "warn" : "success",
+          body: r.note ?? shortPath(target),
+          timeout: 3500,
+        });
         onStarted(host, null, r.note);
         location.hash = agentPaneHash(host, r.pane);
         return;
       }
       if (r.trust) {
         // 신뢰 질문 → 승인함 카드. 세션은 사용자가 「신뢰하고 열기」를 누른 뒤에 열린다
-        toast(tt("workshop.newSessionTrustToast"), { tone: "warn", body: tt("workshop.newSessionTrustBody", { path: shortPath(target) }), timeout: 6000 });
+        toast(tt("workshop.newSessionTrustToast"), {
+          tone: "warn",
+          body: tt("workshop.newSessionTrustBody", { path: shortPath(target) }),
+          timeout: 6000,
+        });
         onStarted(host, null, r.note);
         location.hash = "#/workshop/approvals";
         return;
       }
-      toast(tt("workshop.newSessionStarted"), { tone: "success", body: r.note ?? (r.sessionId ? shortPath(target) : tt("workshop.newSessionSoon", { path: shortPath(target) })), timeout: 3500 });
+      toast(tt("workshop.newSessionStarted"), {
+        tone: "success",
+        body:
+          r.note ??
+          (r.sessionId
+            ? shortPath(target)
+            : tt("workshop.newSessionSoon", { path: shortPath(target) })),
+        timeout: 3500,
+      });
       onStarted(host, r.sessionId, r.note);
     } catch (e) {
       if (e instanceof AuthError) onError(e);
@@ -136,8 +204,18 @@ export function NewSessionSheet({
       title={t("workshop.newSessionTitle")}
       foot={
         <div className="tasks-sheet__foot">
-          <p className="t-caption tasks-sheet__target">{target ? shortPath(target) : t("workshop.newSessionPickFolder")}</p>
-          <WordLinks items={[{ label: t("workshop.newSessionStop"), onClick: onClose, disabled: busy }]} />
+          <p className="t-caption tasks-sheet__target">
+            {target ? shortPath(target) : t("workshop.newSessionPickFolder")}
+          </p>
+          <WordLinks
+            items={[
+              {
+                label: t("workshop.newSessionStop"),
+                onClick: onClose,
+                disabled: busy,
+              },
+            ]}
+          />
           <Button busy={busy} disabled={!target} onClick={() => void start()}>
             {t("workshop.newSessionStart")}
           </Button>
@@ -145,13 +223,33 @@ export function NewSessionSheet({
       }
     >
       <div className="tasks-sheet">
-        <p className="t-body tasks-sheet__lead">{acpNow ? t("session.acpLead", { agent: choices.find((c) => c.spec.id === agentNow)?.spec.name ?? acpNow }) : t("workshop.newSessionLead", { agent: choices.find((c) => c.spec.id === agentNow)?.spec.name ?? "Claude Code" })}</p>
+        <p className="t-body tasks-sheet__lead">
+          {acpNow
+            ? t("session.acpLead", {
+                agent:
+                  choices.find((c) => c.spec.id === agentNow)?.spec.name ??
+                  acpNow,
+              })
+            : t("workshop.newSessionLead", {
+                agent:
+                  choices.find((c) => c.spec.id === agentNow)?.spec.name ??
+                  "Claude Code",
+              })}
+        </p>
         {hosts.length > 1 && (
           <section className="tasks-pick" aria-labelledby="newsession-host">
             <h3 className="t-label tasks-pick__name" id="newsession-host">
               {t("workshop.newSessionWhichMac")}
             </h3>
-            <WordLinks className="tasks-pick__words" items={hosts.map((h) => ({ label: h.name, current: host === h.name, disabled: busy, onClick: () => setHost(h.name) }))} />
+            <WordLinks
+              className="tasks-pick__words"
+              items={hosts.map((h) => ({
+                label: h.name,
+                current: host === h.name,
+                disabled: busy,
+                onClick: () => setHost(h.name),
+              }))}
+            />
           </section>
         )}
 
@@ -160,15 +258,43 @@ export function NewSessionSheet({
             <h3 className="t-label tasks-pick__name" id="newsession-agent">
               {t("workshop.newSessionWhichAgent")}
             </h3>
-            <WordLinks className="tasks-pick__words" items={okChoices.map((c) => ({ label: c.spec.name, current: agentNow === c.spec.id, disabled: busy, onClick: () => setAgent(c.spec.id) }))} />
-            {agentNow !== "claude" && <p className="t-caption tasks-agents__note">{acpNow ? t("session.acpNotOnMac", { agent: acpNow }) : t("workshop.newSessionAgentNote")}</p>}
+            <WordLinks
+              className="tasks-pick__words"
+              items={okChoices.map((c) => ({
+                label: c.spec.name,
+                current: agentNow === c.spec.id,
+                disabled: busy,
+                onClick: () => setAgent(c.spec.id),
+              }))}
+            />
+            {agentNow !== "claude" && (
+              <p className="t-caption tasks-agents__note">
+                {acpNow
+                  ? t("session.acpNotOnMac", { agent: acpNow })
+                  : t("workshop.newSessionAgentNote")}
+              </p>
+            )}
             {offChoices.length > 0 && (
               <ul className="tasks-agents__off">
                 {offChoices.map((c) => (
                   <li key={c.spec.id} data-agent={c.spec.id}>
-                    <span className="t-ui tasks-agents__name">{c.spec.name}</span>
-                    <span className="t-caption tasks-agents__why">{c.why === "needsLogin" ? t("workshop.newSessionAgentNeedsLogin") : t("workshop.newSessionAgentNotInstalled")}</span>
-                    <WordLink label={c.why === "needsLogin" ? t("workshop.newSessionAgentLoginGuide") : t("workshop.newSessionAgentGuide")} href={agentGuideHash(c.spec.id)} onClick={onClose} />
+                    <span className="t-ui tasks-agents__name">
+                      {c.spec.name}
+                    </span>
+                    <span className="t-caption tasks-agents__why">
+                      {c.why === "needsLogin"
+                        ? t("workshop.newSessionAgentNeedsLogin")
+                        : t("workshop.newSessionAgentNotInstalled")}
+                    </span>
+                    <WordLink
+                      label={
+                        c.why === "needsLogin"
+                          ? t("workshop.newSessionAgentLoginGuide")
+                          : t("workshop.newSessionAgentGuide")
+                      }
+                      href={agentGuideHash(c.spec.id)}
+                      onClick={onClose}
+                    />
                   </li>
                 ))}
               </ul>
@@ -186,45 +312,155 @@ export function NewSessionSheet({
             }}
             type="search"
             placeholder={t("workshop.newSessionSearch")}
-            note={agentNow === "claude" ? t("workshop.newSessionFolderNote") : acpNow ? t("session.acpFolderNote") : t("workshop.newSessionFolderNoteOther")}
+            note={
+              agentNow === "claude"
+                ? t("workshop.newSessionFolderNote")
+                : acpNow
+                  ? t("session.acpFolderNote")
+                  : t("workshop.newSessionFolderNoteOther")
+            }
           />
-          <ul className="tasks-folders" aria-label={t("workshop.newSessionFolders")} aria-busy={folders === null || undefined}>
-            {preset && !q && (
-              <li>
-                <button type="button" className="tasks-folder" onClick={() => setPicked(preset)} disabled={busy} aria-pressed={target === preset}>
-                  <span className="tasks-folder__path">{shortPath(preset)}</span>
-                  <span className="tasks-folder__tag t-caption">{t("workshop.newSessionThisProject")}</span>
-                </button>
-              </li>
-            )}
-            {typedPath && !typedIsListed && (
-              <li>
-                <button type="button" className="tasks-folder" aria-pressed={picked === null} onClick={() => setPicked(null)} disabled={busy}>
-                  <span className="tasks-folder__path">{typedPath}</span>
-                  <span className="tasks-folder__tag t-caption">{t("workshop.newSessionTyped")}</span>
-                </button>
-              </li>
-            )}
-            {shown.map((f) => (
-              <li key={f.path}>
-                <button type="button" className="tasks-folder" onClick={() => setPicked(f.path)} disabled={busy} aria-pressed={target === f.path}>
-                  <span className="tasks-folder__path">{shortPath(f.path)}</span>
-                  {f.recent && <span className="tasks-folder__tag t-caption">{t("workshop.newSessionRecent")}</span>}
-                </button>
-              </li>
-            ))}
-            {folders !== null && shown.length === 0 && !typedPath && !(preset && !q) && <li className="t-caption tasks-folders__none">{t("workshop.newSessionNoMatch")}</li>}
-          </ul>
+          <WordLinks
+            items={[
+              {
+                label: browse
+                  ? t("workshop.workshopBrowseClose")
+                  : t("workshop.workshopBrowseOpen"),
+                disabled: busy,
+                onClick: () => setBrowse((v) => !v),
+              },
+            ]}
+          />
+          {browse && host && (
+            <FolderBrowser
+              host={host}
+              start={browseStart(picked ?? typedPath ?? "")}
+              onPick={(p) => {
+                setPicked(p);
+                setFilter("");
+                setBrowse(false);
+              }}
+            />
+          )}
+          {!browse && (
+            <ul
+              className="tasks-folders"
+              aria-label={t("workshop.newSessionFolders")}
+              aria-busy={folders === null || undefined}
+            >
+              {browsed && !q && (
+                <li>
+                  <button
+                    type="button"
+                    className="tasks-folder"
+                    onClick={() => setPicked(browsed)}
+                    disabled={busy}
+                    aria-pressed={target === browsed}
+                  >
+                    <span className="tasks-folder__path">
+                      {shortPath(browsed)}
+                    </span>
+                    <span className="tasks-folder__tag t-caption">
+                      {t("workshop.newSessionBrowsed")}
+                    </span>
+                  </button>
+                </li>
+              )}
+              {preset && !q && (
+                <li>
+                  <button
+                    type="button"
+                    className="tasks-folder"
+                    onClick={() => setPicked(preset)}
+                    disabled={busy}
+                    aria-pressed={target === preset}
+                  >
+                    <span className="tasks-folder__path">
+                      {shortPath(preset)}
+                    </span>
+                    <span className="tasks-folder__tag t-caption">
+                      {t("workshop.newSessionThisProject")}
+                    </span>
+                  </button>
+                </li>
+              )}
+              {typedPath && !typedIsListed && (
+                <li>
+                  <button
+                    type="button"
+                    className="tasks-folder"
+                    aria-pressed={picked === null}
+                    onClick={() => setPicked(null)}
+                    disabled={busy}
+                  >
+                    <span className="tasks-folder__path">{typedPath}</span>
+                    <span className="tasks-folder__tag t-caption">
+                      {t("workshop.newSessionTyped")}
+                    </span>
+                  </button>
+                </li>
+              )}
+              {shown.map((f) => (
+                <li key={f.path}>
+                  <button
+                    type="button"
+                    className="tasks-folder"
+                    onClick={() => setPicked(f.path)}
+                    disabled={busy}
+                    aria-pressed={target === f.path}
+                  >
+                    <span className="tasks-folder__path">
+                      {shortPath(f.path)}
+                    </span>
+                    {f.recent && (
+                      <span className="tasks-folder__tag t-caption">
+                        {t("workshop.newSessionRecent")}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+              {folders !== null &&
+                shown.length === 0 &&
+                !typedPath &&
+                !(preset && !q) &&
+                !browsed && (
+                  <li className="t-caption tasks-folders__none">
+                    {t("workshop.newSessionNoMatch")}
+                  </li>
+                )}
+            </ul>
+          )}
         </div>
 
-        <Field label={t("workshop.newSessionName")} value={name} onChange={(v) => setName(v.replace(/[\r\n]/g, "").replace(/^\/+/, "").slice(0, 60))} placeholder={t("workshop.newSessionNameHint")} />
+        <Field
+          label={t("workshop.newSessionName")}
+          value={name}
+          onChange={(v) =>
+            setName(
+              v
+                .replace(/[\r\n]/g, "")
+                .replace(/^\/+/, "")
+                .slice(0, 60),
+            )
+          }
+          placeholder={t("workshop.newSessionNameHint")}
+        />
         <Dictate className="tasks-sheet__dict">
-          <Field label={t("workshop.newSessionPrompt")} value={prompt} onChange={setPrompt} multiline placeholder={t("workshop.newSessionPromptHint")} />
+          <Field
+            label={t("workshop.newSessionPrompt")}
+            value={prompt}
+            onChange={setPrompt}
+            multiline
+            placeholder={t("workshop.newSessionPromptHint")}
+          />
         </Dictate>
 
         {problem && (
           <p className="tasks-sheet__problem" role="alert">
-            <span className="t-label t-seal">{t("workshop.newSessionCheck")}</span>
+            <span className="t-label t-seal">
+              {t("workshop.newSessionCheck")}
+            </span>
             <span className="t-caption">{problem}</span>
           </p>
         )}

@@ -327,6 +327,7 @@ export default {
   workshopListRepoFolder: "저장소 폴더",
   workshopListSearch: "찾기 또는 ~/Projects/…",
   workshopListRepoNote: "없어도 돼요. 세션을 띄우면 저절로 붙어요.",
+  newSessionBrowsed: "고름",
   workshopBrowseOpen: "폴더 둘러보기",
   workshopBrowseClose: "둘러보기 닫기",
   workshopBrowseTitle: "맥 폴더 둘러보기",
