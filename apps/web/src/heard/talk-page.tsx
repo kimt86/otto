@@ -350,39 +350,91 @@ export function SegLines({ segs, refs, names, focus }: { segs: readonly Seg[]; r
   );
 }
 
-/** 「함께: 나 · 민서 · 화자 3 — 이름 붙이기」 + 펼치면 화자마다 이름 칸 */
-export function Byline({ speakers, names, naming, onToggle, onName }: { speakers: string[]; names: Record<string, string>; naming: boolean; onToggle: () => void; onName?: ((speaker: string, name: string) => void) | undefined }) {
+/** 이름 없는 목소리 한 개의 이 대화 속 모습: 몇 마디 · 가장 긴 한 마디 */
+export interface VoiceInTalk {
+  lines: number;
+  sample: string;
+}
+/** 화자마다 이 대화에서 몇 마디 했나 · 가장 긴 한 마디(이름 붙일 때 짐작 거리) */
+export function voicesInTalk(segs: readonly { speaker: string | null; text: string }[]): Record<string, VoiceInTalk> {
+  const out: Record<string, VoiceInTalk> = {};
+  for (const s of segs) {
+    if (!s.speaker) continue;
+    const v = (out[s.speaker] ??= { lines: 0, sample: "" });
+    v.lines += 1;
+    if (s.text.length > v.sample.length) v.sample = s.text;
+  }
+  return out;
+}
+/** 이름 칸에 먼저 보일 목소리: 2마디 넘게 한 목소리(많이 한 순). 나머지는 접어 둔다 */
+export const MANY_LINES = 3;
+
+/**
+ * 「함께: 나 · 민서 · 모르는 목소리 12개 — 이름 붙이기」(2026-12-17 사용자 「모르는 목소리 다 표시하는 게 맞냐? 00개라고 하면 되지」).
+ * 펼치면 이름 없는 목소리마다 소리(알아본 목소리 v… 는 목소리 조각 wav)·이 대화의 한 마디·이름 칸(사용자 「소리도 못 듣는데 어떻게 이름 붙이냐」).
+ */
+export function Byline({ speakers, names, voices, naming, onToggle, onName }: { speakers: string[]; names: Record<string, string>; voices?: Record<string, VoiceInTalk>; naming: boolean; onToggle: () => void; onName?: ((speaker: string, name: string) => void) | undefined }) {
   useT();
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [more, setMore] = useState(false);
   if (!speakers.length) return null;
+  const named = speakers.filter((sp) => names[sp]);
+  const unnamed = speakers.filter((sp) => !names[sp]);
+  const lines = (sp: string) => voices?.[sp]?.lines ?? 0;
+  const byLines = [...speakers].sort((a, b) => lines(b) - lines(a));
+  const main = byLines.filter((sp) => lines(sp) >= MANY_LINES || names[sp]);
+  const rest = byLines.filter((sp) => !main.includes(sp));
+  const shown = more || main.length === 0 ? byLines : main;
   return (
     <div className="hp-byline" data-block="speakers">
       <p className="hp-byline__line">
         <span>{tr("heard.together")}</span>{" "}
-        {speakers.map((sp, i) => (
-          <span key={sp} className={names[sp] ? "hp-byline__name" : "hp-byline__num"}>
+        {named.map((sp, i) => (
+          <span key={sp} className="hp-byline__name">
             {i > 0 && " · "}
-            {speakerName(sp, names)}
+            {names[sp]}
           </span>
         ))}
+        {unnamed.length > 0 && (
+          <span className="hp-byline__num">
+            {named.length > 0 && " · "}
+            {tr("heard.unnamedCount", { n: unnamed.length })}
+          </span>
+        )}
         <span aria-hidden="true"> — </span>
         <WordLink label={naming ? tr("heard.namingDone") : tr("heard.nameSpeakers")} onClick={onToggle} />
       </p>
       {naming && (
         <ul className="hp-byline__form">
-          {speakers.map((sp) => (
-            <li key={sp}>
-              <span className="t-caption">{sp.startsWith("v") ? speakerName(sp, names) : numberName(sp)}</span>
-              <input
-                className="d-field__input hp-byline__input"
-                value={draft[sp] ?? names[sp] ?? ""}
-                maxLength={20}
-                aria-label={tr("heard.speakerNameOf", { n: sp.replace("v", "") })}
-                onChange={(e) => setDraft((d) => ({ ...d, [sp]: e.target.value }))}
-              />
-              <WordLink label={tr("heard.save")} disabled={(draft[sp] ?? names[sp] ?? "") === (names[sp] ?? "")} onClick={() => onName?.(sp, (draft[sp] ?? "").trim())} />
+          {shown.map((sp) => (
+            <li key={sp} className="hp-voice">
+              <div className="hp-voice__head">
+                <span className="t-caption">{numberName(sp)}</span>
+                <span className="t-caption hp-voice__n">{tr("heard.voiceLines", { n: lines(sp) })}</span>
+              </div>
+              {sp.startsWith("v") ? (
+                <audio className="hp-voice__audio" controls preload="none" src={`/api/g2/voices/heard/${sp.slice(1)}/audio`} />
+              ) : (
+                <p className="t-caption hp-voice__noclip">{tr("heard.voiceNoClip")}</p>
+              )}
+              {voices?.[sp]?.sample && <p className="hp-voice__sample">「{voices[sp]!.sample}」</p>}
+              <div className="hp-voice__name">
+                <input
+                  className="d-field__input hp-byline__input"
+                  value={draft[sp] ?? names[sp] ?? ""}
+                  maxLength={20}
+                  aria-label={tr("heard.speakerNameOf", { n: sp.replace("v", "") })}
+                  onChange={(e) => setDraft((d) => ({ ...d, [sp]: e.target.value }))}
+                />
+                <WordLink label={tr("heard.save")} disabled={(draft[sp] ?? names[sp] ?? "") === (names[sp] ?? "")} onClick={() => onName?.(sp, (draft[sp] ?? "").trim())} />
+              </div>
             </li>
           ))}
+          {!more && main.length > 0 && rest.length > 0 && (
+            <li className="hp-voice__more">
+              <WordLink label={tr("heard.voicesMore", { n: rest.length })} onClick={() => setMore(true)} />
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -453,7 +505,7 @@ export function TalkPageBody({
   const showTranscript = fullTranscript || sections.length === 0 || (focus !== null && focusSection < 0);
   return (
     <Page className="hp heard-talkpage" eyebrow={eyebrow} title={t.title || (t.summary ? t.summary.slice(0, 24) : tr("heard.talk"))} label={tr("heard.talk")}>
-      <Byline speakers={speakers} names={names} naming={naming} onToggle={() => onNaming?.()} onName={onName} />
+      <Byline speakers={speakers} names={names} voices={voicesInTalk(segs)} naming={naming} onToggle={() => onNaming?.()} onName={onName} />
       <div className="heard-talkpage__attach">
         {picking ? (
           <p className="t-label heard-talkpage__picking">{tr("heard.projectToAttach")}</p>

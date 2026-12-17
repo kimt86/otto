@@ -7,7 +7,7 @@ import { heardAskHash, HEARD_PICKS_HASH, talkSegHash } from "../nav.ts";
 import { AskBody, marked, parseScope } from "./ask.tsx";
 import type { HeardAnswer, Picks, WeekData } from "./heard-api.ts";
 import { VoicesBody } from "./listen-settings.tsx";
-import { speakerName, speakerOrder } from "./talk-page.tsx";
+import { Byline, speakerName, speakerOrder, voicesInTalk } from "./talk-page.tsx";
 import { pickActions, PicksPageBody } from "./picks.tsx";
 import { LeafMinutes } from "./side-leaf.tsx";
 import { bandBox, WeekBody } from "./week.tsx";
@@ -128,6 +128,31 @@ describe("알아본 목소리(O-63)", () => {
     expect(speakerName("v12", names)).toBe("모르는 목소리 12");
     expect(speakerName("1", names)).toBe("화자 1");
     expect(speakerOrder(["v12", "2", "v3", "1"], names)).toEqual(["v3", "1", "2", "v12"]);
+  });
+  it("함께 줄: 이름은 그대로, 이름 없는 목소리는 「모르는 목소리 n개」 하나로(2026-12-17 사용자)", () => {
+    const names = { v3: "가짜갑" };
+    const h = renderToStaticMarkup(<Byline speakers={["v3", "1", "v12", "v13", "v14"]} names={names} naming={false} onToggle={noop} />);
+    expect(h).toContain("가짜갑");
+    expect(h).toContain("모르는 목소리 4개");
+    expect(h).not.toContain("모르는 목소리 12");
+  });
+  it("이름 붙이기: 많이 말한 목소리부터 소리·한 마디·이름 칸, 조금 말한 목소리는 접는다", () => {
+    const segs = [
+      ...Array.from({ length: 4 }, (_, i) => ({ speaker: "v12", text: i === 2 ? "가짜로 가장 긴 문장입니다" : "가짜 말" })),
+      { speaker: "v13", text: "네" },
+      { speaker: "1", text: "가짜 화자 말" },
+      { speaker: "1", text: "또 말" },
+      { speaker: "1", text: "셋째 말" },
+    ];
+    const voices = voicesInTalk(segs);
+    expect(voices.v12).toEqual({ lines: 4, sample: "가짜로 가장 긴 문장입니다" });
+    const h = renderToStaticMarkup(<Byline speakers={["1", "v12", "v13"]} names={{}} voices={voices} naming onToggle={noop} />);
+    expect(h).toContain("/api/g2/voices/heard/12/audio");
+    expect(h).toContain("「가짜로 가장 긴 문장입니다」");
+    expect(h).toContain("4마디");
+    expect(h).toContain("소리 없음");
+    expect(h).not.toContain("/api/g2/voices/heard/13/audio");
+    expect(h).toContain("조금 말한 목소리 1개 더 보기");
   });
   it("목소리 칸 맨 위에 「누구인가요?」 — 소리와 이름 고르기. 없으면 안 보인다", () => {
     const data = { samples: [], names: ["가짜갑"], unknown: [{ id: 12, turns: 5, secs: 130, text: "가짜 말", lastAt: "2026-12-15T01:00:00Z" }] };
