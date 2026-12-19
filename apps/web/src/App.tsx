@@ -2,12 +2,12 @@
 // 틀은 shell/: 폰은 지면 + 떠 있는 데스크(OTTO 줄 + 자리 줄, desk.tsx) + 오른쪽 위 상태 점(status-dot.tsx),
 // 넓은 화면은 목차 단(contents-column.tsx) · 본문 단 · OTTO 여백 단(margin-column.tsx — 대화가 늘 열림). 틀 모양은 shell/frame.tsx Frame.
 // 입력은 앱 전체에 OTTO 줄 하나(shell/use-line.ts): 「#이름 …」 시키기 → 말 명령 → 적기·할 일 → 대화(shell/route-line.ts).
-// 대화(otto/conversation.tsx)는 폰에서 아래 시트(peek), 넓은 화면에서 여백 단 안. 지난 대화·찾기는 찾기(otto/find.tsx — 상태 점·⌘K).
+// 대화(otto/conversation.tsx)는 폰에서 아래 시트(peek), 넓은 화면에서 여백 단 안. 대화는 하나(O-69) — 그 안의 말은 찾기(otto/find.tsx — 상태 점·⌘K)로도 찾는다.
 // 작업실(U41): 세션 화면·세션 목록·승인함·사용량·자료실·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
 // 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고 작업실 목록·찾기·시키기 이름 맞추기에 같이 쓴다.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./design/icon.tsx";
-import { api, AuthError, type Approval, type CcHost, type CcSession, type Thread } from "./api.ts";
+import { api, AuthError, type Approval, type CcHost, type CcSession } from "./api.ts";
 import { OttoConversationHost } from "./otto/conversation.tsx";
 import { spaceBadges } from "./badges.ts";
 import { Find, findAfterKey, findKeyLabel } from "./otto/find.tsx";
@@ -50,7 +50,7 @@ import {
   type TabId,
   type TabMemory,
 } from "./nav.ts";
-import { actionList, convItems, errandItems, paletteIdOf, projectItems, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
+import { actionList, errandItems, paletteIdOf, projectItems, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
 import { ErrandsSpace, useErrands } from "./errands.tsx";
 import { errandSummary } from "./errands-model.ts";
 import { MeView } from "./me/me.tsx";
@@ -284,7 +284,6 @@ export function App() {
       setProjKey((k) => k + 1);
     }, 3000);
   }, []);
-  const [threads, setThreads] = useState<Thread[]>([]);
   const [googleReconnect, setGoogleReconnect] = useState(false);
   const [usageKey, setUsageKey] = useState(0);
   const usageNow = useUsageStatus(usageKey, true, true);
@@ -419,12 +418,10 @@ export function App() {
         .catch(() => {}),
     [],
   );
-  const loadThreads = useCallback(() => void api.threads().then(setThreads).catch(() => {}), []);
   useEffect(() => {
     loadPending();
     loadSessions();
     loadShells();
-    loadThreads();
     void api
       .status()
       .then((st) => setAgentMissing(st.agentAuthConfigured === false))
@@ -433,7 +430,7 @@ export function App() {
       .settings()
       .then((s) => setGoogleReconnect(!!s.google?.needsReconnect))
       .catch(() => {});
-  }, [loadPending, loadSessions, loadShells, loadThreads]);
+  }, [loadPending, loadSessions, loadShells]);
   const bumpChat = useCallback(() => setChatSignal((n) => n + 1), []);
   useEffect(() => {
     // 들은 것 첫 화면·대화 상세·대화가 받는 이벤트(명령 결과·회의록 권함·후보함 — U44)는 window "otto:core" 로 알린다
@@ -457,8 +454,6 @@ export function App() {
           },
           "chat.turn_started": bumpChat,
           "chat.turn_completed": bumpChat,
-          "chat.thread_created": loadThreads,
-          "chat.thread_updated": loadThreads,
           "cc.session_updated": (ev, info) => {
             loadSessions();
             setCcKey((k) => k + 1);
@@ -526,7 +521,7 @@ export function App() {
       conn.stop();
       setGlobalConnection(null);
     };
-  }, [loadPending, loadSessions, loadShells, loadThreads, bumpChat, showLive, viewing, bumpProjects]);
+  }, [loadPending, loadSessions, loadShells, bumpChat, showLive, viewing, bumpProjects]);
 
   // 주소가 바뀌면(알림·결과 줄·뒤로 가기) 덮개를 닫는다 — 찾기 지면이 남아 바뀐 뒤 화면을 가리지 않게(J4-6)
   useCloseOnNav(
@@ -537,10 +532,7 @@ export function App() {
   );
   // 찾기에서 고른 기록 줄을 기록장에서 가운데로 데려와 물들인다
   useRevealLine();
-  const openSearch = useCallback(() => {
-    loadThreads();
-    setPalette(true);
-  }, [loadThreads]);
+  const openSearch = useCallback(() => setPalette(true), []);
   // ⌘K·Ctrl+K: 어디서나 찾기(터미널 안 Ctrl+K 는 셸 것). ⌘\: 넓은 화면 여백 단 접기
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -560,11 +552,10 @@ export function App() {
       if (next === palette) return;
       e.preventDefault();
       setPalette(next);
-      if (next) loadThreads();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [palette, loadThreads]);
+  }, [palette]);
 
   // 기다리는 승인을 세션별로 센다(세션 줄 「답하기」·자리 알림)
   const bySession = useMemo(() => countMarks(pending, new Set(sessions.map(sessionKey)), new Set()).bySession, [pending, sessions]);
@@ -588,17 +579,16 @@ export function App() {
   const keyLabel = useMemo(findKeyLabel, []);
   const paletteItems = useMemo(
     () => [
-      ...convItems(threads, now),
       ...projectItems(projectList, askKinds),
       ...errandItems(errands?.errands ?? []),
       ...sessionItems(sessions, bySession, askKinds),
       ...screenItems(),
       ...actionList(hosts.some((h) => h.connected), true, keyboardLike()),
     ],
-    [threads, projectList, errands, sessions, bySession, askKinds, hosts, now],
+    [projectList, errands, sessions, bySession, askKinds, hosts],
   );
   const onPaletteAction = useCallback((a: PaletteAction) => {
-    if (a.type === "thread") openChatSheet({ threadId: a.id, context: askContext(routeRef.current) });
+    if (a.type === "message") openChatSheet({ threadId: a.threadId, messageId: a.id, context: askContext(routeRef.current) });
     else if (a.type === "newSession") setNewSession(true);
     else if (a.type === "newProject") setNewProject(true);
     else if (a.type === "keys") openKeySheet();
@@ -767,12 +757,10 @@ export function App() {
       signal={chatSignal}
       googleBroken={googleReconnect}
       agentMissing={agentMissing}
-      onChanged={loadThreads}
       onApprovalChange={() => loadPending()}
       onError={handleError}
       context={askContext(route)}
       onOpenChange={setChatOpen}
-      onHistory={openSearch}
       {...(foot !== undefined ? { foot } : {})}
     />
   );

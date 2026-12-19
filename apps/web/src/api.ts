@@ -661,6 +661,16 @@ export interface TaskItem {
   overdue: boolean;
 }
 
+/** 찾은 말 한 줄(GET /api/otto/search) — main: 하나의 OTTO 대화의 말인가 */
+export interface OttoSearchHit {
+  id: string;
+  threadId: string;
+  role: "user" | "assistant";
+  createdAt: string;
+  text: string;
+  main: boolean;
+}
+
 /** 모모 대화의 「세션에 보냄」 줄(POST /api/otto/send-to-session 이 저장한 user 메시지의 meta.ccSent) */
 export interface CcSent {
   host: string;
@@ -1332,6 +1342,8 @@ export const api = {
     }>("/api/otto"),
   /** 더 예전 쪽 */
   ottoOlder: (before: string) => call<{ messages: Message[]; hasMore: boolean; approvals: Approval[] }>(`/api/otto/messages?before=${encodeURIComponent(before)}`),
+  /** 말 찾기(O-69): 하나의 OTTO 대화(main)와 예전에 따로 연 대화의 말 중 q 가 든 것, 최근 것부터 */
+  ottoSearch: (q: string) => call<{ hits: OttoSearchHit[] }>(`/api/otto/search?q=${encodeURIComponent(q)}`),
   memory: () => call<MemoryData>("/api/memory"),
   videos: () => call<VideosData>("/api/videos"),
   videosRefresh: (channel?: string) => call<{ ok: true; channels: VideoChannelStatus[] }>(`/api/videos/refresh${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`, { method: "POST" }),
@@ -1364,13 +1376,8 @@ export const api = {
   dictate: () => call<{ token: string; path: string }>("/api/dictate", { method: "POST" }),
   /** 브라우저 마이크 토큰(O-25 — 브라우저마다 따로: deviceId web-…, name 「iPhone · Safari」) */
   g2WebMic: (o: { deviceId?: string; name?: string } = {}) => call<{ deviceId: string; token: string; path: string }>("/api/g2/web-mic", { method: "POST", body: JSON.stringify(o) }),
-  threads: () => call<Thread[]>("/api/threads"),
-  /** 새 대화. fromMessage: 소식의 그 보고를 첫 글로(「이걸로 대화」) */
-  createThread: (fromMessage?: string) => call<Thread>("/api/threads", { method: "POST", ...(fromMessage ? { body: JSON.stringify({ fromMessage }) } : {}) }),
+  /** 대화 하나 전부 — 웹은 O-69 뒤로 예전에 따로 연 대화를 읽기만으로 열 때 쓴다(대화 만들기·이름·지우기는 웹에서 걷음, core 길은 남음) */
   thread: (id: string) => call<{ thread: Thread; messages: Message[]; approvals: Approval[] }>(`/api/threads/${id}`),
-  renameThread: (id: string, title: string) => call<{ ok: true }>(`/api/threads/${encodeURIComponent(id)}/title`, { method: "POST", body: JSON.stringify({ title }) }),
-  /** 대화 지우기 = 목록에서 빼기(원문은 서버에 남음). 기본 대화는 409 */
-  archiveThread: (id: string) => call<{ ok: true }>(`/api/threads/${encodeURIComponent(id)}/archive`, { method: "POST" }),
   approvals: (status?: Approval["status"]) => call<Approval[]>(`/api/approvals${status ? `?status=${status}` : "?limit=50"}`),
   /** answers: Claude 질문 카드의 답(질문 글 → 고른 보기 또는 직접 쓴 글) */
   approve: (id: string, answers?: Record<string, string>) =>

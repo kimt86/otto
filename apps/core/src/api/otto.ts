@@ -14,6 +14,24 @@ import type { CcSentMeta, OttoLine } from "../otto/line.ts";
 import { t } from "../i18n.ts";
 
 const PAGE = 60;
+const SEARCH_LIMIT = 30;
+/** 찾은 말의 둘레 글 길이(앞뒤 합) */
+export const SNIPPET = 80;
+
+/** 찾은 글 둘레 한 줄(순수): 마크다운 표지·줄바꿈을 걷고, q 가 가운데 오게 SNIPPET 자 안팎으로 자른다. 잘린 쪽은 「…」 */
+export function snippetAround(content: string, q: string): string {
+  const flat = content
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#*_>`~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (flat.length <= SNIPPET) return flat;
+  const at = flat.toLowerCase().indexOf(q.toLowerCase());
+  const start = at < 0 ? 0 : Math.max(0, Math.min(at - Math.floor((SNIPPET - q.length) / 2), flat.length - SNIPPET));
+  const end = Math.min(flat.length, start + SNIPPET);
+  return `${start > 0 ? "…" : ""}${flat.slice(start, end).trim()}${end < flat.length ? "…" : ""}`;
+}
 /** 세션에 한 번에 보낼 수 있는 글 상한 — relay 규약(shared MAX_PROMPT_CHARS)과 같은 값 */
 export const MAX_SEND_CHARS = MAX_PROMPT_CHARS;
 
@@ -75,6 +93,24 @@ export function ottoRoutes(repo: Repo, runtime: AgentRuntime, line: OttoLine, ex
     const page = repo.listMessagesPage(line.threadId, { before, limit: PAGE });
     const from = page.hasMore ? (page.messages[0]?.createdAt ?? null) : null;
     return c.json({ messages: page.messages, hasMore: page.hasMore, approvals: approvalsFor(from, before) });
+  });
+
+  /**
+   * 말 찾기(O-69): ?q=<글> → 맞는 말(최근 것부터 30개)과 그 둘레 글 한 줄. main = 하나의 OTTO 대화(소식 줄)의 말인가 —
+   * 아니면 예전에 따로 연 대화의 말(웹은 읽기만으로 연다).
+   */
+  app.get("/otto/search", (c) => {
+    const q = (c.req.query("q") ?? "").trim();
+    if (!q || q.length > 200) return c.json({ error: "bad_request" }, 400);
+    const hits = repo.searchMessages(q, SEARCH_LIMIT).map((m) => ({
+      id: m.id,
+      threadId: m.threadId,
+      role: m.role,
+      createdAt: m.createdAt,
+      text: snippetAround(m.content, q),
+      main: m.threadId === line.threadId,
+    }));
+    return c.json({ hits });
   });
 
   /** 머리 교대 기록과 작업 기억(설정 화면) */

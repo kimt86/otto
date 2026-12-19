@@ -4,8 +4,6 @@ import type ko from "../ko/otto.ts";
 
 export default {
   needsCheck: "Needs attention",
-  newChat: "New chat",
-  pastChats: "Past chats",
   meAndOtto: "Me & OTTO",
   project: "Project",
   session: "Session",
@@ -188,13 +186,16 @@ export default {
   failCantAdd: "Couldn't add it right now. Try again in a moment",
   more: "More",
   stillTalking: "OTTO is still talking. Your message is back in the line.",
+  older: "Earlier",
+  olderLoading: "Loading",
+  sideThread: "An earlier side chat. Read only — anything you say goes to the main conversation.",
+  backToTalk: "Back to now",
   threadGone: "This chat no longer exists.",
   continueChat: "Continue in chat",
   attachContext: "Use the current screen as context again",
   detachContext: "Drop context — ask without the screen",
   noContext: "No context",
   noSubscription: "No subscription connected, so OTTO can't answer",
-  openFailed: "Couldn't open the chat · try sending again in a moment",
   conversation: "OTTO chat",
 
   askLikeThis: "Try asking",

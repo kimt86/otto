@@ -1,4 +1,4 @@
-// OTTO 대화(D2-8, docs/design.md §5.6): 대화 줄 짓기·영수증·되돌리기가 부르는 API·이어 쓸 대화·peek 조판·자리별 제안.
+// OTTO 대화(D2-8, docs/design.md §5.6): 대화 줄 짓기·영수증·되돌리기가 부르는 API·대화는 하나(O-69)·peek 조판·자리별 제안.
 import { readFileSync } from "node:fs";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -6,23 +6,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Approval, type Message } from "../api.ts";
 import { commandsApi, type CommandRunView } from "../heard/commands.tsx";
-import { pendingFirst } from "../otto-chat.ts";
 import {
   buildTurns,
-  CHAT_CONTINUE_MS,
   contextEyebrow,
-  continueThreadId,
   dayHead,
   failureOf,
   isRawFailureText,
-  parseLastThread,
+  mergeById,
   receiptOfApproval,
   receiptOfRun,
-  resolveOpen,
   sentencesOf,
   splitSummary,
+  viewOfOpen,
 } from "./conversation-model.ts";
-import { CONV_HALF, CONV_PEEK, hiddenUnder, moreDetent, receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
+import { CONV_HALF, CONV_PEEK, hiddenUnder, loadTalkPage, moreDetent, OttoConversationHost, receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
 import { installMiniDom, type MiniDocument, type MiniElement } from "../design/mini-dom.ts";
 import { Sheet, sheetHeights, type Detent } from "../design/sheet.tsx";
 import { ReceiptLine, ReceiptWhat, splitWhere } from "./receipt-line.tsx";
@@ -379,32 +376,58 @@ describe("영수증 단추가 실패하면", () => {
   });
 });
 
-describe("어느 대화에 이어 쓰나", () => {
+describe("대화는 하나(O-69)", () => {
   const ctx = { tab: "today" as const, screen: "today" };
-  it("30분 안이면 앞 대화, 지나면 새 대화. 망가진 저장 값은 없는 것으로", () => {
-    const now = 1_000_000_000;
-    expect(continueThreadId({ threadId: "a", at: now - 60_000 }, now)).toBe("a");
-    expect(continueThreadId({ threadId: "a", at: now - CHAT_CONTINUE_MS }, now)).toBeNull();
-    expect(parseLastThread("{")).toBeNull();
-    expect(parseLastThread(JSON.stringify({ threadId: "a", at: 5 }))).toEqual({ threadId: "a", at: 5 });
+  it("글·빈 열림·하나의 대화 번호는 하나의 대화로, 다른 대화 번호는 따로 연 대화(읽기만). 찾은 말은 focus", () => {
+    expect(viewOfOpen({ text: " 오늘 일정 ", context: ctx }, "main")).toEqual({ kind: "talk", context: ctx });
+    expect(viewOfOpen({ context: ctx }, null)).toEqual({ kind: "talk", context: ctx });
+    expect(viewOfOpen({ threadId: "main", context: ctx }, "main")).toEqual({ kind: "talk", context: ctx });
+    expect(viewOfOpen({ threadId: "main", messageId: "m9", context: ctx }, "main")).toEqual({ kind: "talk", context: ctx, focus: "m9" });
+    expect(viewOfOpen({ threadId: "old", messageId: "m1", context: ctx }, "main")).toEqual({ kind: "side", threadId: "old", context: ctx, focus: "m1" });
+    // 따로 연 대화를 가리켜도 글이 있으면 하나의 대화로 보낸다
+    expect(viewOfOpen({ threadId: "old", text: "안녕", context: ctx }, "main")).toEqual({ kind: "talk", context: ctx });
   });
-  it("글이면 그 대화의 첫 글로 맡기고(pendingFirst), 대화 번호면 그 대화, 빈 글이면 새 대화(제안 셋)", async () => {
-    const createThread = vi.fn(async () => ({ id: "new1" }));
-    const v = await resolveOpen({ text: " 오늘 일정 ", context: ctx }, { last: null, now: 0, nonce: 1, createThread });
-    expect(v).toEqual({ kind: "thread", threadId: "new1", context: ctx, nonce: 1 });
-    expect(pendingFirst.get("new1")).toEqual({ text: "오늘 일정", attachments: [] });
-    pendingFirst.delete("new1");
-    expect(await resolveOpen({ threadId: "x", context: ctx }, { last: null, now: 0, nonce: 2, createThread })).toMatchObject({ kind: "thread", threadId: "x" });
-    expect(await resolveOpen({ context: ctx }, { last: null, now: 0, nonce: 3, createThread })).toEqual({ kind: "new", context: ctx });
-    expect(createThread).toHaveBeenCalledTimes(1);
+  it("더 예전 쪽·다시 읽기는 같은 말을 하나로 합치고(뒤에 온 것이 이긴다) 시간순", () => {
+    const a = [msg("2", "assistant", "답", "2026-12-08T12:01:00.000Z"), msg("3", "user", "또", "2026-12-08T12:02:00.000Z")];
+    const older = [msg("1", "user", "처음", "2026-12-08T12:00:00.000Z"), msg("2", "assistant", "답(고침)", "2026-12-08T12:01:00.000Z")];
+    expect(mergeById(a, older).map((m) => [m.id, m.content])).toEqual([
+      ["1", "처음"],
+      ["2", "답(고침)"],
+      ["3", "또"],
+    ]);
   });
-  it("앞 대화가 아직 답하는 중이면 보내지 않고 OTTO 줄에 글을 돌려준다", async () => {
+  it("읽기: 하나의 대화는 GET /api/otto(마지막 한 쪽 + 더 있음), 따로 연 대화는 GET /api/threads/:id(전부)", async () => {
+    const otto = vi.fn(async () => ({ thread: { id: "main", busy: true }, messages: [msg("1", "user", "x", "2026-12-08T12:00:00.000Z")], hasMore: true, approvals: [], shift: null }));
+    const thread = vi.fn(async (id: string) => ({ thread: { id, title: "", createdAt: "", updatedAt: "" }, messages: [], approvals: [] }));
+    expect(await loadTalkPage(null, { otto, thread })).toMatchObject({ threadId: "main", busy: true, hasMore: true });
+    expect(await loadTalkPage("old", { otto, thread })).toMatchObject({ threadId: "old", busy: false, hasMore: false });
+    expect(thread).toHaveBeenCalledWith("old");
+  });
+  it("대화가 아직 답하는 중이면 보내지 않고 OTTO 줄에 글을 돌려준다", async () => {
     const send = vi.fn(async () => {});
     const fill = vi.fn();
-    const r = await sendPendingFirst({ text: "다시", attachments: [] }, { load: async () => ({ id: T, title: "", createdAt: "", updatedAt: "", busy: true }), send, fill, busy: () => {} });
+    const r = await sendPendingFirst({ text: "다시", attachments: [] }, { load: async () => ({ busy: true }), send, fill, busy: () => {} });
     expect(r).toBe("busy");
     expect(send).not.toHaveBeenCalled();
     expect(fill).toHaveBeenCalledWith("다시");
+  });
+  it("머리에 「새 대화」·「지난 대화」가 없다(넓은 화면 여백 단은 늘 하나의 대화)", () => {
+    const h = renderToStaticMarkup(<OttoConversationHost tab="today" variant="margin" onError={() => {}} context={ctx} />);
+    expect(h).toContain("오늘을 보며");
+    expect(h).not.toContain("새 대화");
+    expect(h).not.toContain("지난 대화");
+    expect(h).toContain('aria-busy="true"');
+    const src = readFileSync(new URL("./conversation.tsx", import.meta.url), "utf8");
+    expect(src).not.toMatch(/createThread|saveLastThread|pendingFirst/);
+  });
+  it("찾은 말은 data-msg 로 찾을 수 있고, 고른 말에만 data-found(인주 물)", () => {
+    const turns = buildTurns([msg("a", "user", "치과 언제야?", "2026-12-08T12:00:00.000Z"), msg("b", "assistant", "내일 15:00 이에요.", "2026-12-08T12:00:05.000Z")], [], [], T);
+    const h = renderToStaticMarkup(<TurnList turns={turns} draft={null} foundId="b" now={Date.parse("2026-12-08T13:00:00.000Z")} />);
+    expect(h).toContain('data-msg="a"');
+    expect(h).toMatch(/data-msg="b" data-found=""/);
+    expect(h.match(/data-found/g)).toHaveLength(1);
+    const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.otto-turn\[data-found\][^}]*d-wash/);
   });
   it("맥락 눈썹 글", () => {
     expect(contextEyebrow(ctx)).toBe("오늘을 보며");

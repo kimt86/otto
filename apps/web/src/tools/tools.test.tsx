@@ -78,7 +78,7 @@ describe("들어가는 길(아래 자리 줄에는 없음)", () => {
   });
   it("나와 OTTO 시트: 알림함 아래 「도구 · 영상 → 글」 줄", () => {
     const h = renderToStaticMarkup(
-      <MeRows conn="open" usage={usageRing(null, { now: NOW, failed: false })} accounts={null} accountValue={null} keyLabel={null} newBuild={false} googleReconnect={false} open={null} onToggle={() => {}} onSearch={() => {}} onHistory={() => {}} onSettings={() => {}} onUpdate={() => {}} />,
+      <MeRows conn="open" usage={usageRing(null, { now: NOW, failed: false })} accounts={null} accountValue={null} keyLabel={null} newBuild={false} googleReconnect={false} open={null} onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />,
     );
     const t = text(h);
     expect(t).toContain("도구 영상 → 글");

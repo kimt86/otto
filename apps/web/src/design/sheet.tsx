@@ -101,7 +101,7 @@ export function Sheet({
   children?: ReactNode;
   /** 아래 붙는 자리(OTTO 줄 등) */
   foot?: ReactNode;
-  /** 머리 오른쪽 낱말 링크(대화: 「지난 대화 · 새 대화」). 주면 머리가 한 줄이 되고 「닫기」는 화면 읽기용으로만 남는다(아래로 끌기·바깥 누르기·Esc 로 닫음) */
+  /** 머리 오른쪽 낱말 링크(대화: 따로 연 대화를 볼 때 「지금 이야기로」). 주면 머리가 한 줄이 되고 「닫기」는 화면 읽기용으로만 남는다(아래로 끌기·바깥 누르기·Esc 로 닫음) */
   actions?: ReactNode;
   /** peek 높이(화면 비율) — 아래에 OTTO 줄이 붙는 대화 시트는 답 한 덩이가 보이게 조금 높다. 기본 DETENTS.peek */
   peekAt?: number;

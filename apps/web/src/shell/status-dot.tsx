@@ -1,6 +1,6 @@
 // 상태 점과 「나와 OTTO」 시트 — docs/design.md §4.1·§5.7.
 // 상태 점(8px): 이어짐 ink-3 · 끊김 인주 빈 고리 · 다시 붙는 중 숨쉼. 폰은 오른쪽 위, 넓은 화면은 목차 단 맨 아래.
-// 누르면 「나와 OTTO」 시트: 알림함(O-32) · 도구(O-39) · 자료실(O-34) · 찾기 · 지난 대화 · 설정 · 계정 · 사용량 · 연결(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
+// 누르면 「나와 OTTO」 시트: 알림함(O-32) · 도구(O-39) · 자료실(O-34) · 찾기 · 설정 · 계정 · 사용량 · 연결(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
 // 설정 전부(OTTO 가 아는 나·리듬·연결·모양·계정·고급)는 #/settings 의 「나와 OTTO」 한 장(me/me.tsx). 이 시트는 들어가는 길이다.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccountList, AccountNotice, useAccounts } from "../me/account-list.tsx";
@@ -77,7 +77,6 @@ export function MeRows({
   open,
   onToggle,
   onSearch,
-  onHistory,
   onSettings,
   onUpdate,
   onInbox = () => (location.hash = INBOX_HASH),
@@ -102,7 +101,6 @@ export function MeRows({
   open: Open;
   onToggle: (o: Open) => void;
   onSearch: () => void;
-  onHistory: () => void;
   onSettings: () => void;
   onUpdate: () => void;
   /** 알림함 열기(O-32) */
@@ -161,12 +159,6 @@ export function MeRows({
             </button>
           </li>
         )}
-        <li>
-          <button type="button" className="shell-me__row" onClick={onHistory}>
-            <span className="shell-me__name t-body">{t("shell.pastChats")}</span>
-            <span className="shell-me__value">{t("shell.open")}</span>
-          </button>
-        </li>
         <li>
           <button type="button" className="shell-me__row" onClick={onSettings}>
             <span className="shell-me__name t-body">{t("shell.settings")}</span>
@@ -325,7 +317,6 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
       open={open}
       onToggle={setOpen}
       onSearch={go(p.onSearch)}
-      onHistory={go(p.onSearch)}
       onSettings={go(() => (location.hash = SETTINGS_HASH))}
       onInbox={go(() => (location.hash = INBOX_HASH))}
       onLibrary={go(() => (location.hash = WORKSHOP_DRAFTS_HASH))}

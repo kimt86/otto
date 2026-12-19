@@ -1,83 +1,44 @@
 // OTTO 대화의 계산(순수) — docs/design.md §5.6. 화면은 conversation.tsx·turn.tsx·receipt-line.tsx.
-//   - 어느 대화에 이어 쓰나(30분 안이면 앞 대화, 아니면 새 대화), 맥락 눈썹 글(「오늘을 보며」).
+//   - 대화는 하나(O-69): 열림 이벤트 → 하나의 대화 또는 예전에 따로 연 대화(읽기만), 맥락 눈썹 글(「오늘을 보며」).
 //   - 「오토야 …」는 말 명령 규칙 먼저(routeWake).
 //   - 대화 줄 짓기(buildTurns): 말 · OTTO 말 · 그 아래 영수증 줄(OTTO 가 한 일 = 명령 기록 command_runs, 확인이 필요한 쓰기 = 승인).
 //   - 흘러오는 답을 문장 단위로 가르기(sentencesOf) — 문장마다 페이드로 들어온다.
 import { localDay, localHm, wallClock } from "@otto/shared/tz";
-import type { Approval, Message, Thread } from "../api.ts";
+import type { Approval, Message } from "../api.ts";
 import { commandsApi, type CommandOutcome, type CommandRunView, type CommandsApi, isWakeText } from "../heard/commands.tsx";
 import { tabLabel, type TabId } from "../nav.ts";
-import { pendingFirst } from "../otto-chat.ts";
 import { t } from "../i18n.ts";
 import type { AskContext, ChatSheetOpen } from "../shell/line-events.ts";
 
-// ── 이어 쓸 대화 ─────────────────────────────
-
-/** 앞 대화에 이어 쓰는 시간 — 이보다 오래 쉬었으면 새 대화(기본값, docs/open-items.md U18) */
-export const CHAT_CONTINUE_MS = 30 * 60_000;
-/** 마지막으로 쓴 대화(localStorage) */
-export const CHAT_LAST_KEY = "otto.chatSheet";
-
-export type LastThread = { threadId: string; at: number };
-
-export function parseLastThread(raw: string | null): LastThread | null {
-  if (!raw) return null;
-  try {
-    const v = JSON.parse(raw) as Partial<LastThread>;
-    return typeof v.threadId === "string" && v.threadId && typeof v.at === "number" && Number.isFinite(v.at) ? { threadId: v.threadId, at: v.at } : null;
-  } catch {
-    return null;
-  }
-}
-
-/** 이어 쓸 대화: 마지막으로 쓴 지 CHAT_CONTINUE_MS 안이면 그 대화, 아니면 null(새 대화) */
-export const continueThreadId = (last: LastThread | null, now: number): string | null => (last && now - last.at >= 0 && now - last.at < CHAT_CONTINUE_MS ? last.threadId : null);
-
-type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-const store = (): Store | null => {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-};
-export const readLastThread = (s: Store | null = store()): LastThread | null => parseLastThread(s?.getItem(CHAT_LAST_KEY) ?? null);
-export function saveLastThread(v: LastThread | null, s: Store | null = store()): void {
-  try {
-    if (v) s?.setItem(CHAT_LAST_KEY, JSON.stringify(v));
-    else s?.removeItem(CHAT_LAST_KEY);
-  } catch {
-    /* 사생활 보호 창 — 이어 쓰기만 안 된다 */
-  }
-}
+// ── 하나의 대화(O-69) ─────────────────────────────
+// 사용자는 OTTO 하나와 끝없이 이어지는 대화 하나만 본다. 새 대화·대화 목록은 없다. 뒤에서 세션을 바꾸는 것(교대)은 core otto/line.ts 의 일.
+// 예전에 따로 연 대화(O-69 전)는 지우지 않았고, 알림·승인 카드·찾기가 그 대화를 가리키면 읽기만으로 연다.
 
 /** 대화 쪽이 보일 것 */
 export type ConvView =
-  /** 대화 하나(nonce: 같은 대화에 새 글이 오면 다시 보낸다) */
-  | { kind: "thread"; threadId: string; context: AskContext; nonce: number }
-  /** 빈 새 대화(자리별 제안 셋) */
-  | { kind: "new"; context: AskContext }
-  /** 새 대화를 만드는 중(보낸 글은 이미 내 말로 보인다) */
-  | { kind: "creating"; text: string; context: AskContext }
-  /** 새 대화를 만들지 못함 */
-  | { kind: "failed"; text: string; context: AskContext; error: string }
+  /** 하나의 OTTO 대화(소식 줄 — GET /api/otto). focus: 찾기에서 고른 말(그 말까지 거슬러 올라가 보인다) */
+  | { kind: "talk"; context: AskContext; focus?: string }
+  /** 예전에 따로 연 대화(읽기만). 글을 보내면 하나의 대화로 돌아간다 */
+  | { kind: "side"; threadId: string; context: AskContext; focus?: string }
   /** 「오토야 …」를 말 명령으로 처리(outcome null = 처리 중) */
   | { kind: "command"; text: string; context: AskContext; outcome: CommandOutcome | null };
 
 /**
- * 열림 이벤트 → 보일 대화. 글이면 이어 쓸 대화(30분 안) 또는 새 대화를 만들어 그 대화의 첫 글로 맡긴다(pendingFirst).
- * 대화 만들기가 실패하면 예외.
+ * 열림 이벤트 → 보일 대화(글은 부른 쪽이 하나의 대화로 보낸다). 대화 번호가 하나의 대화가 아니면 따로 연 대화.
+ * mainId 를 아직 모르면 null 을 주고, 그때 대화 번호가 있으면 따로 연 대화로 본다 — 부른 쪽이 먼저 mainId 를 알아 둔다.
  */
-export async function resolveOpen(
-  d: ChatSheetOpen,
-  deps: { last: LastThread | null; now: number; nonce: number; createThread: () => Promise<Pick<Thread, "id">> },
-): Promise<ConvView> {
-  if (d.threadId) return { kind: "thread", threadId: d.threadId, context: d.context, nonce: deps.nonce };
-  const text = d.text?.trim();
-  if (!text) return { kind: "new", context: d.context };
-  const id = continueThreadId(deps.last, deps.now) ?? (await deps.createThread()).id;
-  pendingFirst.set(id, { text, attachments: [] });
-  return { kind: "thread", threadId: id, context: d.context, nonce: deps.nonce };
+export function viewOfOpen(d: Pick<ChatSheetOpen, "text" | "threadId" | "messageId" | "context">, mainId: string | null): Extract<ConvView, { kind: "talk" | "side" }> {
+  const focus = d.messageId ? { focus: d.messageId } : {};
+  if (d.text?.trim() || !d.threadId || d.threadId === mainId) return { kind: "talk", context: d.context, ...focus };
+  return { kind: "side", threadId: d.threadId, context: d.context, ...focus };
+}
+
+/** 같은 말은 하나로(뒤에 온 것이 이긴다 — 상태가 바뀐 말), 시간순 */
+export function mergeById<T extends { id: string; createdAt: string }>(a: T[], b: T[]): T[] {
+  const m = new Map<string, T>();
+  for (const x of a) m.set(x.id, x);
+  for (const x of b) m.set(x.id, x);
+  return [...m.values()].sort((x, y) => (x.createdAt < y.createdAt ? -1 : x.createdAt > y.createdAt ? 1 : 0));
 }
 
 /** 맥락 눈썹 글: 「오늘을 보며」·「나와 OTTO를 보며」 */

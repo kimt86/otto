@@ -3,8 +3,6 @@
 export default {
   // 함께 쓰는 낱말
   needsCheck: "확인 필요",
-  newChat: "새 대화",
-  pastChats: "지난 대화",
   meAndOtto: "나와 OTTO",
   project: "프로젝트",
   session: "세션",
@@ -195,13 +193,16 @@ export default {
   failCantAdd: "지금은 넣지 못했어요. 잠시 뒤 다시 눌러 주세요",
   more: "더 보기",
   stillTalking: "OTTO 가 아직 말하는 중이에요. 글은 줄에 돌려 두었어요.",
+  older: "더 예전 이야기",
+  olderLoading: "불러오는 중",
+  sideThread: "예전에 따로 나눈 이야기예요. 읽기만 할 수 있고, 말하면 지금 이야기로 이어져요.",
+  backToTalk: "지금 이야기로",
   threadGone: "이 대화는 없어졌어요.",
   continueChat: "대화로 이어 가기",
   attachContext: "지금 화면을 맥락으로 다시 붙이기",
   detachContext: "맥락 떼기 — 화면과 상관없이 묻기",
   noContext: "맥락 없이",
   noSubscription: "구독 연결이 없어 OTTO 가 답하지 못해요",
-  openFailed: "대화를 열지 못했어요 · 잠시 뒤 다시 보내 주세요",
   conversation: "OTTO 대화",
 
   // 빈 상태(otto/suggestions.tsx)

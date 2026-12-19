@@ -821,3 +821,14 @@
 - 정한 것 3(차례): 세션 줄은 기다리는 것이 맨 위. 세션 바꾸기는 O-30 에서 「최근 순만」이었는데 이번 요청으로 기다리는 세션을 올린다(판단이 아니라 카드라는 사실이라 O-30 의 「내 차례」 판단과는 다르다). 찾기 창 세션 묶음도 올린다. 프로젝트 줄의 차례는 그대로(O-30) — 다만 30일 조용한 프로젝트도 기다리면 「움직이는 것」에 보인다. 넓은 화면 목차 단만은 기다리는 프로젝트를 맨 위로 올린다(1440×900 에서 프로젝트 칸이 두세 줄뿐이라 아래로 가면 스크롤해야 보임 — 미리 보기 캡처로 확인).
 - 남은 일: 세션 머리 ‹ › 옆 세션 낱말과 폰 세션 화면 안 다른 세션 알림은 따로 강조하지 않았다(줄이 아님). 쓰이지 않는 옛 CcList(WorkshopList — 앱에 붙어 있지 않음)는 손대지 않았다.
 - 되돌리기: revert(데이터 바뀜 없음).
+
+## O-69 OTTO 대화는 하나 — 새 대화·대화 목록 없음 (2026-12-19 사용자 「뮤즈같은 에이전트처럼 새대화 이런거없이 유저는 하나의 오토로만 대화하고 … 유저는 한명과 대화하는 것처럼해줘」)
+- 계기: 웹은 OTTO 줄에서 30분 넘게 쉬었다 말하면 새 대화를 만들었고(localStorage otto.chatSheet), 머리에 「지난 대화 · 새 대화」, 「나와 OTTO」 시트에 「지난 대화」, 찾기에 대화 목록이 있었다. 사용자는 예전 대화를 찾기 어렵고 OTTO 에 다가가기 어렵다고 했다. core 는 이미 끝없는 기본 대화(소식 줄 — otto/line.ts, 뒤에서 SDK 세션 교대)를 갖고 있었고 웹만 대화를 여럿으로 보였다(운영 DB: 대화 40개, 말 940개 중 기본 대화 680개).
+- 정한 것 1(보내기): OTTO 줄·여백 단·대화 시트·「오토야」 말 명령의 「대화로 이어 가기」 — 어디서 보낸 글이든 기본 대화(GET /api/otto 의 thread.id)로 간다. 웹의 「이어 쓸 대화 vs 새 대화」 판단(CHAT_CONTINUE_MS·otto.chatSheet·resolveOpen·pendingFirst)과 대화 만들기(api.createThread)·이름 바꾸기·지우기·목록(api.threads)을 웹에서 걷었다. core 의 /api/threads 길은 그대로 둔다(계획 인터뷰·공유 등 다른 곳이 대화를 만든다).
+- 정한 것 2(읽기): 대화를 열면 마지막 한 쪽(60말)과 맨 아래 마지막 말. 위로 올리면(위 끝 160px 안) 또는 낱말 「더 예전 이야기」를 누르면 GET /api/otto/messages?before= 로 한 쪽씩 앞에 붙고 보던 말은 제자리에 남는다. 날 머리(「어제」·「12월 7일 월」)는 원래 있던 것을 그대로 쓴다. 넓은 화면 여백 단은 열림 이벤트가 없어도 늘 그 하나의 대화를 보인다(아직 말이 없을 때만 옛 빈 상태 — 오늘 OTTO 가 먼저 한 말 + 제안 셋).
+- 정한 것 3(찾기): 찾기 창의 대화 목록 묶음 대신 「OTTO와 나눈 말」 — core 새 길 GET /api/otto/search?q=(지우지 않은 대화의 내 말·OTTO 말 중 q 가 든 것, 최근 30개, 둘레 글 80자, main 표시). 고르면 대화가 그 말까지 한 쪽씩 거슬러 올라가(최대 40쪽) 가운데로 데려오고 인주 물(d-wash)이 머물다 사라진다. 「나와 OTTO」 시트의 「지난 대화」 줄은 뺐다.
+- 정한 것 4(예전에 따로 연 대화): 지우지도 옮기지도 않는다(DB 바뀜 없음). 알림 주소·승인 카드 「이 요청이 나온 대화 보기」·찾기가 그 대화를 가리키면 읽기만으로 연다 — 본문 위 caption 「예전에 따로 나눈 이야기예요…」, 머리 오른쪽 「지금 이야기로」, 「다시」·「그만」 없음. 거기서 OTTO 줄에 말하면 하나의 대화로 돌아가 보낸다. 대화 목록에서 그 대화로 가는 길은 없다(찾기로만).
+- i18n: 뺀 것 otto.newChat·otto.pastChats·otto.openFailed·shell.pastChats·shell.newChat·shell.open. 더한 것 otto.older·otto.olderLoading·otto.sideThread·otto.backToTalk·shell.kindTalk·shell.talkMe·shell.talkSide.
+- 남은 일: 찾기는 LIKE 라 낱말 뜻으로는 못 찾는다(「병원」으로 「치과」를 못 찾음). 찾은 말이 40쪽(약 2,400말)보다 예전이면 데려가지 못하고 맨 아래에 남는다. 폰에서 「더 예전 이야기」를 붙인 뒤 위쪽 페이드(28px) 아래로 한 줄이 흐리게 걸릴 수 있다(옛 페이드 규칙 그대로). 운영 데이터로는 보지 않았다(미리 보기 가짜 데이터 + 지어낸 예전 말 150개로 확인).
+- 자세히: apps/web/src/otto/conversation.tsx(TalkView·OttoConversationHost), apps/web/src/otto/conversation-model.ts(viewOfOpen·mergeById), apps/web/src/otto/find.tsx·palette.ts(talkItems), apps/core/src/api/otto.ts(/otto/search·snippetAround), apps/core/src/db/repo.ts(searchMessages).
+- 되돌리기: revert(데이터 바뀜 없음 — 웹이 쓰던 localStorage otto.chatSheet 는 남아도 아무도 읽지 않는다).

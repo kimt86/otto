@@ -706,9 +706,11 @@ describe("주소가 바뀌면 덮개를 닫는다(J4-6)", () => {
 describe("상태 점 · 「나와 OTTO」", () => {
   it("줄 = 이름 + 오른쪽 지금 값(연결은 낱말)", () => {
     const usage = { percent: 46, stage: "ok" as never, title: "", time: "14:05 기준", windows: [{ label: "5시간", text: "46%", stage: "ok" as never, percent: 46, resetAt: "오후 4:20", short: "16:20" }] };
-    const h = renderToStaticMarkup(<MeRows conn="reconnecting" usage={usage} accounts={null} accountValue={null} keyLabel={null} newBuild googleReconnect={false} open="usage" onToggle={() => {}} onSearch={() => {}} onHistory={() => {}} onSettings={() => {}} onUpdate={() => {}} />);
-    for (const w of ["새 버전이 있어요", "찾기", "지난 대화", "연결", "끊김 · 다시 붙는 중", "사용량", "5시간 46%", "오후 4:20 초기화", "설정", "자료실"]) expect(h).toContain(w);
+    const h = renderToStaticMarkup(<MeRows conn="reconnecting" usage={usage} accounts={null} accountValue={null} keyLabel={null} newBuild googleReconnect={false} open="usage" onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />);
+    for (const w of ["새 버전이 있어요", "찾기", "연결", "끊김 · 다시 붙는 중", "사용량", "5시간 46%", "오후 4:20 초기화", "설정", "자료실"]) expect(h).toContain(w);
     expect(h).not.toContain("Claude 계정");
+    // 대화는 하나(O-69) — 「지난 대화」 줄 없음
+    expect(h).not.toContain("지난 대화");
   });
 });
 

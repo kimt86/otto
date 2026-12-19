@@ -29,6 +29,23 @@
 .otto-conv__more {
   margin: calc(var(--s-2) * -1) 0 0;
 }
+/* 하나의 대화(O-69): 위 끝의 「더 예전 이야기」(위로 올리면 저절로도 붙는다) · 따로 연 대화의 caption 한 줄 */
+.otto-conv__older {
+  justify-content: center;
+  margin: 0 0 var(--s-4);
+}
+.otto-conv__older .d-word {
+  font-size: 0.875rem;
+}
+.otto-conv__side {
+  margin: 0 0 var(--s-5);
+  color: var(--ink-2);
+}
+/* 찾기에서 고른 말: 인주 물이 머물다 사라진다(motion.css d-wash — 방금 넣은 줄과 같은 몸짓) */
+.otto-turn[data-found] {
+  border-radius: var(--r-2);
+  animation: d-wash 5s var(--m-settle-e) both;
+}
 
 /* peek 아래 끝: 영수증은 답 글과 떼어 늘 보이고(sticky), 답이 넘치면 그 위로 paper-raised 페이드 + 자기 줄의 caption 「더 보기」.
    foot 은 본문 아래 끝에 바로 붙는다(본문 아래 여백 0) — 여백이 있으면 그 틈으로 가려진 답 글이 비친다. 그 여백은 foot 안쪽(paper-raised)으로 옮겼다 */
@@ -419,9 +436,6 @@
   content: "";
   position: absolute;
   inset: -11px -12px;
-}
-.otto-conv__failed {
-  margin-left: 20px !important;
 }
 
 /* 방금 온 답: 문단마다 차례로 페이드 */

@@ -135,9 +135,6 @@ export const SUGGESTIONS: { icon: IconName; title: string; text: string }[] = [
   { icon: "mail", get title() { return t("otto.sugMailTitle"); }, get text() { return t("otto.sugMailText"); } },
 ];
 
-/** 대화 id → 그 대화(otto/conversation.tsx ThreadView)가 열리자마자 보낼 첫 글 — 홈 입력칸(home-view.tsx)이 대화를 만들며 넣는다 */
-export const pendingFirst = new Map<string, { text: string; attachments: OttoAttachment[] }>();
-
 /** 「브리핑」 칩: 다른 칩과 달리 입력칸에 채우지 않고 바로 브리핑을 부른다(POST /api/otto/briefing) */
 export const BRIEFING_CHIP = { icon: "megaphone" as IconName, get title() { return t("otto.briefing"); } };
 

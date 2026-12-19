@@ -1,12 +1,13 @@
 // 찾기 — docs/design.md §5.6·§4.3. 상태 점 → 「찾기」, 넓은 화면 ⌘K. 옛 command-palette.tsx(모모 찾기 창)를 걷고 새로 짰다.
-//   명조 입력 한 줄(밑줄형) + 결과 줄(지난 대화 · 프로젝트 · 기록 · 세션 · 화면). 보관함은 나오지 않는다(기록은 레지스트리 앱만 모은다).
-//   빈 글이면 최근에 간 곳과 지난 대화. 못 찾으면 명조 한 문장 + 「OTTO 에게 묻기」(그 글을 OTTO 줄에 채움).
+//   명조 입력 한 줄(밑줄형) + 결과 줄(OTTO 와 나눈 말 · 프로젝트 · 기록 · 세션 · 화면). 보관함은 나오지 않는다(기록은 레지스트리 앱만 모은다).
+//   OTTO 와 나눈 말(O-69): 대화는 하나라 대화 목록이 없다. 친 글이 든 말을 core 에서 찾아(GET /api/otto/search) 고르면 대화가 그 말까지 거슬러 올라간다.
+//   빈 글이면 최근에 간 곳. 못 찾으면 명조 한 문장 + 「OTTO 에게 묻기」(그 글을 OTTO 줄에 채움).
 //   ↑↓ 고르기, Enter 가기, Esc 닫기. 결과 줄은 높이 52(누름 칸 44 이상).
 import { localDay } from "@otto/shared/tz";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records/records-api.ts";
-import { loadRecent, PALETTE_KINDS, pushRecent, RECENT_MAX, recentItems, searchPalette, type PaletteAction, type PaletteItem } from "../palette.ts";
-import { api, type Message } from "../api.ts";
+import { loadRecent, PALETTE_KINDS, pushRecent, recentItems, searchPalette, talkItems, type PaletteAction, type PaletteItem } from "../palette.ts";
+import { api, type OttoSearchHit } from "../api.ts";
 import { TABS, tabPathHash, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { GrainDot } from "../design/marks.tsx";
 import { fillLine } from "../shell/line-events.ts";
@@ -90,60 +91,20 @@ export async function loadRecordItems(now = Date.now(), a: Pick<typeof recordsAp
   return recordItems(mine, Object.fromEntries(lists), todayIso(now));
 }
 
-// ── 지난 대화 이름 ─────────────────────────────
+// ── OTTO 와 나눈 말(O-69) ─────────────────────────────
 
-/** 이름 없는 대화: 비었거나 「OTTO」(기본 대화)·「새 대화」 — 찾기 줄에 그대로 두면 어느 대화인지 모른다 */
-export const isBareConvTitle = (title: string): boolean => {
-  const x = title.trim();
-  // 「새 대화」는 core 가 저장하는 기본 이름(어느 언어로 저장했든 둘 다 이름 없음)
-  return !x || x === "OTTO" || x === "새 대화" || x === t("otto.newChat"); // i18n-ignore
-};
+/** 찾은 말을 모으기 전 기다리는 시간(치는 동안 묻지 않게) */
+export const TALK_WAIT_MS = 250;
 
-export const CONV_LABEL_MAX = 24;
-
-const plain = (s: string) =>
-  s
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[#*_>`~]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-const cut = (s: string) => (s.length > CONV_LABEL_MAX ? `${s.slice(0, CONV_LABEL_MAX).trimEnd()}…` : s);
-
-/** 대화 → 찾기 줄 이름(순수): 그 대화의 첫 내 말 24자, 내 말이 없으면 OTTO 첫 문장 24자. 넘치면 「…」 */
-export function convLabel(messages: Pick<Message, "role" | "content">[]): string {
-  const said = messages.filter((m) => m.role === "user").map((m) => plain(m.content)).find(Boolean);
-  if (said) return cut(said);
-  const otto = messages.filter((m) => m.role === "assistant").map((m) => plain(m.content)).find(Boolean);
-  if (!otto) return "";
-  const first = /^(.+?[.!?。])(\s|$)/.exec(otto)?.[1] ?? otto;
-  return cut(first);
-}
-
-/** 이름 없는 대화만 이름을 채운다(순수). 숨은 낱말에 원래 이름(「OTTO」)을 남겨 그 말로도 찾힌다 */
-export function withConvLabels(items: PaletteItem[], labels: Record<string, string>): PaletteItem[] {
-  return items.map((it) => {
-    const l = it.kind === "conv" ? labels[it.id] : undefined;
-    return l ? { ...it, title: l, keywords: [it.keywords ?? "", it.title, l].join(" ").trim() } : it;
-  });
-}
-
-type ThreadLoader = (id: string) => Promise<{ messages: Pick<Message, "role" | "content">[] }>;
-
-/** 이름 없는 대화의 이름을 모은다(찾기를 열 때, 앞에서 8개까지) */
-export async function loadConvLabels(items: PaletteItem[], load: ThreadLoader = api.thread): Promise<Record<string, string>> {
-  const bare = items.filter((x) => x.kind === "conv" && x.action?.type === "thread" && isBareConvTitle(x.title)).slice(0, 8);
-  const got = await Promise.all(
-    bare.map(async (x) => {
-      try {
-        const r = await load((x.action as { id: string }).id);
-        return [x.id, convLabel(r.messages)] as const;
-      } catch {
-        return [x.id, ""] as const;
-      }
-    }),
-  );
-  return Object.fromEntries(got.filter(([, l]) => l));
+/** 글 하나로 OTTO 와 나눈 말을 모은다(GET /api/otto/search). 못 읽으면 빈 목록 */
+export async function loadTalkItems(q: string, now = Date.now(), search: (q: string) => Promise<{ hits: OttoSearchHit[] }> = api.ottoSearch): Promise<PaletteItem[]> {
+  const x = q.trim();
+  if (!x) return [];
+  try {
+    return talkItems((await search(x)).hits, now);
+  } catch {
+    return [];
+  }
 }
 
 // ── 최근 줄의 caption ─────────────────────────────
@@ -218,22 +179,17 @@ export function Find({ open, items, onClose, onAction }: { open: boolean; items:
 /** 「최근」 묶음 이름(지금 언어) */
 const recentLabel = () => t("otto.recent");
 
-/** 결과 묶음(빈 글: 최근 + 지난 대화) — 순수 */
-export function findGroups(items: PaletteItem[], q: string, recent: string[], here = ""): { label: string; rows: PaletteItem[] }[] {
+/** 결과 묶음(빈 글: 최근에 간 곳) — 순수. talk: 그 글로 찾은 OTTO 와 나눈 말(맨 앞 묶음) */
+export function findGroups(items: PaletteItem[], q: string, recent: string[], here = "", talk: PaletteItem[] = []): { label: string; rows: PaletteItem[] }[] {
   if (q.trim()) {
-    const hits = searchPalette(items, q);
+    const hits = [...talk, ...searchPalette(items.filter((x) => x.kind !== "conv"), q)];
     return PALETTE_KINDS.map((k) => ({ label: k.label, rows: hits.filter((x) => x.kind === k.kind) })).filter((g) => g.rows.length > 0);
   }
   const r = recentItems(
-    items.filter((x) => x.href !== here && x.kind !== "record"),
+    items.filter((x) => x.href !== here && x.kind !== "record" && x.kind !== "conv"),
     recent,
   );
-  const seen = new Set(r.map((x) => x.id));
-  const convs = items.filter((x) => x.kind === "conv" && !seen.has(x.id)).slice(0, RECENT_MAX);
-  return [
-    { label: recentLabel(), rows: r },
-    { label: t("otto.pastChats"), rows: convs },
-  ].filter((g) => g.rows.length > 0);
+  return [{ label: recentLabel(), rows: r }].filter((g) => g.rows.length > 0);
 }
 
 export function FindBody({
@@ -241,17 +197,20 @@ export function FindBody({
   onClose,
   onAction,
   initialRecords = null,
-  initialConvLabels = null,
+  initialTalk = null,
+  initialQuery = "",
 }: {
   items: PaletteItem[];
   onClose: () => void;
   onAction: (a: PaletteAction) => void;
   initialRecords?: PaletteItem[] | null;
-  /** 이름 없는 대화의 이름(시험·미리 모은 값). 없으면 열 때 모은다 */
-  initialConvLabels?: Record<string, string> | null;
+  /** OTTO 와 나눈 말(시험·미리 모은 값). 없으면 칠 때마다 모은다 */
+  initialTalk?: PaletteItem[] | null;
+  /** 처음 글(시험) */
+  initialQuery?: string;
 }) {
   const t = useT();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [active, setActive] = useState(0);
   const [records, setRecords] = useState<PaletteItem[]>(initialRecords ?? []);
   const listId = useId();
@@ -267,27 +226,24 @@ export function FindBody({
       live = false;
     };
   }, [initialRecords]);
-  const [labels, setLabels] = useState<Record<string, string>>(initialConvLabels ?? {});
-  // 이름 없는 대화 목록이 바뀔 때만 다시 모은다(items 는 App 이 자주 새로 만든다)
-  const bareKey = items
-    .filter((x) => x.kind === "conv" && isBareConvTitle(x.title))
-    .map((x) => x.id)
-    .join(",");
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
+  // OTTO 와 나눈 말: 치기를 잠깐 멈추면 그 글로 찾는다(늦게 온 옛 글의 답은 버린다)
+  const [talk, setTalk] = useState<{ q: string; rows: PaletteItem[] }>({ q: "", rows: [] });
   useEffect(() => {
-    if (initialConvLabels || !bareKey) return;
+    const x = q.trim();
+    if (initialTalk || !x) return;
     let live = true;
-    loadConvLabels(itemsRef.current)
-      .then((x) => live && setLabels(x))
-      .catch(() => {});
+    const h = setTimeout(() => {
+      void loadTalkItems(x).then((rows) => live && setTalk({ q: x, rows }));
+    }, TALK_WAIT_MS);
     return () => {
       live = false;
+      clearTimeout(h);
     };
-  }, [bareKey, initialConvLabels]);
-  const all = useMemo(() => [...withConvLabels(items, labels), ...records], [items, labels, records]);
+  }, [q, initialTalk]);
+  const talkRows = initialTalk ?? (talk.q === q.trim() ? talk.rows : []);
+  const all = useMemo(() => [...items, ...records], [items, records]);
   const here = typeof location === "undefined" ? "" : location.hash;
-  const groups = useMemo(() => findGroups(all, q, recent, here), [all, q, recent, here]);
+  const groups = useMemo(() => findGroups(all, q, recent, here, talkRows), [all, q, recent, here, talkRows]);
   const flat = groups.flatMap((g) => g.rows);
   useEffect(() => setActive(0), [q]);
   const cur = Math.min(active, Math.max(0, flat.length - 1));

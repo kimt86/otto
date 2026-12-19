@@ -93,7 +93,7 @@ export function FailLine({ f, onRetry }: { f: Pick<Failure, "kind" | "text">; on
 }
 
 /** 내 말: 오른쪽 칩. 보내는 중(pending)도 저장된 칩과 같은 폭 규칙 — 흐림(opacity)으로만 다르다 */
-export function MeLine({ m, pending = false }: { m: Pick<Message, "id" | "threadId" | "content" | "createdAt" | "meta">; pending?: boolean }) {
+export function MeLine({ m, pending = false, found = false }: { m: Pick<Message, "id" | "threadId" | "content" | "createdAt" | "meta">; pending?: boolean; found?: boolean }) {
   const t = useT();
   const sessions = useContext(SessionsContext);
   const sent = ccSentOf(m.meta);
@@ -102,7 +102,7 @@ export function MeLine({ m, pending = false }: { m: Pick<Message, "id" | "thread
   const spoken = m.meta?.voice === true;
   const target = sent ? sessions.find((s) => s.host === sent.host && s.sessionId === sent.sessionId) : null;
   return (
-    <div className="otto-turn otto-turn--me" data-pending={pending ? "" : undefined}>
+    <div className="otto-turn otto-turn--me" data-pending={pending ? "" : undefined} data-msg={m.id || undefined} data-found={found ? "" : undefined}>
       <div className="otto-me">
         <time className="otto-me__at" aria-hidden={pending || undefined}>
           {pending ? "" : hhmm(m.createdAt)}
@@ -125,9 +125,25 @@ export function MeLine({ m, pending = false }: { m: Pick<Message, "id" | "thread
 }
 
 /** OTTO 말 한 덩어리의 틀: 왼쪽 여백에 OTTO 점, 오른쪽에 글 */
-function OttoFrame({ children, state = "idle", eyebrow, fresh = false }: { children: ReactNode; state?: "idle" | "thinking" | "done"; eyebrow?: ReactNode; fresh?: boolean }) {
+function OttoFrame({
+  children,
+  state = "idle",
+  eyebrow,
+  fresh = false,
+  msg,
+  found = false,
+}: {
+  children: ReactNode;
+  state?: "idle" | "thinking" | "done";
+  eyebrow?: ReactNode;
+  fresh?: boolean;
+  /** 말 번호(찾기에서 고른 말로 데려갈 때 이 줄을 찾는다) */
+  msg?: string;
+  /** 찾기에서 고른 말: 인주 물이 머물다 사라진다 */
+  found?: boolean;
+}) {
   return (
-    <div className="otto-turn otto-turn--otto" data-fresh={fresh ? "" : undefined}>
+    <div className="otto-turn otto-turn--otto" data-fresh={fresh ? "" : undefined} data-msg={msg || undefined} data-found={found ? "" : undefined}>
       {eyebrow !== undefined && <p className="t-label otto-turn__eyebrow">{eyebrow}</p>}
       <div className="otto-says-wrap">
         <span className="otto-says__dot">
@@ -146,9 +162,12 @@ export function OttoLine({
   acts,
   googleBroken = false,
   fresh = false,
+  found = false,
   onRetry,
 }: {
   m: Message;
+  /** 찾기에서 고른 말 */
+  found?: boolean;
   receipts?: ReceiptView[];
   acts?: ReceiptActs;
   googleBroken?: boolean;
@@ -166,7 +185,7 @@ export function OttoLine({
   return (
     <>
       {text ? (
-        <OttoFrame eyebrow={eyebrow} fresh={fresh}>
+        <OttoFrame eyebrow={eyebrow} fresh={fresh} msg={m.id} found={found}>
           <div className="otto-says__body">
             <Markdown remarkPlugins={MD_PLUGINS} components={MD}>
               {text}
@@ -177,11 +196,11 @@ export function OttoLine({
           {tools && <p className="otto-says__aside">{tools}</p>}
         </OttoFrame>
       ) : fail ? (
-        <div className="otto-turn otto-turn--fail" data-fresh={fresh ? "" : undefined}>
+        <div className="otto-turn otto-turn--fail" data-fresh={fresh ? "" : undefined} data-msg={m.id || undefined} data-found={found ? "" : undefined}>
           <FailLine f={fail} onRetry={onRetry} />
         </div>
       ) : (
-        <OttoFrame eyebrow={eyebrow} fresh={fresh}>
+        <OttoFrame eyebrow={eyebrow} fresh={fresh} msg={m.id} found={found}>
           {m.status === "interrupted" && <p className="otto-says__aside">{t("otto.stoppedHere")}</p>}
           {tools && <p className="otto-says__aside">{tools}</p>}
         </OttoFrame>

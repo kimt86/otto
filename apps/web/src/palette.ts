@@ -1,11 +1,12 @@
 // 찾기(⌘K·상태 점 → 찾기)의 계산(순수 함수). 창은 otto/find.tsx(docs/design.md §5.6 — 명조 입력 한 줄 + 결과 줄).
-// 찾는 대상은 웹이 이미 가진 목록: 지난 OTTO 대화 · 프로젝트(보관한 것 포함 — U42b, 보관한 프로젝트는 목록에 없고 여기서만 찾는다) · 코드 세션 ·
-// 화면 이름(탭·탭 안 자리·설정 묶음) · 하기 · 기록(otto/find.tsx 가 기록 API 로 모은다 — 보관함은 넣지 않는다).
-// 지난 대화는 주소가 아니라 대화 시트로 연다(action thread — App 이 시트 열림 이벤트로 넘긴다, docs/frame.md 「지난 대화는 ⌘K」).
+// 찾는 대상은 웹이 이미 가진 목록: 프로젝트(보관한 것 포함 — U42b, 보관한 프로젝트는 목록에 없고 여기서만 찾는다) · 코드 세션 ·
+// 화면 이름(탭·탭 안 자리·설정 묶음) · 하기 · 기록(otto/find.tsx 가 기록 API 로 모은다 — 보관함은 넣지 않는다) ·
+// OTTO 와 나눈 말(O-69 — 대화는 하나라 대화 목록 대신 그 안의 말. otto/find.tsx 가 GET /api/otto/search 로 모은다).
+// 찾은 말은 주소가 아니라 대화 시트로 연다(action message — App 이 시트 열림 이벤트로 넘기고, 대화가 그 말까지 거슬러 올라간다).
 // 빈 글이면 최근에 간 곳 5개 — 이 기기 localStorage(otto.recentGo, 막힌 브라우저면 이번 실행 동안만).
 import { serviceShort } from "@otto/shared/agents";
 import { localDay, localHm, wallClock } from "@otto/shared/tz";
-import type { CcSession, TaskChat, Thread } from "./api.ts";
+import type { CcSession, OttoSearchHit, TaskChat } from "./api.ts";
 import { taskChatHash } from "./tasks-nav.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
 import { INBOX_HASH, TOOLS_HASH, toolHash, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
@@ -24,7 +25,7 @@ const TAB_ICON: Record<TabId, IconName> = { today: "home", plan: "calendar", rec
 export type PaletteKind = "session" | "conv" | "project" | "errand" | "record" | "screen" | "action";
 /** 결과 묶음 순서와 이름 */
 export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
-  { kind: "conv", get label() { return tr("shell.pastChats"); } },
+  { kind: "conv", get label() { return tr("shell.kindTalk"); } },
   { kind: "project", get label() { return tr("shell.kindProject"); } },
   { kind: "errand", get label() { return tr("shell.tabErrands"); } },
   { kind: "record", get label() { return tr("shell.tabRecords"); } },
@@ -33,8 +34,8 @@ export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
   { kind: "action", get label() { return tr("shell.kindAction"); } },
 ];
 
-/** 주소 대신 하는 일: 새 코드 세션 열기 · 지난 대화를 시트로 열기 */
-export type PaletteAction = { type: "newSession" } | { type: "newProject" } | { type: "keys" } | { type: "thread"; id: string };
+/** 주소 대신 하는 일: 새 코드 세션 열기 · 찾은 말로 대화를 열기(O-69 — 그 말까지 거슬러 올라가 보인다) */
+export type PaletteAction = { type: "newSession" } | { type: "newProject" } | { type: "keys" } | { type: "message"; id: string; threadId: string };
 
 export interface PaletteItem {
   /** s:<호스트>/<세션> · c:<대화 id> · v:<주소> · a:<하기> */
@@ -134,6 +135,21 @@ export function errandItems(chats: TaskChat[]): PaletteItem[] {
   });
 }
 
+/**
+ * 찾은 말 → 찾기 줄(O-69 — 대화 목록 대신 하나의 대화 안의 말). 이름 = 그 말 둘레 글, 흐린 글 = 누가(나 · OTTO),
+ * 끝 글 = 시각. 예전에 따로 연 대화의 말은 흐린 글에 「따로 나눈 이야기」.
+ */
+export function talkItems(hits: OttoSearchHit[], now: number): PaletteItem[] {
+  return hits.map((h) => ({
+    id: `m:${h.id}`,
+    kind: "conv" as const,
+    title: h.text,
+    sub: [h.role === "user" ? tr("shell.talkMe") : "OTTO", h.main ? "" : tr("shell.talkSide")].filter(Boolean).join(" · "),
+    hint: convWhen(h.createdAt, now),
+    action: { type: "message" as const, id: h.id, threadId: h.threadId },
+  }));
+}
+
 /** 대화 시각: "14:05" · "어제" · "10/28" */
 export function convWhen(iso: string, now: number): string {
   const d = (ms: number) => localDay(ms);
@@ -144,12 +160,6 @@ export function convWhen(iso: string, now: number): string {
   return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`;
 }
 
-/** 대화 제목(비었으면 「새 대화」) */
-export const convTitle = (t: Pick<Thread, "title">) => t.title.trim() || tr("shell.newChat");
-
-export function convItems(threads: Thread[], now: number): PaletteItem[] {
-  return threads.map((t) => ({ id: `c:${t.id}`, kind: "conv" as const, title: convTitle(t), hint: convWhen(t.updatedAt, now), icon: "chat" as const, action: { type: "thread" as const, id: t.id } }));
-}
 
 /** 화면 이름(탭 다섯 · 작업실 안 자리 · 설정 묶음). 탭 안 자리는 뒤 단위가 화면을 채우며 더한다 */
 export function screenItems(): PaletteItem[] {
@@ -198,7 +208,7 @@ export function actionList(canNewSession: boolean, canNewProject = false, keys =
 const norm = (s: string) => s.toLowerCase().normalize("NFC");
 
 /**
- * 찾기: 띄어 쓴 조각이 모두 들어 있으면 걸린다(이름 · 흐린 글 · 숨은 낱말). 묶음 순서(지난 대화 · 세션 · 화면 · 하기),
+ * 찾기: 띄어 쓴 조각이 모두 들어 있으면 걸린다(이름 · 흐린 글 · 숨은 낱말). 묶음 순서(OTTO 와 나눈 말 · 프로젝트 · … · 하기),
  * 묶음 안에서는 이름이 그 글로 시작 → 이름에 있음 → 다른 곳에 있음, 같으면 원래 순서. 묶음마다 perKind 개까지.
  */
 export function searchPalette(items: PaletteItem[], query: string, perKind = 6): PaletteItem[] {

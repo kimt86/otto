@@ -1,6 +1,6 @@
 // OTTO 줄과 대화·시키기 사이의 약속(window 이벤트) — docs/design.md §4.2·§5.6.
 // 옛 ask-bar.tsx 의 이벤트 부분을 그대로 옮겼다(입력칸 모양은 버리고 desk.tsx 가 새로 그린다).
-//   - 대화 열기: CHAT_SHEET_EVENT {text?, threadId?, context} — chat-sheet.tsx ChatSheetHost 가 받는다(폰은 시트, 넓은 화면은 OTTO 여백 단).
+//   - 대화 열기: CHAT_SHEET_EVENT {text?, threadId?, messageId?, context} — otto/conversation.tsx OttoConversationHost 가 받는다(폰은 시트, 넓은 화면은 OTTO 여백 단).
 //   - 시키기 열기: DISPATCH_EVENT {dispatch, text, context, projectId?, name?} — projects/dispatch-sheet.tsx DispatchHost 가 받는다(프로젝트 방 머리 등).
 //   - OTTO 줄 채우기: LINE_FILL_EVENT {text} — 예시 줄·SlotLine 을 누르면 OTTO 줄에 글이 채워진다.
 //   - OTTO 줄로 보내기: LINE_SEND_EVENT {text} — 음성 조작에서 「오토야 …」로 부른 말(O-37 V4). 줄에 친 것처럼 보낸다(줄의 글은 그대로).
@@ -21,10 +21,11 @@ export const LINE_SEND_EVENT = "otto:line-send";
 export type AskContext = { tab: Tab; screen: string };
 
 /**
- * 대화를 여는 까닭: OTTO 줄에서 보낸 글(text) 또는 찾기에서 고른 지난 대화(threadId).
+ * 대화를 여는 까닭(O-69 — OTTO 대화는 하나): OTTO 줄에서 보낸 글(text — 늘 하나의 대화로), 알림·승인 카드가 가리킨 대화(threadId —
+ * 하나의 대화가 아니면 예전에 따로 연 대화를 읽기만으로), 찾기에서 고른 말(messageId — 그 말까지 거슬러 올라가 보인다).
  * routed: OTTO 줄이 이미 말 명령 규칙(POST /api/commands)을 거쳤다 — 대화 쪽이 다시 묻지 않는다.
  */
-export type ChatSheetOpen = { text?: string; threadId?: string; context: AskContext; routed?: boolean };
+export type ChatSheetOpen = { text?: string; threadId?: string; messageId?: string; context: AskContext; routed?: boolean };
 
 /** 시키기 화면을 여는 까닭: 「#이름 …」 글 그대로. 프로젝트 방 머리 입력은 projectId·name 을 주고 text 는 시킬 글만 */
 export type DispatchOpen = { dispatch: true; text: string; context: AskContext; projectId?: string; name?: string };
@@ -55,7 +56,7 @@ export function openChatThreadFromHash(hash: string, context: AskContext, target
   return threadId;
 }
 
-/** 지난 대화 하나를 연다(승인 카드 「이 요청이 나온 대화 보기」 등) — 맥락은 지금 주소의 화면 */
+/** 그 대화를 연다(승인 카드 「이 요청이 나온 대화 보기」 등) — 맥락은 지금 주소의 화면 */
 export function openThreadSheet(threadId: string, hash: string = typeof location === "undefined" ? "" : location.hash, target: EventTarget | null = defaultTarget()): ChatSheetOpen {
   return openChatSheet({ threadId, context: askContext(parseHash(hash).route) }, target);
 }

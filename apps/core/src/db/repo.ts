@@ -444,6 +444,21 @@ export class Repo {
     return { messages: rows.slice(0, opts.limit).reverse().map(toMessage), hasMore };
   }
 
+  /**
+   * 말 찾기(O-69 — 찾기 창이 하나의 OTTO 대화 안을 찾는다): 지우지 않은 대화의 내 말·OTTO 말 중 글에 q 가 든 것, 최근 것부터 limit 개.
+   * 대소문자는 SQLite LIKE 규칙대로(ASCII 만 가리지 않음). %·_ 는 글자 그대로 찾는다.
+   */
+  searchMessages(q: string, limit = 30): Message[] {
+    const needle = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    return (
+      this.db
+        .prepare(
+          "SELECT * FROM messages WHERE thread_id IN (SELECT id FROM threads WHERE archived = 0) AND role IN ('user', 'assistant') AND content LIKE ? ESCAPE '\\' ORDER BY created_at DESC, rowid DESC LIMIT ?",
+        )
+        .all(needle, limit) as Row[]
+    ).map(toMessage);
+  }
+
   /** after 이후(초과)의 메시지 전부, 시간순. threadId null = 지우지 않은 모든 대화(기본 + 따로 연 대화 — 2026-10-27) */
   messagesSince(threadId: string | null, after: string | null): Message[] {
     const [w, a] = threadScope(threadId);
