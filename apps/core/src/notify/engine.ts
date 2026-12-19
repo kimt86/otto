@@ -7,6 +7,8 @@
 //    지금 하는 일이 기다리는 알림).
 //  - 권유·동기부여(suggest·midweek)는 브리핑·정리 밖에서 하루 suggestCap(기본 3)개. 넘치면 capped — 그날 저녁 정리로 미룸
 //    (이미 정리가 나갔으면 다음 날 정리로). my_turn·command 는 상한에 세지 않는다.
+//  - Claude Code 세션 알림(완료·질문·권한 — 누르면 그 세션 화면)은 줄인다(2026-12-19 사용자 「알림이 너무너무 자주 와, 확 줄여 줘」 —
+//    이틀에 완료 597 · 질문 301): ccThrottle 참고. 줄인 알림도 표에는 남아 오늘 띠·세션 화면에서 보인다(folded_into = 0 = 「소리 없이」).
 //  - 받는 곳: 푸시 한 줄 + 오늘 띠(/api/today/strip 이 오늘 알림 목록을 읽는다).
 import type { Repo, StoredEvent } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
@@ -41,7 +43,18 @@ export interface NotifyInput {
   at?: number;
 }
 
-export type NotifyStatus = "sent" | "held" | "capped" | "folded";
+export type NotifyStatus = "sent" | "held" | "capped" | "folded" | "muted";
+
+/** Claude Code 세션 알림 줄이기(2026-12-19) */
+export const CC_SESSION_URL = "/#/workshop/session/";
+/** 같은 세션: 완료는 이 안에 그 세션 알림이 나갔으면 소리 없이 */
+export const CC_DONE_GAP_MS = 60 * 60_000;
+/** 같은 세션: 질문·권한은 이 안에 그 세션 질문·권한이 나갔으면 소리 없이 */
+export const CC_ASK_GAP_MS = 15 * 60_000;
+/** 모든 세션 합쳐: Claude Code 푸시는 이 간격에 하나 — 그 사이 것은 모았다가 한 줄로 */
+export const CC_ANY_GAP_MS = 15 * 60_000;
+/** 소리 없이 남긴 알림 표시(folded_into 0 — 실제 알림 번호는 1부터) */
+const MUTED = 0;
 
 export interface Notification {
   id: number;
@@ -119,7 +132,7 @@ export class NotificationEngine {
   }
 
   private view(r: Row): Notification {
-    const status: NotifyStatus = r.folded_into !== null ? "folded" : r.capped ? "capped" : r.delivered_at ? "sent" : "held";
+    const status: NotifyStatus = r.folded_into === MUTED ? "muted" : r.folded_into !== null ? "folded" : r.capped ? "capped" : r.delivered_at ? "sent" : "held";
     return {
       id: r.id,
       kind: r.kind,
@@ -227,6 +240,8 @@ export class NotificationEngine {
       // 그날 저녁 정리로 — 이미 나갔으면 다음 날 정리로
       deferredTo = this.repo.getKv(firedKey("wrap")) === day ? addDays(day, 1) : day;
     } else if (!input.live && !QUIET_EXEMPT.has(input.kind) && isQuiet(deliverAt, s)) deliverAt = quietEnd(deliverAt, s);
+    const cc = !capped && deliverAt === now ? this.ccThrottle(input, now) : null;
+    if (cc !== null && cc !== "mute") deliverAt = cc;
     const iso = new Date(now).toISOString();
     let id: number;
     try {
@@ -258,10 +273,38 @@ export class NotificationEngine {
       if (dup) return { notification: dup, status: "duplicate" };
       throw e;
     }
+    if (cc === "mute") {
+      this.repo.db.prepare("UPDATE notifications SET delivered_at = ?, folded_into = ? WHERE id = ?").run(iso, MUTED, id);
+      return { notification: this.get(id)!, status: "muted" };
+    }
     if (capped) return { notification: this.get(id)!, status: "capped" };
     if (deliverAt > now) return { notification: this.get(id)!, status: "held" };
     await this.deliver([id]);
     return { notification: this.get(id)!, status: "sent" };
+  }
+
+  /**
+   * Claude Code 세션 알림 줄이기. null = 그대로, "mute" = 소리 없이 남김, 숫자 = 그때로 미뤄 모음.
+   *  - 완료: 같은 세션 알림(완료·질문)이 CC_DONE_GAP_MS 안에 나갔거나 아직 미뤄 둔 것이 있으면 소리 없이.
+   *  - 질문·권한: 같은 세션 질문·권한이 CC_ASK_GAP_MS 안에 나갔거나 미뤄 둔 것이 있으면 소리 없이.
+   *  - 그 밖: 어느 세션이든 Claude Code 푸시가 CC_ANY_GAP_MS 안에 나갔으면 그 끝으로 미룬다(flush 가 한 줄로 묶음).
+   */
+  ccThrottle(input: NotifyInput, now: number): "mute" | number | null {
+    if (input.kind !== "my_turn" || !input.live || !input.url?.startsWith(CC_SESSION_URL)) return null;
+    const done = input.tag?.startsWith("cc-") ?? false;
+    const since = new Date(now - (done ? CC_DONE_GAP_MS : CC_ASK_GAP_MS)).toISOString();
+    const sameSession = this.repo.db
+      .prepare(
+        `SELECT 1 FROM notifications WHERE kind = 'my_turn' AND url = ? AND folded_into IS NULL
+           AND ((delivered_at IS NOT NULL AND delivered_at >= ?${done ? "" : " AND (tag IS NULL OR tag NOT LIKE 'cc-%')"}) OR delivered_at IS NULL) LIMIT 1`,
+      )
+      .get(input.url, since);
+    if (sameSession) return "mute";
+    const last = this.repo.db
+      .prepare(`SELECT MAX(delivered_at) AS at FROM notifications WHERE kind = 'my_turn' AND url LIKE ? AND delivered_at IS NOT NULL AND folded_into IS NULL`)
+      .get(`${CC_SESSION_URL}%`) as { at: string | null } | undefined;
+    const lastAt = last?.at ? Date.parse(last.at) : 0;
+    return now - lastAt < CC_ANY_GAP_MS ? lastAt + CC_ANY_GAP_MS : null;
   }
 
   /** 때가 된 모아 둔 알림을 보낸다(스케줄러가 30초마다). 보낸 개수 */

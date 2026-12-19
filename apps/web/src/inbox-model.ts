@@ -14,7 +14,7 @@ export interface InboxItem {
   tag: string | null;
   /** 보인 시각(나간 시각, 미룬 것은 만든 시각) ISO */
   at: string;
-  status: "sent" | "held" | "capped" | "folded";
+  status: "sent" | "held" | "capped" | "folded" | "muted";
 }
 
 export interface InboxPage {

@@ -387,3 +387,51 @@ describe("알림함 API(O-32)", () => {
     expect(await (await app.request("/notifications/unseen")).json()).toEqual({ unseen: 0 });
   });
 });
+
+describe("Claude Code 세션 알림 줄이기(2026-12-19 사용자 「알림이 너무너무 자주 와」)", () => {
+  const S = (id: string) => `/#/workshop/session/mbp/${id}`;
+  const done = (id: string) => ({ kind: "my_turn" as const, live: true, title: "Claude Code 완료 · 가짜", body: "끝", url: S(id), tag: `cc-${id}` });
+  const ask = (id: string, n: number) => ({ kind: "my_turn" as const, live: true, title: "Claude Code 질문", body: "고를까요?", url: S(id), tag: `ap-${id}-${n}` });
+
+  it("같은 세션: 완료는 1시간에 한 번, 질문 바로 뒤의 완료도 소리 없이 — 표에는 남는다", async () => {
+    const s = setup();
+    expect((await s.engine.notify(done("a"))).status).toBe("sent");
+    s.advance(20 * 60_000);
+    expect((await s.engine.notify(done("a"))).status).toBe("muted");
+    s.advance(45 * 60_000);
+    expect((await s.engine.notify(ask("a", 1))).status).toBe("sent");
+    s.advance(10_000);
+    expect((await s.engine.notify(done("a"))).status).toBe("muted");
+    expect(s.pushed).toHaveLength(2);
+    expect(s.repo.db.prepare("SELECT COUNT(*) AS n FROM notifications").get()).toEqual({ n: 4 });
+  });
+
+  it("같은 세션 질문은 15분에 한 번", async () => {
+    const s = setup();
+    await s.engine.notify(ask("b", 1));
+    s.advance(5 * 60_000);
+    expect((await s.engine.notify(ask("b", 2))).status).toBe("muted");
+    s.advance(11 * 60_000);
+    expect((await s.engine.notify(ask("b", 3))).status).toBe("sent");
+  });
+
+  it("여러 세션은 15분에 푸시 하나 — 그 사이 것은 모았다가 한 줄로", async () => {
+    const s = setup();
+    await s.engine.notify(done("a"));
+    s.advance(60_000);
+    expect((await s.engine.notify(ask("b", 1))).status).toBe("held");
+    expect((await s.engine.notify(done("c"))).status).toBe("held");
+    expect((await s.engine.notify(done("b"))).status).toBe("muted"); // b 는 미뤄 둔 것이 있다
+    expect(s.pushed).toHaveLength(1);
+    s.advance(14 * 60_000);
+    expect(await s.engine.flush()).toBe(2);
+    expect(s.pushed).toHaveLength(2);
+    expect(s.pushed[1]!.tag).toBe("otto-bundle");
+  });
+
+  it("Claude Code 가 아닌 알림은 그대로", async () => {
+    const s = setup();
+    await s.engine.notify(done("a"));
+    expect((await s.engine.notify({ kind: "my_turn", live: true, title: "OTTO 승인 요청", url: "/#/workshop/approvals", tag: "x" })).status).toBe("sent");
+  });
+});
