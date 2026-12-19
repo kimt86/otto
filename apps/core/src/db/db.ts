@@ -1601,7 +1601,75 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX notify_expiries_open ON notify_expiries(status, ends_on);
   `,
+  // 50 — 예전에 따로 연 대화를 하나의 OTTO 대화로 합침(O-70, 사용자 「예전 대화 39개도 하나의 대화에 합쳐줘」).
+  //   하나의 대화 = kv momo.thread(otto/line.ts 소식 줄). 그 kv 나 그 대화가 없으면 아무것도 하지 않는다(새 DB·시험 DB).
+  //   합치는 대화: 지우지 않은(archived = 0) 다른 대화 전부. 빼는 것:
+  //     - 지운 대화(archived = 1) — 사용자가 지운 것이라 되살리지 않는다.
+  //     - 아직 끝나지 않은 계획 인터뷰의 대화(kv plan.interview.<id> 의 step 이 confirmed 가 아님) — 인터뷰가 그 대화의 말을
+  //       모델 history·숫자 검사 재료로 읽어서(plan/interview.ts history·context), 옮기면 이어 할 때 앞 이야기를 잃는다.
+  //   말(messages): thread_id 를 하나의 대화로, created_at 은 그대로(시간순으로 섞인다 — 같은 때 나눈 두 이야기는 번갈아 보이는 게 정직한 차례).
+  //     meta.fromThread = {id, title, v: 50, bare?: 1(옛 meta 가 NULL)} — 웹이 「따로 나눴던 이야기 · 제목」 표시를 달고, 되돌리기가 읽는다.
+  //   그 대화를 가리키던 승인·명령 기록(approvals·command_runs.thread_id)은 하나의 대화로, 알림 주소(notifications.url 의 thread=<id>)도
+  //     하나의 대화로 바꾼다 — 「이 요청이 나온 대화 보기」·알림이 지운 대화(404) 대신 하나의 대화를 연다. 옛 값은 kv otto.merge.v50 에 적는다.
+  //   비운 대화는 지운 것으로(archived = 1). 줄은 지우지 않는다.
+  //   SQLite UPDATE 의 SET 식은 모두 옛 줄 값으로 계산된다(meta 의 fromThread.id 가 옛 thread_id).
+  // 되돌리기: 아래 V50_UNDO(시험이 그대로 돌림).
+  `
+  CREATE TEMP TABLE v50_from AS
+    SELECT t.id AS id, t.title AS title, m.value AS main
+    FROM threads t JOIN kv m ON m.key = 'momo.thread'
+    WHERE t.archived = 0 AND t.id <> m.value
+      AND EXISTS (SELECT 1 FROM threads x WHERE x.id = m.value)
+      AND NOT EXISTS (SELECT 1 FROM kv i WHERE i.key = 'plan.interview.' || t.id
+                      AND (NOT json_valid(i.value) OR json_extract(i.value, '$.step') IS NOT 'confirmed'));
+  INSERT INTO kv (key, value)
+    SELECT 'otto.merge.v50', json_object(
+      'main', (SELECT main FROM v50_from LIMIT 1),
+      'at', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+      'threads', (SELECT json_group_array(json_object('id', id, 'title', title)) FROM v50_from),
+      'approvals', (SELECT json_group_array(json_array(a.id, a.thread_id)) FROM approvals a WHERE a.thread_id IN (SELECT id FROM v50_from)),
+      'runs', (SELECT json_group_array(json_array(r.id, r.thread_id)) FROM command_runs r WHERE r.thread_id IN (SELECT id FROM v50_from)),
+      'notifications', (SELECT json_group_array(json_array(n.id, n.url)) FROM notifications n
+                        WHERE EXISTS (SELECT 1 FROM v50_from f WHERE instr(n.url, 'thread=' || f.id) > 0)))
+    WHERE EXISTS (SELECT 1 FROM v50_from);
+  UPDATE messages SET
+    meta = json_set(CASE WHEN meta IS NOT NULL AND json_valid(meta) THEN meta ELSE '{}' END, '$.fromThread',
+      json(CASE WHEN meta IS NULL
+        THEN json_object('id', thread_id, 'title', (SELECT title FROM v50_from f WHERE f.id = messages.thread_id), 'v', 50, 'bare', 1)
+        ELSE json_object('id', thread_id, 'title', (SELECT title FROM v50_from f WHERE f.id = messages.thread_id), 'v', 50) END)),
+    thread_id = (SELECT main FROM v50_from f WHERE f.id = messages.thread_id)
+    WHERE thread_id IN (SELECT id FROM v50_from);
+  UPDATE approvals SET thread_id = (SELECT main FROM v50_from f WHERE f.id = approvals.thread_id) WHERE thread_id IN (SELECT id FROM v50_from);
+  UPDATE command_runs SET thread_id = (SELECT main FROM v50_from f WHERE f.id = command_runs.thread_id) WHERE thread_id IN (SELECT id FROM v50_from);
+  UPDATE notifications SET url = (SELECT replace(notifications.url, 'thread=' || f.id, 'thread=' || f.main) FROM v50_from f WHERE instr(notifications.url, 'thread=' || f.id) > 0)
+    WHERE EXISTS (SELECT 1 FROM v50_from f WHERE instr(notifications.url, 'thread=' || f.id) > 0);
+  UPDATE threads SET archived = 1 WHERE id IN (SELECT id FROM v50_from);
+  DROP TABLE temp.v50_from;
+  `,
 ];
+
+/**
+ * v50 되돌리기(O-70) — 옮긴 말을 옛 대화로(meta.fromThread 를 걷고, 옛 meta 가 NULL 이면 NULL), 그 대화들을 다시 살리고,
+ * 승인·명령 기록·알림 주소를 kv otto.merge.v50 에 적힌 옛 값으로. 합친 뒤 하나의 대화에 새로 생긴 말은 그대로 남는다.
+ */
+export const V50_UNDO = `
+  UPDATE messages SET thread_id = json_extract(meta, '$.fromThread.id'),
+    meta = CASE WHEN json_extract(meta, '$.fromThread.bare') = 1 THEN NULL ELSE json_remove(meta, '$.fromThread') END
+    WHERE json_valid(meta) AND json_extract(meta, '$.fromThread.v') = 50;
+  UPDATE threads SET archived = 0
+    WHERE id IN (SELECT json_extract(e.value, '$.id') FROM kv, json_each(kv.value, '$.threads') e WHERE kv.key = 'otto.merge.v50');
+  UPDATE approvals SET thread_id = (SELECT json_extract(e.value, '$[1]') FROM kv, json_each(kv.value, '$.approvals') e
+      WHERE kv.key = 'otto.merge.v50' AND json_extract(e.value, '$[0]') = approvals.id)
+    WHERE id IN (SELECT json_extract(e.value, '$[0]') FROM kv, json_each(kv.value, '$.approvals') e WHERE kv.key = 'otto.merge.v50');
+  UPDATE command_runs SET thread_id = (SELECT json_extract(e.value, '$[1]') FROM kv, json_each(kv.value, '$.runs') e
+      WHERE kv.key = 'otto.merge.v50' AND json_extract(e.value, '$[0]') = command_runs.id)
+    WHERE id IN (SELECT json_extract(e.value, '$[0]') FROM kv, json_each(kv.value, '$.runs') e WHERE kv.key = 'otto.merge.v50');
+  UPDATE notifications SET url = (SELECT json_extract(e.value, '$[1]') FROM kv, json_each(kv.value, '$.notifications') e
+      WHERE kv.key = 'otto.merge.v50' AND json_extract(e.value, '$[0]') = notifications.id)
+    WHERE id IN (SELECT json_extract(e.value, '$[0]') FROM kv, json_each(kv.value, '$.notifications') e WHERE kv.key = 'otto.merge.v50');
+  DELETE FROM kv WHERE key = 'otto.merge.v50';
+  PRAGMA user_version = 49;
+`;
 
 /**
  * v46 되돌리기(O-64) — 액션 앱을 되살리고, 합치며 만든 줄을 지우고, 회의록 줄의 actions 값·칸·표시를 걷고 옛 이름으로.

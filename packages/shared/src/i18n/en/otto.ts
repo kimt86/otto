@@ -191,6 +191,8 @@ export default {
   sideThread: "An earlier side chat. Read only — anything you say goes to the main conversation.",
   backToTalk: "Back to now",
   threadGone: "This chat no longer exists.",
+  mergedFrom: "From a separate chat · {title}",
+  mergedBack: "Back to the main conversation",
   continueChat: "Continue in chat",
   attachContext: "Use the current screen as context again",
   detachContext: "Drop context — ask without the screen",

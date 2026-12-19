@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO } from "./db.ts";
+import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO, V50_UNDO } from "./db.ts";
 
 const FIXTURE = new URL("./fixtures/momo-schema-v26.sql", import.meta.url);
 
@@ -369,5 +369,95 @@ describe("v49: 곧 끝나는 것(O-65 F)", () => {
     expect(version(db)).toBe(48);
     migrateTo(db, 49);
     expect(version(db)).toBe(49);
+  });
+});
+
+describe("v50: 예전에 따로 연 대화를 하나의 OTTO 대화로(O-70)", () => {
+  const T = (id: string, title: string, archived = 0) => [id, title, archived] as const;
+  function seed(db: DatabaseSync, withMain = true): void {
+    const th = db.prepare("INSERT INTO threads (id, title, created_at, updated_at, sdk_session_id, archived) VALUES (?, ?, 't', 't', 's', ?)");
+    for (const t of [T("main", "OTTO"), T("a", "가짜 회의 이야기"), T("b", "공유 · 가짜.com"), T("gone", "지운 대화", 1), T("iv", "계획 인터뷰"), T("ivdone", "계획 인터뷰")]) th.run(...t);
+    if (withMain) db.prepare("INSERT INTO kv (key, value) VALUES ('momo.thread', 'main')").run();
+    db.prepare("INSERT INTO kv (key, value) VALUES ('plan.interview.iv', ?), ('plan.interview.ivdone', ?)").run(JSON.stringify({ v: 3, step: "gate" }), JSON.stringify({ v: 3, step: "confirmed" }));
+    const m = db.prepare("INSERT INTO messages (id, thread_id, role, content, meta, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+    m.run("m1", "main", "user", "안녕", null, "2030-01-01T00:00:00.000Z");
+    m.run("a1", "a", "user", "회의 정리해 줘", null, "2030-01-01T00:01:00.000Z");
+    m.run("m2", "main", "assistant", "네", '{"warm":true,"costUsd":0.0103451}', "2030-01-01T00:02:00.000Z");
+    m.run("a2", "a", "assistant", "정리했어요", '{"warm":false,"ttftMs":3869}', "2030-01-01T00:03:00.000Z");
+    m.run("b1", "b", "user", "https://가짜.com", '{"shared":{"via":"ios-shortcut"}}', "2030-01-02T00:00:00.000Z");
+    m.run("g1", "gone", "user", "지운 말", null, "2029-12-01T00:00:00.000Z");
+    m.run("i1", "iv", "user", "돈", '{"interview":{"slot":"areas"}}', "2030-01-03T00:00:00.000Z");
+    m.run("d1", "ivdone", "user", "끝", '{"interview":{"slot":"gate"}}', "2030-01-03T00:05:00.000Z");
+    db.prepare("INSERT INTO approvals (id, source, thread_id, action, summary, detail, payload, status, created_at, expires_at) VALUES (?, 'agent', ?, 'x', 's', 'd', '{}', 'approved', 't', 't')").run("ap1", "a");
+    db.prepare("INSERT INTO approvals (id, source, thread_id, action, summary, detail, payload, status, created_at, expires_at) VALUES (?, 'agent', ?, 'x', 's', 'd', '{}', 'approved', 't', 't')").run("ap2", "iv");
+    db.prepare("INSERT INTO command_runs (id, utterance, via, action, kind, status, thread_id, created_at) VALUES (1, 'u', 'phone', 'x', 'read', 'done', 'b', 't')").run();
+    db.prepare("INSERT INTO notifications (id, kind, title, url, day, created_at, deliver_at) VALUES (1, 'my_turn', '가짜', '/#/today?thread=b', 'd', 't', 't'), (2, 'my_turn', '가짜', '/#/today?thread=iv', 'd', 't', 't')").run();
+  }
+  const rows = (db: DatabaseSync, sql: string) => db.prepare(sql).all().map((r) => ({ ...r }));
+  const where = (db: DatabaseSync) => Object.fromEntries((db.prepare("SELECT id, thread_id FROM messages").all() as { id: string; thread_id: string }[]).map((r) => [r.id, r.thread_id]));
+
+  it("지우지 않은 다른 대화의 말을 시각 그대로 하나의 대화로 옮기고 출처를 meta.fromThread 에 — 지운 대화·끝나지 않은 인터뷰는 그대로", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    migrateTo(db, 49);
+    seed(db);
+    migrateTo(db, 50);
+    expect(version(db)).toBe(50);
+    expect(where(db)).toEqual({ m1: "main", a1: "main", m2: "main", a2: "main", b1: "main", d1: "main", g1: "gone", i1: "iv" });
+    // 시간순으로 섞인다
+    expect(rows(db, "SELECT id FROM messages WHERE thread_id = 'main' ORDER BY created_at, rowid").map((r) => r.id)).toEqual(["m1", "a1", "m2", "a2", "b1", "d1"]);
+    const meta = (id: string) => JSON.parse((db.prepare("SELECT meta FROM messages WHERE id = ?").get(id) as { meta: string }).meta);
+    expect(meta("a1")).toEqual({ fromThread: { id: "a", title: "가짜 회의 이야기", v: 50, bare: 1 } });
+    expect(meta("a2")).toEqual({ warm: false, ttftMs: 3869, fromThread: { id: "a", title: "가짜 회의 이야기", v: 50 } });
+    expect(meta("b1").shared).toEqual({ via: "ios-shortcut" });
+    expect(meta("m2")).toEqual({ warm: true, costUsd: 0.0103451 });
+    expect(rows(db, "SELECT id, archived FROM threads ORDER BY id")).toEqual([
+      { id: "a", archived: 1 }, { id: "b", archived: 1 }, { id: "gone", archived: 1 }, { id: "iv", archived: 0 }, { id: "ivdone", archived: 1 }, { id: "main", archived: 0 },
+    ]);
+    expect(rows(db, "SELECT id, thread_id FROM approvals ORDER BY id")).toEqual([{ id: "ap1", thread_id: "main" }, { id: "ap2", thread_id: "iv" }]);
+    expect(rows(db, "SELECT thread_id FROM command_runs")).toEqual([{ thread_id: "main" }]);
+    expect(rows(db, "SELECT id, url FROM notifications ORDER BY id")).toEqual([{ id: 1, url: "/#/today?thread=main" }, { id: 2, url: "/#/today?thread=iv" }]);
+    const rec = JSON.parse((db.prepare("SELECT value FROM kv WHERE key = 'otto.merge.v50'").get() as { value: string }).value);
+    expect(rec.main).toBe("main");
+    expect(rec.threads.map((t: { id: string }) => t.id).sort()).toEqual(["a", "b", "ivdone"]);
+    expect(rec.approvals).toEqual([["ap1", "a"]]);
+    expect(rec.runs).toEqual([[1, "b"]]);
+    expect(rec.notifications).toEqual([[1, "/#/today?thread=b"]]);
+    expect(db.prepare("SELECT name FROM temp.sqlite_master WHERE name = 'v50_from'").get()).toBeUndefined();
+    expect(rows(db, "PRAGMA foreign_key_check")).toEqual([]);
+  });
+
+  it("되돌리기(V50_UNDO 그대로): 말·대화·승인·명령 기록·알림 주소가 합치기 전과 같아진다", () => {
+    const before = new DatabaseSync(":memory:");
+    migrateTo(before, 49);
+    seed(before);
+    const snap = (db: DatabaseSync) => ({
+      messages: rows(db, "SELECT id, thread_id, meta, created_at FROM messages ORDER BY id"),
+      threads: rows(db, "SELECT id, archived, title FROM threads ORDER BY id"),
+      approvals: rows(db, "SELECT id, thread_id FROM approvals ORDER BY id"),
+      runs: rows(db, "SELECT id, thread_id FROM command_runs ORDER BY id"),
+      notifications: rows(db, "SELECT id, url FROM notifications ORDER BY id"),
+    });
+    const want = snap(before);
+    const db = new DatabaseSync(":memory:");
+    migrateTo(db, 49);
+    seed(db);
+    migrateTo(db, 50);
+    db.exec(V50_UNDO);
+    expect(version(db)).toBe(49);
+    expect(snap(db)).toEqual(want);
+    expect(db.prepare("SELECT 1 FROM kv WHERE key = 'otto.merge.v50'").get()).toBeUndefined();
+  });
+
+  it("하나의 대화(kv momo.thread)가 없으면 아무것도 바꾸지 않는다", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateTo(db, 49);
+    seed(db, false);
+    const before = where(db);
+    migrateTo(db, 50);
+    expect(version(db)).toBe(50);
+    expect(where(db)).toEqual(before);
+    expect(rows(db, "SELECT count(*) AS n FROM threads WHERE archived = 1")).toEqual([{ n: 1 }]);
+    expect(db.prepare("SELECT 1 FROM kv WHERE key = 'otto.merge.v50'").get()).toBeUndefined();
   });
 });

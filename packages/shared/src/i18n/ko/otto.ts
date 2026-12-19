@@ -198,6 +198,8 @@ export default {
   sideThread: "예전에 따로 나눈 이야기예요. 읽기만 할 수 있고, 말하면 지금 이야기로 이어져요.",
   backToTalk: "지금 이야기로",
   threadGone: "이 대화는 없어졌어요.",
+  mergedFrom: "따로 나눴던 이야기 · {title}",
+  mergedBack: "다시 이어 온 이야기",
   continueChat: "대화로 이어 가기",
   attachContext: "지금 화면을 맥락으로 다시 붙이기",
   detachContext: "맥락 떼기 — 화면과 상관없이 묻기",

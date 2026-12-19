@@ -12,7 +12,8 @@ import type { AskContext, ChatSheetOpen } from "../shell/line-events.ts";
 
 // ── 하나의 대화(O-69) ─────────────────────────────
 // 사용자는 OTTO 하나와 끝없이 이어지는 대화 하나만 본다. 새 대화·대화 목록은 없다. 뒤에서 세션을 바꾸는 것(교대)은 core otto/line.ts 의 일.
-// 예전에 따로 연 대화(O-69 전)는 지우지 않았고, 알림·승인 카드·찾기가 그 대화를 가리키면 읽기만으로 연다.
+// 예전에 따로 연 대화(O-69 전)는 core v50(O-70)이 하나의 대화로 옮겼다(말의 meta.fromThread — 출처가 바뀌는 자리에 caption).
+// 아직 따로 생기는 대화(공유·계획 인터뷰·끝나지 않은 인터뷰)는 알림·승인 카드·찾기가 가리키면 읽기만으로 연다. 합쳐 없어진 대화를 가리키면 하나의 대화로 간다.
 
 /** 대화 쪽이 보일 것 */
 export type ConvView =
@@ -233,6 +234,21 @@ export function dayHead(iso: string, now: number): string | null {
 export function dayKey(iso: string): string {
   const ms = Date.parse(iso);
   return Number.isNaN(ms) ? "" : localDay(ms);
+}
+
+/** 예전에 따로 연 대화에서 옮겨 온 말이면 그 대화(core v50 — meta.fromThread, O-70). 아니면 null */
+export function originOf(m: Pick<Message, "meta">): { id: string; title: string } | null {
+  const f = (m.meta as { fromThread?: { id?: unknown; title?: unknown } } | null)?.fromThread;
+  return f && typeof f.id === "string" ? { id: f.id, title: typeof f.title === "string" ? f.title : "" } : null;
+}
+
+/**
+ * 말 차례에서 출처가 바뀌는 자리(O-70): 옮겨 온 이야기가 시작되면 from(그 대화 제목), 그 뒤 하나의 대화 말로 돌아오면 back.
+ * 날 머리가 끼면(fresh) 새로 센다 — 날이 바뀐 뒤 첫 말이 옮겨 온 것이면 다시 from 을 단다(돌아옴 표시는 날 머리로 충분).
+ */
+export function originMark(prev: string | null | undefined, cur: { id: string; title: string } | null): { kind: "from"; title: string } | { kind: "back" } | null {
+  if (cur) return prev === cur.id ? null : { kind: "from", title: cur.title };
+  return typeof prev === "string" ? { kind: "back" } : null;
 }
 
 // ── 답하지 못한 때(J1-6) ─────────────────────────────

@@ -11,6 +11,7 @@ import { AttachError, prepareAttachments, safeName } from "../otto/attachments.t
 import { chatRoutes } from "./chat.ts";
 
 let repo: Repo;
+let db: ReturnType<typeof openDb>;
 let bus: EventBus;
 let line: OttoLine;
 let uploads: string;
@@ -22,7 +23,8 @@ const PDF = Buffer.from("%PDF-1.4\n%%EOF\n").toString("base64");
 
 beforeEach(() => {
   const dir = mkdtempSync(path.join(tmpdir(), "otto-attach-"));
-  repo = new Repo(openDb(path.join(dir, "otto.db")));
+  db = openDb(path.join(dir, "otto.db"));
+  repo = new Repo(db);
   bus = new EventBus(repo);
   line = new OttoLine({ repo, bus, ask: null, promptHash: "h", backupDir: path.join(dir, "backups") });
   uploads = path.join(dir, "momo-uploads");
@@ -126,6 +128,19 @@ describe("OTTO 대화 첨부", () => {
     expect(ok.status).toBe(200);
     await ok.text();
     expect(sent).toEqual([{ text: expect.stringContaining("글만"), blocks: [] }]);
+  });
+
+  it("하나의 대화로 옮겨 온 말(v50 meta.fromThread)의 첨부는 옛 대화 폴더에서 내려받는다(O-70)", async () => {
+    const r = routes();
+    const id = await newThread(r);
+    await (await post(r, `/threads/${id}/messages`, { text: "x", attachments: [{ kind: "image", name: "a.png", mime: "image/png", data: PNG }] })).text();
+    const m = repo.listMessages(id).find((x) => x.role === "user")!;
+    // v50 이 하는 일과 같게: 말을 하나의 대화로, 출처는 meta.fromThread(파일은 옛 대화 폴더에 그대로)
+    db.prepare("UPDATE messages SET thread_id = ?, meta = json_set(meta, '$.fromThread', json_object('id', thread_id, 'title', 'x', 'v', 50)) WHERE id = ?").run(line.threadId, m.id);
+    const img = await r.request(`/threads/${line.threadId}/messages/${m.id}/attachments/0`);
+    expect(img.status).toBe(200);
+    expect(Buffer.from(await img.arrayBuffer()).toString("base64")).toBe(PNG);
+    expect((await r.request(`/threads/${id}/messages/${m.id}/attachments/0`)).status).toBe(404);
   });
 
   it("대화를 지우면 그 대화의 첨부 폴더도 지운다", async () => {

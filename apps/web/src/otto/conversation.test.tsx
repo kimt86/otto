@@ -13,6 +13,8 @@ import {
   failureOf,
   isRawFailureText,
   mergeById,
+  originMark,
+  originOf,
   receiptOfApproval,
   receiptOfRun,
   sentencesOf,
@@ -447,5 +449,77 @@ describe("빈 대화", () => {
     const h = renderToStaticMarkup(<TodaysWords words={[{ id: "1", at: "09:05", text: "점심은 12시 반이에요." }, { id: "2", at: "07:31", text: "좋은 아침이에요." }]} />);
     expect(h).toContain("09:05");
     expect(h.match(/data-state="idle"/g)).toHaveLength(1);
+  });
+});
+
+describe("예전에 따로 나눈 이야기를 하나의 대화에(O-70 — core v50 meta.fromThread)", () => {
+  const from = (m: Message, id: string, title: string): Message => ({ ...m, meta: { ...(m.meta ?? {}), fromThread: { id, title, v: 50 } } });
+  const now = Date.parse("2026-12-09T03:00:00.000Z");
+  const ctx = { tab: "today" as const, screen: "today" };
+  it("출처: meta.fromThread 가 있으면 그 대화, 바뀌는 자리마다 from(제목) · 하나의 대화로 돌아오면 back", () => {
+    expect(originOf(msg("1", "user", "x", "2026-12-08T00:00:00.000Z"))).toBeNull();
+    expect(originOf(from(msg("1", "user", "x", "2026-12-08T00:00:00.000Z"), "a", "회의"))).toEqual({ id: "a", title: "회의" });
+    expect(originOf({ meta: { fromThread: { title: "번호 없음" } } })).toBeNull();
+    expect(originMark(undefined, null)).toBeNull();
+    expect(originMark(null, null)).toBeNull();
+    expect(originMark(undefined, { id: "a", title: "회의" })).toEqual({ kind: "from", title: "회의" });
+    expect(originMark("a", { id: "a", title: "회의" })).toBeNull();
+    expect(originMark("a", { id: "b", title: "공유" })).toEqual({ kind: "from", title: "공유" });
+    expect(originMark("a", null)).toEqual({ kind: "back" });
+  });
+  it("펼친 대화: 옮겨 온 이야기가 시작하는 자리에 「따로 나눴던 이야기 · 제목」, 하나의 대화로 돌아오면 「다시 이어 온 이야기」, 날이 바뀌면 다시 단다. peek 에는 없다", () => {
+    const ms = [
+      msg("m1", "user", "안녕", "2026-12-07T01:00:00.000Z"),
+      from(msg("a1", "user", "회의 정리해 줘", "2026-12-07T01:01:00.000Z"), "a", "가짜 회의 이야기"),
+      from(msg("a2", "assistant", "정리했어요", "2026-12-07T01:02:00.000Z"), "a", "가짜 회의 이야기"),
+      msg("m2", "assistant", "네", "2026-12-07T01:03:00.000Z"),
+      from(msg("b1", "user", "공유한 것", "2026-12-07T01:04:00.000Z"), "b", "공유 · 가짜.com"),
+      from(msg("b2", "assistant", "읽었어요", "2026-12-08T01:00:00.000Z"), "b", "공유 · 가짜.com"),
+    ];
+    const h = renderToStaticMarkup(<TurnList turns={buildTurns(ms, [], [], T)} draft={null} now={now} />);
+    expect(h.match(/data-origin="from"/g)).toHaveLength(3);
+    expect(h.match(/data-origin="back"/g)).toHaveLength(1);
+    expect(h).toContain("따로 나눴던 이야기 · 가짜 회의 이야기");
+    expect(h).toContain("다시 이어 온 이야기");
+    // 차례: 날 머리 → 안녕 → 시작 표시 → 회의 … → 돌아옴 → 네 → 공유 시작 → 어제 머리 → 공유 다시
+    const at = (x: string) => h.indexOf(x);
+    expect(at("안녕")).toBeLessThan(at("가짜 회의 이야기"));
+    expect(at("가짜 회의 이야기")).toBeLessThan(at("회의 정리해 줘"));
+    expect(at("정리했어요")).toBeLessThan(at("다시 이어 온 이야기"));
+    expect(at("다시 이어 온 이야기")).toBeLessThan(at(">네<"));
+    expect(h.lastIndexOf("공유 · 가짜.com")).toBeGreaterThan(at(">어제<"));
+    const peek = renderToStaticMarkup(<TurnList compact turns={buildTurns(ms, [], [], T)} draft={null} now={now} />);
+    expect(peek).not.toContain("otto-origin");
+    const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.otto-origin \{[^}]*text-overflow: ellipsis/);
+  });
+  it("합쳐 없어진 대화(404)를 가리키면 하나의 대화에서 같은 말을 찾아 간다", async () => {
+    const dom = installMiniDom();
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        if (url.includes("/api/threads/old")) return Response.json({ error: "not_found" }, { status: 404 });
+        if (url.includes("/api/otto")) return Response.json({ thread: { id: "main", busy: false }, messages: [from(msg("a1", "user", "옮겨 온 말", "2026-12-08T00:00:00.000Z"), "old", "옛 대화")], hasMore: false, approvals: [], shift: null });
+        return Response.json({ runs: [] });
+      }),
+    );
+    try {
+      const root = createRoot(dom.doc.body as unknown as HTMLElement);
+      await act(async () => root.render(<OttoConversationHost tab="today" variant="margin" onError={() => {}} context={ctx} />));
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent("otto:chat-sheet", { detail: { threadId: "old", messageId: "a1", context: ctx } }));
+      });
+      for (let i = 0; i < 5; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+      expect(calls.some((u) => u.includes("/api/threads/old"))).toBe(true);
+      expect(calls.filter((u) => /\/api\/otto(\?|$)/.test(u)).length).toBeGreaterThan(0);
+      const text = JSON.stringify(dom.doc.body.textContent ?? "");
+      expect(text).not.toContain("이 대화는 없어졌어요");
+      expect(text).toContain("옮겨 온 말");
+      await act(async () => root.unmount());
+    } finally {
+      dom.restore();
+    }
   });
 });

@@ -17,7 +17,7 @@ import { fillLine, onChatSheet, type AskContext, type ChatSheetOpen } from "../s
 import { Sheet, sheetHeights, type Detent } from "../design/sheet.tsx";
 import { WordLinks } from "../design/words.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";
-import { buildTurns, contextEyebrow, dayHead, dayKey, mergeById, receiptOfRun, routeWake, viewOfOpen, type ConvView, type ReceiptView, type Turn } from "./conversation-model.ts";
+import { buildTurns, contextEyebrow, dayHead, dayKey, mergeById, originMark, originOf, receiptOfRun, routeWake, viewOfOpen, type ConvView, type ReceiptView, type Turn } from "./conversation-model.ts";
 import { Receipts, type ReceiptActs, type ReceiptFail } from "./receipt-line.tsx";
 import { DraftLine, MeBrief, MeLine, OttoLine } from "./turn.tsx";
 import { MarginQuiet, Suggestions } from "./suggestions.tsx";
@@ -202,16 +202,30 @@ export function TurnList({
   const out: ReactNode[] = [];
   let peekReceipts: ReceiptView[] = [];
   let day = "";
+  /** 바로 앞 말의 출처(옮겨 온 대화 번호 · null = 하나의 대화 · undefined = 날 머리 뒤 처음) */
+  let origin: string | null | undefined;
   shown.forEach((x, i) => {
     const k = dayKey(x.at);
     if (!compact && k && k !== day) {
       day = k;
+      origin = undefined;
       const head = dayHead(x.at, now);
       out.push(
         <p key={`d:${k}`} className="t-label otto-day">
           {head ?? t("otto.today")}
         </p>,
       );
+    }
+    if (!compact && x.kind !== "receipts") {
+      const cur = originOf(x.m);
+      const mark = originMark(origin, cur);
+      origin = cur?.id ?? null;
+      if (mark)
+        out.push(
+          <p key={`o:${x.id}`} className="t-caption otto-origin" data-origin={mark.kind}>
+            {mark.kind === "from" ? t("otto.mergedFrom", { title: mark.title }) : t("otto.mergedBack")}
+          </p>,
+        );
     }
     if (x.kind === "me") out.push(<MeLine key={x.id} m={x.m} found={x.id === foundId} />);
     else if (x.kind === "otto") {
@@ -334,6 +348,7 @@ function TalkView({
   onApprovalChange,
   onChanged,
   onBack,
+  onGone,
   onError,
   onMore,
 }: {
@@ -353,6 +368,8 @@ function TalkView({
   onApprovalChange: () => void;
   onChanged: () => void;
   onBack: () => void;
+  /** 따로 연 대화가 없어졌을 때(지웠거나 하나의 대화로 합침 — O-70): 하나의 대화에서 같은 말을 찾아 간다 */
+  onGone?: () => void;
   onError: (e: unknown) => void;
   /** 「더 보기」: 올릴 자리(half·full) */
   onMore?: (d: Detent) => void;
@@ -411,11 +428,13 @@ function TalkView({
       if (d && d.phase === "lost" && !p.busy) setDraft(null);
       return { busy: p.busy };
     } catch (e) {
-      if (e instanceof NotFoundError) setMissing(true);
-      else onError(e);
+      if (e instanceof NotFoundError) {
+        if (side !== null && onGone) onGone();
+        else setMissing(true);
+      } else onError(e);
       return null;
     }
-  }, [side, onMain, onError]);
+  }, [side, onMain, onError, onGone]);
 
   /** 더 예전 쪽 한 쪽을 앞에 붙인다(하나의 대화만). 붙였으면 true */
   const older = useCallback(async (): Promise<boolean> => {
@@ -803,6 +822,11 @@ export function OttoConversationHost({
   const ctx = view?.context ?? nowContext;
   const sendContext: ChatContext | undefined = detached || !view ? undefined : view.context;
   const backToTalk = useCallback(() => setView((v) => ({ kind: "talk", context: v?.context ?? nowContext ?? { tab, screen: tab } })), [nowContext, tab]);
+  // 따로 연 대화가 없어짐(O-70 — 하나의 대화로 합쳐 지운 것으로 둠): 같은 말(focus)을 하나의 대화에서 찾아 간다. 말 번호는 옮겨도 그대로다
+  const sideGone = useCallback(
+    () => setView((v) => (v?.kind === "side" ? { kind: "talk", context: v.context, ...(v.focus ? { focus: v.focus } : {}) } : v)),
+    [],
+  );
   const label = (
     <button
       type="button"
@@ -851,6 +875,7 @@ export function OttoConversationHost({
       onApprovalChange={onApprovalChange}
       onChanged={onChanged}
       onBack={backToTalk}
+      onGone={sideGone}
       onError={onError}
       onMore={setDetent}
     />

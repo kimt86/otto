@@ -108,7 +108,9 @@ export function chatRoutes(repo: Repo, bus: EventBus, runtime: AgentRuntime, mai
     const m = thread ? repo.getMessage(c.req.param("mid")) : null;
     const n = Number(c.req.param("n"));
     if (!thread || !uploadsDir || !m || m.threadId !== thread.id || !Number.isInteger(n) || n < 0) return c.json({ error: "not_found" }, 404);
-    const f = readAttachment(uploadsDir, thread.id, attachmentsOf(m.meta), n);
+    // 하나의 대화로 옮겨 온 말(v50 — meta.fromThread)의 첨부는 옛 대화 폴더에 그대로 있다
+    const from = (m.meta as { fromThread?: { id?: unknown } } | null)?.fromThread?.id;
+    const f = readAttachment(uploadsDir, typeof from === "string" ? from : thread.id, attachmentsOf(m.meta), n);
     if (!f) return c.json({ error: "not_found" }, 404);
     const inline = f.mime.startsWith("image/");
     return c.body(new Uint8Array(f.body), 200, {

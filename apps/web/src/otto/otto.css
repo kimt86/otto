@@ -133,6 +133,23 @@
 .otto-turns > .otto-day:first-child {
   margin-top: 0;
 }
+/* 예전에 따로 나눴던 이야기가 시작·끝나는 자리(O-70 — core v50 이 옮겨 온 말의 meta.fromThread). 날 머리보다 한 단 조용히, 한 줄로 */
+.otto-origin {
+  margin: var(--s-2) 0 calc(var(--s-1) * -1);
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.otto-origin[data-origin="from"]::before {
+  content: "";
+  display: inline-block;
+  width: var(--s-3);
+  height: 1px;
+  margin-right: var(--s-2);
+  vertical-align: middle;
+  background: var(--rule);
+}
 
 /* ── 내 말: 오른쪽 칩 ─────────────────────────── */
 .otto-turn--me {
