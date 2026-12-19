@@ -3,7 +3,7 @@ import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { installMiniDom, type MiniDocument, type MiniElement } from "./mini-dom.ts";
-import { Sheet } from "./sheet.tsx";
+import { canDragDown, Sheet } from "./sheet.tsx";
 
 let restore = () => {};
 afterEach(() => restore());
@@ -150,6 +150,32 @@ describe("Sheet 시트끼리 넘어가기(J4-3 다듬기)", () => {
     expect(html.dataset.sheet).toBe("peek");
     await act(async () => root.render(<></>));
     expect(html.dataset.sheet).toBeUndefined();
+    await act(async () => root.unmount());
+  });
+});
+
+describe("Sheet 내리기(2026-12-19 폰 보고 「밖을 눌러도 끌어 내려도 안 내려가」)", () => {
+  it("아래로 끌기: peek 이나 본문 밖에서 시작하면 본문이 스크롤돼 있어도 된다. 펼친 본문 안에서는 맨 위일 때만", () => {
+    expect(canDragDown(true, true, 240)).toBe(true);
+    expect(canDragDown(false, false, 240)).toBe(true);
+    expect(canDragDown(false, true, 240)).toBe(false);
+    expect(canDragDown(false, true, 0)).toBe(true);
+  });
+  it("peek 에서 시트 밖을 누르면 닫고, 시트 안을 누르면 그대로. half 는 덮개가 맡는다", async () => {
+    const dom = installMiniDom();
+    restore = dom.restore;
+    const doc = dom.doc;
+    let closed = 0;
+    const root = createRoot(doc.body as unknown as HTMLElement);
+    await act(async () => root.render(<Sheet open onClose={() => (closed += 1)} detent="peek"><p>답</p></Sheet>));
+    const panel = find(doc.body, "d-sheet")!;
+    await act(async () => void doc.dispatchEvent({ type: "pointerdown", target: panel.childNodes[0] } as { type: string }));
+    expect(closed).toBe(0);
+    await act(async () => void doc.dispatchEvent({ type: "pointerdown", target: doc.body } as { type: string }));
+    expect(closed).toBe(1);
+    await act(async () => root.render(<Sheet open onClose={() => (closed += 1)} detent="half"><p>답</p></Sheet>));
+    await act(async () => void doc.dispatchEvent({ type: "pointerdown", target: doc.body } as { type: string }));
+    expect(closed).toBe(1);
     await act(async () => root.unmount());
   });
 });

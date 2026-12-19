@@ -31,6 +31,11 @@ export function pickDetent(ratio: number, velocityDown: number, from: Detent, he
   return best;
 }
 
+/** 아래로 끌어 시트를 내릴 수 있나: peek 이거나 본문 밖(손잡이·머리·아래 줄)에서 시작했으면 늘, 본문이면 맨 위일 때만 */
+export function canDragDown(peek: boolean, fromBody: boolean, scrollTop: number): boolean {
+  return peek || !fromBody || scrollTop <= 0;
+}
+
 /** 멈춤 자리 높이: half 는 full-0.1 을, peek 은 half-0.05 를 넘지 않는다 */
 export function sheetHeights(peekAt?: number, halfAt?: number): Record<Detent, number> {
   const half = halfAt ? Math.min(halfAt, DETENTS.full - 0.1) : DETENTS.half;
@@ -215,10 +220,25 @@ export function Sheet({
       el.removeEventListener("touchmove", onMove);
     };
   }, [shown]);
+  // 끌기를 시작한 자리가 본문(스크롤되는 안쪽)인가
+  const fromBody = useRef(false);
+  // peek 은 덮개가 없어 뒤 화면을 누를 수 있다 — 시트 밖을 누르면 그 누름은 그대로 두고 시트는 닫는다(2026-12-19 폰 보고 「밖을 눌러도 안 내려가」)
+  useEffect(() => {
+    if (!shown || !open || !peek) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && panel.current?.contains(target)) return;
+      onCloseRef.current();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [shown, open, peek]);
   const drag = createDrag({
     axis: "y",
-    // 위로 끌기는 가장 큰 자리가 아닐 때만, 아래로 끌기는 안쪽이 맨 위로 스크롤돼 있을 때만(나머지는 안쪽 스크롤)
-    canStart: ({ dy }) => (dy < 0 ? detent !== "full" : (body.current?.scrollTop ?? 0) <= 0),
+    // 위로 끌기는 가장 큰 자리가 아닐 때만.
+    // 아래로 끌기: 손잡이·머리·아래 줄에서 시작했거나 peek(안쪽을 손으로 스크롤하지 않음)이면 늘, 본문에서 시작했으면 안쪽이 맨 위일 때만.
+    // peek 은 대화가 본문을 「그 답의 처음」으로 스크롤해 두어 scrollTop 만 보면 끌기가 늘 막혔다(2026-12-19 폰 보고 「끌어 내려도 안 내려가」)
+    canStart: ({ dy }) => (dy < 0 ? detent !== "full" : canDragDown(peek, fromBody.current, body.current?.scrollTop ?? 0)),
     onStart: () => stop.current(),
     onMove: ({ dy }) => {
       const h = H[detent] * vh();
@@ -260,7 +280,10 @@ export function Sheet({
         ref={panel}
         style={style}
         data-detent={detent}
-        onPointerDown={drag.onPointerDown}
+        onPointerDown={(e) => {
+          fromBody.current = !!body.current?.contains(e.target as Node);
+          drag.onPointerDown(e);
+        }}
         onPointerMove={drag.onPointerMove}
         onPointerUp={drag.onPointerUp}
         onPointerCancel={drag.onPointerCancel}
