@@ -135,7 +135,9 @@ export function createAgentModule(o: { queryFn?: QueryFn } = {}): OttoModule {
         app.route("/", memoryRoutes(ctx.repo, ctx.bus, svc!.facts, svc!.memory, consolidator));
         const cc = ctx.services.get("cc.send");
         const briefing = ctx.services.get("otto.briefing");
-        app.route("/", ottoRoutes(ctx.repo, runtime, line, { bus: ctx.bus, ...(cc ? { cc } : {}), ...(briefing ? { briefing } : {}) }));
+        // 자료 찾기(O-71): sources 모듈은 이 뒤에 붙지만 routes 는 모든 setup 뒤라 서비스가 이미 있다
+        const sources = ctx.services.get("sources");
+        app.route("/", ottoRoutes(ctx.repo, runtime, line, { bus: ctx.bus, ...(cc ? { cc } : {}), ...(briefing ? { briefing } : {}), ...(sources ? { sources: sources.search } : {}) }));
         return app;
       },
     },

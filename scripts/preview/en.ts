@@ -49,7 +49,8 @@ function cell(s: string, missed: Set<string>): string {
 export function localizePreview(db: DatabaseSync, dataDir: string): { changed: number; missed: string[] } {
   const missed = new Set<string>();
   let changed = 0;
-  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]).map((r) => r.name);
+  // 보통 표만 — FTS5 가상 표·그림자 표(v51 chunks_fts·_config 는 rowid 가 없다)는 뺀다
+  const tables = (db.prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]).map((r) => r.name);
   for (const t of tables) {
     const cols = (db.prepare(`PRAGMA table_info("${t}")`).all() as { name: string }[]).map((c) => c.name);
     const rows = db.prepare(`SELECT rowid AS _rid, * FROM "${t}"`).all() as Record<string, unknown>[];

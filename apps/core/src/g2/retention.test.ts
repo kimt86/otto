@@ -281,7 +281,8 @@ describe("모모 대화·기억·사실은 기한이 지나도 남는다", () =>
 
 /** 표마다 모든 줄(빼는 표 말고) — 지우기 전후 비교 */
 function dumpTables(db: DatabaseSync, skip: string[]): Record<string, unknown[]> {
-  const names = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[])
+  // 보통 표만(FTS5 가상 표·그 그림자 표는 빼고 — v51 chunks_fts 의 _config 는 rowid 가 없다)
+  const names = (db.prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[])
     .map((t) => t.name)
     .filter((n) => !skip.includes(n));
   return Object.fromEntries(names.map((n) => [n, db.prepare(`SELECT * FROM "${n}" ORDER BY rowid`).all()]));

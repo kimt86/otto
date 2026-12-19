@@ -394,7 +394,7 @@ export function recordsReadAgentTool(store: RecordStore, registry: RecordRegistr
     },
     run: async (args) => {
       try {
-        const r = inner.run(args as Record<string, unknown>);
+        const r = await inner.run(args as Record<string, unknown>);
         const out: Record<string, unknown> = { ...(r.data as Record<string, unknown>) };
         if (args.app === "ledger" && (args.from || args.to)) {
           const all = store.list("ledger", { ...(args.from ? { from: args.from } : {}), ...(args.to ? { to: args.to } : {}), limit: SPEND_MAX });

@@ -12,6 +12,7 @@ import type { Approval, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { CcSentMeta, OttoLine } from "../otto/line.ts";
 import { t } from "../i18n.ts";
+import { type SourceSearch, VECTOR_WAIT_WEB_MS } from "../sources/search.ts";
 
 const PAGE = 60;
 const SEARCH_LIMIT = 30;
@@ -59,7 +60,12 @@ export interface OttoRouteExtras {
   bus?: EventBus;
   cc?: CcSendPort;
   briefing?: BriefingPort;
+  /** 자료 찾기(O-71) — 있으면 /otto/search 가 자료(sources)도 찾는다 */
+  sources?: Pick<SourceSearch, "search">;
 }
+
+/** 찾기 창 자료 줄 수 */
+export const SOURCE_SEARCH_LIMIT = 8;
 
 export function ottoRoutes(repo: Repo, runtime: AgentRuntime, line: OttoLine, extra: OttoRouteExtras = {}): Hono {
   const app = new Hono();
@@ -98,8 +104,10 @@ export function ottoRoutes(repo: Repo, runtime: AgentRuntime, line: OttoLine, ex
   /**
    * 말 찾기(O-69): ?q=<글> → 맞는 말(최근 것부터 30개)과 그 둘레 글 한 줄. main = 하나의 OTTO 대화(소식 줄)의 말인가 —
    * 아니면 예전에 따로 연 대화의 말(웹은 읽기만으로 연다).
+   * 자료 찾기(O-71): sources 가 있으면 sources = 낱말+뜻으로 찾은 자료(들은 대화·일기·영상 글·알림 …) 위 8개 —
+   * 위 hits 에 이미 있는 말(chat 자료)은 뺀다. 뜻 찾기를 못 했으면 keywordOnly.
    */
-  app.get("/otto/search", (c) => {
+  app.get("/otto/search", async (c) => {
     const q = (c.req.query("q") ?? "").trim();
     if (!q || q.length > 200) return c.json({ error: "bad_request" }, 400);
     const hits = repo.searchMessages(q, SEARCH_LIMIT).map((m) => ({
@@ -110,7 +118,24 @@ export function ottoRoutes(repo: Repo, runtime: AgentRuntime, line: OttoLine, ex
       text: snippetAround(m.content, q),
       main: m.threadId === line.threadId,
     }));
-    return c.json({ hits });
+    if (!extra.sources) return c.json({ hits });
+    const shown = new Set(hits.map((h) => `messages:${h.id}`));
+    const r = await extra.sources.search(q, { limit: SOURCE_SEARCH_LIMIT + 4, waitMs: VECTOR_WAIT_WEB_MS });
+    const sources = r.hits
+      .filter((h) => !shown.has(h.ref))
+      .slice(0, SOURCE_SEARCH_LIMIT)
+      .map((h) => ({
+        id: h.sourceId,
+        kind: h.kind,
+        ref: h.ref,
+        title: h.title,
+        at: h.at,
+        snippet: h.snippet,
+        url: h.url,
+        ...(typeof h.meta?.threadId === "string" ? { threadId: h.meta.threadId } : {}),
+        ...(typeof h.meta?.messageId === "string" ? { messageId: h.meta.messageId } : {}),
+      }));
+    return c.json({ hits, sources, ...(r.vectorError ? { keywordOnly: true } : {}) });
   });
 
   /** 머리 교대 기록과 작업 기억(설정 화면) */

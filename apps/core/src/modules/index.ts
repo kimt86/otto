@@ -43,6 +43,7 @@ import { notifyLedgerModule } from "./notify-ledger.ts";
 import { notifyReadsModule } from "./notify-reads.ts";
 import { notifyRemindModule } from "./notify-remind.ts";
 import { shareModule } from "./share.ts";
+import { sourcesModule } from "./sources.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -124,6 +125,9 @@ export const MODULES: OttoModule[] = [
   commandsModule,
   // 오늘 탭(U35a) — /api/today 한 장. briefings·plan·todos·candidates·records·projects·meetings·aside·google 을 읽기만 하므로 그 뒤
   todayModule,
+  // 자료(세컨드 브레인 1단계, O-71) — 들은 것·기록·영상 글·알림·대화·공유를 sources 로 모아 낱말+뜻 찾기. agent(도구)·share(본문 넣는 곳)·videos 뒤,
+  // mcp(sources_search 도구를 붙임) 앞. 모으기·벡터는 background(OTTO_BACKGROUND=off 면 안 돎)
+  sourcesModule,
   // MCP 서버(U45) — g2(실시간·지난 대화)·todos·records 서비스를 읽기만 하므로 그 뒤. machine /mcp·web /api/mcp/tokens. 구독은 live_* 를 부를 때만
   mcpModule,
   // 음성 조작 말 풀기(O-37 V3) — /api/voice/interpret. 다른 서비스를 쓰지 않는다(모델 한 번 묻기만)

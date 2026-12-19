@@ -845,3 +845,43 @@
 - 남은 일: 공유·계획 인터뷰가 아직 따로 대화를 만든다 — 하나의 대화로 보내려면 share/service.ts·plan/interview.ts 를 바꿔야 한다(인터뷰는 history 를 meta.interview 로 골라 읽게). 돌아옴 표시가 운영에서 45번 — 시끄러우면 「돌아옴」은 빼고 옮겨 온 말에 왼쪽 괘선만 두는 쪽을 볼 것. 배포 때 하다 만 공유 영상·소리 일(share media)이 있으면 그 대화가 지운 것이 되어 결과를 버린다(운영 리허설 때 data 에 그 폴더 없음). 웹 표시는 미리 보기 가짜 데이터로만 봤다(운영 화면은 배포 뒤).
 - 자세히: apps/core/src/db/db.ts(MIGRATIONS[49] · V50_UNDO), apps/core/src/api/chat.ts(첨부 폴더), apps/web/src/otto/conversation-model.ts(originOf · originMark), apps/web/src/otto/conversation.tsx(TurnList · sideGone), apps/web/src/otto/otto.css(.otto-origin).
 - 되돌리기: 코드는 revert. 데이터는 revert 만으로 돌아가지 않는다 — 옛 core 를 띄우기 전에 V50_UNDO 를 돌린다(옮긴 말 thread_id 를 meta.fromThread.id 로 · meta 에서 fromThread 를 걷고 bare 면 NULL · kv otto.merge.v50 의 대화를 다시 살리고 승인·명령 기록·알림 주소를 옛 값으로 · kv 지움 · user_version 49). 합친 뒤 하나의 대화에 새로 생긴 말은 그대로 남는다.
+
+## O-71 세컨드 브레인 1단계 — 자료(sources) · 낱말+뜻 찾기 · 공유는 하나의 대화로 (2026-12-19 사용자 「클로드 api로 보내도 되고 b안으로 가보자고」)
+- 계기: OTTO 가 아는 것은 흩어져 있었다(들은 것·기록·영상 글·알림·대화·공유). 찾기는 대화 말의 LIKE 뿐이라 낱말 뜻으로 못 찾고(O-69 남은 일), 공유한 글의 본문은 OTTO 가 읽고 버렸다. 사용자는 B안(자료 + 하이브리드 찾기 + 모델이 엮는 주제 쪽, 지식 그래프 없음)을 골랐다. 이번은 1단계(자료와 찾기)만.
+- 정한 것 1(자료 표 — DB v51): sources(원본 한 벌: kind·ref·url·title·captured_at·text·hash·status·meta, 바뀌지 않는다) · chunks(조각 + 맥락 줄 context·context_by) · chunks_fts(FTS5, 내용 없는 표) · chunk_vecs(조각 × 모델 벡터). 원래 자리가 고쳐지면 새 줄을 넣고 옛 줄은 superseded(조각은 걷음), 사용자가 지우면 gone(글은 남기고 찾기에서 뺌), 보존 기한으로 원래 줄이 지워진 들은 대화·알림은 그대로 남는다(알림은 30일 뒤 지워지기 전에 들어온다). 같은 ref·같은 글은 한 번만(hash) — 다시 돌려도 늘지 않는다. 2단계 주제 쪽(topic pages)은 이 표들을 근거(source_id·chunk_id)로 가리키게 둔다.
+- 정한 것 2(넣는 것): 들은 대화(listen_conversations keep·닫힘, 「[HH:MM] 화자 N: 글」) · 대화 정리(listen_talk_summaries + 통찰) · 회의록(이름이 회의록이거나 spec.meeting 인 기록 앱 줄) · 일기·메모·독서 · 폰 공유(가져온 본문) · 영상 글(~/video-blog/<채널>/*.md) · 폰 알림(인증번호·OTP 는 뺌) · OTTO 대화 말(SILENT·지운 대화 뺌). 보관함(vault_items)은 읽지 않는다 — 찾기에도 모델에도 가지 않는다. 사진·OCR 은 이번에 하지 않았다.
+- 정한 것 3(모으기): 종류마다 kv sources.cursor.<종류>(updated_at·created_at·파일 mtime) 이후만 읽는다. core background 가 켠 뒤 30초, 그다음 10분마다 모으기 → 조각·낱말 색인 → [맥락 줄] → 벡터. 운영 DB 사본으로 처음 채우기 2.0초(자료 2,203개 · 조각 6,340개 · 3.19M 글자 — 들은 대화 183 · 대화 정리 52 · 회의록 14 · 일기 528 · 메모 5 · 독서 8 · 알림 321 · 대화 말 937 · 영상 글 155), 다시 돌리면 더한 것 0(모으기 20ms).
+- 정한 것 4(낱말 찾기): FTS5 trigram 은 두 글자 한국어 낱말(치과·엄마)을 못 찾아, JS 에서 한글 덩어리를 두 글자씩 겹쳐 넣는다(bigram). 질문은 facts.ts terms 로 조사를 떼고 낱말마다 이웃 bigram 구절로 찾는다(OR, bm25 순).
+- 정한 것 5(뜻 찾기 — 임베딩은 이 맥에서): Python 자식 프로세스 apps/embed/embed_server.py(sentence-transformers, MPS fp16, 127.0.0.1:8809). core 가 쓸 때 띄우고 30분 안 쓰면 내린다. 벡터는 SQLite BLOB, 찾기는 JS 메모리 전수 코사인(6,340×1024 에 6ms, 5만 조각 50ms — 그때 sqlite-vec 를 다시 본다). 웹 찾기는 뜻 찾기를 2.5초만 기다린다(서버를 켜는 중이면 낱말 찾기만, keywordOnly).
+- 정한 것 6(합치기): RRF k=60, 자료 단위(목록마다 자료당 가장 위 조각 하나). 종류·날짜 거르기. 결과는 인용(종류 · 날짜 · 제목 + 둘레 글 + 원래 자리).
+- 모델 고르기(운영 DB 사본, 맥 mini 32GB, MPS fp16, 조각 6,340개):
+
+  | 모델 | 디스크 | 메모리(phys_footprint) | 조각 전부 | 조각당 |
+  |---|---|---|---|---|
+  | Qwen3-Embedding-0.6B | 1.1GB | 2.8GB | 418초 | 66ms |
+  | bge-m3 | 2.2GB | 2.9GB | 191초 | 30ms |
+  | Qwen3-Embedding-4B | 7.5GB | 11GB | 2,790초 | 440ms |
+
+  찾기 시험(질문 88개 — 실제 자료를 읽고 쓴 66개 + 말을 바꾼 22개, recall@5 / MRR@5 / 평균 ms):
+
+  | 방법 | recall@5 | MRR@5 | ms |
+  |---|---|---|---|
+  | 예전 LIKE | 0.875 | 0.757 | 74 |
+  | 낱말(FTS5 bigram) | 0.943 | 0.906 | 3 |
+  | 뜻 — 0.6B | 0.864 | 0.786 | 37 |
+  | 뜻 — bge-m3 | 0.943 | 0.845 | 44 |
+  | 뜻 — 4B | 0.943 | 0.858 | 122 |
+  | 하이브리드 — 0.6B | 0.966 | 0.889 | 38 |
+  | 하이브리드 — bge-m3 | 0.943 | 0.913 | 28 |
+  | 하이브리드 — 4B | 0.966 | 0.928 | 119 |
+
+  말을 바꾼 22개: LIKE 16 · 낱말 18 · 뜻 0.6B 13 · 뜻 bge-m3 18 · 뜻 4B 19 · 하이브리드 0.6B 20 · 하이브리드 bge-m3 19 · 하이브리드 4B 20. 셋 모두 하이브리드가 놓친 질문은 「물고기 수조 물 간 날」「남은 휴가 일수」(자료에 그 말이 다르게 적혀 있다). 질문을 자료를 보며 썼으므로 낱말 찾기에 유리하다.
+- 정한 것 7(고른 모델): bge-m3(BAAI, MIT). 뜻 찾기만으로 0.6B 보다 recall 0.08 높고 하이브리드 MRR 이 가장 높은 축(0.913), 조각당 30ms 로 가장 빠르다. 4B 는 하이브리드 recall·MRR 이 조금 낫지만(질문 88개 중 2개·MRR 0.015) 벡터 만들기 15배 느리고 메모리 11GB(이 맥의 ASR·대화와 함께 두기 무겁다), 질문 하나 120ms. 0.6B 는 하이브리드 recall 이 bge-m3 보다 질문 2개 많지만 뜻 찾기 혼자는 LIKE 보다 낮다. 질문이 늘면 다시 잰다(OTTO_EMBED_MODEL 로 바꿀 수 있고 벡터는 모델별로 따로 남는다).
+- 정한 것 8(맥락 줄 — Contextual Retrieval, 구독 계정 길): 조각마다 「종류 · 날짜 · 제목」 규칙 줄을 늘 붙인다. 그 뒤에 모델이 쓴 한 줄(그 조각이 문서 어디·누구·언제 이야기인지)을 더하고 벡터를 다시 만든다. 처음엔 Claude API(Haiku 5.5 · 배치)로 짰다가 사용자 결정(2026-12-19 「아 클로드 api말고 구독계정으로 해」)으로 OTTO 의 다른 뒤 작업과 같은 구독 길(Agent SDK · OAuth — agent/ask.ts askOnce, light 등급, effort low)로 바꿨다 — API 열쇠·Batch API 길은 걷었다(@anthropic-ai/sdk 의존성도 뺌). 대화 한도를 먹지 않게: 조용한 시각에만(OTTO_SOURCES_CONTEXT_HOURS, 기본 01~06시) · 10분 차례마다 최대 6번 · 한 번씩 차례로 · 하나의 OTTO 대화가 답하는 중이면 멈춤 · 한도 글이면 풀리는 시각까지 쉼 · 답 모양이 틀리면 그 자료는 이번 실행 동안 건너뜀. 자료 하나에 조각 20개씩 묶어 한 번 묻는다(부를 때마다 프로세스를 띄우므로). 지금 자료 전부 어림: 부르기 2,277번 · 입력 약 5.7M 토큰 — 기본 속도면 약 13밤(cli cost). OTTO_SOURCES_CONTEXT=off 면 규칙 줄만. 운영 계정으로 실제로 불러 보지는 않았다(시험은 가짜 ask).
+- 정한 것 9(내놓는 곳): 비서 도구 sources_search(묶음 sources) · MCP 읽기 도구 sources_search · 웹 찾기 「자료」 묶음(GET /api/otto/search 의 sources — 웹 로그인 그대로). 줄을 고르면 원래 자리로(docs/design.md 찾기).
+- 정한 것 10(공유는 하나의 대화로): O-60 의 「공유마다 새 대화」를 그만두고 하나의 OTTO 대화(O-69)에 사용자 말로 남긴다. OTTO 가 다른 턴을 하는 중이면 끝날 때까지(최대 10분) 기다렸다가 보고 턴을 연다. 하나의 대화를 못 찾을 때만(비서 없음·보관됨) 예전처럼 새 대화. 받은 링크는 core 가 한 번 가져와(15초·3MB, localhost·사설 IP·.local 은 가져오지 않음) 본문 글만 뽑아 자료(share)로 남긴다. 못 가져오면 공유한 글만.
+- 남은 일: memory_facts 가 근거 자료(source_id)를 가리키게 하는 것(지금 memory_facts.source_type 은 consolidation·conversation·plan_review 같은 출처 종류 글이라 자료 번호와 이어 붙이는 일이 작지 않다 — 2단계에서 주제 쪽과 함께). 주제 쪽·밤 다시 쓰기·점검(2·3단계). Voyage 등 바깥 임베딩과의 비교. 사진·OCR. 맥락 줄의 실제 효과(몇 밤 돈 뒤 같은 질문으로 다시 잰다). 질문 시험이 낱말 쪽에 기울어 있어 실제로 쓰며 놓친 질문을 모아야 한다. 같은 공유가 대화 말(chat)과 공유(share) 두 자료로 들어간다(찾기에서는 위 말 줄과 겹치는 chat 만 뺀다).
+- 사용자가 할 일: (1) 임베딩 환경 — apps/embed/README.md 대로 apps/embed/.venv 와 data/models/bge-m3(2.2GB) — 없으면 낱말 찾기만 돈다. (2) 맥락 줄은 따로 할 일 없음(구독 계정 그대로, 밤에만) — 끄려면 OTTO_SOURCES_CONTEXT=off.
+- 자세히: apps/core/src/db/db.ts(MIGRATIONS[50] · V51_UNDO), apps/core/src/sources/(text·store·collect·embed·search·ingest·context·share-body·tools·eval·cli), apps/core/src/modules/sources.ts, apps/core/src/share/service.ts(target·report·setSink), apps/core/src/api/otto.ts(/otto/search sources), apps/web/src/otto/find.tsx(sourceItems), apps/embed/.
+- 시험 자료: 실제 자료로 만든 질문 파일은 저장소에 넣지 않는다. `node apps/core/src/sources/cli.ts eval --db <사본> --questions <파일> [--embed-url]` 이 실행할 때 읽는다. 저장소 시험(sources.test.ts)은 지어낸 자료.
+- 되돌리기: 코드는 revert. DB 는 옛 core 를 띄우기 전에 V51_UNDO(새 표 다섯과 kv sources.* 만 걷음 — 원래 표는 건드리지 않았다). 공유 본문은 sources 에만 있으므로 함께 사라진다(공유 말은 messages 에 그대로). 하나의 대화로 들어간 공유 말은 그대로 남는다.

@@ -78,6 +78,43 @@ describe("공유 입구", () => {
   });
 });
 
+describe("하나의 OTTO 대화로(O-71)", () => {
+  it("하나의 대화가 있으면 새 대화를 열지 않고 거기에 사용자 말 + 보고 턴, 바쁘면 끝날 때까지 기다렸다가. 받은 링크는 자료 넣는 곳으로", async () => {
+    const repo = new Repo(openDb(":memory:"));
+    const main = repo.createThread("OTTO");
+    let busy = true;
+    const sent: { thread: Thread; prompt: string }[] = [];
+    const sunk: unknown[] = [];
+    const svc = new ShareService(repo, new EventBus(repo), () => ({ send: (thread, prompt) => sent.push({ thread, prompt }), isBusy: () => busy }), { mainThread: () => main.id, pollMs: 1 });
+    svc.setSink({ received: (x) => sunk.push(x) });
+    const token = new NotifyToken(repo);
+    const tok = token.issue();
+    const app = shareIngestRoutes(svc, token);
+    const before = repo.listThreads().length;
+    const r = (await (await app.request("/ingest/share", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tok}` }, body: JSON.stringify({ url: "https://example.com/a", text: "이거 봐" }) })).json()) as { threadId: string };
+    expect(r.threadId).toBe(main.id);
+    expect(repo.listThreads().length).toBe(before);
+    const said = repo.listMessages(main.id);
+    expect(said.at(-1)).toMatchObject({ role: "user", content: "이거 봐\nhttps://example.com/a" });
+    expect(sunk).toEqual([{ messageId: said.at(-1)!.id, threadId: main.id, url: "https://example.com/a", text: "이거 봐", at: said.at(-1)!.createdAt }]);
+    await new Promise((res) => setTimeout(res, 10));
+    expect(sent).toHaveLength(0);
+    busy = false;
+    await svc.idle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.thread.id).toBe(main.id);
+  });
+
+  it("하나의 대화가 보관됐거나 없으면 예전처럼 새 대화", async () => {
+    const repo = new Repo(openDb(":memory:"));
+    const sent: string[] = [];
+    const svc = new ShareService(repo, new EventBus(repo), () => ({ send: (t) => sent.push(t.id) }), { mainThread: () => "없는-대화" });
+    const r = await svc.share({ text: "메모만" });
+    expect(r.threadId).not.toBe("없는-대화");
+    expect(sent).toEqual([r.threadId]);
+  });
+});
+
 describe("reach_read", () => {
   it("성공 JSON → 제목·본문 글, 실패 JSON → 오류 코드와 안내", () => {
     const ok = reachText(JSON.stringify({ ok: true, channel: "web", backend: "jina", items: [{ title: "가짜 제목", url: "https://example.com", author: null, published_at: null, text: "가짜 본문" }] }));
@@ -175,7 +212,7 @@ describe("사진·파일 공유", () => {
     const uploads = dir();
     const repo = new Repo(openDb(":memory:"));
     const sent: { prompt: string; o: { blocks?: { type: string }[] } }[] = [];
-    const svc = new ShareService(repo, new EventBus(repo), () => ({ send: (_t, prompt, o) => sent.push({ prompt, o }) }), uploads);
+    const svc = new ShareService(repo, new EventBus(repo), () => ({ send: (_t, prompt, o) => sent.push({ prompt, o }) }), { uploadsDir: uploads });
     const token = new NotifyToken(repo);
     const tok = token.issue();
     const app = shareIngestRoutes(svc, token);
@@ -302,7 +339,7 @@ describe("폴더·영상·소리 공유", () => {
     const repo = new Repo(openDb(":memory:"));
     const sent: { prompt: string; blocks: number }[] = [];
     const mediaDir = path.join(d, "share-media");
-    const make = () => new ShareService(repo, new EventBus(repo), () => ({ send: (_t, prompt, o) => sent.push({ prompt, blocks: o.blocks?.length ?? 0 }) }), path.join(d, "up"), new ShareMedia({ dir: mediaDir, transcribe }));
+    const make = () => new ShareService(repo, new EventBus(repo), () => ({ send: (_t, prompt, o) => sent.push({ prompt, blocks: o.blocks?.length ?? 0 }) }), { uploadsDir: path.join(d, "up"), media: new ShareMedia({ dir: mediaDir, transcribe }) });
     const token = new NotifyToken(repo);
     const tok = token.issue();
     const app = shareIngestRoutes(make(), token);

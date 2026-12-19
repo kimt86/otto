@@ -7,8 +7,8 @@ import { localDay } from "@otto/shared/tz";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records/records-api.ts";
 import { loadRecent, PALETTE_KINDS, pushRecent, recentItems, searchPalette, talkItems, type PaletteAction, type PaletteItem } from "../palette.ts";
-import { api, type OttoSearchHit } from "../api.ts";
-import { TABS, tabPathHash, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { api, type OttoSearchHit, type OttoSourceHit } from "../api.ts";
+import { TABS, TALKS_HASH, tabPathHash, toolHash, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { GrainDot } from "../design/marks.tsx";
 import { fillLine } from "../shell/line-events.ts";
 import { revealAfterNav } from "../shell/frame.tsx";
@@ -96,12 +96,64 @@ export async function loadRecordItems(now = Date.now(), a: Pick<typeof recordsAp
 /** 찾은 말을 모으기 전 기다리는 시간(치는 동안 묻지 않게) */
 export const TALK_WAIT_MS = 250;
 
-/** 글 하나로 OTTO 와 나눈 말을 모은다(GET /api/otto/search). 못 읽으면 빈 목록 */
-export async function loadTalkItems(q: string, now = Date.now(), search: (q: string) => Promise<{ hits: OttoSearchHit[] }> = api.ottoSearch): Promise<PaletteItem[]> {
+/** 자료 종류 → 이름 낱말 */
+const SOURCE_WORD: Record<string, () => string> = {
+  heard: () => t("shell.sourceHeard"),
+  talk: () => t("shell.sourceTalk"),
+  meeting: () => t("shell.sourceMeeting"),
+  diary: () => t("shell.sourceDiary"),
+  memo: () => t("shell.sourceMemo"),
+  reading: () => t("shell.sourceReading"),
+  share: () => t("shell.sourceShare"),
+  video: () => t("shell.sourceVideo"),
+  notification: () => t("shell.sourceNotification"),
+  chat: () => t("shell.sourceChat"),
+};
+/** 자료 ref 의 기록 표 → 기록 앱(기록장 그 날·그 줄로) */
+const REC_TABLE: Record<string, string> = { rec_diary: "diary", rec_memo: "memo", rec_reading: "reading" };
+
+/**
+ * 찾은 자료 → 찾기 줄(O-71, 순수). 이름 = 자료 제목, 흐린 글 = 종류 · 날짜 · 둘레 글, 누르면 원래 자리:
+ * 일기·메모·독서 → 기록장 그 날의 그 줄 · 회의록 → 기록장 그 날 · 들은 대화·대화 정리 → 들은 것 그 날 ·
+ * 영상 글 → 그 글 · 대화 말·공유 → 대화 시트에서 그 말 · 알림 → 갈 곳 없음(줄만).
+ */
+export function sourceItems(hits: OttoSourceHit[], today = todayIso()): PaletteItem[] {
+  return hits.map((h) => {
+    const day = /^\d{4}-\d\d-\d\d$/.test(h.at) ? h.at : Number.isFinite(Date.parse(h.at)) ? localDay(Date.parse(h.at)) : "";
+    const colon = h.ref.indexOf(":");
+    const table = h.ref.slice(0, colon);
+    const rest = h.ref.slice(colon + 1);
+    const app = REC_TABLE[table];
+    const word = SOURCE_WORD[h.kind]?.() ?? h.kind;
+    const item: PaletteItem = {
+      id: app ? `r:${app}/${rest}` : `src:${h.ref}`,
+      kind: "source",
+      title: (h.title || h.snippet).slice(0, 60),
+      sub: [word, day ? shortDate(day) : "", h.snippet].filter(Boolean).join(" · "),
+      ...(app && RECORD_LENS[app] ? { grain: RECORD_LENS[app].grain } : {}),
+    };
+    const messageId = h.kind === "chat" && table === "messages" ? rest : h.messageId;
+    if (app || h.kind === "meeting") item.href = recordDayHash(day, today);
+    else if (h.kind === "heard" || h.kind === "talk") item.href = day ? `${TALKS_HASH}/day/${day}` : TALKS_HASH;
+    else if (h.kind === "video") {
+      const [folder, ...file] = rest.split("/");
+      item.href = toolHash("youtube", "p", folder ?? "", file.join("/"));
+    } else if (messageId && h.threadId) item.action = { type: "message", id: messageId, threadId: h.threadId };
+    return item;
+  });
+}
+
+/** 글 하나로 OTTO 와 나눈 말과 자료를 모은다(GET /api/otto/search — 말 묶음 뒤에 자료 묶음). 못 읽으면 빈 목록 */
+export async function loadTalkItems(
+  q: string,
+  now = Date.now(),
+  search: (q: string) => Promise<{ hits: OttoSearchHit[]; sources?: OttoSourceHit[] }> = api.ottoSearch,
+): Promise<PaletteItem[]> {
   const x = q.trim();
   if (!x) return [];
   try {
-    return talkItems((await search(x)).hits, now);
+    const r = await search(x);
+    return [...talkItems(r.hits, now), ...sourceItems(r.sources ?? [], localDay(now))];
   } catch {
     return [];
   }
@@ -257,7 +309,7 @@ export function FindBody({
     if (it.action) onAction(it.action);
     else if (it.href) {
       // 기록 줄: 그 날로 가서 그 줄을 가운데로(주소가 같아도 줄은 보인다). 찾기 지면은 위에서 닫혔다
-      if (it.kind === "record") revealAfterNav(recordLineIds(it.id));
+      if (it.kind === "record" || it.id.startsWith("r:")) revealAfterNav(recordLineIds(it.id));
       location.hash = it.href;
     }
   };

@@ -55,3 +55,20 @@ describe("말 찾기", () => {
     expect(snippetAround("짧은 글\n\n둘째 줄", "둘째")).toBe("짧은 글 둘째 줄");
   });
 });
+
+describe("자료 찾기(O-71)", () => {
+  it("sources 가 있으면 자료 줄을 붙이고, 위 말 줄에 이미 있는 대화 말(chat 자료)은 뺀다. 벡터를 못 쓰면 keywordOnly", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "otto-search-"));
+    const repo = new Repo(openDb(path.join(dir, "otto.db")));
+    const line = new OttoLine({ repo, bus: new EventBus(repo), ask: null, promptHash: "h", backupDir: path.join(dir, "backups") });
+    const m = repo.addMessage({ threadId: line.threadId, role: "user", content: "치과 예약", status: "complete", model: null, meta: null });
+    const hit = (sourceId: number, kind: string, ref: string, meta: Record<string, unknown> | null = null) => ({ sourceId, chunkId: sourceId, kind, ref, title: "가짜", at: "2030-01-02", url: null, snippet: "치과…", text: "치과", score: 1, via: ["keyword"], meta });
+    const sources = { search: async () => ({ hits: [hit(1, "chat", `messages:${m.id}`), hit(2, "diary", "rec_diary:1"), hit(3, "share", "share:x", { messageId: "x", threadId: line.threadId })], vectorError: "임베딩 꺼짐", ms: 1 }) };
+    const app = ottoRoutes(repo, { isBusy: () => false } as never, line, { sources: sources as never });
+    const r = (await (await app.request("/otto/search?q=치과")).json()) as { hits: unknown[]; sources: { id: number; kind: string; messageId?: string }[]; keywordOnly?: boolean };
+    expect(r.hits).toHaveLength(1);
+    expect(r.sources.map((x) => [x.id, x.kind])).toEqual([[2, "diary"], [3, "share"]]);
+    expect(r.sources[1]!.messageId).toBe("x");
+    expect(r.keywordOnly).toBe(true);
+  });
+});

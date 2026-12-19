@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { RecordData } from "../records/records-api.ts";
 import { talkItems, type PaletteItem } from "../palette.ts";
-import { FindBody, findAfterKey, findGroups, isFindKey, kindCaption, loadRecordItems, loadTalkItems, recordItems } from "./find.tsx";
+import { FindBody, findAfterKey, findGroups, isFindKey, kindCaption, loadRecordItems, loadTalkItems, recordItems, sourceItems } from "./find.tsx";
 
 const rec = (id: number, o: Record<string, unknown>): RecordData => ({ id, sourceLineId: null, extId: null, createdAt: "2026-12-08T03:00:00.000Z", updatedAt: "2026-12-08T03:00:00.000Z", ...o }) as RecordData;
 const APPS = [
@@ -70,6 +70,31 @@ describe("찾기 창", () => {
     expect(rows.map((r) => r.id)).toEqual(["m:m1"]);
     expect(await loadTalkItems("x", NOW, async () => Promise.reject(new Error("x")))).toEqual([]);
     expect(await loadTalkItems("  ", NOW, async () => ({ hits: [hit("m1", "x")] }))).toEqual([]);
+  });
+  it("찾은 자료 줄(O-71): 종류 · 날짜 · 둘레 글, 누르면 원래 자리(기록장 그 날·그 줄, 들은 것 그 날, 영상 글, 대화 말)", () => {
+    const src = (kind: string, ref: string, at: string, extra: Record<string, string> = {}) => ({ id: 1, kind, ref, title: "가짜 제목", at, snippet: "가짜 둘레", url: null, ...extra });
+    const [diary, heard, video, chat, share, note] = sourceItems(
+      [
+        src("diary", "rec_diary:7", "2030-01-02"),
+        src("heard", "listen_conversations:3", "2030-01-03T01:00:00.000Z"),
+        src("video", "video:가짜 채널/2030-01-04_글.md", "2030-01-04"),
+        src("chat", "messages:m9", "2030-01-05T01:00:00.000Z", { threadId: "main" }),
+        src("share", "share:m8", "2030-01-05T02:00:00.000Z", { threadId: "main", messageId: "m8" }),
+        src("notification", "phone_notifications:1", "2030-01-06T01:00:00.000Z"),
+      ],
+      "2030-02-01",
+    );
+    expect(diary).toMatchObject({ id: "r:diary/7", kind: "source", title: "가짜 제목", sub: "일기 · 1월 2일 · 가짜 둘레", href: "#/records/all/day/2030-01-02" });
+    expect(heard!.href).toBe("#/heard/talks/day/2030-01-03");
+    expect(video!.href).toBe("#/tools/youtube/p/%EA%B0%80%EC%A7%9C%20%EC%B1%84%EB%84%90/2030-01-04_%EA%B8%80.md");
+    expect(chat!.action).toEqual({ type: "message", id: "m9", threadId: "main" });
+    expect(share!.action).toEqual({ type: "message", id: "m8", threadId: "main" });
+    expect(note!.href ?? note!.action).toBeUndefined();
+    expect(findGroups([], "가짜", [], "", [diary!]).map((g) => g.label)).toEqual(["자료"]);
+  });
+  it("말·자료는 한 번에: 말 묶음 뒤에 자료", async () => {
+    const rows = await loadTalkItems("치과", NOW, async () => ({ hits: [hit("m1", "치과")], sources: [{ id: 2, kind: "memo", ref: "rec_memo:2", title: "치과 메모", at: "2030-01-01", snippet: "", url: null }] }));
+    expect(rows.map((r) => [r.id, r.kind])).toEqual([["m:m1", "conv"], ["r:memo/2", "source"]]);
   });
   it("명조 입력 한 줄(밑줄형) + 결과 줄, 아이콘 없음. 찾은 말 줄 앞은 OTTO 표", () => {
     const h = renderToStaticMarkup(

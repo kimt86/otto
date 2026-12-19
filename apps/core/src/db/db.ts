@@ -1646,7 +1646,74 @@ export const MIGRATIONS: string[] = [
   UPDATE threads SET archived = 1 WHERE id IN (SELECT id FROM v50_from);
   DROP TABLE temp.v50_from;
   `,
+  // 51 — 세컨드 브레인 1단계(O-71): 자료 원본(sources)·조각(chunks)·낱말 찾기(chunks_fts)·벡터(chunk_vecs). docs/decisions.md O-71.
+  //   sources = 들어온 자료 하나의 원본(불변). kind: heard(들은 대화)·talk(대화 정리)·meeting(회의록)·diary·memo·reading·share(폰 공유 본문)·
+  //     video(영상 글)·notification(iPhone 알림)·chat(OTTO 대화 말). ref = 어디서 왔나(「표:번호」 또는 「video:<채널>/<파일>」) — 원래 줄이
+  //     보존 기한으로 지워져도 여기 글은 남는다. hash = 글 해시: 같은 ref·같은 hash 는 다시 넣지 않는다(멱등). 원래 줄이 고쳐지면
+  //     새 줄을 넣고 옛 줄은 status superseded(superseded_by) — 지우지 않고 닫는다. 원래 줄을 사용자가 지우면 status gone(조각·색인만 걷음).
+  //     비밀 보관함(vault_items)은 넣지 않는다(사용자 결정).
+  //   chunks = 원본을 나눈 조각 + 맥락 한 줄(context — Contextual Retrieval. 규칙으로 만든 줄이면 context_by 'rule', 모델이 쓰면 모델 id).
+  //   chunks_fts = 조각의 색인 낱말(sources/text.ts indexTerms — 한글 두 글자씩, 내용 없는 FTS5). rowid = chunks.id. 조각을 지우면 트리거가 걷는다.
+  //   chunk_vecs = 조각 임베딩(float32 리틀엔디언). model 이 바뀌면 다시 만든다.
+  //   주제 페이지(pages·page_sources …)는 2단계 — 이 표들이 그 출처가 된다(page_sources → chunks.id).
+  // 되돌리기: 아래 V51_UNDO(시험이 그대로 돌림) — 새 표 다섯과 kv sources.* 만 걷는다(원래 표는 건드리지 않았으므로 그것만으로 끝).
+  //   공유 본문(kind share)은 이 표에만 있으니 되돌리면 그 본문은 사라진다(원래 공유 말은 messages 에 그대로).
+  `
+  CREATE TABLE sources (
+    id            INTEGER PRIMARY KEY,
+    kind          TEXT NOT NULL,
+    ref           TEXT NOT NULL,
+    url           TEXT,
+    title         TEXT NOT NULL DEFAULT '',
+    captured_at   TEXT NOT NULL,
+    captured_via  TEXT NOT NULL DEFAULT '',
+    text          TEXT NOT NULL,
+    hash          TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'indexed', 'failed', 'superseded', 'gone')),
+    lang          TEXT,
+    meta          TEXT,
+    superseded_by INTEGER REFERENCES sources(id),
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX sources_ref_hash ON sources(ref, hash);
+  CREATE INDEX sources_live ON sources(ref) WHERE status NOT IN ('superseded', 'gone');
+  CREATE INDEX sources_kind_at ON sources(kind, captured_at);
+  CREATE INDEX sources_status ON sources(status);
+  CREATE TABLE chunks (
+    id          INTEGER PRIMARY KEY,
+    source_id   INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    ord         INTEGER NOT NULL,
+    text        TEXT NOT NULL,
+    context     TEXT NOT NULL DEFAULT '',
+    context_by  TEXT NOT NULL DEFAULT 'rule',
+    token_count INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (source_id, ord)
+  );
+  CREATE VIRTUAL TABLE chunks_fts USING fts5(terms, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
+  CREATE TRIGGER chunks_fts_del AFTER DELETE ON chunks BEGIN
+    DELETE FROM chunks_fts WHERE rowid = old.id;
+  END;
+  CREATE TABLE chunk_vecs (
+    chunk_id INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+    model    TEXT NOT NULL,
+    dim      INTEGER NOT NULL,
+    vec      BLOB NOT NULL
+  );
+  CREATE INDEX chunk_vecs_model ON chunk_vecs(model);
+  `,
 ];
+
+/** v51 되돌리기(O-71) — 자료 표들을 걷는다. 원래 표(기록·들은 것·대화)는 v51 이 건드리지 않았다 */
+export const V51_UNDO = `
+  DROP TRIGGER IF EXISTS chunks_fts_del;
+  DROP TABLE IF EXISTS chunk_vecs;
+  DROP TABLE IF EXISTS chunks_fts;
+  DROP TABLE IF EXISTS chunks;
+  DROP TABLE IF EXISTS sources;
+  DELETE FROM kv WHERE key LIKE 'sources.%';
+  PRAGMA user_version = 50;
+`;
 
 /**
  * v50 되돌리기(O-70) — 옮긴 말을 옛 대화로(meta.fromThread 를 걷고, 옛 meta 가 NULL 이면 NULL), 그 대화들을 다시 살리고,

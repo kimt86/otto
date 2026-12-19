@@ -671,6 +671,21 @@ export interface OttoSearchHit {
   main: boolean;
 }
 
+/** 찾은 자료 한 줄(GET /api/otto/search 의 sources — O-71). kind: heard·talk·meeting·diary·memo·reading·share·video·notification·chat */
+export interface OttoSourceHit {
+  id: number;
+  kind: string;
+  /** 원래 자리(rec_diary:7 · listen_talk_summaries:3 · video:<폴더>/<파일> · messages:<id> · share:<말 id> …) */
+  ref: string;
+  title: string;
+  /** 날짜(YYYY-MM-DD) 또는 시각(ISO) */
+  at: string;
+  snippet: string;
+  url: string | null;
+  threadId?: string;
+  messageId?: string;
+}
+
 /** 모모 대화의 「세션에 보냄」 줄(POST /api/otto/send-to-session 이 저장한 user 메시지의 meta.ccSent) */
 export interface CcSent {
   host: string;
@@ -1343,7 +1358,7 @@ export const api = {
   /** 더 예전 쪽 */
   ottoOlder: (before: string) => call<{ messages: Message[]; hasMore: boolean; approvals: Approval[] }>(`/api/otto/messages?before=${encodeURIComponent(before)}`),
   /** 말 찾기(O-69): 하나의 OTTO 대화(main)와 예전에 따로 연 대화의 말 중 q 가 든 것, 최근 것부터 */
-  ottoSearch: (q: string) => call<{ hits: OttoSearchHit[] }>(`/api/otto/search?q=${encodeURIComponent(q)}`),
+  ottoSearch: (q: string) => call<{ hits: OttoSearchHit[]; sources?: OttoSourceHit[]; keywordOnly?: boolean }>(`/api/otto/search?q=${encodeURIComponent(q)}`),
   memory: () => call<MemoryData>("/api/memory"),
   videos: () => call<VideosData>("/api/videos"),
   videosRefresh: (channel?: string) => call<{ ok: true; channels: VideoChannelStatus[] }>(`/api/videos/refresh${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`, { method: "POST" }),

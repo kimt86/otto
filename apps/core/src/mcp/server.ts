@@ -49,7 +49,7 @@ export interface McpG2 {
 /** OTTO 더한 읽기 도구(U45) — 정의 + 실행 */
 export interface McpExtraTool {
   def: { name: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, unknown> };
-  run(args: Record<string, unknown>): { data: Json; count: number };
+  run(args: Record<string, unknown>): { data: Json; count: number } | Promise<{ data: Json; count: number }>;
 }
 
 export interface McpDeps {

@@ -8,6 +8,7 @@ import type { OttoModule } from "../core.ts";
 import { MCP_PATH, McpServer, type McpExtraTool } from "../mcp/server.ts";
 import { recordsReadTool, todoListTool } from "../mcp/otto-tools.ts";
 import { McpTokenStore } from "../mcp/tokens.ts";
+import { sourcesMcpTool } from "../sources/tools.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -31,6 +32,9 @@ export function createMcpModule(): OttoModule {
     const extra: McpExtraTool[] = [];
     if (todos) extra.push(todoListTool(todos));
     if (records && registry) extra.push(recordsReadTool(records, registry));
+    // 자료 찾기(O-71) — sources 모듈이 앞에 있을 때만
+    const sources = ctx.services.get("sources");
+    if (sources) extra.push(sourcesMcpTool(sources.search));
     const tokens = new McpTokenStore(ctx.repo);
     server = new McpServer({ g2, tokens, audit: (a, b, c, d) => ctx.repo.audit(a, b, c, d), log: (m) => ctx.log(m), extra });
     ctx.services.provide("mcp.tokens", tokens);

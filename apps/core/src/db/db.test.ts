@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO, V50_UNDO } from "./db.ts";
+import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO, V50_UNDO, V51_UNDO } from "./db.ts";
 
 const FIXTURE = new URL("./fixtures/momo-schema-v26.sql", import.meta.url);
 
@@ -459,5 +459,31 @@ describe("v50: 예전에 따로 연 대화를 하나의 OTTO 대화로(O-70)", (
     expect(where(db)).toEqual(before);
     expect(rows(db, "SELECT count(*) AS n FROM threads WHERE archived = 1")).toEqual([{ n: 1 }]);
     expect(db.prepare("SELECT 1 FROM kv WHERE key = 'otto.merge.v50'").get()).toBeUndefined();
+  });
+});
+
+describe("v51 자료 표(O-71)", () => {
+  const tables = (db: DatabaseSync) => (db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger') ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+  it("sources·chunks·chunks_fts·chunk_vecs 를 만들고, 조각을 지우면 트리거가 낱말 색인도 걷는다. V51_UNDO 는 v50 표 그대로로", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    migrateTo(db, 50);
+    const before = tables(db);
+    migrateTo(db, 51);
+    expect(tables(db)).toEqual(expect.arrayContaining(["sources", "chunks", "chunks_fts", "chunk_vecs", "chunks_fts_del"]));
+    db.prepare("INSERT INTO sources (id, kind, ref, title, captured_at, text, hash, created_at, updated_at) VALUES (1, 'diary', 'rec_diary:1', '가짜', '2030-01-01', '치과 다녀옴', 'h', 't', 't')").run();
+    db.prepare("INSERT INTO chunks (id, source_id, ord, text) VALUES (7, 1, 0, '치과 다녀옴')").run();
+    db.prepare("INSERT INTO chunks_fts (rowid, terms) VALUES (7, '치과 다녀 녀옴')").run();
+    expect(db.prepare("SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH '치과'").all()).toHaveLength(1);
+    db.prepare("DELETE FROM chunks WHERE id = 7").run();
+    expect(db.prepare("SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH '치과'").all()).toHaveLength(0);
+    expect(() => db.prepare("INSERT INTO sources (kind, ref, title, captured_at, text, hash, created_at, updated_at) VALUES ('diary', 'rec_diary:1', '', '', '', 'h', 't', 't')").run()).toThrow();
+    db.prepare("INSERT INTO kv (key, value) VALUES ('sources.cursor.diary', 'x'), ('momo.thread', 'main')").run();
+    db.exec(V51_UNDO);
+    expect(version(db)).toBe(50);
+    expect(tables(db)).toEqual(before);
+    expect(db.prepare("SELECT key FROM kv").all().map((r) => (r as { key: string }).key)).toEqual(["momo.thread"]);
+    migrateTo(db, 51);
+    expect(version(db)).toBe(51);
   });
 });
