@@ -33,6 +33,10 @@ export const TASK_TIERS = {
   situationDay: "light",
   /** 음성 조작 말 풀기(O-37 V3 — 규칙이 못 읽은 말 한 마디 → 화면 조작 하나, 말할 때마다라 빨라야 함) */
   voice: "light",
+  /** 주제 쪽 붙이기(O-72 — 새 자료 몇 개를 어느 쪽에 붙일지, 밤·공유 때) */
+  pageAttach: "light",
+  /** 주제 쪽 다시 쓰기(O-72 — 쪽 하나를 근거 인용과 함께 밤에 다시 씀) */
+  pageRewrite: "chat",
 } as const satisfies Record<string, ModelTier>;
 
 export type ModelTask = keyof typeof TASK_TIERS;

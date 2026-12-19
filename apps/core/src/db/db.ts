@@ -1702,7 +1702,130 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX chunk_vecs_model ON chunk_vecs(model);
   `,
+  // 52 — 세컨드 브레인 2단계(O-72): 주제 쪽(pages). 자료(sources·chunks)와 기억(memory_facts)·기록 표를 근거로 OTTO 가 쓰고 고치는 쪽.
+  //   pages = 쪽 하나(kind person·project·topic·place·inbox). body_md 의 문장 끝 [c:조각 id]·[f:사실 id] 가 근거. user_lines = 사용자가 쓴 줄(밤 다시 쓰기가 그대로 둔다).
+  //     seed_key = 씨앗 출처(「project:<id>」·「facts:<낱말>」·「voice:<id>」·「record:<앱>」·「travel:<id>」·「inbox」) — 씨앗 뿌리기를 다시 돌려도 늘지 않는다.
+  //     status merged 면 merged_into 로 간다. dirty_at = 아직 다시 쓰지 않은 새 근거가 붙은 때(밤 다시 쓰기가 이것만 본다).
+  //   page_aliases = 다른 이름(별칭으로 붙일 곳 찾기). norm = 소문자·공백 없앤 글.
+  //   page_sources = 쪽 ↔ 근거. role attach(붙임 — state pending 이면 아직 다시 쓰지 않음, done 이면 반영, moved 면 사용자가 옮김) · cite(지금 본문이 가리키는 근거 — marker 「c:12」, anchor 「L3」 줄).
+  //   page_links = 쪽 ↔ 쪽(relation 은 자유 글). page_revisions = 고칠 때마다 옛 본문 전체(by otto·user·seed, why = 근거 id JSON).
+  //   corrections = 사용자가 고친 것(「그건 다른 주제야」 — 붙이기 판단 예시로 다시 씀). page_proposals = 새 쪽·합치기 제안(사용자가 받아야 생김 — 2단계는 스스로 합치지 않는다).
+  //   page_records = 쪽 ↔ 기록 앱 묶음(app + filter JSON). 「기록」 칸은 이 묶음으로 코드가 센다(모델이 숫자를 쓰지 않는다).
+  // 되돌리기: 아래 V52_UNDO(시험이 그대로 돌림) — 새 표 여덟과 kv pages.* 만 걷는다. 대화에 남긴 「받았어 — …」 줄(messages meta.pages)은 그대로 남는다.
+  `
+  CREATE TABLE pages (
+    id           INTEGER PRIMARY KEY,
+    kind         TEXT NOT NULL CHECK (kind IN ('person', 'project', 'topic', 'place', 'inbox')),
+    title        TEXT NOT NULL,
+    summary      TEXT NOT NULL DEFAULT '',
+    body_md      TEXT NOT NULL DEFAULT '',
+    user_lines   TEXT NOT NULL DEFAULT '[]',
+    status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived', 'merged')),
+    merged_into  INTEGER REFERENCES pages(id),
+    seed_key     TEXT,
+    created_by   TEXT NOT NULL CHECK (created_by IN ('seed', 'otto', 'user')),
+    dirty_at     TEXT,
+    rewritten_at TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX pages_seed ON pages(seed_key) WHERE seed_key IS NOT NULL;
+  CREATE INDEX pages_dirty ON pages(dirty_at) WHERE dirty_at IS NOT NULL;
+  CREATE TABLE page_aliases (
+    page_id INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    alias   TEXT NOT NULL,
+    norm    TEXT NOT NULL,
+    by      TEXT NOT NULL DEFAULT 'seed',
+    PRIMARY KEY (page_id, norm)
+  );
+  CREATE INDEX page_aliases_norm ON page_aliases(norm);
+  CREATE TABLE page_sources (
+    id         INTEGER PRIMARY KEY,
+    page_id    INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    role       TEXT NOT NULL CHECK (role IN ('attach', 'cite')),
+    source_id  INTEGER REFERENCES sources(id) ON DELETE SET NULL,
+    chunk_id   INTEGER REFERENCES chunks(id) ON DELETE SET NULL,
+    fact_id    INTEGER REFERENCES memory_facts(id) ON DELETE SET NULL,
+    marker     TEXT,
+    anchor     TEXT,
+    state      TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'done', 'moved')),
+    by         TEXT NOT NULL DEFAULT 'rule',
+    why        TEXT,
+    created_at TEXT NOT NULL,
+    done_at    TEXT
+  );
+  CREATE INDEX page_sources_page ON page_sources(page_id, role, state);
+  CREATE INDEX page_sources_source ON page_sources(source_id);
+  CREATE INDEX page_sources_fact ON page_sources(fact_id);
+  CREATE TABLE page_links (
+    from_page  INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    to_page    INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    relation   TEXT NOT NULL DEFAULT '',
+    by         TEXT NOT NULL DEFAULT 'otto',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (from_page, to_page)
+  );
+  CREATE TABLE page_revisions (
+    id           INTEGER PRIMARY KEY,
+    page_id      INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    by           TEXT NOT NULL CHECK (by IN ('otto', 'user', 'seed')),
+    why          TEXT NOT NULL DEFAULT '{}',
+    changes      TEXT NOT NULL DEFAULT '[]',
+    prev_summary TEXT NOT NULL DEFAULT '',
+    prev_body    TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL
+  );
+  CREATE INDEX page_revisions_page ON page_revisions(page_id, id);
+  CREATE TABLE corrections (
+    id         INTEGER PRIMARY KEY,
+    kind       TEXT NOT NULL CHECK (kind IN ('move', 'detach', 'note')),
+    source_id  INTEGER REFERENCES sources(id) ON DELETE SET NULL,
+    fact_id    INTEGER REFERENCES memory_facts(id) ON DELETE SET NULL,
+    from_page  INTEGER REFERENCES pages(id) ON DELETE SET NULL,
+    to_page    INTEGER REFERENCES pages(id) ON DELETE SET NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE page_proposals (
+    id            INTEGER PRIMARY KEY,
+    kind          TEXT NOT NULL CHECK (kind IN ('new', 'merge')),
+    title         TEXT NOT NULL DEFAULT '',
+    page_kind     TEXT,
+    page_id       INTEGER REFERENCES pages(id) ON DELETE CASCADE,
+    other_page_id INTEGER REFERENCES pages(id) ON DELETE CASCADE,
+    reason        TEXT NOT NULL DEFAULT '',
+    source_ids    TEXT NOT NULL DEFAULT '[]',
+    status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'rejected')),
+    created_at    TEXT NOT NULL,
+    decided_at    TEXT
+  );
+  CREATE INDEX page_proposals_open ON page_proposals(status);
+  CREATE TABLE page_records (
+    id         INTEGER PRIMARY KEY,
+    page_id    INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    app        TEXT NOT NULL,
+    filter     TEXT NOT NULL DEFAULT '{}',
+    added_by   TEXT NOT NULL DEFAULT 'seed' CHECK (added_by IN ('seed', 'otto', 'user')),
+    created_at TEXT NOT NULL,
+    UNIQUE (page_id, app, filter)
+  );
+  CREATE INDEX page_records_app ON page_records(app);
+  `,
 ];
+
+/** v52 되돌리기(O-72) — 주제 쪽 표들을 걷는다. 원래 표·자료 표는 v52 가 건드리지 않았다 */
+export const V52_UNDO = `
+  DROP TABLE IF EXISTS page_records;
+  DROP TABLE IF EXISTS page_proposals;
+  DROP TABLE IF EXISTS corrections;
+  DROP TABLE IF EXISTS page_revisions;
+  DROP TABLE IF EXISTS page_links;
+  DROP TABLE IF EXISTS page_sources;
+  DROP TABLE IF EXISTS page_aliases;
+  DROP TABLE IF EXISTS pages;
+  DELETE FROM kv WHERE key LIKE 'pages.%';
+  PRAGMA user_version = 51;
+`;
 
 /** v51 되돌리기(O-71) — 자료 표들을 걷는다. 원래 표(기록·들은 것·대화)는 v51 이 건드리지 않았다 */
 export const V51_UNDO = `

@@ -57,14 +57,14 @@ describe("MCP 모듈", () => {
     expect(j.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "otto-live" } });
   });
 
-  it("tools/list 는 모모 도구 + todo_list·records_read·sources_search 만, 쓰기 도구는 없다", async () => {
+  it("tools/list 는 모모 도구 + todo_list·records_read·sources_search·pages_search·page_read·records_stats 만, 쓰기 도구는 없다", async () => {
     const c = await make();
     const token = c.ctx.services.get("mcp.tokens")!.create("가짜 도구", "me").token;
     const j = (await (await rpc(c, token, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json()) as {
       result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] };
     };
     const names = j.result.tools.map((t) => t.name);
-    expect(names).toEqual([...MOMO_TOOLS, "todo_list", "records_read", "sources_search"]);
+    expect(names).toEqual([...MOMO_TOOLS, "todo_list", "records_read", "sources_search", "pages_search", "page_read", "records_stats"]);
     expect(j.result.tools.every((t) => t.annotations.readOnlyHint === true)).toBe(true);
     expect(names.filter((n) => /add|done|link|create|write|update|delete|line/.test(n.replace("live_", "")))).toEqual([]);
     // 쓰기 도구 이름을 불러도 모르는 도구

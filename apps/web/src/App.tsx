@@ -81,6 +81,8 @@ import { KeyLayer, useRovingList } from "./shell/key-layer.tsx";
 import { keyboardLike, openKeySheet, type GoTarget } from "./shell/keys.ts";
 import { toolById } from "./tools/registry.ts";
 import { t as tt, useT } from "./i18n.ts";
+import { PageSheetHost } from "./pages/page-sheet.tsx";
+import { openPageSheet } from "./pages/pages-api.ts";
 
 /** 작업실 안 칸 이름 */
 const WORKSHOP_TITLES = { sessions: "shell.sessions", approvals: "shell.approvals", usage: "shell.usage", drafts: "shell.library" } as const;
@@ -588,7 +590,8 @@ export function App() {
     [projectList, errands, sessions, bySession, askKinds, hosts],
   );
   const onPaletteAction = useCallback((a: PaletteAction) => {
-    if (a.type === "message") openChatSheet({ threadId: a.threadId, messageId: a.id, context: askContext(routeRef.current) });
+    if (a.type === "page") openPageSheet({ id: a.id });
+    else if (a.type === "message") openChatSheet({ threadId: a.threadId, messageId: a.id, context: askContext(routeRef.current) });
     else if (a.type === "newSession") setNewSession(true);
     else if (a.type === "newProject") setNewProject(true);
     else if (a.type === "keys") openKeySheet();
@@ -829,6 +832,7 @@ export function App() {
       </Frame>
       {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" /> : undefined)}
       <ToastHost />
+      <PageSheetHost />
       <KeyLayer go={keyGo} back={keyBack} fallbackNew={keyNew} findKey={keyLabel} />
       {needLogin && (
         // 로그인 화면(docs/design.md §5.7): 워드마크 + 한 문장 + 행동 하나. 새로 고침은 서비스 워커가 저장된 화면을 띄워 로그인으로 안 가므로

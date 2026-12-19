@@ -19,7 +19,7 @@ const fake = { undoCommand: async () => ({ notice: "" }), undoLine: async () => 
 
 describe("한국어는 옮기기 전 글 그대로", () => {
   it("찾기·OTTO 줄·부품", async () => {
-    expect(PALETTE_KINDS.map((k) => k.label)).toEqual(["OTTO와 나눈 말", "자료", "프로젝트", "심부름", "기록", "세션", "화면", "하기"]);
+    expect(PALETTE_KINDS.map((k) => k.label)).toEqual(["OTTO와 나눈 말", "주제", "자료", "프로젝트", "심부름", "기록", "세션", "화면", "하기"]);
     const hit = { id: "m1", threadId: "t", role: "user" as const, createdAt: "2026-12-14T00:00:00Z", text: "치과", main: false };
     expect(talkItems([hit], Date.parse("2026-12-14T01:00:00Z"))[0]!.sub).toBe("나 · 따로 나눈 이야기");
     expect(actionList(true, true, true).map((a) => a.title)).toEqual(["새 Claude Code 세션", "새 프로젝트", "단축키"]);
@@ -35,7 +35,7 @@ describe("한국어는 옮기기 전 글 그대로", () => {
 describe("주인 언어가 en 이면 영어", () => {
   it("같은 표·함수가 영어", async () => {
     setLanguage("en");
-    expect(PALETTE_KINDS.map((k) => k.label)).toEqual(["With OTTO", "Sources", "Projects", "Errands", "Records", "Sessions", "Screens", "Actions"]);
+    expect(PALETTE_KINDS.map((k) => k.label)).toEqual(["With OTTO", "Topics", "Sources", "Projects", "Errands", "Records", "Sessions", "Screens", "Actions"]);
     expect(lineReceipt({ ok: true, line, made: [{ app: "meal", id: 1, text: "" }], notice: "x" } as never)).toMatchObject({ what: "Saved to Food" });
     expect(await undoReceipt({ kind: "line", id: 1 }, fake)).toBe("Undone · 2 removed");
     expect(stateLabel("working")).toBe("Working");

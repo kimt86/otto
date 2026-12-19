@@ -16,6 +16,7 @@ import { APP_LENS } from "../records/book/base-lenses.ts";
 import { todayIso } from "../records/book/dates.ts";
 import { t, useT } from "../i18n.ts";
 import { AskMark, askHl } from "../asking.tsx";
+import { pagesApi, type PageHit } from "../pages/pages-api.ts";
 import "./otto.css";
 
 // ── 기록 결과 ─────────────────────────────
@@ -108,9 +109,16 @@ const SOURCE_WORD: Record<string, () => string> = {
   video: () => t("shell.sourceVideo"),
   notification: () => t("shell.sourceNotification"),
   chat: () => t("shell.sourceChat"),
+  ledger: () => t("shell.sourceLedger"),
+  workout: () => t("shell.sourceWorkout"),
+  meal: () => t("shell.sourceMeal"),
+  travel: () => t("shell.sourceTravel"),
+  record: () => t("shell.sourceRecord"),
 };
-/** 자료 ref 의 기록 표 → 기록 앱(기록장 그 날·그 줄로) */
-const REC_TABLE: Record<string, string> = { rec_diary: "diary", rec_memo: "memo", rec_reading: "reading" };
+/** 자료 종류 → 이름 낱말(모르면 종류 그대로) */
+export const sourceWord = (kind: string): string => SOURCE_WORD[kind]?.() ?? kind;
+/** 자료 ref 의 기록 표 → 기록 앱(기록장 그 날·그 줄로). 가계부는 하루 묶음(rec_ledger:day:<날>) → 그 날 */
+const REC_TABLE: Record<string, string> = { rec_diary: "diary", rec_memo: "memo", rec_reading: "reading", rec_workout: "workout", rec_meal: "meal", rec_travel: "travel" };
 
 /**
  * 찾은 자료 → 찾기 줄(O-71, 순수). 이름 = 자료 제목, 흐린 글 = 종류 · 날짜 · 둘레 글, 누르면 원래 자리:
@@ -126,14 +134,14 @@ export function sourceItems(hits: OttoSourceHit[], today = todayIso()): PaletteI
     const app = REC_TABLE[table];
     const word = SOURCE_WORD[h.kind]?.() ?? h.kind;
     const item: PaletteItem = {
-      id: app ? `r:${app}/${rest}` : `src:${h.ref}`,
+      id: app ? `r:${app}/${rest}` : h.kind === "ledger" ? `r:ledger/day/${rest.slice(4)}` : `src:${h.ref}`,
       kind: "source",
       title: (h.title || h.snippet).slice(0, 60),
       sub: [word, day ? shortDate(day) : "", h.snippet].filter(Boolean).join(" · "),
       ...(app && RECORD_LENS[app] ? { grain: RECORD_LENS[app].grain } : {}),
     };
     const messageId = h.kind === "chat" && table === "messages" ? rest : h.messageId;
-    if (app || h.kind === "meeting") item.href = recordDayHash(day, today);
+    if (app || h.kind === "meeting" || h.kind === "ledger" || h.kind === "record") item.href = recordDayHash(day, today);
     else if (h.kind === "heard" || h.kind === "talk") item.href = day ? `${TALKS_HASH}/day/${day}` : TALKS_HASH;
     else if (h.kind === "video") {
       const [folder, ...file] = rest.split("/");
@@ -148,15 +156,31 @@ export async function loadTalkItems(
   q: string,
   now = Date.now(),
   search: (q: string) => Promise<{ hits: OttoSearchHit[]; sources?: OttoSourceHit[] }> = api.ottoSearch,
+  pages: (q: string) => Promise<{ pages: PageHit[] }> = pagesApi.search,
 ): Promise<PaletteItem[]> {
   const x = q.trim();
   if (!x) return [];
-  try {
-    const r = await search(x);
-    return [...talkItems(r.hits, now), ...sourceItems(r.sources ?? [], localDay(now))];
-  } catch {
-    return [];
-  }
+  const [r, p] = await Promise.all([search(x).catch(() => null), pages(x).catch(() => null)]);
+  return [...talkItems(r?.hits ?? [], now), ...pageItems(p?.pages ?? []), ...sourceItems(r?.sources ?? [], localDay(now))];
+}
+
+/** 찾은 주제 쪽 → 찾기 줄(O-72, 순수). 누르면 쪽 시트 */
+export function pageItems(pages: PageHit[]): PaletteItem[] {
+  const word: Record<string, () => string> = {
+    person: () => t("otto.pageKindPerson"),
+    project: () => t("otto.pageKindProject"),
+    topic: () => t("otto.pageKindTopic"),
+    place: () => t("otto.pageKindPlace"),
+    inbox: () => t("otto.pageKindInbox"),
+  };
+  return pages.map((p) => ({
+    id: `pg:${p.id}`,
+    kind: "page",
+    title: p.title,
+    sub: [word[p.kind]?.() ?? p.kind, p.summary.slice(0, 60)].filter(Boolean).join(" · "),
+    hint: t("otto.pageSources", { count: p.sourceCount }),
+    action: { type: "page", id: p.id },
+  }));
 }
 
 // ── 최근 줄의 caption ─────────────────────────────

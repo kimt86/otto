@@ -8,6 +8,7 @@
 //   - 비밀 보관함은 자료에 없다(collect.ts).
 import { localHm } from "@otto/shared/tz";
 import { isLimitError, limitResetAt } from "../agent/ask.ts";
+import type { QuietGate } from "./gate.ts";
 import type { ChunkRow, SourceRow, SourceStore } from "./store.ts";
 
 /** chunks.context_by 에 남기는 이름 */
@@ -65,6 +66,8 @@ export interface SubscriptionContextOptions {
   /** 한 차례에 묻는 최대 횟수(기본 6 — 10분마다면 시간당 36번) */
   callsPerRun?: number;
   log?: (m: string) => void;
+  /** 다른 구독 길 뒤 작업(주제 쪽 밤 일, O-72)과 함께 쓰는 문 — 있으면 시각·한도 쉼·차례를 이것이 정한다 */
+  gate?: QuietGate;
 }
 
 /** 구독 계정 길 맥락 줄 쓰기 */
@@ -87,7 +90,8 @@ export class SubscriptionContextWriter implements ContextWriter {
   async run(store: SourceStore, max: number): Promise<number> {
     const now = this.o.now ?? Date.now;
     const log = this.o.log ?? (() => {});
-    if (now() < this.pausedUntil || !this.inHours(now())) return 0;
+    const gate = this.o.gate;
+    if (gate ? !gate.open() : now() < this.pausedUntil || !this.inHours(now())) return 0;
     let calls = 0;
     let done = 0;
     const backlog = store.chunksNeedingContext(Math.max(max, GROUP) + this.failed.size * GROUP).filter((c) => !this.failed.has(c.sourceId));
@@ -97,11 +101,12 @@ export class SubscriptionContextWriter implements ContextWriter {
       const s = store.get(sourceId);
       if (!s) continue;
       for (let i = 0; i < chunks.length; i += GROUP) {
-        if (calls >= (this.o.callsPerRun ?? 6) || done >= max || this.o.busy?.()) return done;
+        if (calls >= (this.o.callsPerRun ?? 6) || done >= max || this.o.busy?.() || (gate && !gate.open())) return done;
         const group = chunks.slice(i, i + GROUP);
         calls++;
         try {
-          const lines = parseLines(await this.o.ask(CONTEXT_SYSTEM, contextPrompt(s, group)), group.length);
+          const ask = () => this.o.ask(CONTEXT_SYSTEM, contextPrompt(s, group));
+          const lines = parseLines(await (gate ? gate.call(ask) : ask()), group.length);
           if (!lines) {
             this.failed.add(sourceId);
             log(`[sources] 맥락 줄 답 모양이 틀림 — 자료 ${sourceId} 건너뜀`);

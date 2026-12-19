@@ -33,10 +33,10 @@ export function sourceTools(search: SourceSearch): OttoTool[] {
       kind: "read",
       name: "sources_search",
       description:
-        "사용자의 자료 전체(들은 대화·대화 정리·회의록·일기·메모·독서·공유한 글·영상 글·폰 알림·지난 OTTO 대화)에서 낱말+뜻으로 찾는다. 결과의 [n] 으로 인용한다. 비밀 보관함은 들어 있지 않다.",
+        "사용자의 자료 전체(들은 대화·대화 정리·회의록·일기·메모·독서·공유한 글·영상 글·폰 알림·지난 OTTO 대화·가계부 하루·운동·식사·여행·사용자 앱 줄)에서 낱말+뜻으로 찾는다. 결과의 [n] 으로 인용한다. 비밀 보관함은 들어 있지 않다.",
       input: {
         query: z.string().min(1).max(300).describe("찾을 말(질문 그대로도 된다)"),
-        kinds: z.array(z.enum(SOURCE_KINDS)).optional().describe("종류 거르기: heard(들은 대화) talk(대화 정리) meeting diary memo reading share video notification chat"),
+        kinds: z.array(z.enum(SOURCE_KINDS)).optional().describe("종류 거르기: heard(들은 대화) talk(대화 정리) meeting diary memo reading share video notification chat ledger(가계부 하루) workout(운동 한 번) meal travel record(사용자 앱 줄)"),
         from: z.string().regex(DAY).optional().describe("이 날부터(YYYY-MM-DD)"),
         to: z.string().regex(DAY).optional().describe("이 날까지(YYYY-MM-DD, 그날 포함)"),
         limit: z.number().int().min(1).max(15).optional().describe("몇 개(기본 6)"),

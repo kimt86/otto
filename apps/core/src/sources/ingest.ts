@@ -32,9 +32,15 @@ export interface IngestDeps {
 export class Ingestor {
   private readonly d: IngestDeps;
   private running: Promise<IngestReport> | null = null;
+  private readonly listeners: ((indexed: { id: number; kind: string }[]) => void)[] = [];
 
   constructor(d: IngestDeps) {
     this.d = d;
+  }
+
+  /** 한 차례에 새로 색인한 자료를 듣는다(주제 쪽 붙이기 — O-72). 벡터까지 만든 뒤 부른다 */
+  onIndexed(fn: (indexed: { id: number; kind: string }[]) => void): void {
+    this.listeners.push(fn);
   }
 
   /** 한 차례(이미 도는 중이면 그 결과를 기다린다) */
@@ -49,12 +55,15 @@ export class Ingestor {
     const collect = this.d.collect === false ? { added: {}, gone: 0, ms: 0 } : collectOnce(store, this.d.collect);
     let indexed = 0;
     let chunks = 0;
+    const fresh: { id: number; kind: string }[] = [];
     for (;;) {
       const batch = store.pending(200);
       if (!batch.length) break;
       for (const s of batch) {
-        chunks += store.index(s);
+        const n = store.index(s);
+        chunks += n;
         indexed++;
+        if (n) fresh.push({ id: s.id, kind: s.kind });
       }
     }
     // 맥락 줄(모델) — 벡터보다 먼저(맥락이 바뀌면 벡터를 다시 만들어야 하므로)
@@ -88,6 +97,13 @@ export class Ingestor {
       }
       embedMs = Date.now() - t0;
     }
+    if (fresh.length)
+      for (const fn of this.listeners)
+        try {
+          fn(fresh);
+        } catch (err) {
+          this.d.log?.(`[sources] 색인 알림 실패: ${err instanceof Error ? err.message : String(err)}`);
+        }
     const r: IngestReport = { collect, indexed, chunks, contexts, embedded, embedMs, embedError, contextError };
     if (indexed || embedded || contexts || collect.gone || embedError || contextError)
       this.d.log?.(

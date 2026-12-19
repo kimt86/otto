@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO, V50_UNDO, V51_UNDO } from "./db.ts";
+import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO, V50_UNDO, V51_UNDO, V52_UNDO } from "./db.ts";
 
 const FIXTURE = new URL("./fixtures/momo-schema-v26.sql", import.meta.url);
 
@@ -485,5 +485,32 @@ describe("v51 자료 표(O-71)", () => {
     expect(db.prepare("SELECT key FROM kv").all().map((r) => (r as { key: string }).key)).toEqual(["momo.thread"]);
     migrateTo(db, 51);
     expect(version(db)).toBe(51);
+  });
+});
+
+describe("v52 주제 쪽 표(O-72)", () => {
+  const tables = (db: DatabaseSync) => (db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index', 'trigger') AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+  it("pages·별칭·근거·잇기·이력·고침·제안·기록 묶음을 만들고, V52_UNDO 는 v51 표 그대로로", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    migrateTo(db, 51);
+    const before = tables(db);
+    migrateTo(db, 52);
+    expect(tables(db)).toEqual(expect.arrayContaining(["pages", "page_aliases", "page_sources", "page_links", "page_revisions", "corrections", "page_proposals", "page_records"]));
+    db.prepare("INSERT INTO pages (id, kind, title, seed_key, created_by, created_at, updated_at) VALUES (1, 'topic', '가짜 주제', 'facts:x', 'seed', 't', 't')").run();
+    expect(() => db.prepare("INSERT INTO pages (kind, title, seed_key, created_by, created_at, updated_at) VALUES ('topic', '둘', 'facts:x', 'seed', 't', 't')").run()).toThrow();
+    expect(() => db.prepare("INSERT INTO pages (kind, title, created_by, created_at, updated_at) VALUES ('thing', '틀린 종류', 'seed', 't', 't')").run()).toThrow();
+    db.prepare("INSERT INTO sources (id, kind, ref, title, captured_at, text, hash, created_at, updated_at) VALUES (1, 'diary', 'rec_diary:1', '가짜', '2030-01-01', '글', 'h', 't', 't')").run();
+    db.prepare("INSERT INTO chunks (id, source_id, ord, text) VALUES (7, 1, 0, '글')").run();
+    db.prepare("INSERT INTO page_sources (page_id, role, source_id, chunk_id, marker, created_at) VALUES (1, 'cite', 1, 7, 'c:7', 't')").run();
+    db.prepare("DELETE FROM chunks WHERE id = 7").run();
+    expect(db.prepare("SELECT chunk_id, source_id, marker FROM page_sources").get()).toEqual({ chunk_id: null, source_id: 1, marker: "c:7" });
+    db.prepare("INSERT INTO kv (key, value) VALUES ('pages.attach.cursor', '1'), ('momo.thread', 'main')").run();
+    db.exec(V52_UNDO);
+    expect(version(db)).toBe(51);
+    expect(tables(db)).toEqual(before);
+    expect(db.prepare("SELECT key FROM kv").all().map((r) => (r as { key: string }).key)).toEqual(["momo.thread"]);
+    migrateTo(db, 52);
+    expect(version(db)).toBe(52);
   });
 });

@@ -9,13 +9,15 @@
 //   - diary·memo·reading: 기록 표. 사용자가 지운 줄은 gone.
 //   - video: 영상 글 폴더(~/video-blog/<채널>/*.md). 파일이 없어지면 gone.
 //   - notification: iPhone 알림(30일 보존 전에). 인증번호·OTP 알림은 넣지 않는다(쓸모없고 민감).
-//   - chat: OTTO 대화의 말(지우지 않은 대화, 끝난 말만). 대화를 지우면 gone.
+//   - chat: OTTO 대화의 말(지우지 않은 대화, 끝난 말만 — 주제 쪽 알림 줄 meta.pageNote 는 뺌). 대화를 지우면 gone.
+//   - ledger·workout·meal·travel·record: 기록 앱(O-72, collect-records.ts).
 //   - share 는 공유가 올 때 share 서비스가 직접 넣는다(sources/share-body.ts).
 //   비밀 보관함(vault_items)은 읽지 않는다.
 import fs from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { splitFront } from "../videos/library.ts";
+import { collectRecords } from "./collect-records.ts";
 import type { SourceInput, SourceKind, SourceStore } from "./store.ts";
 
 type Row = Record<string, unknown>;
@@ -199,6 +201,9 @@ export function collectOnce(store: SourceStore, o: CollectOptions = {}): Collect
     goneWhere(`${rec.table}:`, (ref) => !has.get(idOf(ref)));
   }
 
+  // 기록 앱(O-72): 가계부 하루·운동 한 번 묶음 글, 식사·여행·사용자 앱 줄(collect-records.ts)
+  collectRecords(db, store, { put, gone: (ref) => goneWhere(ref, (x) => x === ref), cursor, goneWhere });
+
   // iPhone 알림
   if (hasTable(db, "phone_notifications"))
     cursor("notification", (since) => {
@@ -216,7 +221,7 @@ export function collectOnce(store: SourceStore, o: CollectOptions = {}): Collect
   // OTTO 대화 말
   cursor("chat", (since) => {
     const rows = db
-      .prepare("SELECT m.* FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.archived = 0 AND m.status = 'complete' AND m.created_at > ? ORDER BY m.created_at")
+      .prepare("SELECT m.* FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.archived = 0 AND m.status = 'complete' AND m.created_at > ? AND NOT (json_valid(m.meta) AND json_extract(m.meta, '$.pageNote') IS NOT NULL) ORDER BY m.created_at")
       .all(since) as Row[];
     let last: string | null = null;
     for (const r of rows) {

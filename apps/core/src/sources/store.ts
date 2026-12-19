@@ -5,7 +5,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { approxTokens, chunkText, indexTerms, sha } from "./text.ts";
 
-export const SOURCE_KINDS = ["heard", "talk", "meeting", "diary", "memo", "reading", "share", "video", "notification", "chat"] as const;
+export const SOURCE_KINDS = ["heard", "talk", "meeting", "diary", "memo", "reading", "share", "video", "notification", "chat", "ledger", "workout", "meal", "travel", "record"] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
 export interface SourceInput {
@@ -72,7 +72,15 @@ export const KIND_LABEL: Record<SourceKind, string> = {
   video: "영상 글",
   notification: "폰 알림",
   chat: "OTTO 대화",
+  ledger: "가계부",
+  workout: "운동",
+  meal: "식사",
+  travel: "여행",
+  record: "기록",
 };
+
+/** 기록 앱에서 온 자료 종류(O-72) — 모델이 붙일 곳을 고르지 않는다(쪽의 「기록」 칸이 코드로 센다) */
+export const RECORD_KINDS: readonly SourceKind[] = ["ledger", "workout", "meal", "travel", "record"];
 
 /** 규칙으로 만든 맥락 한 줄: 「일기 · 2026-11-12 · 새벽 러닝」 */
 export function ruleContext(s: Pick<SourceRow, "kind" | "title" | "capturedAt">): string {

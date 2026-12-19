@@ -3,6 +3,8 @@
 //   OTTO 말: 왼쪽 lead 명조, 첫 줄 앞 여백에 OTTO 점(인주). 그 아래 쓴 도구(caption)·만든 것·영수증 줄.
 //   생각 중: OTTO 점 thinking(점 옆 1px 줄이 그려졌다 지워짐) + 한 줄 글. 점 세 개 금지.
 //   흘러오는 답: 문장 단위로 페이드 인.
+import { PageChips } from "../pages/page-sheet.tsx";
+import { pageNoteOf } from "../pages/pages-api.ts";
 import { useContext, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import type { Message } from "../api.ts";
@@ -181,6 +183,7 @@ export function OttoLine({
   const text = fail?.hideBody ? "" : m.content;
   const tools = toolsLine(m);
   const made = artifactsOf(m);
+  const note = pageNoteOf(m.meta);
   const eyebrow = m.meta?.briefing ? t("otto.briefingAt", { time: hhmm(m.createdAt) }) : m.meta?.report ? t("otto.reportAt", { time: hhmm(m.createdAt) }) : undefined;
   return (
     <>
@@ -228,6 +231,7 @@ export function OttoLine({
         </div>
       )}
       <Receipts items={receipts} {...(acts ? { acts } : {})} />
+      {note && <PageChips pages={note.pages} proposals={note.proposals} />}
     </>
   );
 }

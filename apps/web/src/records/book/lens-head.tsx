@@ -1,6 +1,7 @@
 // 대표 자리 — docs/design.md §5.3 「렌즈」. 렌즈가 Head 를 주면 그것을, 아니면 이 기본 대표 자리:
 // 눈썹 글 「돈 · 12월」 + 큰 숫자(돈 = 이번 달 지출, 그 밖 = 이번 달 줄 수) + caption 비교 한 줄 + 최근 14일 막대(Spark, 오늘만 인주).
 // 줄이 없는 렌즈·숨긴 렌즈는 큰 숫자 「0 줄」과 빈 막대를 그리지 않는다 — 한 문장 + 예시 줄(누르면 OTTO 줄에 채움)의 빈 상태(LensEmpty).
+import { RecordPageChips } from "../../pages/page-sheet.tsx";
 import { EmptyLine, Numeral, Spark } from "../../design/index.ts";
 import { fillLine } from "../../shell/line-events.ts";
 import { josa } from "../delete-queue.ts";
@@ -55,6 +56,7 @@ export function FallbackHead({ lens, entries, today }: { lens: LensDef; range: D
           <span>{t("records.today")}</span>
         </span>
       </div>
+      <RecordPageChips app={lens.id} />
     </div>
   );
 }

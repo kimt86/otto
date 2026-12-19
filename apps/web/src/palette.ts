@@ -22,10 +22,12 @@ import type { TabId } from "./nav.ts";
 /** 찾기 창의 자리 표지(옛 아이콘 줄에서 옮김 — 찾기 창 모양을 새로 짜는 단위가 정리한다) */
 const TAB_ICON: Record<TabId, IconName> = { today: "home", plan: "calendar", records: "grid", errands: "aside", workshop: "briefcase", heard: "glasses" };
 
-export type PaletteKind = "session" | "conv" | "source" | "project" | "errand" | "record" | "screen" | "action";
+export type PaletteKind = "session" | "conv" | "page" | "source" | "project" | "errand" | "record" | "screen" | "action";
 /** 결과 묶음 순서와 이름 */
 export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
   { kind: "conv", get label() { return tr("shell.kindTalk"); } },
+  // 주제(O-72): 사람·프로젝트·주제·곳 쪽. 누르면 쪽 시트(pages/page-sheet.tsx)
+  { kind: "page", get label() { return tr("shell.kindPage"); } },
   // 자료(O-71): 들은 대화·일기·영상 글·알림·공유 … 를 낱말+뜻으로 찾은 것(otto/find.tsx sourceItems)
   { kind: "source", get label() { return tr("shell.kindSource"); } },
   { kind: "project", get label() { return tr("shell.kindProject"); } },
@@ -37,7 +39,7 @@ export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
 ];
 
 /** 주소 대신 하는 일: 새 코드 세션 열기 · 찾은 말로 대화를 열기(O-69 — 그 말까지 거슬러 올라가 보인다) */
-export type PaletteAction = { type: "newSession" } | { type: "newProject" } | { type: "keys" } | { type: "message"; id: string; threadId: string };
+export type PaletteAction = { type: "newSession" } | { type: "newProject" } | { type: "keys" } | { type: "message"; id: string; threadId: string } | { type: "page"; id: number };
 
 export interface PaletteItem {
   /** s:<호스트>/<세션> · c:<대화 id> · v:<주소> · a:<하기> */

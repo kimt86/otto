@@ -18,6 +18,7 @@ import { agentDirs, childEnv } from "../agent/runtime.ts";
 import { hasBrain } from "../brain/router.ts";
 import { SubscriptionContextWriter, type ContextWriter } from "../sources/context.ts";
 import { EmbedSidecar, type Embedder } from "../sources/embed.ts";
+import { QuietGate } from "../sources/gate.ts";
 import { Ingestor } from "../sources/ingest.ts";
 import { SourceSearch } from "../sources/search.ts";
 import { ShareBodySink } from "../sources/share-body.ts";
@@ -37,6 +38,8 @@ export interface SourcesService {
   ingest: Ingestor;
   /** 벡터를 만들 수 있나(임베딩 서버 환경·모델이 있음) */
   embedder: Embedder | null;
+  /** 구독 길 뒤 작업의 문(조용한 시각·대화 답하는 중 멈춤·한도 쉼·한 번에 하나) — 주제 쪽(O-72)도 같이 쓴다 */
+  gate: QuietGate;
 }
 
 declare module "../core.ts" {
@@ -64,10 +67,18 @@ export function createSourcesModule(env: NodeJS.ProcessEnv = process.env): OttoM
       const embedder: Embedder | null = sidecar;
       // 맥락 줄: 구독 계정 길(askOnce — 두뇌 light 역할을 다른 제공자로 골랐으면 그쪽). 시험·끔·두뇌 없음이면 규칙 줄만
       const { cfg } = ctx;
+      const hours = /^(\d{1,2})-(\d{1,2})$/.exec(env.OTTO_SOURCES_CONTEXT_HOURS ?? "");
+      const gate = new QuietGate({
+        busy: () => {
+          const core = ctx.services.get("agent")?.core();
+          return core ? core.runtime.isBusy(core.line.threadId) : false;
+        },
+        ...(hours ? { hours: [Number(hours[1]), Number(hours[2])] as [number, number] } : {}),
+        log: (m) => ctx.log(m),
+      });
       let context: ContextWriter | null = null;
       if (env.OTTO_SOURCES_CONTEXT !== "off" && !cfg.testMode && hasBrain(cfg, "light")) {
         const dirs = agentDirs(cfg);
-        const hours = /^(\d{1,2})-(\d{1,2})$/.exec(env.OTTO_SOURCES_CONTEXT_HOURS ?? "");
         context = new SubscriptionContextWriter({
           ask: (system, prompt) => askOnce({ model: modelFor(cfg, "light"), cwd: dirs.workDir, env: childEnv(cfg, dirs.configDir), timeoutMs: 120_000, effort: "low" }, system, prompt),
           busy: () => {
@@ -75,6 +86,7 @@ export function createSourcesModule(env: NodeJS.ProcessEnv = process.env): OttoM
             return core ? core.runtime.isBusy(core.line.threadId) : false;
           },
           ...(hours ? { hours: [Number(hours[1]), Number(hours[2])] as [number, number] } : {}),
+          gate,
           log: (m) => ctx.log(m),
         });
       }
@@ -86,7 +98,7 @@ export function createSourcesModule(env: NodeJS.ProcessEnv = process.env): OttoM
         collect: { videoDir: env.OTTO_VIDEO_BLOG_DIR ?? path.join(os.homedir(), "video-blog") },
         log: (m) => ctx.log(m),
       });
-      ctx.services.provide("sources", { store, search, ingest, embedder });
+      ctx.services.provide("sources", { store, search, ingest, embedder, gate });
       ctx.services.get("agent")?.tools.registerTools(SOURCES_GROUP, sourceTools(search), { guide: SOURCES_GUIDE });
       // 폰 공유: 받은 본문(가져온 글)을 자료로 — 넣고 바로 한 차례 돌린다(뒤 작업이 꺼져 있으면 넣기만)
       const share = ctx.services.get("share");

@@ -100,4 +100,9 @@ export default {
   aBacklogTodo: "Batch the overdue to-dos",
   aFreeTime: "You're free **13:30–15:00** and **after 17:00** today.\n\nThe hour and a half after lunch suits focused work, and the evening suits a workout.",
   aWeekGoals: "Sure. Let's carve this week's share out of this month's goals.\n\nI'd suggest **running 3 times** for fitness, **eating out 5 times or fewer** for money, and **finishing the Records screen** for work. Pick each one and I'll put it on this week's ladder.",
+  pageAttached: "Got it — filed under {titles}. I'll work it into the page tonight.",
+  pageInbox: "Got it — no page fits yet, so it's in the inbox.",
+  pagePropose: "Make a new page \"{title}\"?",
+  pageNight: "Overnight I updated {count} topic page(s): {titles}.",
+  pageNightAsk: "To decide: {titles} — accept or dismiss under Find › Topics.",
 } satisfies Shape<typeof ko>;
