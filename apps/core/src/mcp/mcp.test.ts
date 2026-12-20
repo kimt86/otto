@@ -150,7 +150,7 @@ describe("McpTokenStore", () => {
     const a = s.create("테오", "me");
     expect(a.token).toMatch(/^otto_mcp_[A-Za-z0-9_-]{43}$/);
     expect(repo.getKv(MCP_TOKENS_KEY)).not.toContain(a.token);
-    expect(s.verify(a.token)).toEqual({ id: a.id, name: "테오" });
+    expect(s.verify(a.token)).toEqual({ id: a.id, name: "테오", scope: "read", kind: "token" });
     expect(s.verify(a.token + "x")).toBeNull();
     expect(s.verify("")).toBeNull();
     expect(s.list()[0]!.lastUsedAt).toBe(new Date(1_000_000).toISOString());

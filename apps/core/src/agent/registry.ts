@@ -23,7 +23,21 @@ export interface ToolCtx {
    * 되돌릴 수 있는 행동은 바로 실행, 되돌릴 수 없는 것만 확인 카드. 턴마다 바뀌므로 함수로 받는다.
    */
   wake?: () => WakeContext | null;
+  /**
+   * 지금 턴이 바깥 에이전트(MCP otto_say — O-75)가 보낸 말인가. 있으면 EXTERNAL_SEALED 묶음(비밀 보관함)은 부르지 못한다 —
+   * 답이 그 에이전트에게 그대로 넘어가므로. 쓰기는 평소처럼 승인 카드(「오토야」 길 아님).
+   */
+  external?: () => ExternalContext | null;
 }
+
+/** 바깥 에이전트 턴의 맥락(O-75) */
+export interface ExternalContext {
+  /** 토큰·OAuth 앱 이름 */
+  client: string;
+}
+
+/** 바깥 에이전트 턴에서 닫는 도구 묶음 */
+export const EXTERNAL_SEALED: ReadonlySet<string> = new Set(["vault"]);
 
 /** 「오토야」 말 명령 턴의 맥락 */
 export interface WakeContext {
@@ -160,6 +174,7 @@ export class ToolRegistry {
   async invoke(group: string, name: string, args: unknown, ctx: ToolCtx, deps: InvokeDeps = {}): Promise<ToolResult> {
     const t = this.groups.get(group)?.find((x) => x.name === name);
     if (!t) return fail(`등록되지 않은 도구: ${group}.${name}`);
+    if (EXTERNAL_SEALED.has(group) && ctx.external?.()) return fail("이 말은 바깥 에이전트 앱을 거쳐 왔어요 — 비밀 보관함은 OTTO 앱에서 사용자가 직접 물을 때만 열어요.");
     try {
       if (t.kind !== "write") return await t.run(args as never, ctx);
       const wake = ctx.wake?.() ?? null;

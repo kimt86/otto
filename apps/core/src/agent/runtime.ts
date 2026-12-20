@@ -23,7 +23,7 @@ import { recalledBlock, type FactMemory } from "../memory/facts.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import { buildRecoverSeed, buildSideSeed, ccSentOf, ccSentText, recentTail, type OttoLine } from "../otto/line.ts";
 import { modelFor } from "./models.ts";
-import { ToolRegistry, type WakeContext, type WakeWriter } from "./registry.ts";
+import { ToolRegistry, type ExternalContext, type WakeContext, type WakeWriter } from "./registry.ts";
 import { ThreadSession, Turn, turnFailure, type QueryFn, type UserBlock } from "./session.ts";
 import { buildSystemPrompt, coachBlock, contextHeader, isCoachSeat, stripHeaders, type CoachSeat, type ViewContext } from "./system-prompt.ts";
 import { decideTool, WEB_TOOLS } from "./tool-gate.ts";
@@ -72,6 +72,8 @@ export interface SendOptions {
   wake?: WakeContext;
   /** 보고 푸시를 누르면 오늘 화면 대신 이 대화를 연다(O-60 공유 — 공유마다 따로 연 대화) */
   openThread?: boolean;
+  /** 바깥 에이전트(MCP otto_say — O-75)가 보낸 말: 이 턴 동안 비밀 보관함 도구를 닫는다(registry EXTERNAL_SEALED) */
+  external?: ExternalContext;
 }
 
 /** 하위 프로세스(Claude Code) 환경. `env` 옵션은 process.env 를 통째로 대체하므로 필요한 것만 명시한다. */
@@ -133,6 +135,8 @@ export class AgentRuntime {
   private readonly recalled = new Map<string, Fact[]>();
   /** 「오토야」 턴 중인 대화 → 그 말(U29). 턴이 끝나면 지운다 */
   private readonly wakeTurns = new Map<string, WakeContext>();
+  /** 바깥 에이전트 턴 중인 대화 → 그 앱(O-75). 턴이 끝나면 지운다 */
+  private readonly externalTurns = new Map<string, ExternalContext>();
   /** resume 실패로 새 세션을 열 대화 → 씨앗(DB 최근 원문). 다음에 열 때 한 번 쓴다(C2-1) */
   private readonly recoverSeeds = new Map<string, string>();
 
@@ -155,6 +159,11 @@ export class AgentRuntime {
   /** 그 대화가 지금 「오토야」 턴 중이면 그 말(U29 — 쓰기 도구가 ToolCtx.wake 로 본다). 아니면 null */
   wakeOf(threadId: string): WakeContext | null {
     return this.wakeTurns.get(threadId) ?? null;
+  }
+
+  /** 그 대화가 지금 바깥 에이전트 턴 중이면 그 앱(O-75). 아니면 null */
+  externalOf(threadId: string): ExternalContext | null {
+    return this.externalTurns.get(threadId) ?? null;
   }
 
   isBusy(threadId: string): boolean {
@@ -192,6 +201,8 @@ export class AgentRuntime {
     // 「오토야」 턴 표시(U29): 이 턴 동안만 쓰기 도구가 말 명령 서비스로 간다
     if (opts.wake) this.wakeTurns.set(thread.id, opts.wake);
     else this.wakeTurns.delete(thread.id);
+    if (opts.external) this.externalTurns.set(thread.id, opts.external);
+    else this.externalTurns.delete(thread.id);
     const prompt = `${contextHeader(new Date(), updates, opts.view ?? null)}\n\n${coach}${direct.text ? `${direct.text}\n\n` : ""}${text}`;
     const turn = this.withResumeFallback(thread.id, session.send(prompt, opts.blocks ?? []), text, (s) => {
       session = s;
@@ -202,6 +213,7 @@ export class AgentRuntime {
     turn.subscribe((e) => {
       if (e.type !== "done" && e.type !== "error") return;
       if (opts.wake && this.wakeTurns.get(thread.id) === opts.wake) this.wakeTurns.delete(thread.id);
+      if (opts.external && this.externalTurns.get(thread.id) === opts.external) this.externalTurns.delete(thread.id);
       const seat = isCoachSeat(opts.kind) ? opts.kind : null;
       const report = opts.kind === "report" || seat !== null;
       const onLine = !!this.deps.line && thread.id === this.deps.line.threadId;
@@ -411,7 +423,7 @@ export class AgentRuntime {
       skills: [],
       tools: [...WEB_TOOLS],
       strictMcpConfig: true,
-      mcpServers: this.tools.servers({ threadId: thread.id, wake: () => this.wakeOf(thread.id) }, { approvals, wakeWrite: this.deps.wakeWrite }),
+      mcpServers: this.tools.servers({ threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id) }, { approvals, wakeWrite: this.deps.wakeWrite }),
       permissionMode: "default",
       canUseTool: async (toolName) => decideTool(toolName, this.tools),
       includePartialMessages: true,
@@ -436,7 +448,7 @@ export class AgentRuntime {
       this.deps.chatBrain?.queryFor({
         threadId: thread.id,
         tools: this.tools,
-        toolCtx: { threadId: thread.id, wake: () => this.wakeOf(thread.id) },
+        toolCtx: { threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id) },
         invokeDeps: { approvals: this.deps.approvals, wakeWrite: this.deps.wakeWrite },
       }) ?? null;
     if (brainQuery && fresh.sdkSessionStarted && thread.id !== this.deps.line?.threadId) {

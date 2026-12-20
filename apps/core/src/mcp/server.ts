@@ -6,6 +6,10 @@
 //     기기 화면 띄우기·설정 바꾸기는 열지 않는다.
 //   - OTTO 더함(U45): 읽기 도구 todo_list·records_read 는 deps.extra 로 받는다(모듈이 할 일·기록 저장소를 감싸 넘김). 쓰기 도구는 두지 않는다 — 바깥에서 쓰는 길은 열지 않음(open-items).
 //   - 감사 로그 mcp.call: 도구 이름·토큰 이름·결과 개수만(대화 글 없음). live_wait 는 25초마다 불리니 토큰마다 모아 AUDIT_FLUSH_MS 에 한 줄.
+//   - O-75(2026-12-20 사용자 「보고 + OTTO에게 말하기 + 프로젝트 지시」 · 「OAuth 더하기 + 로컬 CLI」): 위 「쓰기 도구는 두지 않는다」를 바꾼다.
+//     토큰·OAuth 허가마다 범위 read|write. write 도구(McpExtraTool.scope "write")는 read 범위에는 목록에도 안 보이고, 부르면 HTTP 403
+//     insufficient_scope(MCP 인가 규격 — 앱이 다시 허락받기를 할 수 있게). OAuth 접근 토큰(mcp/oauth.ts)도 같은 입구에서 받는다.
+//     401 은 WWW-Authenticate 에 resource_metadata·scope 를 실어 바깥 앱이 OAuth 를 찾게 한다.
 import { DEFAULT_TIME_ZONE, localDay, ownerTimeZone } from "@otto/shared/tz";
 import type { Context, Hono } from "hono";
 import type { ListenConversation, ListenSegment } from "../db/repo.ts";
@@ -14,7 +18,8 @@ import type { LiveNotes } from "../g2/live-notes.ts";
 import type { LiveSnapshot } from "../g2/service.ts";
 import { t } from "../i18n.ts";
 import { McpLiveBuffer, type McpItem } from "./live-buffer.ts";
-import type { McpTokenStore } from "./tokens.ts";
+import type { McpOAuth } from "./oauth.ts";
+import type { McpCaller, McpTokenStore } from "./tokens.ts";
 import { maskNumbers } from "../mask.ts";
 
 /** 도구 설명의 날짜 말 — 주인 시간대가 서울이면 옛 글 그대로(비서가 보는 글이 바뀌지 않게), 아니면 그 시간대 이름 */
@@ -46,10 +51,18 @@ export interface McpG2 {
   conversation(id: number): { conversation: ListenConversation; segments: ListenSegment[] } | null;
 }
 
-/** OTTO 더한 읽기 도구(U45) — 정의 + 실행 */
+/** 도구를 부른 쪽과 끊김 신호(O-75 — 쓰기 도구가 감사 로그·알림에 누가 했나를 적는다) */
+export interface McpCallCtx {
+  caller: McpCaller;
+  signal?: AbortSignal;
+}
+
+/** OTTO 더한 도구(U45 읽기 · O-75 쓰기) — 정의 + 실행. scope "write" 면 write 범위 토큰만 보고 부른다 */
 export interface McpExtraTool {
   def: { name: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, unknown> };
-  run(args: Record<string, unknown>): { data: Json; count: number } | Promise<{ data: Json; count: number }>;
+  scope?: "write";
+  /** ctx: 서버가 늘 넘긴다(옛 읽기 도구·시험은 빼고 부른다) */
+  run(args: Record<string, unknown>, ctx?: McpCallCtx): { data: Json; count: number } | Promise<{ data: Json; count: number }>;
 }
 
 export interface McpDeps {
@@ -57,6 +70,8 @@ export interface McpDeps {
   extra?: McpExtraTool[];
   g2: McpG2;
   tokens: McpTokenStore;
+  /** OAuth 접근 토큰 확인(O-75). 없으면 설정 화면 토큰만 */
+  oauth?: McpOAuth;
   audit: (actor: string, action: string, target: string, detail: unknown) => void;
   now?: () => number;
   log?: (m: string) => void;
@@ -168,7 +183,9 @@ export const TOOLS = [
 ] as const;
 
 const INSTRUCTIONS =
-  "OTTO live listening (read-only). Typical loop during a meeting: live_status → live_transcript (gives a cursor) → repeat live_wait(cursor) and keep the returned cursor. Check live_notes now and then for the running meeting notes. Past conversations: conversations_list / conversation_get. Also read-only: todo_list (the user's to-dos) and records_read (ledger, diary, meals … records). Times are ISO 8601 (UTC); dates for listing are Korean dates.";
+  "OTTO is the user's personal assistant app. Reports: otto_today (today's schedule, plan, to-dos, briefing, projects), otto_schedule (calendar for a date range), otto_projects (projects and their Claude Code sessions), otto_session (one session's recent transcript), otto_pending (cards waiting for the user — you can list them, only the user can answer them in the OTTO app). " +
+  "With a write-scope token: otto_say (talk to OTTO itself — it keeps its own confirmation rules; continue with otto_reply_wait if it takes long), project_dispatch / session_send (instruct the user's Claude Code project sessions), todo_add / todo_done. Every write is shown to the user in OTTO. " +
+  "Live listening: live_status → live_transcript (gives a cursor) → repeat live_wait(cursor). live_notes for running meeting notes; conversations_list / conversation_get for past ones. Also todo_list, records_read, sources_search, pages_*. Times are ISO 8601 (UTC); dates are the owner's local dates.";
 
 /** IP 별 인증 실패 세기 */
 export class FailLimiter {
@@ -208,6 +225,7 @@ export class McpServer {
   private readonly extra: McpExtraTool[];
   private readonly g2: McpG2;
   private readonly tokens: McpTokenStore;
+  private readonly oauth: McpOAuth | null;
   private readonly audit: McpDeps["audit"];
   private readonly now: () => number;
   private readonly log: (m: string) => void;
@@ -220,6 +238,7 @@ export class McpServer {
     this.extra = d.extra ?? [];
     this.g2 = d.g2;
     this.tokens = d.tokens;
+    this.oauth = d.oauth ?? null;
     this.audit = d.audit;
     this.now = d.now ?? Date.now;
     this.log = d.log ?? (() => {});
@@ -247,13 +266,13 @@ export class McpServer {
     const blocked = this.limiter.blockedFor(ip);
     if (blocked) return c.body(null, 429, { "Retry-After": String(Math.ceil(blocked / 1000)) });
     const token = /^Bearer\s+(\S+)\s*$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
-    const who = this.tokens.verify(token);
+    const who = this.tokens.verify(token) ?? this.oauth?.verify(token) ?? null;
     if (!who) {
       if (this.limiter.fail(ip)) {
         this.log(`MCP 인증 실패가 잦아 ${Math.round(BLOCK_MS / 60_000)}분 막음 ${ip}`);
         this.audit("mcp", "mcp.blocked", ip, { minutes: Math.round(BLOCK_MS / 60_000) });
       }
-      return c.body(null, 401, { "WWW-Authenticate": 'Bearer realm="otto"' });
+      return c.body(null, 401, { "WWW-Authenticate": this.challenge() });
     }
     const raw = await c.req.text().catch(() => "");
     if (raw.length > BODY_MAX) return send(c, rpcErr(null, -32600, t("coreAgent.mcpTooLarge")), 413);
@@ -266,15 +285,34 @@ export class McpServer {
     const signal = c.req.raw.signal;
     if (Array.isArray(body)) {
       if (!body.length) return send(c, rpcErr(null, -32600, "Invalid Request"), 400);
-      const out = (await Promise.all(body.map((m) => this.one(m, who.name, signal)))).filter((r): r is Json => r !== null);
+      const out = (await Promise.all(body.map((m) => this.one(m, who, signal)))).filter((r): r is Json => r !== null);
       return out.length ? send(c, out) : c.body(null, 202);
     }
-    const r = await this.one(body, who.name, signal);
+    // 읽기 범위로 쓰기 도구를 부르면 HTTP 403 insufficient_scope(앱이 write 를 다시 허락받게 — MCP 인가 규격 Scope Challenge)
+    const asked = body as RpcReq | null;
+    if (who.scope !== "write" && asked && asked.method === "tools/call" && this.isWrite((asked.params as { name?: unknown } | undefined)?.name)) {
+      this.audited(String((asked.params as { name?: unknown }).name), who, 0, true);
+      return c.body(JSON.stringify(rpcErr(typeof asked.id === "string" || typeof asked.id === "number" ? asked.id : null, -32001, "This tool needs the write scope")), 403, {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": this.challenge("insufficient_scope"),
+      });
+    }
+    const r = await this.one(body, who, signal);
     return r === null ? c.body(null, 202) : send(c, r);
   }
 
+  /** 401·403 머리: OAuth 가 붙었으면 찾기 문서 주소와 범위를 싣는다 */
+  private challenge(error?: "insufficient_scope"): string {
+    if (!this.oauth) return 'Bearer realm="otto"';
+    return `Bearer realm="otto"${error ? `, error="${error}"` : ""}, resource_metadata="${this.oauth.resourceMetadataUrl}", scope="read write"`;
+  }
+
+  private isWrite(name: unknown): boolean {
+    return typeof name === "string" && this.extra.some((x) => x.def.name === name && x.scope === "write");
+  }
+
   /** 메시지 하나 → 응답(알림·응답이면 null) */
-  private async one(m: unknown, who: string, signal: AbortSignal): Promise<Json | null> {
+  private async one(m: unknown, who: McpCaller, signal: AbortSignal): Promise<Json | null> {
     if (!m || typeof m !== "object" || Array.isArray(m)) return rpcErr(null, -32600, "Invalid Request");
     const req = m as RpcReq;
     const id = typeof req.id === "string" || typeof req.id === "number" ? req.id : req.id === null ? null : undefined;
@@ -291,7 +329,7 @@ export class McpServer {
     }
   }
 
-  private async method(method: string, params: unknown, who: string, signal: AbortSignal): Promise<Json> {
+  private async method(method: string, params: unknown, who: McpCaller, signal: AbortSignal): Promise<Json> {
     const p = (params && typeof params === "object" && !Array.isArray(params) ? params : {}) as Record<string, unknown>;
     switch (method) {
       case "initialize": {
@@ -299,22 +337,26 @@ export class McpServer {
         return {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0]!,
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "otto-live", title: "OTTO live listening", version: this.version },
+          serverInfo: { name: "otto-live", title: "OTTO", version: this.version },
           instructions: INSTRUCTIONS,
         };
       }
       case "ping":
         return {};
       case "tools/list":
-        return { tools: JSON.parse(JSON.stringify([...TOOLS, ...this.extra.map((x) => x.def)])) as Json };
+        return { tools: JSON.parse(JSON.stringify([...TOOLS, ...this.extra.filter((x) => x.scope !== "write" || who.scope === "write").map((x) => x.def)])) as Json };
       case "tools/call": {
         const name = typeof p.name === "string" ? p.name : "";
         const args = (p.arguments && typeof p.arguments === "object" && !Array.isArray(p.arguments) ? p.arguments : {}) as Record<string, unknown>;
         if (!TOOLS.some((t) => t.name === name) && !this.extra.some((x) => x.def.name === name)) throw new RpcError(-32602, `Unknown tool: ${name}`);
+        if (this.isWrite(name) && who.scope !== "write") {
+          this.audited(name, who, 0, true);
+          return { content: [{ type: "text", text: "This tool needs a token with the write scope (allow writing for this connection in OTTO)." }], isError: true };
+        }
         // 실시간 도구를 부를 때만 live-feed 구독을 걸고 늘린다(지난 대화만 보면 구독하지 않음)
         if (name.startsWith("live_")) this.buffer.touch();
         try {
-          const { data, count } = await this.call(name, args, signal);
+          const { data, count } = await this.call(name, args, signal, who);
           this.audited(name, who, count);
           return { content: [{ type: "text", text: JSON.stringify(data) }], isError: false };
         } catch (e) {
@@ -328,9 +370,10 @@ export class McpServer {
     }
   }
 
-  private audited(tool: string, who: string, count: number, error = false): void {
+  private audited(tool: string, caller: McpCaller, count: number, error = false): void {
+    const who = caller.name;
     if (tool !== "live_wait" || error) {
-      this.audit("mcp", "mcp.call", tool, { tool, token: who, count, ...(error ? { error: true } : {}) });
+      this.audit("mcp", "mcp.call", tool, { tool, token: who, ...(caller.kind === "oauth" ? { via: "oauth" } : {}), count, ...(error ? { error: true } : {}) });
       return;
     }
     const now = this.now();
@@ -351,7 +394,7 @@ export class McpServer {
   }
 
   /** 도구 하나 → 돌려줄 자료와 결과 개수(감사 로그용) */
-  async call(name: string, a: Record<string, unknown>, signal?: AbortSignal): Promise<{ data: Json; count: number }> {
+  async call(name: string, a: Record<string, unknown>, signal?: AbortSignal, caller: McpCaller = { id: "local", name: "local", scope: "read", kind: "token" }): Promise<{ data: Json; count: number }> {
     switch (name) {
       case "live_status":
         return this.status();
@@ -368,7 +411,8 @@ export class McpServer {
       default: {
         const x = this.extra.find((e) => e.def.name === name);
         if (!x) throw new ToolError(`Unknown tool: ${name}`);
-        return x.run(a);
+        if (x.scope === "write" && caller.scope !== "write") throw new ToolError("This tool needs the write scope");
+        return x.run(a, { caller, ...(signal ? { signal } : {}) });
       }
     }
   }

@@ -33,6 +33,10 @@ const rpc = (c: Core, token: string | null, body: unknown) =>
   });
 
 const MOMO_TOOLS = ["live_status", "live_transcript", "live_wait", "live_notes", "conversations_list", "conversation_get"];
+/** O-75 보고 도구(읽기) */
+const REPORT_TOOLS = ["otto_today", "otto_schedule", "otto_projects", "otto_session", "otto_pending"];
+/** O-75 쓰기 도구(write 범위만) */
+const WRITE_TOOLS = ["otto_say", "otto_reply_wait", "session_send", "project_dispatch", "todo_add", "todo_done"];
 
 describe("MCP 모듈", () => {
   it("토큰 없는 POST 는 401, GET·DELETE 는 405", async () => {
@@ -57,19 +61,27 @@ describe("MCP 모듈", () => {
     expect(j.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "otto-live" } });
   });
 
-  it("tools/list 는 모모 도구 + todo_list·records_read·sources_search·pages_search·page_read·records_stats 만, 쓰기 도구는 없다", async () => {
+  it("읽기 토큰의 tools/list 는 읽기 도구만(모모 도구 + OTTO 읽기 + 보고 도구), 쓰기 도구를 부르면 HTTP 403 insufficient_scope", async () => {
     const c = await make();
     const token = c.ctx.services.get("mcp.tokens")!.create("가짜 도구", "me").token;
     const j = (await (await rpc(c, token, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json()) as {
       result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] };
     };
     const names = j.result.tools.map((t) => t.name);
-    expect(names).toEqual([...MOMO_TOOLS, "todo_list", "records_read", "sources_search", "pages_search", "page_read", "records_stats"]);
+    expect(names).toEqual([...MOMO_TOOLS, "todo_list", "records_read", "sources_search", "pages_search", "page_read", "records_stats", ...REPORT_TOOLS]);
     expect(j.result.tools.every((t) => t.annotations.readOnlyHint === true)).toBe(true);
-    expect(names.filter((n) => /add|done|link|create|write|update|delete|line/.test(n.replace("live_", "")))).toEqual([]);
-    // 쓰기 도구 이름을 불러도 모르는 도구
-    const w = (await (await rpc(c, token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "todo_add", arguments: { title: "x" } } })).json()) as { error: { code: number } };
-    expect(w.error.code).toBe(-32602);
+    expect(names.filter((n) => /add|done|link|create|write|update|delete|line|say|send|dispatch/.test(n.replace("live_", "")))).toEqual([]);
+    // 쓰기 도구를 부르면 403 + 다시 허락받을 범위
+    const w = await rpc(c, token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "todo_add", arguments: { title: "x" } } });
+    expect(w.status).toBe(403);
+    expect(w.headers.get("www-authenticate")).toMatch(/error="insufficient_scope".*resource_metadata="https:\/\/otto-api\.akadia\.app\/\.well-known\/oauth-protected-resource".*scope="read write"/);
+    expect(c.ctx.services.get("todos")!.listOpen()).toEqual([]);
+    // 묶음 요청 안이면 도구 오류로
+    const b = (await (await rpc(c, token, [{ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "todo_add", arguments: { title: "x" } } }])).json()) as { result: { isError: boolean } }[];
+    expect(b[0]!.result.isError).toBe(true);
+    // 없는 도구는 그대로 모르는 도구
+    const u = (await (await rpc(c, token, { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "no_such_tool", arguments: {} } })).json()) as { error: { code: number } };
+    expect(u.error.code).toBe(-32602);
   });
 
   it("todo_list·records_read 가 OTTO 자료를 읽는다", async () => {

@@ -256,6 +256,16 @@
   flex: 1;
   min-width: 0;
 }
+/* 토큰 범위 고르기(O-75 — 「쓰기도 허락」). 좁은 화면에서는 이름 칸 아래로 내려간다 */
+.me-form--inline:has(.me-check) {
+  flex-wrap: wrap;
+}
+.me-check {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--ink-2);
+}
 
 /* 줄 안의 작은 줄(호스트·토큰·쓰는 일) */
 .me-sublist {

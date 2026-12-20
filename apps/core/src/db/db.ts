@@ -1862,7 +1862,62 @@ export const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL
   );
   `,
+  // v54: 바깥 에이전트 OAuth(O-75 — claude.ai 커넥터·Muse 같은 원격 MCP 클라이언트가 동의 화면을 거쳐 토큰을 받는다).
+  //   mcp_oauth_clients = 동적 등록(RFC 7591)한 공개 클라이언트(client_secret 없음 — token_endpoint_auth_method none). redirect_uris 는 JSON 배열.
+  //   mcp_oauth_codes = 인가 코드(sha256 해시만, 60초, 한 번만 — used_at·그때 낸 grant_id: 다시 쓰이면 그 허가를 끊는다). code_challenge 는 PKCE S256 값.
+  //   mcp_oauth_grants = 사용자가 동의한 허가 하나(설정 화면 「외부 도구」 목록에 보임). 접근 토큰·갱신 토큰은 해시만 —
+  //     갱신하면 둘 다 바뀌고(회전) 옛 갱신 토큰 해시는 prev_refresh_hash 에 남겨, 다시 쓰이면 그 허가를 통째로 끊는다(재사용 감지).
+  //   kv mcp.tokens(설정 화면 토큰)는 그대로 — 그 줄의 scope 칸(read|write)은 JSON 안이라 표를 바꾸지 않는다.
+  // 되돌리기: 아래 V54_UNDO(시험이 그대로 돌림) — 새 표 셋을 걷는다. kv mcp.tokens 의 scope 칸은 옛 core 가 무시한다(모두 읽기만으로 돈다).
+  `
+  CREATE TABLE mcp_oauth_clients (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL,
+    client_uri    TEXT,
+    created_at    TEXT NOT NULL,
+    last_used_at  TEXT
+  );
+  CREATE TABLE mcp_oauth_codes (
+    code_hash      TEXT PRIMARY KEY,
+    client_id      TEXT NOT NULL REFERENCES mcp_oauth_clients(id) ON DELETE CASCADE,
+    redirect_uri   TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    scope          TEXT NOT NULL CHECK (scope IN ('read', 'write')),
+    resource       TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    expires_at     TEXT NOT NULL,
+    used_at        TEXT,
+    grant_id       TEXT
+  );
+  CREATE TABLE mcp_oauth_grants (
+    id                 TEXT PRIMARY KEY,
+    client_id          TEXT NOT NULL REFERENCES mcp_oauth_clients(id) ON DELETE CASCADE,
+    scope              TEXT NOT NULL CHECK (scope IN ('read', 'write')),
+    resource           TEXT NOT NULL,
+    access_hash        TEXT NOT NULL,
+    access_expires_at  TEXT NOT NULL,
+    refresh_hash       TEXT NOT NULL,
+    refresh_expires_at TEXT NOT NULL,
+    prev_refresh_hash  TEXT,
+    created_at         TEXT NOT NULL,
+    last_used_at       TEXT,
+    revoked_at         TEXT,
+    revoked_why        TEXT
+  );
+  CREATE UNIQUE INDEX mcp_oauth_grants_access ON mcp_oauth_grants(access_hash);
+  CREATE UNIQUE INDEX mcp_oauth_grants_refresh ON mcp_oauth_grants(refresh_hash);
+  CREATE INDEX mcp_oauth_grants_prev ON mcp_oauth_grants(prev_refresh_hash);
+  `,
 ];
+
+/** v54 되돌리기(O-75) — 바깥 에이전트 OAuth 표 셋을 걷는다. kv mcp.tokens 의 scope 칸은 그대로(옛 core 는 모두 읽기만으로 돈다) */
+export const V54_UNDO = `
+  DROP TABLE IF EXISTS mcp_oauth_grants;
+  DROP TABLE IF EXISTS mcp_oauth_codes;
+  DROP TABLE IF EXISTS mcp_oauth_clients;
+  PRAGMA user_version = 53;
+`;
 
 /** v53 되돌리기(O-74) — 점검·합치기 기록·사실 근거·지표 표를 걷는다. 합친 쪽(pages status merged)은 v52 꼴이라 그대로 둔다 */
 export const V53_UNDO = `

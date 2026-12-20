@@ -288,10 +288,11 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<{ name: string; token: string; url: string } | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
+  const [write, setWrite] = useState(false);
   const make = async () => {
     setBusy(true);
     try {
-      const r = await api.mcpCreateToken(name.trim());
+      const r = await api.mcpCreateToken(name.trim(), write);
       setIssued({ name: r.name, token: r.token, url: r.url });
       ok(t("me.tokenMade"), t("me.tokenMadeBody", { name: r.name }));
       reload();
@@ -312,6 +313,18 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
       fail(t("me.tokenRemoveFailed"), e);
     }
   };
+  const disconnect = async (id: string, n: string) => {
+    try {
+      await api.mcpDeleteGrant(id);
+      ok(t("me.grantRemoved"), n);
+      setAsking(null);
+      reload();
+    } catch (e) {
+      fail(t("me.disconnectFailed"), e);
+    }
+  };
+  const scopeWord = (s: "read" | "write") => (s === "write" ? t("me.mcpScopeWrite") : t("me.mcpScopeRead"));
+  const grants = m.grants ?? [];
   return (
     <div className="me-link">
       <RowSay>{t("me.mcpSay")}</RowSay>
@@ -321,7 +334,9 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
           {m.tokens.map((tk) => (
             <li key={tk.id} className="me-subrow">
               <span className="me-subrow__name t-body">{tk.name}</span>
-              <span className="t-ui t-ink-2">{tk.lastUsedAt ? t("me.readAt", { when: shortWhen(tk.lastUsedAt) }) : t("me.notUsed")}</span>
+              <span className="t-ui t-ink-2">
+                {scopeWord(tk.scope ?? "read")} · {tk.lastUsedAt ? t("me.usedAt", { when: shortWhen(tk.lastUsedAt) }) : t("me.notUsed")}
+              </span>
               {asking === tk.id ? (
                 <Confirm text={t("me.confirmRemoveToken", { name: tk.name })} act={t("me.delete")} onAct={() => void remove(tk.id, tk.name)} onCancel={() => setAsking(null)} />
               ) : (
@@ -330,6 +345,29 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
             </li>
           ))}
         </ul>
+      )}
+      <p className="t-caption">{t("me.mcpOauthSay")}</p>
+      {grants.length > 0 && (
+        <>
+          <p className="t-ui t-ink-2">{t("me.mcpOauthHead")}</p>
+          <ul className="me-sublist">
+            {grants.map((g) => (
+              <li key={g.id} className="me-subrow">
+                <span className="me-subrow__name t-body">
+                  {g.clientName} <span className="t-ink-2">· {g.redirectHost}</span>
+                </span>
+                <span className="t-ui t-ink-2">
+                  {scopeWord(g.scope)} · {g.lastUsedAt ? t("me.usedAt", { when: shortWhen(g.lastUsedAt) }) : t("me.notUsed")}
+                </span>
+                {asking === g.id ? (
+                  <Confirm text={t("me.confirmRemoveGrant", { name: g.clientName })} act={t("me.disconnect")} onAct={() => void disconnect(g.id, g.clientName)} onCancel={() => setAsking(null)} />
+                ) : (
+                  <WordLink label={t("me.disconnect")} onClick={() => setAsking(g.id)} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {issued ? (
         <OnceValue
@@ -355,6 +393,9 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
           }}
         >
           <Field label={t("me.newTokenName")} value={name} onChange={setName} />
+          <label className="me-check t-ui">
+            <input type="checkbox" checked={write} onChange={(e) => setWrite(e.currentTarget.checked)} /> {t("me.mcpWrite")}
+          </label>
           <WordLink label={busy ? t("me.making") : t("me.wordMakeToken")} onClick={() => void make()} disabled={busy || !name.trim() || m.tokens.length >= 20} />
         </form>
       )}

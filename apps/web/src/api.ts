@@ -970,11 +970,25 @@ export interface McpToken {
   name: string;
   createdAt: string;
   lastUsedAt: string | null;
+  /** 읽기만 / 쓰기까지(O-75 — 옛 토큰은 read) */
+  scope: "read" | "write";
+}
+/** OAuth 로 연결된 앱(O-75 — claude.ai 커넥터·Muse 등). 토큰 값은 없다 */
+export interface McpGrant {
+  id: string;
+  clientId: string;
+  clientName: string;
+  redirectHost: string;
+  scope: "read" | "write";
+  createdAt: string;
+  lastUsedAt: string | null;
 }
 export interface McpTokens {
   /** 바깥 도구에 넣을 주소(https://otto-api.akadia.app/mcp) */
   url: string;
   tokens: McpToken[];
+  /** OAuth 허가(옛 core 면 없음) */
+  grants?: McpGrant[];
   /** 실시간 버퍼 구독 중인가 · 마지막 실시간 도구 부름 */
   live: { subscribed: boolean; lastCallAt: string | null };
 }
@@ -1644,7 +1658,8 @@ export const api = {
   ccAddHost: (name: string) => call<{ name: string; token: string }>("/api/cc/hosts", { method: "POST", body: JSON.stringify({ name }) }),
   /** 외부 도구(MCP) 토큰(12-07) — 옛 core 는 NotFoundError */
   mcpTokens: () => call<McpTokens>("/api/mcp/tokens"),
-  mcpCreateToken: (name: string) => call<McpToken & { token: string; url: string }>("/api/mcp/tokens", { method: "POST", body: JSON.stringify({ name }) }),
+  mcpCreateToken: (name: string, write = false) => call<McpToken & { token: string; url: string }>("/api/mcp/tokens", { method: "POST", body: JSON.stringify({ name, write }) }),
+  mcpDeleteGrant: (id: string) => call<{ ok: boolean }>(`/api/mcp/grants/${encodeURIComponent(id)}`, { method: "DELETE" }),
   mcpDeleteToken: (id: string) => call<{ ok: boolean }>(`/api/mcp/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /** 두뇌(O-51 ①) — 옛 core 는 NotFoundError */
   brain: () => call<BrainStatus>("/api/brain"),

@@ -135,6 +135,8 @@ pnpm check-secrets
 git config core.hooksPath .githooks   # enable the pre-commit / commit-msg checks
 ```
 
+To use OTTO from other agent apps (claude.ai, Claude Code, Muse) or from the `otto` terminal command — reports, talking to OTTO, giving projects tasks — see [docs/guides/assistant-apps.md](docs/guides/assistant-apps.md).
+
 Requires Node 25+ and pnpm 12. A real deployment also needs Keychain entries (Anthropic, Soniox, Google OAuth and others), launchd jobs and a tunnel. Those steps are in `docs/cutover.md` (Korean).
 
 ## License

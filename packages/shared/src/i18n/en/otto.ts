@@ -215,6 +215,7 @@ export default {
   retry: "Retry",
   sentTo: "→ Sent to {name}",
   spoken: "Spoken",
+  via: "Via {name}",
   briefingAt: "Briefing · {time}",
   reportAt: "Report · {time}",
   stoppedHere: "Stopped here.",

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO, V50_UNDO, V51_UNDO, V52_UNDO, V53_UNDO } from "./db.ts";
+import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO, V50_UNDO, V51_UNDO, V52_UNDO, V53_UNDO, V54_UNDO } from "./db.ts";
 
 const FIXTURE = new URL("./fixtures/momo-schema-v26.sql", import.meta.url);
 
@@ -542,5 +542,28 @@ describe("v53 점검·합치기·지표 표(O-74)", () => {
     expect(db.prepare("SELECT status, merged_into FROM pages WHERE id = 2").get()).toEqual({ status: "merged", merged_into: 1 });
     migrateTo(db, 53);
     expect(version(db)).toBe(53);
+  });
+});
+
+describe("v54 바깥 에이전트 OAuth 표(O-75)", () => {
+  const tables = (db: DatabaseSync) => (db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index', 'trigger') AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+  it("클라이언트·코드·허가 표를 만들고(scope 는 read|write 만, 클라이언트를 지우면 딸린 줄도), V54_UNDO 는 v53 표 그대로로", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    migrateTo(db, 53);
+    const before = tables(db);
+    migrateTo(db, 54);
+    expect(tables(db)).toEqual(expect.arrayContaining(["mcp_oauth_clients", "mcp_oauth_codes", "mcp_oauth_grants"]));
+    db.prepare("INSERT INTO mcp_oauth_clients (id, name, redirect_uris, created_at) VALUES ('c1', '가짜', '[]', 't')").run();
+    expect(() => db.prepare("INSERT INTO mcp_oauth_grants (id, client_id, scope, resource, access_hash, access_expires_at, refresh_hash, refresh_expires_at, created_at) VALUES ('g0', 'c1', 'admin', 'r', 'a0', 't', 'r0', 't', 't')").run()).toThrow();
+    db.prepare("INSERT INTO mcp_oauth_grants (id, client_id, scope, resource, access_hash, access_expires_at, refresh_hash, refresh_expires_at, created_at) VALUES ('g1', 'c1', 'write', 'r', 'a1', 't', 'r1', 't', 't')").run();
+    db.prepare("INSERT INTO mcp_oauth_codes (code_hash, client_id, redirect_uri, code_challenge, scope, resource, created_at, expires_at) VALUES ('h', 'c1', 'u', 'x', 'read', 'r', 't', 't')").run();
+    db.prepare("DELETE FROM mcp_oauth_clients WHERE id = 'c1'").run();
+    expect(db.prepare("SELECT (SELECT count(*) FROM mcp_oauth_grants) + (SELECT count(*) FROM mcp_oauth_codes) AS n").get()).toEqual({ n: 0 });
+    db.exec(V54_UNDO);
+    expect(version(db)).toBe(53);
+    expect(tables(db)).toEqual(before);
+    migrateTo(db, 54);
+    expect(version(db)).toBe(54);
   });
 });

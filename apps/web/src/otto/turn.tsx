@@ -94,6 +94,12 @@ export function FailLine({ f, onRetry }: { f: Pick<Failure, "kind" | "text">; on
   );
 }
 
+/** meta.via(O-75)의 앱 이름 — 없거나 꼴이 다르면 null */
+export function viaOf(meta: unknown): string | null {
+  const v = (meta as { via?: { kind?: unknown; client?: unknown } } | null | undefined)?.via;
+  return v && v.kind === "mcp" && typeof v.client === "string" && v.client.trim() ? v.client.trim().slice(0, 40) : null;
+}
+
 /** 내 말: 오른쪽 칩. 보내는 중(pending)도 저장된 칩과 같은 폭 규칙 — 흐림(opacity)으로만 다르다 */
 export function MeLine({ m, pending = false, found = false }: { m: Pick<Message, "id" | "threadId" | "content" | "createdAt" | "meta">; pending?: boolean; found?: boolean }) {
   const t = useT();
@@ -102,6 +108,8 @@ export function MeLine({ m, pending = false, found = false }: { m: Pick<Message,
   const files = m.id ? sentAttachments(m) : [];
   // 「오토야」로 말해 보낸 말(O-67 — core otto-bridge 가 meta.voice)
   const spoken = m.meta?.voice === true;
+  // 바깥 에이전트 앱이 보낸 말·세션 보내기(O-75 — core mcp 가 meta.via = { kind: "mcp", client })
+  const via = viaOf(m.meta);
   const target = sent ? sessions.find((s) => s.host === sent.host && s.sessionId === sent.sessionId) : null;
   return (
     <div className="otto-turn otto-turn--me" data-pending={pending ? "" : undefined} data-msg={m.id || undefined} data-found={found ? "" : undefined}>
@@ -111,9 +119,10 @@ export function MeLine({ m, pending = false, found = false }: { m: Pick<Message,
         </time>
         <p className="otto-me__chip">{m.content}</p>
       </div>
-      {(sent || spoken || files.length > 0) && (
+      {(sent || spoken || via || files.length > 0) && (
         <p className="otto-me__note">
           {spoken && <span className="otto-me__spoken">{t("otto.spoken")}</span>}
+          {via && <span className="otto-me__spoken">{t("otto.via", { name: via })}</span>}
           {sent && t("otto.sentTo", { name: target ? sessionDisplayName(target) : sent.name })}
           {files.map((f) => (
             <a key={f.href} className="otto-me__file" href={f.href} target="_blank" rel="noreferrer">
