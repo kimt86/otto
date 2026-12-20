@@ -62,7 +62,8 @@ import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build
 import { ContentsColumn } from "./shell/contents-column.tsx";
 import { Desk } from "./shell/desk.tsx";
 import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, type Layout } from "./shell/frame.tsx";
-import { askContext, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
+import { askContext, closeChatSheet, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
+import { PlacesSheet } from "./shell/places-sheet.tsx";
 import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
 import { MeSheet, StatusDot, useConnState } from "./shell/status-dot.tsx";
 import { useVoicePhase, VoiceToggle } from "./voice/voice-toggle.tsx";
@@ -753,6 +754,19 @@ export function App() {
     return orderByVisit(summaries.projects, visits, activeAt);
   }, [summaries.projects, visits, projectList]);
   const places = <PlaceRow current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;
+  // 폰 대화 시트 아래에도 자리 줄(O-73): 누르면 시트를 닫고 그 자리로
+  const sheetPlaces = (
+    <PlaceRow
+      current={tab}
+      alerts={alerts}
+      hashOf={hashOf}
+      onPick={() => {
+        onTab();
+        closeChatSheet();
+      }}
+      onAgain={closeChatSheet}
+    />
+  );
   const chatHost = (variant: "sheet" | "margin", foot?: ReactNode) => (
     <OttoConversationHost
       tab={tab}
@@ -830,7 +844,8 @@ export function App() {
           {screen}
         </Crash>
       </Frame>
-      {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" /> : undefined)}
+      {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" {...(layout === "phone" ? { places: sheetPlaces } : {})} /> : undefined)}
+      <PlacesSheet current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} />
       <ToastHost />
       <PageSheetHost />
       <KeyLayer go={keyGo} back={keyBack} fallbackNew={keyNew} findKey={keyLabel} />

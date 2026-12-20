@@ -135,11 +135,11 @@ describe("자리 줄 · 목차 · 찾기", () => {
     expect(it[0]!.keywords).toContain("결제할까요?");
     expect(it[1]).toMatchObject({ hint: "하는 중", tone: "working" });
   });
-  it("폰 자리 줄은 여섯 칸(grid repeat(6)), 누름 칸 높이 44px", () => {
+  it("폰 자리 줄은 여섯 칸(grid repeat(6)), 누름 칸 높이 48px(O-73 아이콘 + 낱말)", () => {
     const css = readFileSync(new URL("./shell/shell.css", import.meta.url), "utf8");
     const rule = css.slice(css.indexOf(".shell-places {"), css.indexOf("}", css.indexOf(".shell-places {")));
     expect(rule).toContain("repeat(6, minmax(0, 1fr))");
-    expect(rule).toContain("height: 44px");
+    expect(rule).toContain("height: 48px");
   });
 });
 

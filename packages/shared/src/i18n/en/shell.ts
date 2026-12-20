@@ -50,6 +50,8 @@ export default {
   allProjects: "All projects {count}",
   newInboxSr: ", {count} new",
   placesLabel: "Places",
+  placesMenu: "Menu",
+  placesMenuOpen: "Open menu — Today, Plan, Records, Errands, Workshop, Heard",
   planDue: "Time to review",
   recordsToWrite: "{count} to log",
   errandsCheck: "{count} to check",

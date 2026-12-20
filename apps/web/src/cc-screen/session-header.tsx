@@ -9,7 +9,8 @@ import { ConnWord } from "../shell/status-dot.tsx";
 import { sessionDisplayName } from "@otto/shared/workspace";
 import { ctxText } from "../sessions.tsx";
 import { sessionOwnName } from "@otto/shared/workspace";
-import { Icon } from "../design/icon.tsx";
+import { Icon, PlaceIcon } from "../design/icon.tsx";
+import { openPlaces } from "../shell/line-events.ts";
 import { level } from "../usage.ts";
 import type { CcLayout } from "./layout.ts";
 import { displayState, runningSubagents } from "./list-model.ts";
@@ -184,6 +185,12 @@ export function SessionHeader({
         {back && (
           <button type="button" className="ccs-head__back" onClick={onBack} aria-label={t("session.sessionHeaderList")} title={t("session.sessionHeaderList")}>
             <Icon name="back" size={20} />
+          </button>
+        )}
+        {/* 폰 세션 화면에는 자리 줄이 없다 — 여기서 자리 메뉴 시트를 연다(O-73) */}
+        {narrow && (
+          <button type="button" className="ccs-head__back ccs-head__menu" onClick={() => openPlaces()} aria-label={t("shell.placesMenuOpen")} title={t("shell.placesMenu")} aria-haspopup="dialog">
+            <PlaceIcon name="menu" size={20} />
           </button>
         )}
         {listToggle && (

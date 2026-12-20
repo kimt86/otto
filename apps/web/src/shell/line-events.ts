@@ -41,6 +41,25 @@ export function openChatSheet(detail: ChatSheetOpen, target: EventTarget | null 
   return detail;
 }
 
+/** 대화 시트 닫기(폰 자리 줄에서 다른 자리로 갈 때 — O-73) */
+export const CHAT_CLOSE_EVENT = "otto:chat-close";
+export function closeChatSheet(target: EventTarget | null = defaultTarget()): void {
+  target?.dispatchEvent(new Event(CHAT_CLOSE_EVENT));
+}
+export function onChatClose(fn: () => void, target: EventTarget | null = defaultTarget()): () => void {
+  target?.addEventListener(CHAT_CLOSE_EVENT, fn);
+  return () => target?.removeEventListener(CHAT_CLOSE_EVENT, fn);
+}
+/** 자리 메뉴 시트 열기(세션 화면 머리의 「메뉴」 — 자리 줄이 없는 화면에서 O-73) */
+export const PLACES_OPEN_EVENT = "otto:places-open";
+export function openPlaces(target: EventTarget | null = defaultTarget()): void {
+  target?.dispatchEvent(new Event(PLACES_OPEN_EVENT));
+}
+export function onPlacesOpen(fn: () => void, target: EventTarget | null = defaultTarget()): () => void {
+  target?.addEventListener(PLACES_OPEN_EVENT, fn);
+  return () => target?.removeEventListener(PLACES_OPEN_EVENT, fn);
+}
+
 /** 대화 열림 이벤트를 듣는다(끄는 함수를 돌려준다) */
 export function onChatSheet(fn: (d: ChatSheetOpen) => void, target: EventTarget | null = defaultTarget()): () => void {
   const h = (e: Event) => fn((e as CustomEvent<ChatSheetOpen>).detail);

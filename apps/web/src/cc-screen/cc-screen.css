@@ -2586,3 +2586,10 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ws-line__svc {
   align-self: baseline;
 }
+/* 폰 머리 「메뉴」(O-73): ← 바로 옆 */
+.ccs-head__back.ccs-head__menu {
+  margin: 0 calc(-1 * var(--s-2)) 0 0;
+}
+.ccs-head__back + .ccs-head__back.ccs-head__menu {
+  margin-left: var(--s-1);
+}

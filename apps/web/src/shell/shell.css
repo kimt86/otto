@@ -542,28 +542,33 @@ body:has(.shell) {
   to { transform: none; opacity: 1; }
 }
 
-/* 자리 줄·뜻 칩 줄 44px(1px 괘선 아래). 폰에서 스크롤로 접지 않는다(O-46) — 쓰는 중에는 이 칸에 뜻 칩 줄이 온다 */
+/* 자리 줄·뜻 칩 줄 48px(1px 괘선 아래 — O-73 아이콘 + 작은 낱말). 폰에서 스크롤로 접지 않는다(O-46) — 쓰는 중에는 이 칸에 뜻 칩 줄이 온다 */
 .shell-desk__under {
-  height: 44px;
+  display: flex;
+  align-items: center;
+  height: 48px;
   border-top: 1px solid var(--rule);
   overflow: hidden;
 }
 
 .shell-places {
   display: grid;
+  flex: 1;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  height: 44px;
+  height: 48px;
   touch-action: pan-y;
 }
 .shell-place {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 44px;
-  padding-bottom: 6px;
+  gap: 2px;
+  height: 48px;
   color: var(--ink-3);
-  font-size: 0.9375rem;
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
   font-weight: 500;
   letter-spacing: -0.01em;
   text-decoration: none;
@@ -572,46 +577,33 @@ body:has(.shell) {
   user-select: none;
   transition: color var(--m-quick);
 }
-.shell-place:active .shell-place__word {
-  transform: scale(0.96);
+.shell-place:active .shell-place__mark {
+  transform: scale(0.92);
 }
-.shell-place__word {
+.shell-place__mark {
   position: relative;
-  display: inline-block;
+  display: block;
+  height: 20px;
   transition: transform var(--m-quick);
 }
-/* 자리 여섯(O-31): 375px 아래 폰은 낱말을 한 단 줄여 숫자 알림이 옆 낱말에 붙지 않게(칸 56px 안 「심부름 3」) */
-@media (max-width: 374px) {
-  .shell-place {
-    font-size: 0.875rem;
-    letter-spacing: -0.02em;
-  }
+.shell-place__mark .d-icon {
+  display: block;
 }
-/* 영어 낱말은 한국어 두 글자보다 길다(「Workshop」 ≈ 칸 66px 넘침) — 영어에서만 한 단 작게. 한국어는 그대로(O-51 ②-2a) */
+.shell-place__word {
+  display: block;
+}
+/* 영어 낱말은 한국어보다 길다(「Workshop」) — 영어에서만 한 단 작게 */
 :lang(en) .shell-place {
-  font-size: 0.8125rem;
+  font-size: 0.625rem;
   letter-spacing: -0.01em;
 }
-@media (max-width: 374px) {
-  :lang(en) .shell-place {
-    font-size: 0.75rem;
-  }
-}
+/* 켜진 자리: 낱말 ink 600, 아이콘 인주(예전 낱말 아래 인주 점을 대신한다) */
 .shell-place--on {
   color: var(--ink);
   font-weight: 600;
 }
-.shell-place--on::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 9px;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-  animation: shell-dot-in var(--m-land) both;
+.shell-place--on .shell-place__mark {
+  color: var(--seal);
 }
 @keyframes shell-dot-in {
   from { transform: scale(0); }
@@ -619,8 +611,8 @@ body:has(.shell) {
 }
 .shell-place__alert {
   position: absolute;
-  top: 1px;
-  right: -8px;
+  top: -1px;
+  right: -7px;
   width: 6px;
   height: 6px;
   border-radius: var(--r-round);
@@ -631,9 +623,9 @@ body:has(.shell) {
 }
 .shell-place__count {
   position: absolute;
-  top: -5px;
+  top: -4px;
   left: 100%;
-  margin-left: 2px;
+  margin-left: 1px;
   color: var(--seal);
   font-size: 0.6875rem;
   font-weight: 600;
@@ -1692,4 +1684,83 @@ div.shell-me__row {
     animation: none;
     background-color: var(--seal-wash);
   }
+}
+
+/* ── 폰 데스크를 아래 가장자리에 붙인다(O-73 「아래쪽 영역을 얇게」) ──
+   예전: 좌우 12px·아래 8px 띄운 떠 있는 장 + 위 페이드(--desk-h 116). 이제 화면 폭 그대로 아래에 붙은 판(위 모서리만 둥글게),
+   OTTO 줄 48 + 괘선 1 + 자리 줄 48 = 97 + 아래 안전 영역. 사용량 괘선은 그대로 윗변. */
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) {
+  --desk-h: 98px;
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]):not([data-desk]),
+.shell:not([data-layout="mid"]):not([data-layout="wide"])[data-session] {
+  --desk-h: 0px;
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float {
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float::before {
+  left: 0;
+  right: 0;
+  top: calc(-1 * var(--s-3));
+  bottom: 0;
+  background: linear-gradient(to bottom, transparent, var(--paper) var(--s-3));
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float .shell-desk__sheet {
+  border-radius: var(--r-3) var(--r-3) 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float .shell-deskuse__edge {
+  border-radius: var(--r-3) var(--r-3) 0 0;
+}
+
+/* ── 자리 메뉴 시트(O-73 — 세션 화면 머리 「메뉴」) ── */
+.shell-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+}
+.shell-menu__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: var(--s-3);
+  align-items: center;
+  min-height: 64px;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-2, 10px);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.shell-menu__item .d-icon {
+  grid-row: 1 / span 2;
+}
+.shell-menu__word {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.shell-menu__alert {
+  grid-column: 2;
+  color: var(--ink-3);
+}
+.shell-menu__alert--count {
+  color: var(--seal);
+}
+.shell-menu__item--on {
+  border-color: var(--ink-3);
+}
+.shell-menu__item--on .d-icon {
+  color: var(--seal);
+}
+.shell-menu__item:active {
+  transform: scale(0.98);
+}
+/* 알림이 없으면 낱말이 칸 가운데 */
+.shell-menu__word:last-child {
+  grid-row: 1 / span 2;
 }

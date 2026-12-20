@@ -512,7 +512,9 @@ describe("자리 줄(§4.2)", () => {
     // 꺼진 자리(들은 것)는 그대로 숨쉼 점
     expect(on).toContain("shell-place__alert--breathe");
     const off = renderToStaticMarkup(<PlaceRow current="plan" alerts={a} hashOf={hashOf as never} />);
-    expect(off).toMatch(/오늘<span class="shell-place__alert"/);
+    expect(off).toMatch(/<\/svg><span class="shell-place__alert"/);
+    // 자리마다 아이콘 + 낱말(O-73)
+    expect(off).toContain('<span class="shell-place__word">오늘</span>');
   });
   it("좌우로 밀면 옆 자리(끝이면 없음)", () => {
     expect(neighborPlace("today", 1)).toBe("plan");

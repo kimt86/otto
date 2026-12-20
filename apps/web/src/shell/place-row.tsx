@@ -1,5 +1,5 @@
-// 자리 줄 — docs/design.md §4.2. 데스크 아래 40px, 낱말 여섯을 고르게(O-31 심부름을 더함 — 360px 폭에서 칸 60px).
-// 켜진 자리 ink 600 + 낱말 아래 인주 점 4px. 꺼진 자리 ink-3 500. 알림은 낱말 오른쪽 위 인주 점
+// 자리 줄 — docs/design.md §4.2. 데스크 아래 48px, 아이콘 + 작은 낱말 여섯을 고르게(O-73 — 예전엔 낱말만)(O-31 심부름을 더함 — 360px 폭에서 칸 60px).
+// 켜진 자리 ink 600(아이콘은 인주). 꺼진 자리 ink-3 500. 알림은 아이콘 오른쪽 위 인주 점
 // (작업실 = 승인·질문 카드를 기다리는 세션 수를 caption 숫자로(O-30), 심부름 = 확인 필요 수(O-31), 들은 것 = 듣는 중이면 숨쉼). 아이콘 없음.
 // 켜진 자리에는 알림 점을 그리지 않는다 — 낱말 아래 켜짐 점과 겹쳐 뜻이 안 읽혀서(J1-5). 숫자 알림과 낭독(aria-label)은 남긴다.
 // 자리 낱말은 늘 그 자리 첫 화면으로(O-73 — nav.ts tabLinkHash), 켜진 자리를 다시 누르면 맨 위로. 좌우로 밀면 옆 자리(낱말을 누르는 것과 같은 일).
@@ -7,6 +7,7 @@ import { useRef, type PointerEvent } from "react";
 import type { SpaceBadges } from "../badges.ts";
 import { t, useT } from "../i18n.ts";
 import { TABS, type Tab, type TabId } from "../nav.ts";
+import { PlaceIcon } from "../design/icon.tsx";
 
 /** 자리마다 알림 한 가지 */
 export type PlaceAlert = { kind: "dot"; label: string } | { kind: "count"; n: number; label: string } | { kind: "breathe"; label: string } | null;
@@ -90,8 +91,8 @@ export function PlaceRow({
               onPick?.();
             }}
           >
-            <span className="shell-place__word">
-              {x.label}
+            <span className="shell-place__mark">
+              <PlaceIcon name={x.tab} size={20} />
               {a?.kind === "count" ? (
                 <span className="shell-place__count" aria-hidden="true">
                   {a.n}
@@ -100,6 +101,7 @@ export function PlaceRow({
                 <span className={`shell-place__alert${a.kind === "breathe" ? " shell-place__alert--breathe" : ""}`} aria-hidden="true" />
               ) : null}
             </span>
+            <span className="shell-place__word">{x.label}</span>
           </a>
         );
       })}

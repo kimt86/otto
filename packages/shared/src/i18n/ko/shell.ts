@@ -55,6 +55,8 @@ export default {
   newInboxSr: ", 새 알림 {count}",
   // 자리 줄(place-row.tsx)
   placesLabel: "자리",
+  placesMenu: "메뉴",
+  placesMenuOpen: "메뉴 열기 — 오늘·계획·기록·심부름·작업실·들은 것",
   planDue: "돌아볼 때",
   recordsToWrite: "적을 줄 {count}",
   errandsCheck: "확인 필요 {count}",

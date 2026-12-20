@@ -8,6 +8,6 @@ export { Progress, DotRow, Spark, Numeral, GrainDot, GRAINS, grainVar, type Grai
 export { LensRail, Scale, nextItem, railScrollTo, scaleIndexAt, type RailItem } from "./rails.tsx";
 export { Sheet, Stage, pickDetent, DETENTS, type Detent } from "./sheet.tsx";
 export { OttoDot, Wordmark, type OttoState } from "./otto-dot.tsx";
-export { Icon, ICON_SET, type IconId } from "./icon.tsx";
+export { Icon, ICON_SET, PlaceIcon, type IconId, type PlaceIconId } from "./icon.tsx";
 export { MOTION, SPRING, animateSpring, stepSpring, atRest, prefersReducedMotion, type MotionName } from "./spring.ts";
 export { GESTURE, rubberBand, clampRubber, shouldCommit, lockAxis, VelocityTracker, createDrag, type DragInfo } from "./gesture.ts";
