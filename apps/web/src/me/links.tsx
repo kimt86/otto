@@ -335,7 +335,7 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
             <li key={tk.id} className="me-subrow">
               <span className="me-subrow__name t-body">{tk.name}</span>
               <span className="t-ui t-ink-2">
-                {scopeWord(tk.scope ?? "read")} · {tk.lastUsedAt ? t("me.usedAt", { when: shortWhen(tk.lastUsedAt) }) : t("me.notUsed")}
+                {tk.legacy ? t("me.mcpScopeLegacy") : scopeWord(tk.scope ?? "read")} · {tk.lastUsedAt ? t("me.usedAt", { when: shortWhen(tk.lastUsedAt) }) : t("me.notUsed")}
               </span>
               {asking === tk.id ? (
                 <Confirm text={t("me.confirmRemoveToken", { name: tk.name })} act={t("me.delete")} onAct={() => void remove(tk.id, tk.name)} onCancel={() => setAsking(null)} />

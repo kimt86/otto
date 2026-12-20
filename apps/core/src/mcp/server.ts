@@ -61,8 +61,20 @@ export interface McpCallCtx {
 export interface McpExtraTool {
   def: { name: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, unknown> };
   scope?: "write";
+  /**
+   * O-75 에 새로 연 보고 도구(otto_today·otto_schedule·otto_projects·otto_session·otto_pending). O-75 전에 만든 토큰(legacy)에는 보이지 않는다 —
+   * 옛 토큰이 말없이 더 많은 것(세션 기록·카드·일정)을 읽게 되지 않게. 새로 만든 토큰·OAuth 허가만.
+   */
+  report?: true;
   /** ctx: 서버가 늘 넘긴다(옛 읽기 도구·시험은 빼고 부른다) */
   run(args: Record<string, unknown>, ctx?: McpCallCtx): { data: Json; count: number } | Promise<{ data: Json; count: number }>;
+}
+
+/** 이 연결이 이 도구를 볼·부를 수 있나 — 안 되면 까닭 */
+export function allowed(x: Pick<McpExtraTool, "scope" | "report">, who: McpCaller): string | null {
+  if (x.scope === "write" && who.scope !== "write") return "This tool needs the write scope";
+  if (x.report && who.legacy) return "This token was made before the report tools existed and keeps its old tool set. Make a new token in OTTO › Settings › Connections › MCP to use this tool.";
+  return null;
 }
 
 export interface McpDeps {
@@ -344,7 +356,7 @@ export class McpServer {
       case "ping":
         return {};
       case "tools/list":
-        return { tools: JSON.parse(JSON.stringify([...TOOLS, ...this.extra.filter((x) => x.scope !== "write" || who.scope === "write").map((x) => x.def)])) as Json };
+        return { tools: JSON.parse(JSON.stringify([...TOOLS, ...this.extra.filter((x) => allowed(x, who) === null).map((x) => x.def)])) as Json };
       case "tools/call": {
         const name = typeof p.name === "string" ? p.name : "";
         const args = (p.arguments && typeof p.arguments === "object" && !Array.isArray(p.arguments) ? p.arguments : {}) as Record<string, unknown>;
@@ -411,7 +423,8 @@ export class McpServer {
       default: {
         const x = this.extra.find((e) => e.def.name === name);
         if (!x) throw new ToolError(`Unknown tool: ${name}`);
-        if (x.scope === "write" && caller.scope !== "write") throw new ToolError("This tool needs the write scope");
+        const no = allowed(x, caller);
+        if (no) throw new ToolError(no);
         return x.run(a, { caller, ...(signal ? { signal } : {}) });
       }
     }

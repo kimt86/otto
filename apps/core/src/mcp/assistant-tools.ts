@@ -49,6 +49,37 @@ const str = (v: unknown, name: string, max: number): string => {
   return v.trim();
 };
 
+/**
+ * 바깥 앱이 세션에 넣는 글(O-75 보안 검토 1). relay 는 herdr agent.prompt 로 글을 Claude Code 입력칸에 넣고 Enter 를 누른다 —
+ * 사람이 친 것과 같아서 첫 글자가 `!`(bash 모드 — 바로 셸 실행) · `/`(슬래시 명령 — /permissions·/mcp·/login 등 설정 바꾸기) ·
+ * `#`(기억 파일에 적기)이면 그 기능이 돈다. 바깥 앱에서는 이 셋으로 시작하는 글을 받지 않는다.
+ * 제어 글자(C0·DEL·C1)는 줄바꿈·탭만 두고 걷는다 — ESC 묶음(bracketed paste 끝 \x1b[201~ 등)·Ctrl 글자로 입력칸을 흔들지 못하게.
+ */
+export function outsidePrompt(raw: string): string {
+  // eslint-disable-next-line no-control-regex
+  const text = raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
+  const head = text.trimStart()[0];
+  if (!head) throw new ToolError("text is required");
+  if (head === "!" || head === "/" || head === "#")
+    throw new ToolError(`Text from outside apps cannot start with "${head}" (Claude Code ${head === "!" ? "shell mode" : head === "/" ? "slash commands" : "memory"}). Rephrase it as a normal request, or ask the user to type it in OTTO.`);
+  return text;
+}
+
+/**
+ * 세션이 대답을 기다리는 창(권한·질문·고르기)을 띄운 중이면 그 까닭 — 그때 넣은 글은 창의 답(「1」·Yes)이 될 수 있다.
+ * 상태 needs_attention 이거나, 그 세션의 OTTO 카드(권한·질문·결정)가 열려 있으면 막는다.
+ */
+export function sessionBlocked(state: string | undefined, host: string, sessionId: string, pending: readonly Approval[]): string | null {
+  const card = pending.some((a) => {
+    if (a.source !== "cc" || a.status !== "pending") return false;
+    const pl = a.payload as { host?: unknown; sessionId?: unknown } | null;
+    return !!pl && pl.host === host && pl.sessionId === sessionId;
+  });
+  if (state === "needs_attention" || card)
+    return "That session is waiting for the user to answer a permission prompt or question. Outside apps cannot answer it — the user answers in OTTO. Try again after it's answered.";
+  return null;
+}
+
 /** cc 서비스의 좁은 입구 */
 export interface AssistantCc {
   session(host: string, sessionId: string): (CcSession & { updatedAt?: string }) | undefined;
@@ -119,6 +150,7 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
   if (p.today) {
     const today = p.today;
     tools.push({
+      report: true,
       def: {
         name: "otto_today",
         get description() {
@@ -147,6 +179,7 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
   }
 
   tools.push({
+    report: true,
     def: {
       name: "otto_schedule",
       get description() {
@@ -178,6 +211,7 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
   if (p.projects) {
     const projects = p.projects;
     tools.push({
+      report: true,
       def: {
         name: "otto_projects",
         description:
@@ -208,6 +242,7 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
   if (p.cc) {
     const cc = p.cc;
     tools.push({
+      report: true,
       def: {
         name: "otto_session",
         description: `One Claude Code session: state, folder, last request, last reply (up to ${TEXT_CLIP} characters) and the recent transcript (user / assistant text, tool calls as one line each). Page back with before = the returned start. Read-only — nothing is sent to the session.`,
@@ -260,6 +295,7 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
   if (p.approvals) {
     const approvals = p.approvals;
     tools.push({
+      report: true,
       def: {
         name: "otto_pending",
         description:
@@ -289,7 +325,7 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
       scope: "write",
       def: {
         name: "otto_say",
-        description: `Say something to OTTO itself, as the user, in the user's single OTTO conversation (shown there as coming via your app). OTTO answers with its own tools and memory; anything that changes things (calendar, mail, sessions …) becomes a confirmation card the user answers in OTTO — tell the user when OTTO says it raised one. Waits up to wait_sec (max ${WAIT_MAX_SEC}) for the reply; if OTTO is still working, continue with otto_reply_wait(request_id).`,
+        description: `Say something to OTTO itself, as the user, in the user's single OTTO conversation (shown there as coming via your app). OTTO answers with its own tools and memory (read-only use of memory). In these turns OTTO cannot open the secret vault, cannot change its memory, topic pages, plans or record lines, and cannot read the user's browser, mail bodies, Drive/Docs/Sheets contents or repository files. Anything else that changes things (calendar, to-dos, mail, sessions …) becomes a confirmation card the user answers in the OTTO app — tell the user when OTTO says it raised one. Waits up to wait_sec (max ${WAIT_MAX_SEC}) for the reply; if OTTO is still working, continue with otto_reply_wait(request_id).`,
         inputSchema: {
           type: "object",
           properties: {
@@ -304,7 +340,12 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
       async run(a, given) {
         const ctx = given ?? LOCAL_CTX;
         const text = str(a.text, "text", SAY_MAX_CHARS);
-        const s = say.say(text, ctx.caller.name);
+        let s: SayState;
+        try {
+          s = say.say(text, ctx.caller.name, `${ctx.caller.kind}:${ctx.caller.id}`);
+        } catch (e) {
+          throw new ToolError(e instanceof Error ? e.message : String(e));
+        }
         audited(p, ctx, "otto_say", "otto", { chars: text.length });
         const r = (await say.wait(s.id, int(a.wait_sec, 0, WAIT_MAX_SEC, 20) * 1000, ctx.signal)) ?? s;
         return { data: stateJson(r), count: r.reply ? 1 : 0 };
@@ -326,9 +367,13 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
       async run(a, given) {
         const ctx = given ?? LOCAL_CTX;
         const id = str(a.request_id, "request_id", 100);
+        const gone = "Unknown or expired request_id (requests are kept 30 minutes and lost when OTTO restarts — the reply is still in the OTTO conversation)";
+        const mine = say.get(id);
+        if (!mine) throw new ToolError(gone);
+        // 이름이 아니라 연결 id 로 — 같은 이름의 다른 토큰·앱이 남의 답을 읽지 못하게(O-75 보안 검토 8)
+        if (mine.owner !== `${ctx.caller.kind}:${ctx.caller.id}`) throw new ToolError("This request belongs to another connection");
         const r = await say.wait(id, int(a.wait_sec, 0, WAIT_MAX_SEC, 20) * 1000, ctx.signal);
-        if (!r) throw new ToolError("Unknown or expired request_id (requests are kept 30 minutes and lost when OTTO restarts — the reply is still in the OTTO conversation)");
-        if (r.client !== ctx.caller.name) throw new ToolError("This request belongs to another connection");
+        if (!r) throw new ToolError(gone);
         return { data: stateJson(r), count: r.reply ? 1 : 0 };
       },
     });
@@ -354,7 +399,12 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
         const ctx = given ?? LOCAL_CTX;
         const host = str(a.host, "host", 100);
         const id = str(a.session_id, "session_id", 100);
-        const text = str(a.text, "text", 20_000);
+        const text = outsidePrompt(str(a.text, "text", 20_000));
+        const blocked = sessionBlocked(cc.session(host, id)?.state, host, id, p.approvals?.() ?? []);
+        if (blocked) {
+          audited(p, ctx, "session_send", `${host}/${id}`, { ok: false, chars: text.length, why: "waiting_dialog" });
+          throw new ToolError(blocked);
+        }
         const r = await cc.sendPrompt(host, id, text, "me");
         audited(p, ctx, "session_send", `${host}/${id}`, { ok: r.ok, chars: text.length });
         if (!r.ok) throw new ToolError(r.error);
@@ -393,7 +443,7 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
       async run(a, given) {
         const ctx = given ?? LOCAL_CTX;
         const project = str(a.project, "project", 100);
-        const text = str(a.text, "text", 20_000);
+        const text = outsidePrompt(str(a.text, "text", 20_000));
         const planJson = (pl: DispatchPlan): Json =>
           maskDeep({
             project: pl.project,
@@ -419,6 +469,13 @@ export function assistantTools(p: AssistantPorts): McpExtraTool[] {
           if (!plan.confident || !first) return { data: { sent: false, needs_choice: true, plan: planJson(plan) }, count: 0 };
           if (first.target === "aside") return { data: { sent: false, needs_choice: true, message: "OTTO would hand this to a browser task (Aside), which outside agents cannot start. Pick a session or new_session.", plan: planJson(plan) }, count: 0 };
           choice = first.session ? { target: "session", host: first.session.host, sessionId: first.session.sessionId } : { target: "session", newSession: true };
+        }
+        if ("sessionId" in choice) {
+          const blocked = sessionBlocked(p.cc?.session(choice.host, choice.sessionId)?.state, choice.host, choice.sessionId, p.approvals?.() ?? []);
+          if (blocked) {
+            audited(p, ctx, "project_dispatch", plan.project.id, { ok: false, chars: text.length, why: "waiting_dialog" });
+            throw new ToolError(blocked);
+          }
         }
         let r: DispatchResult;
         try {

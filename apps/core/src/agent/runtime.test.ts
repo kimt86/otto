@@ -149,6 +149,16 @@ describe("thread ↔ SDK 세션 매핑", () => {
     expect(() => runtime.send(t, "또")).toThrow("thread_busy");
   });
 
+  it("바깥 턴 도중 다른 말이 thread_busy 로 거절돼도 그 턴의 봉인(external)은 그대로(O-75)", async () => {
+    const t = repo.createThread();
+    const turn = runtime.send(t, "바깥 말", { external: { client: "Duet" } });
+    expect(runtime.externalOf(t.id)).toEqual({ client: "Duet" });
+    expect(() => runtime.send(t, "또")).toThrow("thread_busy");
+    expect(runtime.externalOf(t.id)).toEqual({ client: "Duet" });
+    await finish(turn);
+    expect(runtime.externalOf(t.id)).toBeNull();
+  });
+
   it("열린 세션 수 상한을 넘으면 가장 오래 쉰 세션을 닫는다", async () => {
     setup({ OTTO_AGENT_MAX_OPEN: "2" });
     for (const name of ["a", "b", "c"]) await finish(runtime.send(repo.createThread(), name));

@@ -1,6 +1,6 @@
 // otto CLI 시험(O-75): 인자 가르기와 가짜 MCP 서버(fetch)로 명령마다 — 토큰은 Keychain 가짜, 값이 화면·인자에 안 나오는지.
 import { describe, expect, it } from "vitest";
-import { DEFAULT_URL, parseArgs, run, UsageError, type Io } from "./cli.ts";
+import { DEFAULT_URL, parseArgs, run, urlProblem, UsageError, type Io } from "./cli.ts";
 
 const TOKEN = "otto_mcp_fake-token-for-test-only";
 
@@ -131,6 +131,19 @@ describe("run(가짜 서버)", () => {
     const x = io(fakeServer({ todo_list: (a) => `오늘 할 일 1개\n[3] 가짜 (${a.which})` }).fetchFn);
     expect(await run(["todo", "list"], x.io)).toBe(0);
     expect(x.out).toEqual(["오늘 할 일 1개\n[3] 가짜 (today)"]);
+  });
+
+  it("토큰을 평문으로 다른 곳에 보내지 않는다: https 와 이 컴퓨터 http 만", async () => {
+    const s = fakeServer({ otto_today: () => ({}) });
+    const x = io(s.fetchFn, { env: { OTTO_MCP_URL: "http://otto.example.com/mcp" } });
+    expect(await run(["today"], x.io)).toBe(2);
+    expect(x.err[0]).toContain("https");
+    expect(s.calls).toHaveLength(0);
+    const y = io(s.fetchFn, { token: null, stdin: TOKEN });
+    expect(await run(["login", "--url", "http://10.0.0.5:8801/mcp"], y.io)).toBe(2);
+    expect(y.stored()).toBeNull();
+    for (const ok of ["https://otto-api.example.com/mcp", "http://localhost:8801/mcp", "http://127.0.0.1:28801/mcp", "http://[::1]:8801/mcp"]) expect(urlProblem(ok), ok).toBeNull();
+    expect(urlProblem("ftp://x/mcp")).not.toBeNull();
   });
 
   it("whoami 는 읽기/쓰기 범위를 알려 준다", async () => {

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildCore, type Core } from "../core.ts";
-import { ACCESS_TTL_MS, CODE_TTL_MS } from "../mcp/oauth.ts";
+import { ACCESS_TTL_MS, CLIENT_MAX, CODE_TTL_MS, knownRedirect, REFRESH_GRACE_MS } from "../mcp/oauth.ts";
 import { MODULES } from "./index.ts";
 
 let core: Core | null = null;
@@ -132,13 +132,67 @@ describe("MCP OAuth(O-75)", () => {
     expect(r1.refresh_token).not.toBe(tokens.refresh_token);
     expect((await rpc(c, tokens.access_token, { jsonrpc: "2.0", id: 5, method: "ping" })).status).toBe(401);
     expect((await rpc(c, r1.access_token, { jsonrpc: "2.0", id: 5, method: "ping" })).status).toBe(200);
-    // 옛 갱신 토큰을 다시 쓰면 invalid_grant + 그 허가가 끊겨 새 토큰도 막힌다
+    // 30초 넘어 옛 갱신 토큰을 다시 쓰면 invalid_grant + 그 허가가 끊겨 새 토큰도 막힌다
+    clock += REFRESH_GRACE_MS + 1000;
     const again = await form(c, "/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client });
     expect(again.status).toBe(400);
     expect(((await again.json()) as { error: string }).error).toBe("invalid_grant");
     expect((await rpc(c, r1.access_token, { jsonrpc: "2.0", id: 6, method: "ping" })).status).toBe(401);
     const r2 = await form(c, "/oauth/token", { grant_type: "refresh_token", refresh_token: r1.refresh_token, client_id: client });
     expect(((await r2.json()) as { error: string }).error).toBe("invalid_grant");
+  });
+
+  it("동시 갱신: 회전 30초 안에 같은 옛 갱신 토큰이 또 오면 끊지 않고 새 쌍을 하나 더 — 두 쌍 다 산다", async () => {
+    const c = await make();
+    const { client, tokens } = await fullGrant(c);
+    const a = (await (await form(c, "/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client })).json()) as typeof tokens;
+    clock += 5_000;
+    const bRes = await form(c, "/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client });
+    expect(bRes.status).toBe(200);
+    const b = (await bRes.json()) as typeof tokens;
+    expect(b.access_token).not.toBe(a.access_token);
+    for (const x of [a, b]) expect((await rpc(c, x.access_token, { jsonrpc: "2.0", id: 1, method: "ping" })).status).toBe(200);
+    // 다른 클라이언트 이름으로 온 옛 토큰은 유예 없이 거절
+    expect(((await (await form(c, "/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: "otto-client-other" })).json()) as { error: string }).error).toBe("invalid_grant");
+    // 둘 중 하나(a)로 갱신하면 그쪽이 이어 가고 허가는 살아 있다
+    const a2 = (await (await form(c, "/oauth/token", { grant_type: "refresh_token", refresh_token: a.refresh_token, client_id: client })).json()) as typeof tokens;
+    expect((await rpc(c, a2.access_token, { jsonrpc: "2.0", id: 1, method: "ping" })).status).toBe(200);
+    expect(c.ctx.repo.db.prepare("SELECT revoked_at FROM mcp_oauth_grants").get()).toEqual({ revoked_at: null });
+  });
+
+  it("등록이 가득 차면 허가 없는 가장 오래된 등록부터 걷는다(아무나 등록으로 막지 못함)", async () => {
+    const c = await make();
+    const live = await fullGrant(c); // 허가가 있는 등록 — 걷히지 않는다
+    const db = c.ctx.repo.db;
+    const ins = db.prepare("INSERT INTO mcp_oauth_clients (id, name, redirect_uris, created_at) VALUES (?, 'spam', ?, ?)");
+    for (let i = 1; i < CLIENT_MAX; i++) ins.run(`otto-client-spam-${String(i).padStart(3, "0")}`, JSON.stringify([CALLBACK]), new Date(clock - 3600_000 + i).toISOString());
+    expect((db.prepare("SELECT count(*) AS n FROM mcp_oauth_clients").get() as { n: number }).n).toBe(CLIENT_MAX);
+    const r = await register(c);
+    expect(r.status).toBe(201);
+    const ids = (db.prepare("SELECT id FROM mcp_oauth_clients").all() as { id: string }[]).map((x) => x.id);
+    expect(ids).toHaveLength(CLIENT_MAX);
+    expect(ids).not.toContain("otto-client-spam-001");
+    expect(ids).toContain(live.client);
+    expect((await rpc(c, live.tokens.access_token, { jsonrpc: "2.0", id: 1, method: "ping" })).status).toBe(200);
+  });
+
+  it("허락 화면: 쓰기 칸은 기본 꺼짐, 모르는 돌아갈 곳이면 강한 경고", async () => {
+    const c = await make();
+    const { body } = await register(c, ["https://agent.example.net/cb"]);
+    const p = pkce();
+    const page = await c.web.request(`/api/oauth/authorize?${new URLSearchParams({ response_type: "code", client_id: body.client_id, redirect_uri: "https://agent.example.net/cb", code_challenge: p.challenge, code_challenge_method: "S256", scope: "read write" })}`);
+    const html = await page.text();
+    expect(html).toContain('name="write" value="1">');
+    expect(html).not.toMatch(/name="write"[^>]*checked/);
+    expect(html).toContain('class="warn strong"');
+    expect(html).toContain("agent.example.net");
+    const claude = await consent(c, { response_type: "code", client_id: (await register(c)).body.client_id, redirect_uri: CALLBACK, code_challenge: p.challenge, code_challenge_method: "S256", scope: "read write" }, "allow", false);
+    expect(claude.html).not.toContain('class="warn strong"');
+    // 쓰기 칸을 안 누르고 허락하면 읽기
+    const code = new URL(claude.location!).searchParams.get("code")!;
+    expect(code).toBeTruthy();
+    for (const u of ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/x", "https://app.claude.ai/cb", "http://localhost:3000/cb", "http://127.0.0.1/cb"]) expect(knownRedirect(u), u).toBe(true);
+    for (const u of ["https://claude.ai.evil.example/cb", "https://evilclaude.ai/cb", "https://example.com/cb"]) expect(knownRedirect(u), u).toBe(false);
   });
 
   it("접근 토큰은 1시간 뒤 401, 끊기 끝점·설정 화면 끊기로 바로 막힌다", async () => {

@@ -62,6 +62,7 @@ export default {
   oauthAsk: "\"{client}\" wants to connect to OTTO.",
   oauthNameNote: "The app chose this name itself. Judge it by the return address below.",
   oauthRedirect: "If you allow, you'll return to: {host}",
+  oauthUnknownHost: "Warning: this app returns to {host}, which is not claude.ai, claude.com or this computer. Deny unless you know that address and started connecting it yourself — if you allow, it can read your OTTO.",
   oauthLoopback: "This app only returns to an address on this computer (localhost). Deny unless you just started connecting it yourself.",
   oauthRead: "Read: today's schedule, to-dos, project progress, session transcripts, waiting cards, heard conversations, records",
   oauthWrite: "Also allow writing: talk to OTTO, instruct project sessions or start new ones, add and finish to-dos",

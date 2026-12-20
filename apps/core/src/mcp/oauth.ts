@@ -26,6 +26,8 @@ export const CODE_TTL_MS = 60_000;
 export const PENDING_TTL_MS = 10 * 60_000;
 /** 등록한 앱 상한(허가 없이 하루 지난 등록은 새 등록 때 걷는다) */
 export const CLIENT_MAX = 100;
+/** 회전 뒤 이 안에 옛 갱신 토큰이 다시 오면 동시 갱신으로 보고 끊지 않는다 */
+export const REFRESH_GRACE_MS = 30_000;
 /** 허가가 없는 등록을 남겨 두는 시간 */
 export const CLIENT_IDLE_MS = 24 * 3600_000;
 /** IP 하나가 REGISTER_WINDOW_MS 에 등록할 수 있는 수 */
@@ -115,6 +117,18 @@ export function redirectAllowed(u: string): boolean {
   return url.protocol === "http:" && LOOPBACK.has(url.hostname);
 }
 
+/** 이름을 아는 돌아갈 곳: claude.ai·claude.com(과 그 아래) · 이 컴퓨터. 그 밖이면 허락 화면에 강한 경고(O-75 보안 검토 5) */
+export const KNOWN_REDIRECT_HOSTS: readonly string[] = ["claude.ai", "claude.com"];
+export function knownRedirect(u: string): boolean {
+  if (isLoopback(u)) return true;
+  try {
+    const h = new URL(u).hostname.toLowerCase();
+    return KNOWN_REDIRECT_HOSTS.some((k) => h === k || h.endsWith(`.${k}`));
+  } catch {
+    return false;
+  }
+}
+
 const isLoopback = (u: string) => {
   try {
     const url = new URL(u);
@@ -179,6 +193,9 @@ interface GrantRow {
   refresh_hash: string;
   refresh_expires_at: string;
   prev_refresh_hash: string | null;
+  rotated_at: string | null;
+  alt_access_hash: string | null;
+  alt_refresh_hash: string | null;
   created_at: string;
   last_used_at: string | null;
   revoked_at: string | null;
@@ -265,8 +282,17 @@ export class McpOAuth {
     const clientUri = typeof b.client_uri === "string" && /^https:\/\//.test(b.client_uri) ? b.client_uri.slice(0, 300) : null;
 
     this.prune();
-    const count = (this.d.db.prepare("SELECT count(*) AS n FROM mcp_oauth_clients").get() as { n: number }).n;
-    if (count >= CLIENT_MAX) throw new OAuthError("invalid_client_metadata", t("coreAgent.oauthTooMany"), 429);
+    // 가득 찼으면 허가가 하나도 없는 가장 오래된 등록부터 걷는다 — 아무나 등록만 해서 진짜 앱의 등록을 막지 못하게(DoS)
+    let count = (this.d.db.prepare("SELECT count(*) AS n FROM mcp_oauth_clients").get() as { n: number }).n;
+    while (count >= CLIENT_MAX) {
+      const victim = this.d.db
+        .prepare("SELECT id FROM mcp_oauth_clients c WHERE NOT EXISTS (SELECT 1 FROM mcp_oauth_grants g WHERE g.client_id = c.id) ORDER BY created_at, rowid LIMIT 1")
+        .get() as { id: string } | undefined;
+      if (!victim) throw new OAuthError("invalid_client_metadata", t("coreAgent.oauthTooMany"), 429);
+      this.d.db.prepare("DELETE FROM mcp_oauth_clients WHERE id = ?").run(victim.id);
+      for (const [k, p] of this.pending) if (p.client.id === victim.id) this.pending.delete(k);
+      count--;
+    }
     const id = `otto-client-${randomUUID()}`;
     this.d.db.prepare("INSERT INTO mcp_oauth_clients (id, name, redirect_uris, client_uri, created_at) VALUES (?, ?, ?, ?, ?)").run(id, name, JSON.stringify(uris), clientUri, iso(now));
     this.d.audit("mcp", "mcp.oauth.register", id, { name, redirectHosts: [...new Set((uris as string[]).map((u) => new URL(u).host))] });
@@ -413,10 +439,21 @@ export class McpOAuth {
   private byRefresh(f: Record<string, string | undefined>): Record<string, unknown> {
     if (!f.refresh_token) throw new OAuthError("invalid_request", "refresh_token is required");
     const h = sha(f.refresh_token);
-    const g = this.d.db.prepare("SELECT * FROM mcp_oauth_grants WHERE refresh_hash = ?").get(h) as GrantRow | undefined;
+    const g = this.d.db.prepare("SELECT * FROM mcp_oauth_grants WHERE refresh_hash = ? OR alt_refresh_hash = ?").get(h, h) as GrantRow | undefined;
     if (!g) {
-      // 회전 뒤 옛 갱신 토큰이 다시 왔다 → 그 허가를 끊는다(도난 의심)
-      const old = this.d.db.prepare("SELECT id FROM mcp_oauth_grants WHERE prev_refresh_hash = ? AND revoked_at IS NULL").get(h) as { id: string } | undefined;
+      const old = this.d.db.prepare("SELECT * FROM mcp_oauth_grants WHERE prev_refresh_hash = ? AND revoked_at IS NULL").get(h) as GrantRow | undefined;
+      if (old && old.rotated_at && this.now() - Date.parse(old.rotated_at) <= REFRESH_GRACE_MS && Date.parse(old.refresh_expires_at) >= this.now()) {
+        // 회전 직후 같은 옛 토큰이 또 옴 = 앱이 동시에 두 번 갱신했다(흔함). 끊지 않고 새 쌍을 하나 더 — 먼저 준 쌍도 살려 둔다(alt)
+        if (f.client_id !== undefined && f.client_id !== old.client_id) throw new OAuthError("invalid_grant", "refresh_token was issued to another client");
+        const now = this.now();
+        const access = token(ACCESS_PREFIX);
+        const refresh = token(REFRESH_PREFIX);
+        this.d.db
+          .prepare("UPDATE mcp_oauth_grants SET alt_access_hash = access_hash, alt_refresh_hash = refresh_hash, access_hash = ?, access_expires_at = ?, refresh_hash = ? WHERE id = ?")
+          .run(sha(access), iso(now + ACCESS_TTL_MS), sha(refresh), old.id);
+        return this.tokenBody(access, refresh, old.scope);
+      }
+      // 그보다 늦게 옛 갱신 토큰이 다시 왔다 → 그 허가를 끊는다(도난 의심)
       if (old) this.revoke(old.id, "refresh_reuse", "mcp");
       throw new OAuthError("invalid_grant", "unknown refresh_token");
     }
@@ -428,8 +465,10 @@ export class McpOAuth {
     const access = token(ACCESS_PREFIX);
     const refresh = token(REFRESH_PREFIX);
     this.d.db
-      .prepare("UPDATE mcp_oauth_grants SET access_hash = ?, access_expires_at = ?, refresh_hash = ?, refresh_expires_at = ?, prev_refresh_hash = ? WHERE id = ?")
-      .run(sha(access), iso(now + ACCESS_TTL_MS), sha(refresh), iso(now + REFRESH_TTL_MS), h, g.id);
+      .prepare(
+        "UPDATE mcp_oauth_grants SET access_hash = ?, access_expires_at = ?, refresh_hash = ?, refresh_expires_at = ?, prev_refresh_hash = ?, rotated_at = ?, alt_access_hash = NULL, alt_refresh_hash = NULL WHERE id = ?",
+      )
+      .run(sha(access), iso(now + ACCESS_TTL_MS), sha(refresh), iso(now + REFRESH_TTL_MS), h, iso(now), g.id);
     return this.tokenBody(access, refresh, g.scope);
   }
 
@@ -441,7 +480,9 @@ export class McpOAuth {
   revokeToken(v: string): void {
     if (!v) return;
     const h = sha(v);
-    const g = this.d.db.prepare("SELECT id FROM mcp_oauth_grants WHERE (access_hash = ? OR refresh_hash = ?) AND revoked_at IS NULL").get(h, h) as { id: string } | undefined;
+    const g = this.d.db
+      .prepare("SELECT id FROM mcp_oauth_grants WHERE (access_hash = ? OR refresh_hash = ? OR alt_access_hash = ? OR alt_refresh_hash = ?) AND revoked_at IS NULL")
+      .get(h, h, h, h) as { id: string } | undefined;
     if (g) this.revoke(g.id, "client", "mcp");
   }
 
@@ -457,8 +498,8 @@ export class McpOAuth {
   verify(accessToken: string): McpCaller | null {
     if (!accessToken.startsWith(ACCESS_PREFIX) || accessToken.length > 200) return null;
     const g = this.d.db
-      .prepare("SELECT g.*, c.name AS client_name FROM mcp_oauth_grants g JOIN mcp_oauth_clients c ON c.id = g.client_id WHERE g.access_hash = ?")
-      .get(sha(accessToken)) as (GrantRow & { client_name: string }) | undefined;
+      .prepare("SELECT g.*, c.name AS client_name FROM mcp_oauth_grants g JOIN mcp_oauth_clients c ON c.id = g.client_id WHERE g.access_hash = ? OR g.alt_access_hash = ?")
+      .get(sha(accessToken), sha(accessToken)) as (GrantRow & { client_name: string }) | undefined;
     const now = this.now();
     if (!g || g.revoked_at || Date.parse(g.access_expires_at) < now || g.resource !== this.d.resource) return null;
     if (!g.last_used_at || now - Date.parse(g.last_used_at) >= TOUCH_MS) this.d.db.prepare("UPDATE mcp_oauth_grants SET last_used_at = ? WHERE id = ?").run(iso(now), g.id);
@@ -549,7 +590,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "
 
 const PAGE_CSS =
   "body{font:16px/1.5 system-ui,-apple-system,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1.25rem;color:#1d1d1f;background:#fbfbfa}" +
-  "h1{font-size:1.3rem}p{margin:.6rem 0}.host{font:600 1rem ui-monospace,monospace}.note{color:#6e6e73;font-size:.9rem}.warn{color:#b3261e}" +
+  "h1{font-size:1.3rem}p{margin:.6rem 0}.host{font:600 1rem ui-monospace,monospace}.note{color:#6e6e73;font-size:.9rem}.warn{color:#b3261e}.strong{font-weight:600;border:2px solid #b3261e;border-radius:6px;padding:.6rem .8rem}" +
   "label{display:flex;gap:.5rem;align-items:flex-start;margin:1rem 0}button{font:inherit;padding:.55rem 1.4rem;margin-right:.6rem;border-radius:.5rem;border:1px solid #c7c7cc;background:#fff}" +
   "button[value=allow]{background:#1d1d1f;color:#fff;border-color:#1d1d1f}@media(prefers-color-scheme:dark){body{background:#161616;color:#eee}button{background:#222;color:#eee}button[value=allow]{background:#eee;color:#111}}";
 
@@ -573,6 +614,7 @@ export function oauthWebRoutes(o: McpOAuth): Hono {
     const p = r.pending;
     const host = new URL(p.redirectUri).host;
     const loopOnly = p.client.redirectUris.every(isLoopback);
+    const known = knownRedirect(p.redirectUri);
     return page(
       c,
       [
@@ -581,10 +623,11 @@ export function oauthWebRoutes(o: McpOAuth): Hono {
         `<p class="note">${esc(t("coreAgent.oauthNameNote"))}</p>`,
         `<p>${esc(t("coreAgent.oauthRedirect", { host: "" }))}<span class="host">${esc(host)}</span></p>`,
         loopOnly ? `<p class="warn">${esc(t("coreAgent.oauthLoopback"))}</p>` : "",
+        known ? "" : `<p class="warn strong">${esc(t("coreAgent.oauthUnknownHost", { host }))}</p>`,
         `<form method="post" action="/api/oauth/authorize">`,
         `<input type="hidden" name="request" value="${esc(p.id)}">`,
         `<p>${esc(t("coreAgent.oauthRead"))}</p>`,
-        p.scope === "write" ? `<label><input type="checkbox" name="write" value="1" checked> <span>${esc(t("coreAgent.oauthWrite"))}</span></label>` : "",
+        p.scope === "write" ? `<label><input type="checkbox" name="write" value="1"> <span>${esc(t("coreAgent.oauthWrite"))}</span></label>` : "",
         `<p class="note">${esc(t("coreAgent.oauthNever"))}</p>`,
         `<p><button type="submit" name="decision" value="allow">${esc(t("coreAgent.oauthAllow"))}</button><button type="submit" name="decision" value="deny">${esc(t("coreAgent.oauthDeny"))}</button></p>`,
         `</form>`,

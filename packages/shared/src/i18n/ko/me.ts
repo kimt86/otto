@@ -457,6 +457,7 @@ export default {
   notUsed: "아직 안 씀",
   confirmRemoveToken: "{name} 토큰을 지울까요?",
   mcpWrite: "쓰기도 허락(OTTO 에게 말하기·프로젝트 지시·할 일)",
+  mcpScopeLegacy: "읽기만(옛 토큰 — 새 보고 도구 없음)",
   mcpScopeRead: "읽기",
   mcpScopeWrite: "읽기·쓰기",
   mcpOauthHead: "로그인으로 연결된 앱",

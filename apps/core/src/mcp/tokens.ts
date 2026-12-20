@@ -33,11 +33,13 @@ export interface McpCaller {
   name: string;
   scope: McpScope;
   kind: "token" | "oauth";
+  /** O-75 전에 만든 토큰(scope 칸 없음): 그때의 도구만 — 새 보고 도구(McpExtraTool.report)는 보이지 않는다 */
+  legacy?: boolean;
 }
 
-export type McpTokenInfo = Omit<Stored, "tokenHash" | "scope"> & { scope: McpScope };
+export type McpTokenInfo = Omit<Stored, "tokenHash" | "scope"> & { scope: McpScope; legacy?: boolean };
 
-const info = ({ tokenHash: _h, ...t }: Stored): McpTokenInfo => ({ ...t, scope: t.scope === "write" ? "write" : "read" });
+const info = ({ tokenHash: _h, ...t }: Stored): McpTokenInfo => ({ ...t, scope: t.scope === "write" ? "write" : "read", ...(t.scope ? {} : { legacy: true }) });
 
 const hash = (t: string) => createHash("sha256").update(t).digest();
 
@@ -93,7 +95,7 @@ export class McpTokenStore {
       found.lastUsedAt = new Date(now).toISOString();
       this.save(list);
     }
-    return { id: found.id, name: found.name, scope: found.scope === "write" ? "write" : "read", kind: "token" };
+    return { id: found.id, name: found.name, scope: found.scope === "write" ? "write" : "read", kind: "token", ...(found.scope ? {} : { legacy: true }) };
   }
 
   private load(): Stored[] {

@@ -61,6 +61,22 @@ describe("MCP 모듈", () => {
     expect(j.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "otto-live" } });
   });
 
+  it("O-75 전에 만든 토큰(scope 칸 없음)은 예전 도구만 — 새 보고 도구는 목록에 없고 불러도 도구 오류, 설정 목록에 legacy", async () => {
+    const c = await make();
+    const token = "otto_mcp_synthetic-old-token-for-test-only";
+    c.ctx.repo.setKv(
+      MCP_TOKENS_KEY,
+      JSON.stringify([{ id: "t-old", name: "옛 도구", tokenHash: createHash("sha256").update(token).digest("hex"), createdAt: "2026-12-01T00:00:00.000Z", lastUsedAt: null }]),
+    );
+    const j = (await (await rpc(c, token, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json()) as { result: { tools: { name: string }[] } };
+    expect(j.result.tools.map((t) => t.name)).toEqual([...MOMO_TOOLS, "todo_list", "records_read", "sources_search", "pages_search", "page_read", "records_stats"]);
+    const r = (await (await rpc(c, token, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "otto_today", arguments: {} } })).json()) as { result: { isError: boolean; content: { text: string }[] } };
+    expect(r.result.isError).toBe(true);
+    expect(r.result.content[0]!.text).toMatch(/made before/);
+    const listed = (await (await c.web.request("/api/mcp/tokens")).json()) as { tokens: { id: string; scope: string; legacy?: boolean }[] };
+    expect(listed.tokens).toEqual([expect.objectContaining({ id: "t-old", scope: "read", legacy: true })]);
+  });
+
   it("읽기 토큰의 tools/list 는 읽기 도구만(모모 도구 + OTTO 읽기 + 보고 도구), 쓰기 도구를 부르면 HTTP 403 insufficient_scope", async () => {
     const c = await make();
     const token = c.ctx.services.get("mcp.tokens")!.create("가짜 도구", "me").token;

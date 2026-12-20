@@ -21,13 +21,15 @@ Every connection is **read** or **read + write**. Read is the default.
 | `project_dispatch` | write | Give a project a task; OTTO picks the session or starts a new one. If it isn't sure, it sends nothing and returns the choices |
 | `todo_add`, `todo_done` | write | Add or complete a to-do |
 
-Never possible from outside: reading the secret vault, answering approval cards. Writes OTTO makes during an `otto_say` turn still become approval cards in the OTTO app. Every write from outside shows a notification ("Duet: sent to project …") and is written to the audit log without the message text.
+The five `otto_*` report tools need a token or OAuth connection made after they were added. Tokens made earlier keep exactly their old tool set (Settings shows them as "Read only (old token)"); make a new token to get the report tools.
+
+Never possible from outside: reading the secret vault, answering approval cards (or a session's permission/question prompt — sending to a session that is waiting for one is refused), and text starting with `!`, `/` or `#` (Claude Code shell mode, slash commands, memory). When you talk to OTTO with `otto_say`, OTTO also cannot change its memory, topic pages, plans or record lines, and cannot read your browser, mail bodies, Drive/Docs/Sheets contents or repository files in that turn. Each connection can have at most 3 `otto_say` messages waiting. Writes OTTO makes during an `otto_say` turn still become approval cards in the OTTO app. Every write from outside shows a notification ("Duet: sent to project …") and is written to the audit log without the message text.
 
 ## Connecting
 
 The MCP address is `https://otto-api.akadia.app/mcp` (your `OTTO_PUBLIC_MACHINE_URL` + `/mcp`).
 
-**claude.ai (and the Claude apps):** Settings › Connectors › Add custom connector › paste the address. Claude opens OTTO's consent page (behind your Cloudflare Access login). It shows the app's name, where it will return, and a "also allow writing" box. Untick it for a read-only connection.
+**claude.ai (and the Claude apps):** Settings › Connectors › Add custom connector › paste the address. Claude opens OTTO's consent page (behind your Cloudflare Access login). It shows the app's name, where it will return, and an "also allow writing" box, which is off by default — tick it to let the app talk to OTTO, instruct projects and change to-dos. If the app returns anywhere other than claude.ai, claude.com or this computer, the page shows a strong warning.
 
 **Claude Code:**
 
@@ -42,7 +44,7 @@ claude mcp add --transport http otto https://otto-api.akadia.app/mcp --header "A
 
 **Tokens:** OTTO › Settings › Connections › MCP › name it › tick "also allow writing" if needed › make. The token is shown once. Each token and each OAuth app is listed with its scope and last use, and can be removed or disconnected there.
 
-OAuth details: dynamic client registration, authorization code with PKCE (S256 only), access tokens last 1 hour, refresh tokens 30 days and rotate on every use. Redirects must be https, or http on localhost/127.0.0.1.
+OAuth details: dynamic client registration, authorization code with PKCE (S256 only), access tokens last 1 hour, refresh tokens 30 days and rotate on every use (a second refresh with the same old token within 30 seconds gets its own new pair; later reuse disconnects the app). Redirects must be https, or http on localhost/127.0.0.1.
 
 ## The `otto` command
 
@@ -67,4 +69,4 @@ otto --json projects             # raw JSON for scripts and other agents
 otto call todo_list '{"which":"open"}'      # any tool by name with JSON arguments
 ```
 
-The token never appears in output or in the process list. Address: `--url`, then `OTTO_MCP_URL`, then `~/.config/otto/cli.json` (written by `login --url`), then `http://127.0.0.1:8801/mcp`. Exit codes: 0 ok, 1 tool error, 2 usage, 3 auth (no token, wrong token, read-only token), 4 can't connect. `otto logout` removes the token.
+The token never appears in output or in the process list. Only `https://` addresses, or `http://` on localhost/127.0.0.1, are accepted (exit code 2 otherwise). Address: `--url`, then `OTTO_MCP_URL`, then `~/.config/otto/cli.json` (written by `login --url`), then `http://127.0.0.1:8801/mcp`. Exit codes: 0 ok, 1 tool error, 2 usage, 3 auth (no token, wrong token, read-only token), 4 can't connect. `otto logout` removes the token.

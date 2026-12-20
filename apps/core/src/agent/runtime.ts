@@ -198,13 +198,16 @@ export class AgentRuntime {
     // 지난 턴 뒤에 사용자가 대화에서 세션에 바로 보낸 글 — 이 턴 기록에 넣는다(한 번만)
     const direct = this.directSends(thread.id);
     const coach = isCoachSeat(opts.kind) ? `${coachBlock(opts.kind)}\n\n` : "";
+    const prompt = `${contextHeader(new Date(), updates, opts.view ?? null)}\n\n${coach}${direct.text ? `${direct.text}\n\n` : ""}${text}`;
+    // session.send 가 thread_busy 로 던지면 표시를 건드리지 않는다 — 앞 턴(바깥 턴일 수 있음)이 아직 돌고 있으니
+    // 그 턴의 봉인(external)·말 명령(wake) 표시를 지우면 안 된다(O-75 보안 검토 3). 보낸 뒤에 바꿔도 도구 부름은 다음 틱부터라 늦지 않다.
+    const first = session.send(prompt, opts.blocks ?? []);
     // 「오토야」 턴 표시(U29): 이 턴 동안만 쓰기 도구가 말 명령 서비스로 간다
     if (opts.wake) this.wakeTurns.set(thread.id, opts.wake);
     else this.wakeTurns.delete(thread.id);
     if (opts.external) this.externalTurns.set(thread.id, opts.external);
     else this.externalTurns.delete(thread.id);
-    const prompt = `${contextHeader(new Date(), updates, opts.view ?? null)}\n\n${coach}${direct.text ? `${direct.text}\n\n` : ""}${text}`;
-    const turn = this.withResumeFallback(thread.id, session.send(prompt, opts.blocks ?? []), text, (s) => {
+    const turn = this.withResumeFallback(thread.id, first, text, (s) => {
       session = s;
       return s.send(prompt, opts.blocks ?? []);
     });

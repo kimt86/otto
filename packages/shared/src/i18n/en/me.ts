@@ -457,6 +457,7 @@ export default {
   notUsed: "Not used yet",
   confirmRemoveToken: "Delete the {name} token?",
   mcpWrite: "Also allow writing (talk to OTTO, project tasks, to-dos)",
+  mcpScopeLegacy: "Read only (old token — no report tools)",
   mcpScopeRead: "Read",
   mcpScopeWrite: "Read & write",
   mcpOauthHead: "Apps connected by sign-in",

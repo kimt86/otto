@@ -296,6 +296,22 @@ export class McpClient {
   }
 }
 
+/**
+ * 토큰을 실어 보낼 주소인가: https, 또는 이 컴퓨터(localhost·127.0.0.1·::1)의 http 만.
+ * 다른 곳의 http 는 토큰이 평문으로 지나가므로 받지 않는다. 안 되면 까닭.
+ */
+export function urlProblem(raw: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return `not a URL: ${raw}`;
+  }
+  if (u.protocol === "https:") return null;
+  if (u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]")) return null;
+  return `refusing ${u.protocol}//${u.host} — use https:// (plain http is only allowed for localhost)`;
+}
+
 // ── 사람이 읽는 줄 ─────────────────────────
 
 type Any = Record<string, any>;
@@ -361,6 +377,10 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
   const url = p.url ?? io.env.OTTO_MCP_URL ?? io.config.read().url ?? DEFAULT_URL;
   const cmd = p.cmd;
   try {
+    if (cmd.kind !== "help" && cmd.kind !== "logout") {
+      const bad = urlProblem(cmd.kind === "login" && cmd.url ? cmd.url : url);
+      if (bad) throw new CliError(bad, 2);
+    }
     if (cmd.kind === "help") {
       io.out(USAGE);
       return 0;

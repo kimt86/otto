@@ -972,6 +972,8 @@ export interface McpToken {
   lastUsedAt: string | null;
   /** 읽기만 / 쓰기까지(O-75 — 옛 토큰은 read) */
   scope: "read" | "write";
+  /** O-75 전에 만든 토큰: 그때 도구만(새 보고 도구 없음) */
+  legacy?: boolean;
 }
 /** OAuth 로 연결된 앱(O-75 — claude.ai 커넥터·Muse 등). 토큰 값은 없다 */
 export interface McpGrant {

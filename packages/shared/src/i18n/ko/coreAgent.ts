@@ -62,6 +62,7 @@ export default {
   oauthAsk: "「{client}」이(가) OTTO 에 연결하려고 해요.",
   oauthNameNote: "앱 이름은 앱이 스스로 적은 것이에요. 아래 돌아갈 주소를 보고 판단하세요.",
   oauthRedirect: "허락하면 돌아갈 곳: {host}",
+  oauthUnknownHost: "주의: 이 앱은 claude.ai·claude.com 이 아닌 곳({host})으로 돌아가요. 그 주소를 직접 알고 연결을 시작한 게 아니면 거절하세요 — 허락하면 그 곳이 OTTO 를 읽을 수 있어요.",
   oauthLoopback: "이 앱은 이 컴퓨터 안 주소(localhost)로만 돌아가요. 방금 직접 연결을 시작한 게 아니면 거절하세요.",
   oauthRead: "읽기: 오늘 일정·할 일·프로젝트 진행·세션 기록·질문 카드 목록·들은 대화·기록",
   oauthWrite: "쓰기도 허락: OTTO 에게 말하기, 프로젝트 세션에 지시·새 세션, 할 일 넣기·끝내기",

@@ -1867,6 +1867,8 @@ export const MIGRATIONS: string[] = [
   //   mcp_oauth_codes = 인가 코드(sha256 해시만, 60초, 한 번만 — used_at·그때 낸 grant_id: 다시 쓰이면 그 허가를 끊는다). code_challenge 는 PKCE S256 값.
   //   mcp_oauth_grants = 사용자가 동의한 허가 하나(설정 화면 「외부 도구」 목록에 보임). 접근 토큰·갱신 토큰은 해시만 —
   //     갱신하면 둘 다 바뀌고(회전) 옛 갱신 토큰 해시는 prev_refresh_hash 에 남겨, 다시 쓰이면 그 허가를 통째로 끊는다(재사용 감지).
+  //     다만 회전 뒤 30초 안(rotated_at)에 옛 것이 다시 오면 같은 앱이 동시에 갱신한 것으로 보고 새 쌍을 하나 더 준다 —
+  //     먼저 준 쌍은 alt_access_hash·alt_refresh_hash 로 같이 살려 둔다(다음 회전 때 걷음).
   //   kv mcp.tokens(설정 화면 토큰)는 그대로 — 그 줄의 scope 칸(read|write)은 JSON 안이라 표를 바꾸지 않는다.
   // 되돌리기: 아래 V54_UNDO(시험이 그대로 돌림) — 새 표 셋을 걷는다. kv mcp.tokens 의 scope 칸은 옛 core 가 무시한다(모두 읽기만으로 돈다).
   `
@@ -1900,6 +1902,9 @@ export const MIGRATIONS: string[] = [
     refresh_hash       TEXT NOT NULL,
     refresh_expires_at TEXT NOT NULL,
     prev_refresh_hash  TEXT,
+    rotated_at         TEXT,
+    alt_access_hash    TEXT,
+    alt_refresh_hash   TEXT,
     created_at         TEXT NOT NULL,
     last_used_at       TEXT,
     revoked_at         TEXT,
@@ -1908,6 +1913,8 @@ export const MIGRATIONS: string[] = [
   CREATE UNIQUE INDEX mcp_oauth_grants_access ON mcp_oauth_grants(access_hash);
   CREATE UNIQUE INDEX mcp_oauth_grants_refresh ON mcp_oauth_grants(refresh_hash);
   CREATE INDEX mcp_oauth_grants_prev ON mcp_oauth_grants(prev_refresh_hash);
+  CREATE INDEX mcp_oauth_grants_alt_access ON mcp_oauth_grants(alt_access_hash);
+  CREATE INDEX mcp_oauth_grants_alt_refresh ON mcp_oauth_grants(alt_refresh_hash);
   `,
 ];
 
