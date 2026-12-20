@@ -917,7 +917,9 @@ button.d-row__line:active {
   border-radius: var(--r-3) var(--r-3) 0 0;
   box-shadow: var(--lift-sheet);
   outline: none;
-  animation: d-sheet-in var(--m-rise) both;
+  /* backwards: 오르는 동안만 애니메이션이 transform 을 쥔다. both 였을 때는 끝난 뒤에도 「transform: none」이 남아
+     끌기가 주는 인라인 translate3d 를 이겨, 손가락을 따라 내려가지 않았다(2026-12-20 폰 보고 「한 번 올리면 안 내려가」) */
+  animation: d-sheet-in var(--m-rise) backwards;
   touch-action: pan-x;
 }
 /* 어두운 판 안에 놓인 시트(J4-3): 넓은 화면에서는 멈춤 자리 높이까지 내용만큼만 — 빈 판이 길게 남지 않게 */

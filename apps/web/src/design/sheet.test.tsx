@@ -179,3 +179,16 @@ describe("Sheet 내리기(2026-12-19 폰 보고 「밖을 눌러도 끌어 내�
     await act(async () => root.unmount());
   });
 });
+
+// 오르는 애니메이션이 끝난 뒤 끝 자리(transform: none)를 쥐고 있으면 끌기의 인라인 transform 이 먹지 않는다(2026-12-20)
+describe("시트 오르기 애니메이션", () => {
+  it("끝난 뒤 transform 을 놓는다(both·forwards 아님)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const css = readFileSync(join(import.meta.dirname, "parts.css"), "utf8");
+    const rule = /\n\.d-sheet \{[^}]*\}/.exec(css)?.[0] ?? "";
+    const anim = /animation:\s*d-sheet-in[^;]*;/.exec(rule)?.[0] ?? "";
+    expect(anim).toContain("d-sheet-in");
+    expect(anim).not.toMatch(/\b(both|forwards)\b/);
+  });
+});
