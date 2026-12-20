@@ -299,4 +299,10 @@ export default {
   pageReject: "버리기",
   pageAskN: "물어볼 것 {count}",
   pageForRecord: "이 기록이 붙은 주제",
+  pageMerged: "합친 쪽",
+  pageMergedFrom: "「{title}」을 합침 · {when}",
+  pageUndoMerge: "되돌리기",
+  pageUndoFailed: "되돌릴 수 없어요. 그 뒤로 쪽이 바뀌었어요.",
+  pageHealth: "정리 상태",
+  pageHealthLine: "쪽 {pages}개 · 겹침 의심 {dups} · 합치기 {merges}(되돌림 {undone}) · 안 붙은 자료 {unused} · 나중에 옮긴 붙임 {moved}",
 } as const;

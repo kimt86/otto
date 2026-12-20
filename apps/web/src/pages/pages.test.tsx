@@ -131,3 +131,21 @@ describe("대화 칩·제안", () => {
     expect(got).toEqual([{ id: 3 }]);
   });
 });
+
+describe("합치기 되돌리기·정리 상태(O-74)", () => {
+  it("품은 합치기는 「합친 쪽」 줄과 되돌리기, 되돌린 것은 안 보임", () => {
+    const v: PageView = { ...VIEW, merges: [{ id: 7, gone: { id: 9, title: "길동이" }, at: "2030-03-02T02:00:00.000Z", undoable: true, undoneAt: null }, { id: 6, gone: { id: 8, title: "옛 이름" }, at: "2030-03-01T02:00:00.000Z", undoable: false, undoneAt: "2030-03-01T03:00:00.000Z" }] };
+    const html = renderToStaticMarkup(<PageBody view={v} onCite={() => {}} onUndoMerge={async () => true} />);
+    expect(html).toContain("합친 쪽");
+    expect(html).toContain("「길동이」을 합침");
+    expect(html).toContain("되돌리기");
+    expect(html).not.toContain("옛 이름");
+    expect(renderToStaticMarkup(<PageBody view={VIEW} onCite={() => {}} />)).not.toContain("합친 쪽");
+  });
+  it("제안 목록 아래 정리 상태 한 줄(코드가 센 숫자)", () => {
+    const health = { pages: { active: 40 }, duplicates: { openPairs: 3, rate: 0.15 }, merges: { total: 2, undone: 1, wrongRate: 0.5 }, sources: { unused: 800, attachable: 900, unusedRate: 0.889 }, attach: { attached: 10, movedLater: 1, accuracyProxy: 0.9 } };
+    const html = renderToStaticMarkup(<Proposals onClose={() => {}} initial={[]} health={health} />);
+    expect(html).toContain("물어볼 것이 없어요.");
+    expect(html).toContain("쪽 40개 · 겹침 의심 3 · 합치기 2(되돌림 1) · 안 붙은 자료 89% · 나중에 옮긴 붙임 1");
+  });
+});

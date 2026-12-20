@@ -8,7 +8,15 @@
 //        CLAUDE_CODE_OAUTH_TOKEN="$(security find-generic-password -s otto-claude-oauth-token -w)" node … --real
 //   node apps/core/src/pages/cli.ts export --db <DB> --dir <폴더>             마크다운 내보내기(운영 DB 면 읽기만)
 //   node apps/core/src/pages/cli.ts cost --db <사본.db>                       밤마다 부르기 수 어림(지난 14일 자료 수로)
-// --db 가 운영 DB(data/otto.db)면 export 말고는 멈춘다(마이그레이션·쓰기를 하므로).
+//   (O-74)
+//   node apps/core/src/pages/cli.ts lint --db <사본.db> [--real] [--max 2] [--embed-url http://127.0.0.1:8809 --embed-model bge-m3]
+//        밤 점검(코드) + 겹침 확인(--real 이면 구독 길 light 로 실제로, 아니면 규칙 제안만)
+//   node apps/core/src/pages/cli.ts cluster --db <사본.db> [--real] [--max 2] [--sim 0.72] [--min 5]   안 붙은 자료 묶기 → 새 쪽 제안
+//   node apps/core/src/pages/cli.ts facts --db <사본.db>                       기억 사실 → 근거 자료 잇기(코드)
+//   node apps/core/src/pages/cli.ts hints --db <사본.db>                       기록 앱 쪽 낱말로 지난 독서·일기·메모 붙이기(규칙)
+//   node apps/core/src/pages/cli.ts merge --db <사본.db> --proposal <id> | undo --db <사본.db> --merge <id>
+//   node apps/core/src/pages/cli.ts metrics --db <DB> [--json]                품질 지표(운영 DB 면 읽기만 — v52 면 새 칸은 비어 나옴)
+// --db 가 운영 DB(data/otto.db)면 export·metrics 말고는 멈춘다(마이그레이션·쓰기를 하므로).
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { askOnce } from "../agent/ask.ts";
@@ -18,7 +26,16 @@ import { openDb } from "../db/db.ts";
 import { SourceStore } from "../sources/store.ts";
 import { Attacher, ATTACH_KINDS, BATCH, RULE_ONLY_KINDS } from "./attach.ts";
 import { exportPages } from "./export.ts";
+import { HttpEmbedder } from "../sources/embed.ts";
+import { modelFor } from "../agent/models.ts";
+import { proposeFromClusters } from "./cluster.ts";
+import { linkFacts } from "./fact-links.ts";
+import { Linter, lintText } from "./lint.ts";
+import { undoMerge } from "./merge.ts";
+import { computeMetrics, metricsText } from "./metrics.ts";
 import { Rewriter } from "./rewrite.ts";
+import { PagesService } from "./service.ts";
+import { QuietGate } from "../sources/gate.ts";
 import { seedPages } from "./seed.ts";
 import { PageStore } from "./store.ts";
 
@@ -134,10 +151,104 @@ function cost(): void {
   console.log(`처음 다시 쓸 쪽 ${dirty}개 — 밤마다 12쪽이면 ${Math.ceil(dirty / 12)}밤`);
 }
 
+/** 구독 길 light(붙이기와 같은 길) — --real 일 때만, --max 번까지 */
+function lightAsk(): ((system: string, prompt: string) => Promise<string>) | null {
+  if (!process.argv.includes("--real")) return null;
+  const cfg = loadConfig();
+  const max = Number(arg("max") ?? 2);
+  let calls = 0;
+  return async (system, prompt) => {
+    calls++;
+    if (calls > max) throw new Error(`--max ${max} 넘음`);
+    const t0 = Date.now();
+    console.log(`--- 묻기 ${calls}: 입력 ${system.length + prompt.length}자`);
+    const out = await askOnce({ model: modelFor(cfg, "pageAttach"), cwd: path.join(cfg.dataDir, "agent-workdir"), env: childEnv(cfg, path.join(cfg.dataDir, "claude-config")), timeoutMs: 120_000, effort: "low" }, system, prompt);
+    console.log(`    답 ${out.length}자 ${((Date.now() - t0) / 1000).toFixed(1)}초: ${out.slice(0, 400)}`);
+    return out;
+  };
+}
+
+const embedArg = () => (arg("embed-url") ? new HttpEmbedder(arg("embed-url")!, arg("embed-model") ?? "bge-m3") : null);
+
+async function lint(): Promise<void> {
+  const { pages } = open();
+  seedPages(pages, { backfill: false });
+  const e = embedArg();
+  const l = new Linter({ pages, embedder: () => e });
+  const t0 = Date.now();
+  const r = await l.run(lightAsk(), Number(arg("max") ?? 2));
+  console.log(`점검 ${Date.now() - t0}ms: ${JSON.stringify({ ...r, error: r.error ? String(r.error) : null })}`);
+  for (const x of l.list()) console.log(`  ${lintText(pages, x)}`);
+  console.log(`열린 제안: ${pages.proposals("open").map((p) => (p.kind === "merge" ? `합치기 ${pages.get(p.pageId!)?.title} ← ${pages.get(p.otherPageId!)?.title} (${p.reason})` : `새 쪽 ${p.title}`)).join(" / ")}`);
+}
+
+async function cluster(): Promise<void> {
+  const { pages } = open();
+  seedPages(pages, { backfill: false });
+  const t0 = Date.now();
+  const r = await proposeFromClusters(pages, { now: Date.now(), model: arg("embed-model") ?? null, ask: lightAsk(), maxCalls: Number(arg("max") ?? 2), ...(arg("sim") ? { sim: Number(arg("sim")) } : {}), ...(arg("min") ? { min: Number(arg("min")) } : {}) });
+  console.log(`묶기 ${Date.now() - t0}ms: ${JSON.stringify({ ...r, error: r.error ? String(r.error) : null })}`);
+  for (const p of r.proposed) {
+    const pr = pages.proposals("open").find((x) => x.id === p.id);
+    console.log(`  새 쪽 「${p.title}」 ${p.size}개 — ${pr?.reason ?? ""}`);
+    for (const id of (pr?.sourceIds ?? []).slice(0, 8)) {
+      const s = pages.db.prepare("SELECT kind, title FROM sources WHERE id = ?").get(id) as { kind: string; title: string } | undefined;
+      console.log(`     · ${s?.kind} ${s?.title.slice(0, 60)}`);
+    }
+  }
+}
+
+function facts(): void {
+  const { pages } = open();
+  let cur = 0;
+  let linked = 0;
+  const t0 = Date.now();
+  for (;;) {
+    const r = linkFacts(pages, cur);
+    linked += r.linked;
+    if (r.cursor === cur) break;
+    cur = r.cursor;
+  }
+  const by = pages.db.prepare("SELECT m.source_type AS t, count(DISTINCT m.id) AS facts, count(DISTINCT f.fact_id) AS linked FROM memory_facts m LEFT JOIN fact_sources f ON f.fact_id = m.id GROUP BY m.source_type").all();
+  console.log(`사실 근거 ${Date.now() - t0}ms: 이음 ${linked}개. 출처 종류별: ${JSON.stringify(by)}`);
+}
+
+function hints(): void {
+  const { pages, sources } = open();
+  seedPages(pages, { backfill: false });
+  const svc = new PagesService({ pages, sources, gate: new QuietGate({ hours: [0, 0] }), askAttach: null, askRewrite: null, exportDir: null, words: { attached: () => "", inbox: () => "", propose: () => "", night: () => "", nightAsk: () => "" } });
+  const n = svc.hintBackfillOnce();
+  const by = pages.db.prepare("SELECT p.title, s.kind, count(*) AS n FROM page_sources x JOIN pages p ON p.id = x.page_id JOIN sources s ON s.id = x.source_id WHERE x.why = '기록 앱 낱말' GROUP BY p.title, s.kind").all();
+  console.log(`기록 앱 낱말로 붙임 ${n}개: ${JSON.stringify(by)}`);
+}
+
+function mergeCmd(undo: boolean): void {
+  const { pages } = open();
+  if (undo) {
+    console.log(`되돌림 → 쪽 ${undoMerge(pages, Number(arg("merge")))}`);
+    return;
+  }
+  const id = pages.decide(Number(arg("proposal")), true);
+  console.log(`합침 → 쪽 ${id}, merge_log ${JSON.stringify(pages.db.prepare("SELECT id, keep_page, gone_page FROM merge_log ORDER BY id DESC LIMIT 1").get())}`);
+}
+
+function metrics(): void {
+  const { pages } = open(true);
+  const m = computeMetrics(pages.db);
+  console.log(process.argv.includes("--json") ? JSON.stringify(m, null, 2) : metricsText(m));
+}
+
 const cmd = process.argv[2];
 if (cmd === "seed") seed();
 else if (cmd === "attach") await attach();
 else if (cmd === "rewrite") await rewrite();
 else if (cmd === "export") exportCmd();
 else if (cmd === "cost") cost();
-else console.log("seed | attach | rewrite | export | cost — 머리 주석 참고");
+else if (cmd === "lint") await lint();
+else if (cmd === "cluster") await cluster();
+else if (cmd === "facts") facts();
+else if (cmd === "hints") hints();
+else if (cmd === "merge") mergeCmd(false);
+else if (cmd === "undo") mergeCmd(true);
+else if (cmd === "metrics") metrics();
+else console.log("seed | attach | rewrite | export | cost | lint | cluster | facts | hints | merge | undo | metrics — 머리 주석 참고");

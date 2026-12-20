@@ -287,4 +287,10 @@ export default {
   pageReject: "Dismiss",
   pageAskN: "{count} to decide",
   pageForRecord: "Topics for this record",
+  pageMerged: "Merged pages",
+  pageMergedFrom: "Merged “{title}” · {when}",
+  pageUndoMerge: "Undo",
+  pageUndoFailed: "Can’t undo. The pages changed since.",
+  pageHealth: "Upkeep",
+  pageHealthLine: "{pages} pages · {dups} possible duplicates · {merges} merges ({undone} undone) · {unused} unfiled · {moved} moved later",
 } satisfies Shape<typeof ko>;

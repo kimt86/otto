@@ -2,11 +2,14 @@
 // i18n-ignore-file — API 오류 코드만(화면 글은 web)
 import { Hono } from "hono";
 import { z } from "zod";
+import { MergeError } from "../pages/merge.ts";
+import { metricsHistory } from "../pages/metrics.ts";
 import type { PagesService } from "../pages/service.ts";
 import { PAGE_KINDS, type PageKind } from "../pages/store.ts";
 
 const EditBody = z.object({ body: z.string().max(20_000), summary: z.string().max(300).optional() });
 const DecideBody = z.object({ accept: z.boolean() });
+const UndoBody = z.object({ note: z.string().max(200).optional() });
 
 export function pagesRoutes(svc: PagesService): Hono {
   const app = new Hono();
@@ -32,6 +35,25 @@ export function pagesRoutes(svc: PagesService): Hono {
     const id = Number(c.req.param("id"));
     if (!svc.proposals().some((p) => p.id === id)) return c.json({ error: "not_found" }, 404);
     return c.json({ ok: true, pageId: svc.decide(id, b.data.accept) });
+  });
+
+  /** 품질 지표(O-74 — 코드가 셈) + 하루 사본 최근 30일 */
+  app.get("/pages/metrics", (c) => c.json({ metrics: svc.metrics(), history: metricsHistory(svc.pages.db, 30).map((h) => ({ day: h.day, duplicates: h.data.duplicates.rate, wrongMerges: h.data.merges.wrongRate, unused: h.data.sources.unusedRate, accuracy: h.data.attach.accuracyProxy })) }));
+
+  /** 최근 합치기(O-74) */
+  app.get("/pages/merges", (c) => c.json({ merges: svc.merges(30) }));
+
+  /** 합치기 되돌리기(O-74) — 되돌릴 수 없으면 409 + 까닭 코드 */
+  app.post("/pages/merges/:id/undo", async (c) => {
+    const id = Number(c.req.param("id"));
+    const b = UndoBody.safeParse(await c.req.json().catch(() => ({})));
+    if (!Number.isInteger(id) || !b.success) return c.json({ error: "bad_request" }, 400);
+    try {
+      return c.json({ ok: true, pageId: svc.undoMerge(id, b.data.note ?? "") });
+    } catch (e) {
+      if (e instanceof MergeError) return c.json({ error: e.code }, e.code === "not_found" ? 404 : 409);
+      throw e;
+    }
   });
 
   /** 기록 앱·줄에 붙은 쪽: ?app=ledger[&id=12] */

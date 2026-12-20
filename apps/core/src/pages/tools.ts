@@ -5,6 +5,9 @@ import { fail, text, ottoTool, type OttoTool } from "../agent/registry.ts";
 import { ToolError, type Json, type McpExtraTool } from "../mcp/server.ts";
 import { KIND_LABEL, type SourceKind } from "../sources/store.ts";
 import { footnoted } from "./body.ts";
+import { lintText } from "./lint.ts";
+import { MergeError } from "./merge.ts";
+import { metricsText } from "./metrics.ts";
 import { recordStats, STATS_GROUPS, statsText, type RecordPanel, type StatsQuery } from "./records.ts";
 import type { PagesService } from "./service.ts";
 import { PAGE_KINDS, type Page } from "./store.ts";
@@ -13,7 +16,7 @@ export const PAGES_GROUP = "pages";
 export const PAGES_GUIDE =
   "주제 쪽(pages) — OTTO 가 사람·프로젝트·주제·곳마다 정리해 둔 쪽. 「X 에 대해 아는 것」, 사람·프로젝트·일의 지난 이야기를 물으면 먼저 pages_search → page_read 로 쪽을 읽고, 모자라면 sources_search 로 조각을 더 본다. 쪽의 [n] 근거를 답에 인용한다(근거 없는 줄은 OTTO 의 추론이라고 말한다). " +
   "기록 숫자(식비 추이·운동 볼륨·몸무게 등)는 records_stats 로 실제로 센다 — 숫자를 어림하지 않는다. " +
-  "대화에 「받았어 — ○○에 붙였어」·「밤에 쪽 n개를 고쳤어」 같은 줄이 있다. 사용자가 「그건 다른 주제야」·「○○ 쪽이야」라고 하면 pages_recent 로 무엇을 가리키는지 찾고 page_move_source 로 옮긴다. 「만들어」·「합쳐」·「아니」는 pages_recent 의 제안 번호로 page_proposal_decide. " +
+  "대화에 「받았어 — ○○에 붙였어」·「밤에 쪽 n개를 고쳤어」 같은 줄이 있다. 사용자가 「그건 다른 주제야」·「○○ 쪽이야」라고 하면 pages_recent 로 무엇을 가리키는지 찾고 page_move_source 로 옮긴다. 「만들어」·「합쳐」·「아니」는 pages_recent 의 제안 번호로 page_proposal_decide(합치기를 받으면 실제로 합친다). 「합친 거 되돌려」·「그 둘은 다른 거야」는 pages_recent 의 합치기 번호로 page_merge_undo. 정리 상태·겹친 쪽을 물으면 pages_health. " +
   "사용자가 쪽 내용을 바로잡아 주면 page_note 로 그 말을 사용자 줄로 남긴다(밤 다시 쓰기가 그대로 둔다). 새 쪽을 스스로 만들지 않는다.";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -109,7 +112,8 @@ export function pageTools(svc: PagesService): OttoTool[] {
       run: async () => {
         const att = svc.recentAttachments(10).map((a) => `자료 ${a.sourceId} · ${a.kind} · ${a.at.slice(0, 16)} · ${a.title.slice(0, 60)} → ${a.pages.map((p) => `${p.title}(${p.id})`).join(", ")}`);
         const props = svc.proposals().map((p) => `제안 ${p.id} · ${p.kind === "new" ? `새 쪽 「${p.title}」(${p.pageKind})` : `합치기 「${p.pageTitle}」 ← 「${p.otherTitle}」`} — ${p.reason}`);
-        return text([`최근 붙임:\n${att.join("\n") || "(없음)"}`, `열린 제안:\n${props.join("\n") || "(없음)"}`].join("\n\n"));
+        const ms = svc.merges(5).map((m) => `합치기 ${m.id} · ${m.createdAt.slice(0, 16)} · 「${m.keep.title}」 ← 「${m.gone.title}」${m.undoneAt ? " (되돌림)" : m.undoable ? "" : " (되돌릴 수 없음)"}`);
+        return text([`최근 붙임:\n${att.join("\n") || "(없음)"}`, `열린 제안:\n${props.join("\n") || "(없음)"}`, `최근 합치기:\n${ms.join("\n") || "(없음)"}`].join("\n\n"));
       },
     }),
     ottoTool({
@@ -155,6 +159,30 @@ export function pageTools(svc: PagesService): OttoTool[] {
       run: async ({ proposal_id, accept }) => {
         const id = svc.decide(proposal_id, accept);
         return text(accept ? (id ? `받음 — 쪽 ${id}. 밤에 다시 쓴다.` : "그 제안이 없거나 이미 정했다") : "버림");
+      },
+    }),
+    ottoTool({
+      kind: "direct",
+      name: "page_merge_undo",
+      description: "받았던 합치기를 되돌린다(사용자가 「그 둘은 다른 거야」·「합친 거 되돌려」라고 할 때). 합치기 번호는 pages_recent. 붙임·다른 이름·기록 묶음·잇기가 원래 쪽으로 돌아가고, 같은 합치기는 다시 묻지 않는다.",
+      input: { merge_id: z.number().int(), note: z.string().max(200).optional().describe("사용자가 한 말") },
+      run: async ({ merge_id, note }) => {
+        try {
+          const id = svc.undoMerge(merge_id, note ?? "");
+          return text(`되돌림 — 「${svc.pages.get(id)?.title ?? id}」 쪽이 다시 따로 있다. 밤에 두 쪽을 다시 쓴다.`);
+        } catch (e) {
+          return fail(e instanceof MergeError ? `되돌릴 수 없다: ${e.message}` : String(e));
+        }
+      },
+    }),
+    ottoTool({
+      kind: "read",
+      name: "pages_health",
+      description: "주제 쪽 정리 상태: 겹쳐 보이는 쪽·빈 쪽·오래된 쪽 같은 밤 점검 결과와 품질 지표(겹침 비율·잘못 합친 비율·고침 수·안 쓰인 자료·붙이기 결과). 숫자는 코드가 센 것.",
+      input: {},
+      run: async () => {
+        const lint = svc.linter.list().slice(0, 15).map((r) => `- ${lintText(svc.pages, r)}`);
+        return text([metricsText(svc.metrics()), `점검(열림):\n${lint.join("\n") || "(없음)"}`].join("\n\n"));
       },
     }),
     ottoTool({

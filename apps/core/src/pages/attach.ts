@@ -5,6 +5,9 @@
 //   모델이 꺼졌거나 한도·실패면 규칙: 별칭이 제목에 나오거나 글에 두 번 넘게 나온 쪽(최대 3 — 기록 앱 쪽은 빼고)에 붙이고, 공유인데 붙일 곳이 없으면 받은 함.
 //   새 쪽은 만들지 않는다 — 모델이 새 주제라고 하면 제안(page_proposals)만.
 //   기록 앱 자료(가계부 하루·운동 — 쪽의 「기록」 칸이 코드로 셈)는 모델에 묻지 않는다. 식사·여행·사용자 앱 줄은 별칭 규칙만.
+//   기록 앱 쪽 낱말(O-74 recordHints): 「독서」 쪽 = 독서 기록 자료 자체 + 책 제목·지은이, 「운동」 쪽 = 종목 낱말(테니스·웨이트 …) + 운동 기록의 종목 이름.
+//     쪽 이름(「독서」·「운동」)이 글에 거의 안 나와 후보에조차 못 들던 것(운영 사본: 독서 기록 「침묵의 퍼레이드」, 테니스 일기)을 후보로 올린다.
+//     독서 기록은 늘 강함(규칙으로 붙임). 일기·메모(주인이 쓴 글)에 낱말이 나오면 강함, 그 밖(영상 글·들은 대화)은 후보만(모델 판단).
 import { indexTerms } from "../sources/text.ts";
 import type { SourceRow, SourceStore } from "../sources/store.ts";
 import { factKey, norm, type PageKind, type PageStore } from "./store.ts";
@@ -37,6 +40,49 @@ export function aliasMatches(text: string, aliases: { pageId: number; alias: str
 }
 
 const termSet = (t: string) => new Set(indexTerms(t).split(" ").filter(Boolean));
+
+/** 종목 낱말(운동 쪽) — 「머신러닝」의 러닝·사람 이름 「수영」·「헬스케어」 같은 겹침을 피해 고른 것 */
+const SPORT_RE = /테니스|웨이트|근력\s*운동|달리기|조깅|마라톤|헬스(?!케어)|요가|필라테스|등산|자전거|라이딩|배드민턴|탁구|골프|클라이밍|크로스핏|스쿼트|데드리프트|벤치\s*프레스|풀업/;
+/** 주인이 쓴 글(낱말 하나로도 그 기록 쪽 이야기로 본다) */
+export const OWNER_KINDS = ["diary", "memo"] as const;
+
+export interface RecordHint {
+  pageId: number;
+  /** 이 종류 자료는 그 쪽에 늘 붙는다(독서 기록 → 독서) */
+  ownKind: string | null;
+  test: (text: string) => boolean;
+}
+
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 기록 앱 쪽(seed record:*)의 낱말 — DB 에서 그때그때(책 제목·운동 종목) */
+export function recordHints(pages: PageStore): RecordHint[] {
+  const db = pages.db;
+  const out: RecordHint[] = [];
+  const reading = pages.bySeed("record:reading");
+  if (reading?.status === "active") {
+    let names: string[] = [];
+    try {
+      names = (db.prepare("SELECT title, author FROM rec_reading").all() as { title: string; author: string }[]).flatMap((r) => [String(r.title ?? "").trim(), String(r.author ?? "").trim()]).filter((x) => x.replace(/\s+/g, "").length >= 3);
+    } catch {
+      names = [];
+    }
+    const re = names.length ? new RegExp([...new Set(names)].map(escapeRe).join("|"), "i") : null;
+    out.push({ pageId: reading.id, ownKind: "reading", test: (t) => !!re && re.test(t) });
+  }
+  const workout = pages.bySeed("record:workout");
+  if (workout?.status === "active") {
+    let ex: string[] = [];
+    try {
+      ex = (db.prepare("SELECT exercise, count(*) AS n FROM rec_workout_sets GROUP BY exercise HAVING n >= 3").all() as { exercise: string }[]).map((r) => String(r.exercise ?? "").trim()).filter((x) => /^[가-힣A-Za-z ]{3,16}$/.test(x) && !/운동|목표/.test(x));
+    } catch {
+      ex = [];
+    }
+    const re = ex.length ? new RegExp(ex.map(escapeRe).join("|"), "i") : null;
+    out.push({ pageId: workout.id, ownKind: null, test: (t) => SPORT_RE.test(t) || (!!re && re.test(t)) });
+  }
+  return out;
+}
 
 export interface Candidate {
   id: number;
@@ -107,12 +153,35 @@ export class Attacher {
     this.d = d;
   }
 
+  private hintCache: { at: number; list: RecordHint[] } | null = null;
+
+  /** 기록 앱 쪽 낱말(10분 둔다) */
+  hints(): RecordHint[] {
+    const now = Date.now();
+    if (!this.hintCache || now - this.hintCache.at > 600_000) this.hintCache = { at: now, list: recordHints(this.d.pages) };
+    return this.hintCache.list;
+  }
+
+  /** 기록 앱 쪽 낱말이 맞은 쪽: strong = 규칙으로 붙일 만함(그 종류 자료 · 주인이 쓴 글) */
+  hintMatches(s: SourceRow): { pageId: number; strong: boolean }[] {
+    const head = `${s.title}\n${s.text.slice(0, 4000)}`;
+    const owner = (OWNER_KINDS as readonly string[]).includes(s.kind);
+    const out: { pageId: number; strong: boolean }[] = [];
+    for (const h of this.hints()) {
+      if (h.ownKind === s.kind) out.push({ pageId: h.pageId, strong: true });
+      else if (h.test(head)) out.push({ pageId: h.pageId, strong: owner });
+    }
+    return out;
+  }
+
   /** 자료 하나의 후보 쪽 */
   async candidates(s: SourceRow): Promise<Candidate[]> {
     const { pages } = this.d;
     const table = pages.aliasTable();
     const head = `${s.title}\n${s.text.slice(0, 4000)}`;
     const byAlias = aliasMatches(head, table);
+    const hinted = this.hintMatches(s);
+    const hintStrong = new Set(hinted.filter((h) => h.strong).map((h) => h.pageId));
     const live = pages.list().filter((p) => p.kind !== "inbox");
     const st = termSet(`${s.title}\n${s.text.slice(0, EXCERPT)}`);
     const scored = live
@@ -132,7 +201,7 @@ export class Attacher {
     } catch {
       vec = [];
     }
-    const ids = [...new Set([...byAlias, ...scored, ...vec])].slice(0, CANDIDATES);
+    const ids = [...new Set([...hinted.map((h) => h.pageId), ...byAlias, ...scored, ...vec])].slice(0, CANDIDATES);
     const aliasSet = new Set(byAlias);
     const inTitle = new Set(aliasMatches(s.title, table));
     const twice = (pid: number) => {
@@ -151,7 +220,7 @@ export class Attacher {
         kind: p.kind,
         summary: p.summary,
         alias: aliasSet.has(p.id),
-        strong: aliasSet.has(p.id) && !p.seedKey?.startsWith("record:") && (inTitle.has(p.id) || twice(p.id)),
+        strong: hintStrong.has(p.id) || (aliasSet.has(p.id) && !p.seedKey?.startsWith("record:") && (inTitle.has(p.id) || twice(p.id))),
       }));
   }
 

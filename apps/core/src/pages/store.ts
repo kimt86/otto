@@ -5,6 +5,7 @@
 //   - 인용(role cite)은 본문을 바꿀 때마다 다시 만든다(본문의 [c:n]·[f:n] 에서).
 import type { DatabaseSync } from "node:sqlite";
 import { citesOf } from "./body.ts";
+import { mergePages } from "./merge.ts";
 
 export const PAGE_KINDS = ["person", "project", "topic", "place", "inbox"] as const;
 export type PageKind = (typeof PAGE_KINDS)[number];
@@ -384,8 +385,8 @@ export class PageStore {
   }
 
   /**
-   * 제안 받기·버리기. 받으면: 새 쪽은 만들고 모아 둔 자료를 붙인다 · 합치기는 둘째 쪽을 merged(merged_into 첫 쪽)로,
-   * 그 별칭·붙임·기록 묶음을 첫 쪽으로 옮기고 첫 쪽을 다시 쓰게 한다(본문은 밤에 합쳐 쓴다). 만든·남은 쪽 id.
+   * 제안 받기·버리기. 받으면: 새 쪽은 만들고 모아 둔 자료를 붙인다 · 합치기는 merge.ts mergePages(둘째 쪽을 첫 쪽에 —
+   * 별칭·붙임·기록 묶음·잇기를 옮기고 merge_log 에 되돌릴 것을 남김, 첫 쪽은 밤에 다시 씀). 만든·남은 쪽 id.
    */
   decide(id: number, accept: boolean): number | null {
     const p = this.proposals("open").find((x) => x.id === id);
@@ -398,14 +399,12 @@ export class PageStore {
       for (const s of p.sourceIds) this.attach(page.id, { sourceId: s, by: "user", why: "제안 받음" });
       return page.id;
     }
-    const keep = p.pageId!;
-    const gone = p.otherPageId!;
-    this.db.prepare("UPDATE pages SET status = 'merged', merged_into = ?, updated_at = ? WHERE id = ?").run(keep, at, gone);
-    this.db.prepare("INSERT OR IGNORE INTO page_aliases (page_id, alias, norm, by) SELECT ?, alias, norm, by FROM page_aliases WHERE page_id = ?").run(keep, gone);
-    this.db.prepare("UPDATE page_sources SET page_id = ?, state = CASE WHEN state = 'done' THEN 'pending' ELSE state END WHERE page_id = ? AND role = 'attach'").run(keep, gone);
-    this.db.prepare("UPDATE OR IGNORE page_records SET page_id = ? WHERE page_id = ?").run(keep, gone);
-    this.db.prepare("UPDATE pages SET dirty_at = COALESCE(dirty_at, ?) WHERE id = ?").run(at, keep);
-    return keep;
+    // 합치기(O-74 merge.ts — 되돌릴 수 있게 merge_log 에 남김). 둘 중 하나가 이미 합쳐졌으면 따라간 쪽끼리
+    const keep = this.resolve(p.pageId!);
+    const gone = this.resolve(p.otherPageId!);
+    if (!keep || !gone || keep.id === gone.id || keep.status !== "active" || gone.status !== "active") return keep?.id ?? null;
+    mergePages(this, keep.id, gone.id, { proposalId: id, by: "user" });
+    return keep.id;
   }
 
   // ── 기록 묶음 ─────────────────────────────

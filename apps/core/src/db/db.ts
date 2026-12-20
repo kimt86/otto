@@ -1811,7 +1811,68 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX page_records_app ON page_records(app);
   `,
+  // 53 — 세컨드 브레인 3단계(O-74): 점검·합치기·지표.
+  //   merge_log = 사용자가 받은 합치기 하나(keep_page 가 gone_page 를 품음). snapshot = 되돌리기에 쓰는 것(옮긴 붙임 id·옛 state, 더한 별칭 norm,
+  //     옮긴 기록 묶음 id, 바꾼 잇기 옛 줄, 두 쪽의 옛 상태·본문). undone_at 이 있으면 되돌린 합치기(잘못 합친 비율 = 되돌림 / 합치기).
+  //   page_lint = 밤 점검이 찾은 것(no_sources·broken_link·duplicate·stale·gone_cite·past_pileup). 같은 (kind, page_id, other_page_id) 는 한 줄 —
+  //     다시 찾으면 last_at 만, 안 보이면 resolved. duplicate 의 verdict = 모델 확인(same·different — 다시 묻지 않음).
+  //   fact_sources = 기억 사실 ↔ 근거 자료(대화 말 등). memory_facts.source_type·source_id(출처 종류 글·대화 id)는 그대로 두고 따로 잇는다.
+  //   brain_metrics = 하루 하나 지표 사본(day → JSON).
+  // 되돌리기: 아래 V53_UNDO(시험이 그대로 돌림) — 새 표 넷과 kv pages.lint·cluster·metrics·hints·factsrc 만 걷는다.
+  //   합친 쪽은 v52 꼴(status merged · merged_into) 그대로라 옛 core 가 읽는다(되돌리려면 V53_UNDO 전에 merge 되돌리기를 먼저).
+  `
+  CREATE TABLE merge_log (
+    id          INTEGER PRIMARY KEY,
+    proposal_id INTEGER REFERENCES page_proposals(id) ON DELETE SET NULL,
+    keep_page   INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    gone_page   INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    snapshot    TEXT NOT NULL DEFAULT '{}',
+    by          TEXT NOT NULL DEFAULT 'user',
+    created_at  TEXT NOT NULL,
+    undone_at   TEXT
+  );
+  CREATE INDEX merge_log_keep ON merge_log(keep_page);
+  CREATE INDEX merge_log_gone ON merge_log(gone_page);
+  CREATE TABLE page_lint (
+    id            INTEGER PRIMARY KEY,
+    kind          TEXT NOT NULL CHECK (kind IN ('no_sources', 'broken_link', 'duplicate', 'stale', 'gone_cite', 'past_pileup')),
+    page_id       INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    other_page_id INTEGER REFERENCES pages(id) ON DELETE CASCADE,
+    detail        TEXT NOT NULL DEFAULT '{}',
+    verdict       TEXT CHECK (verdict IN ('same', 'different')),
+    status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+    first_at      TEXT NOT NULL,
+    last_at       TEXT NOT NULL,
+    resolved_at   TEXT
+  );
+  CREATE INDEX page_lint_key ON page_lint(kind, page_id, other_page_id);
+  CREATE INDEX page_lint_open ON page_lint(status, kind);
+  CREATE TABLE fact_sources (
+    fact_id    INTEGER NOT NULL REFERENCES memory_facts(id) ON DELETE CASCADE,
+    source_id  INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    how        TEXT NOT NULL,
+    score      REAL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (fact_id, source_id)
+  );
+  CREATE INDEX fact_sources_source ON fact_sources(source_id);
+  CREATE TABLE brain_metrics (
+    day        TEXT PRIMARY KEY,
+    data       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  `,
 ];
+
+/** v53 되돌리기(O-74) — 점검·합치기 기록·사실 근거·지표 표를 걷는다. 합친 쪽(pages status merged)은 v52 꼴이라 그대로 둔다 */
+export const V53_UNDO = `
+  DROP TABLE IF EXISTS brain_metrics;
+  DROP TABLE IF EXISTS fact_sources;
+  DROP TABLE IF EXISTS page_lint;
+  DROP TABLE IF EXISTS merge_log;
+  DELETE FROM kv WHERE key LIKE 'pages.lint%' OR key LIKE 'pages.cluster%' OR key LIKE 'pages.metrics%' OR key LIKE 'pages.hints%' OR key LIKE 'pages.factsrc%';
+  PRAGMA user_version = 52;
+`;
 
 /** v52 되돌리기(O-72) — 주제 쪽 표들을 걷는다. 원래 표·자료 표는 v52 가 건드리지 않았다 */
 export const V52_UNDO = `

@@ -91,6 +91,8 @@ export default {
   briefWeekGoal: "Weekly goal \"{goal}\" {progress}.",
   times: { one: "{count} time", other: "{count} times" },
   briefApprovals: "Waiting for approval: {list}",
+  briefPagesAsk: { one: "{count} topic question: {list}. Tell me whether to merge or add it.", other: "{count} topic questions: {list}. Tell me which merges or new pages to accept." },
+  briefRecordStats: "Yesterday: {spentCount} expenses, {spent} · Workouts in the last 7 days: {workouts}.",
   wrapDone: "Finished today: {done} ({reached} toward a goal, {notReached} not).",
   wrapLeft: { one: "{count} to-do left.", other: "{count} to-dos left." },
   wrapCandidates: { one: "{count} candidate is still waiting.", other: "{count} candidates are still waiting." },

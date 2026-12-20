@@ -1,7 +1,8 @@
 // 주제 쪽 시트(O-72) — docs/design.md §5.6 찾기 · 「주제」. 새 탭 없이 시트 하나.
 //   요약 · 최근 바뀐 것 · 기록(코드가 센 숫자 — 지난 30일·그 앞 30일·최근 줄, 누르면 기록장) · 본문(문장마다 근거 번호, 근거 없는 줄은 「OTTO의 추론」,
 //   「이전엔 …」 줄은 흐리게, 내가 쓴 줄은 표시) · 근거 목록(누르면 원래 자리) · 이어진 쪽 · 자료 수 · 고치기 · 이력.
-//   id 가 없으면 물어볼 제안 목록(새 쪽·합치기 — 받기·버리기).
+//   id 가 없으면 물어볼 제안 목록(새 쪽·합치기 — 받기·버리기) + 정리 상태 한 줄(O-74 — 코드가 센 지표).
+//   품은 합치기가 있으면 「합친 쪽」 줄과 되돌리기(O-74).
 import { localDay } from "@otto/shared/tz";
 import { useCallback, useEffect, useState } from "react";
 import { Sheet, WordLinks } from "../design/index.ts";
@@ -10,7 +11,7 @@ import { revealAfterNav } from "../shell/frame.tsx";
 import { askContext, openChatSheet } from "../shell/line-events.ts";
 import { parseHash } from "../nav.ts";
 import { t as tr, useT } from "../i18n.ts";
-import { bodyLines, onPageSheet, openPageSheet, pagesApi, type PageCite, type PageProposal, type PageView, type RecordPanel } from "./pages-api.ts";
+import { bodyLines, onPageSheet, openPageSheet, pagesApi, type PageCite, type PageProposal, type PagesHealth, type PageView, type RecordPanel } from "./pages-api.ts";
 import "./pages.css";
 
 const KIND_WORD: Record<string, () => string> = {
@@ -121,14 +122,38 @@ export function PageSheet({ open, id, onClose, initial = null }: { open: boolean
             setMode("edit");
           }}
           onHistory={() => setMode(mode === "history" ? "read" : "history")}
+          onUndoMerge={(mergeId) =>
+            pagesApi
+              .undoMerge(mergeId)
+              .then(() => load())
+              .then(() => true)
+              .catch(() => false)
+          }
         />
       )}
     </Sheet>
   );
 }
 
-export function PageBody({ view, mode = "read", onCite, onEdit, onHistory }: { view: PageView; mode?: "read" | "history"; onCite: (c: PageCite) => void; onEdit?: () => void; onHistory?: () => void }) {
+export function PageBody({
+  view,
+  mode = "read",
+  onCite,
+  onEdit,
+  onHistory,
+  onUndoMerge,
+}: {
+  view: PageView;
+  mode?: "read" | "history";
+  onCite: (c: PageCite) => void;
+  onEdit?: () => void;
+  onHistory?: () => void;
+  /** 합치기 되돌리기 — 됐으면 true */
+  onUndoMerge?: (mergeId: number) => Promise<boolean>;
+}) {
   const t = useT();
+  const [undoFailed, setUndoFailed] = useState(false);
+  const merged = (view.merges ?? []).filter((m) => !m.undoneAt);
   const { page } = view;
   const { lines, order } = bodyLines(page.body, page.userLines);
   const byMarker = new Map(view.cites.map((c) => [c.marker, c]));
@@ -241,6 +266,18 @@ export function PageBody({ view, mode = "read", onCite, onEdit, onHistory }: { v
           </p>
         </section>
       )}
+      {merged.length > 0 && (
+        <section className="page-sheet__sec" aria-label={t("otto.pageMerged")}>
+          <p className="t-label page-sheet__label">{t("otto.pageMerged")}</p>
+          {merged.map((m) => (
+            <div key={m.id} className="page-merge">
+              <span className="t-caption">{t("otto.pageMergedFrom", { title: m.gone.title, when: shortDate(localDay(Date.parse(m.at))) })}</span>
+              {m.undoable && onUndoMerge && <WordLinks items={[{ label: t("otto.pageUndoMerge"), onClick: () => void onUndoMerge(m.id).then((ok) => setUndoFailed(!ok)) }]} />}
+            </div>
+          ))}
+          {undoFailed && <p className="t-caption page-sheet__err">{t("otto.pageUndoFailed")}</p>}
+        </section>
+      )}
       <p className="t-caption page-sheet__foot">
         {t("otto.pageSources", { count: page.sourceCount })}
         {page.pendingCount > 0 && ` · ${t("otto.pagePending", { count: page.pendingCount })}`}
@@ -262,10 +299,25 @@ export function PageBody({ view, mode = "read", onCite, onEdit, onHistory }: { v
   );
 }
 
-/** 물어볼 제안 — 받기·버리기 */
-export function Proposals({ onClose, initial = null }: { onClose: () => void; initial?: PageProposal[] | null }) {
+/** 정리 상태 한 줄(코드가 센 지표) */
+export function HealthLine({ m }: { m: PagesHealth }) {
+  const t = useT();
+  const pct = (x: number | null) => (x === null ? "-" : `${Math.round(x * 100)}%`);
+  return (
+    <section className="page-sheet__sec page-health" aria-label={t("otto.pageHealth")}>
+      <p className="t-label page-sheet__label">{t("otto.pageHealth")}</p>
+      <p className="t-caption page-health__line">
+        {t("otto.pageHealthLine", { pages: m.pages.active, dups: m.duplicates.openPairs, merges: m.merges.total, undone: m.merges.undone, unused: pct(m.sources.unusedRate), moved: m.attach.movedLater })}
+      </p>
+    </section>
+  );
+}
+
+/** 물어볼 제안 — 받기·버리기 (+ 정리 상태) */
+export function Proposals({ onClose, initial = null, health = null }: { onClose: () => void; initial?: PageProposal[] | null; health?: PagesHealth | null }) {
   const t = useT();
   const [list, setList] = useState<PageProposal[] | null>(initial);
+  const [m, setM] = useState<PagesHealth | null>(health);
   useEffect(() => {
     if (initial) return;
     pagesApi
@@ -273,8 +325,21 @@ export function Proposals({ onClose, initial = null }: { onClose: () => void; in
       .then((r) => setList(r.proposals))
       .catch(() => setList([]));
   }, [initial]);
+  useEffect(() => {
+    if (health) return;
+    pagesApi
+      .metrics()
+      .then((r) => setM(r.metrics))
+      .catch(() => {});
+  }, [health]);
   if (!list) return <p className="t-caption">{t("otto.pageLoading")}</p>;
-  if (!list.length) return <p className="t-caption">{t("otto.pageNoProposals")}</p>;
+  if (!list.length)
+    return (
+      <>
+        <p className="t-caption">{t("otto.pageNoProposals")}</p>
+        {m && <HealthLine m={m} />}
+      </>
+    );
   const decide = (p: PageProposal, accept: boolean) =>
     void pagesApi.decide(p.id, accept).then((r) => {
       setList((xs) => (xs ?? []).filter((x) => x.id !== p.id));
@@ -283,7 +348,7 @@ export function Proposals({ onClose, initial = null }: { onClose: () => void; in
         openPageSheet({ id: r.pageId });
       }
     });
-  return (
+  const items = (
     <ul className="page-props">
       {list.map((p) => (
         <li key={p.id} className="page-prop">
@@ -298,6 +363,12 @@ export function Proposals({ onClose, initial = null }: { onClose: () => void; in
         </li>
       ))}
     </ul>
+  );
+  return (
+    <>
+      {items}
+      {m && <HealthLine m={m} />}
+    </>
   );
 }
 

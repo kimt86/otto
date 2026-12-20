@@ -61,6 +61,17 @@ export interface PageView {
   links: { id: number; title: string; kind: PageKind; relation: string }[];
   revisions: { id: number; by: "otto" | "user" | "seed"; at: string; changes: string[]; sources: number }[];
   records: RecordPanel[];
+  /** 이 쪽이 품은 합치기(O-74 — 되돌리기). 옛 core 면 없음 */
+  merges?: { id: number; gone: { id: number; title: string }; at: string; undoable: boolean; undoneAt: string | null }[];
+}
+
+/** 정리 상태(O-74 GET /api/pages/metrics — 코드가 센 숫자 일부) */
+export interface PagesHealth {
+  pages: { active: number };
+  duplicates: { openPairs: number; rate: number | null };
+  merges: { total: number; undone: number; wrongRate: number | null };
+  sources: { unused: number; attachable: number; unusedRate: number | null };
+  attach: { attached: number; movedLater: number; accuracyProxy: number | null };
 }
 
 export const pagesApi = {
@@ -70,6 +81,8 @@ export const pagesApi = {
   edit: (id: number, body: string) => call<PageView>(`/api/pages/${id}`, { method: "PUT", body: JSON.stringify({ body }) }),
   proposals: () => call<{ proposals: PageProposal[] }>("/api/pages/proposals"),
   decide: (id: number, accept: boolean) => call<{ ok: true; pageId: number | null }>(`/api/pages/proposals/${id}`, { method: "POST", body: JSON.stringify({ accept }) }),
+  metrics: () => call<{ metrics: PagesHealth }>("/api/pages/metrics"),
+  undoMerge: (id: number) => call<{ ok: true; pageId: number }>(`/api/pages/merges/${id}/undo`, { method: "POST", body: "{}" }),
   forRecord: (app: string, id?: number | string) => call<{ pages: { id: number; title: string; kind: PageKind }[] }>(`/api/pages/for-record?app=${encodeURIComponent(app)}${id !== undefined ? `&id=${encodeURIComponent(String(id))}` : ""}`),
 };
 

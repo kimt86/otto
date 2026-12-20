@@ -1,7 +1,8 @@
 // 주제 쪽(세컨드 브레인 2단계, O-72) 모듈 — 자료(sources)·기억 사실·기록을 근거로 OTTO 가 쓰고 고치는 쪽.
-//   - 비서 도구 묶음 pages(pages_search·page_read·records_stats·pages_recent·page_move_source·page_note·page_proposal_decide·page_bind_records),
+//   - 비서 도구 묶음 pages(pages_search·page_read·records_stats·pages_recent·page_move_source·page_note·page_proposal_decide·page_bind_records, O-74 page_merge_undo·pages_health),
 //     MCP 읽기 도구(pages_search·page_read·records_stats — mcp 모듈이 이 서비스를 찾아 붙임), 웹 /api/pages*.
-//   - background: 켠 뒤 45초, 그다음 PAGES_EVERY_MS 마다 한 차례(service.ts tick — 씨앗·사실·붙이기·밤 다시 쓰기·내보내기·아침 한 줄).
+//   - background: 켠 뒤 45초, 그다음 PAGES_EVERY_MS 마다 한 차례(service.ts tick — 씨앗·사실·붙이기·밤 다시 쓰기·내보내기·아침 한 줄,
+//     O-74: 사실 근거 잇기·밤 점검·안 붙은 자료 묶기·지표 사본). 합치기 되돌리기 API·도구(page_merge_undo), 아침 브리핑 재료(brief).
 //     공유 자료가 색인되면 바로 붙이고 하나의 대화에 한 줄(attachNow).
 //   - 모델은 구독 계정 길(askOnce — Agent SDK · OAuth, 다른 뒤 작업과 같음): 붙이기 light(effort low), 다시 쓰기 chat.
 //     sources 모듈의 문(QuietGate)을 같이 쓴다 — 조용한 시각(OTTO_SOURCES_CONTEXT_HOURS, 기본 1-6시)에만, 대화가 답하는 중이면 멈춤, 한도면 쉼, 한 번에 하나.
@@ -54,6 +55,8 @@ export function createPagesModule(env: NodeJS.ProcessEnv = process.env): OttoMod
         embedder: () => sources.embedder,
         exportDir: cfg.testMode && !env.OTTO_PAGES_EXPORT_DIR ? null : exportDir,
         maxRewrites: Number(env.OTTO_PAGES_REWRITE_MAX ?? MAX_REWRITES_PER_NIGHT) || MAX_REWRITES_PER_NIGHT,
+        // 물어볼 제안은 아침 브리핑이 한 줄로(O-74) — 브리핑 모듈이 있을 때
+        askInBriefing: !!ctx.services.get("briefings"),
         post: (text, meta) => {
           const agent = ctx.services.get("agent");
           if (!agent?.ready) return;

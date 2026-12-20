@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO, V50_UNDO, V51_UNDO, V52_UNDO } from "./db.ts";
+import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO, V50_UNDO, V51_UNDO, V52_UNDO, V53_UNDO } from "./db.ts";
 
 const FIXTURE = new URL("./fixtures/momo-schema-v26.sql", import.meta.url);
 
@@ -512,5 +512,35 @@ describe("v52 주제 쪽 표(O-72)", () => {
     expect(db.prepare("SELECT key FROM kv").all().map((r) => (r as { key: string }).key)).toEqual(["momo.thread"]);
     migrateTo(db, 52);
     expect(version(db)).toBe(52);
+  });
+});
+
+describe("v53 점검·합치기·지표 표(O-74)", () => {
+  const tables = (db: DatabaseSync) => (db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index', 'trigger') AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+  it("merge_log·page_lint·fact_sources·brain_metrics 를 만들고, V53_UNDO 는 v52 표 그대로로(합친 쪽은 v52 꼴로 남음)", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    migrateTo(db, 52);
+    const before = tables(db);
+    migrateTo(db, 53);
+    expect(tables(db)).toEqual(expect.arrayContaining(["merge_log", "page_lint", "fact_sources", "brain_metrics"]));
+    db.prepare("INSERT INTO pages (id, kind, title, created_by, created_at, updated_at) VALUES (1, 'topic', '가', 'seed', 't', 't'), (2, 'topic', '나', 'seed', 't', 't')").run();
+    db.prepare("UPDATE pages SET status = 'merged', merged_into = 1 WHERE id = 2").run();
+    db.prepare("INSERT INTO merge_log (keep_page, gone_page, snapshot, created_at) VALUES (1, 2, '{}', 't')").run();
+    expect(() => db.prepare("INSERT INTO page_lint (kind, page_id, first_at, last_at) VALUES ('nope', 1, 't', 't')").run()).toThrow();
+    db.prepare("INSERT INTO page_lint (kind, page_id, other_page_id, first_at, last_at) VALUES ('duplicate', 1, 2, 't', 't')").run();
+    db.prepare("INSERT INTO memory_facts (id, kind, subject, text, created_by, created_at, valid_from) VALUES (1, 'event', 's', 't', 'otto', 't', 't')").run();
+    db.prepare("INSERT INTO sources (id, kind, ref, title, captured_at, text, hash, created_at, updated_at) VALUES (1, 'chat', 'messages:x', '', 't', '글', 'h', 't', 't')").run();
+    db.prepare("INSERT INTO fact_sources (fact_id, source_id, how, created_at) VALUES (1, 1, 'turn', 't')").run();
+    db.prepare("DELETE FROM sources WHERE id = 1").run();
+    expect(db.prepare("SELECT count(*) AS n FROM fact_sources").get()).toEqual({ n: 0 });
+    db.prepare("INSERT INTO kv (key, value) VALUES ('pages.lint.day', 'x'), ('pages.factsrc.cursor', '1'), ('pages.hints.v53', 'x'), ('pages.attach.cursor', '1')").run();
+    db.exec(V53_UNDO);
+    expect(version(db)).toBe(52);
+    expect(tables(db)).toEqual(before);
+    expect(db.prepare("SELECT key FROM kv").all().map((r) => (r as { key: string }).key)).toEqual(["pages.attach.cursor"]);
+    expect(db.prepare("SELECT status, merged_into FROM pages WHERE id = 2").get()).toEqual({ status: "merged", merged_into: 1 });
+    migrateTo(db, 53);
+    expect(version(db)).toBe(53);
   });
 });

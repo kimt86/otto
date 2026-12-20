@@ -118,6 +118,8 @@ export function createBriefingsModule(): OttoModule {
           const to = Math.min(ctx.now(), zonedMs(addDays(day, 1)));
           return to > from ? reads.missed(new Date(from).toISOString(), new Date(to).toISOString()) : null;
         },
+        // 주제 쪽 물어볼 제안·기록 셈(O-74) — pages 모듈이 뒤에 붙으므로 부를 때 찾는다
+        pages: (day) => services.get("pages")?.brief(day) ?? null,
         deferred: (day) => ctx.notify.deferredFor(day),
         // 돌아보기 자리(U32) — reviews 모듈이 뒤에 붙으므로 부를 때 찾는다
         review: (day, which) => services.get("reviews")?.slotFor(day, which) ?? null,

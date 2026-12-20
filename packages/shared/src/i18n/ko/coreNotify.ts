@@ -90,6 +90,8 @@ export default {
   briefWeekGoal: "주 목표 「{goal}」 {progress}.",
   times: "{count}번",
   briefApprovals: "승인 기다림: {list}",
+  briefPagesAsk: "주제 정리로 물어볼 것 {count}개: {list} — 합치기·새 쪽을 받을지 말해 주세요.",
+  briefRecordStats: "어제 지출 {spentCount}건 {spent}, 지난 7일 운동 {workouts}번이에요.",
   wrapDone: "오늘 끝낸 일 {done}개 — 목표에 닿은 일 {reached}개, 안 닿은 일 {notReached}개예요.",
   wrapLeft: "남은 할 일 {count}개예요.",
   wrapCandidates: "남은 후보 {count}개가 있어요.",
