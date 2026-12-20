@@ -910,3 +910,9 @@
 - 자세히: apps/core/src/db/db.ts(MIGRATIONS[51] · V52_UNDO), apps/core/src/pages/(store · seed · attach · rewrite · body · records · export · service · tools · cli), apps/core/src/sources/(collect-records · gate), apps/core/src/modules/pages.ts, apps/core/src/api/pages.ts, apps/web/src/pages/, apps/web/src/otto/find.tsx(pageItems · 기록 자료 갈 곳).
 - 시험 자료: pages.test.ts · pages.test.tsx 는 지어낸 자료. 사본 측정은 `node apps/core/src/pages/cli.ts seed|attach|rewrite|cost|export --db <사본>`(운영 DB 는 export 말고 거절).
 - 되돌리기: 코드는 revert. DB 는 옛 core 를 띄우기 전에 V52_UNDO(새 표 여덟과 kv pages.* 를 걷고 user_version 51). 기록에서 들어온 자료(ledger·workout·meal·travel·record 종류)는 sources 에 남는다 — 지우려면 `DELETE FROM sources WHERE kind IN ('ledger','workout','meal','travel','record')`(조각·벡터는 CASCADE) 와 `DELETE FROM kv WHERE key LIKE 'sources.sig.%' OR key IN ('sources.cursor.meal','sources.cursor.travel') OR key LIKE 'sources.cursor.record%'`. 내보낸 위키 폴더는 손으로 지운다.
+
+## O-73 자리 낱말은 늘 그 자리 첫 화면으로 · 심부름 대화는 끝에서 연다 (2026-12-20 사용자 「작업실 홈, 심부름 홈 이런 화면에 들어가는게 어려워」 · 「세션 안에 들어가면 제일 위에부터 보여줘서 아래로 계속 내려야」)
+- O-19 의 「작업실 탭은 마지막 화면을 열고, 한 번 더 누르면 목록」을 걷는다. 자리 줄(폰)·목차 단(PC)의 낱말은 어느 자리에서 눌러도 그 자리 첫 화면으로 간다(작업실은 프로젝트 목록 #/workshop/projects).
+- 마지막 자리 기억(otto.tabLast)은 남겨 두되 탭 링크에는 쓰지 않는다. 마지막 세션은 목록 맨 위·최근 들른 순으로 한 번 더 누르면 닿는다.
+- 심부름 대화(#/errands/…)는 상태와 무관하게 처음부터 끝(최신 말 + 입력 줄)에서 연다. 예전에는 도는 중·확인 필요만 끝에서 열었다.
+- 되돌리기: revert(데이터 변화 없음).

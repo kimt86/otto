@@ -667,7 +667,8 @@ export function TaskMessageView({ m, title, chatId, onSaved, onError }: { m: Tas
 }
 
 /**
- * 말이 늘면 끝(입력 줄)이 보이게. 처음 열 때는 atEnd 면(도는 중 · 확인 필요 — 지금 일이 끝에 있다) 끝에서, 아니면 머리부터.
+ * 말이 늘면 끝(입력 줄)이 보이게. 처음 열 때는 atEnd 면 끝에서, 아니면 머리부터.
+ * 심부름 대화는 늘 끝(최신 말 + 입력 줄)에서 연다 — 2026-12-20 폰 보고 「맨 위부터 보여 명령하려면 계속 내려야 해」
  */
 function useScrollOnMore(end: React.RefObject<HTMLElement | null>, count: number, atEnd = false) {
   const seen = useRef<number | null>(null);
@@ -817,9 +818,9 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
       });
   }, [id]);
   useEffect(() => load(), [load, signal]);
-  // 새 말이 오면 끝(입력 줄)이 보이게. 도는 중 · 확인 필요는 처음부터 끝에서 연다
+  // 새 말이 오면 끝(입력 줄)이 보이게. 처음 열 때도 끝(최신 말 + 입력 줄)에서 연다
   const count = data ? data.messages.length + (data.chat.progress ? 1 : 0) : 0;
-  useScrollOnMore(end, count, data ? data.chat.status === "running" || chatState(data.chat) === "check" : false);
+  useScrollOnMore(end, count, true);
 
   if (missing)
     return (

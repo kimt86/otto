@@ -360,14 +360,12 @@ export function rememberTab(mem: TabMemory, hash: string): TabMemory {
 }
 
 /**
- * 탭 링크가 갈 주소: 다른 탭에 있으면 그 탭의 마지막 자리(없거나 그 탭 주소가 아니면 첫 화면),
- * 이미 그 탭 안이면 첫 화면 — 작업실은 첫 화면이 목록(#/workshop/projects).
+ * 탭 링크가 갈 주소: 늘 그 탭의 첫 화면 — 작업실은 목록(#/workshop/projects).
+ * 예전(O-19)에는 다른 탭에서 누르면 그 탭의 마지막 자리(세션·심부름 대화 안)로 가서, 첫 화면에 가려면 한 번 더 눌러야 했다.
+ * 2026-12-20 폰 보고 「작업실 홈, 심부름 홈에 들어가기 어려워」로 바꿨다(O-73). mem 은 다른 쓰임(뒤로 등)을 위해 받기만 한다.
  */
-export function tabLinkHash(tab: TabId, current: Tab, mem: TabMemory): string {
-  const root = tab === "workshop" ? WORKSHOP_LIST_HASH : tabHash(tab);
-  const last = mem[tab];
-  if (current === tab || !last || tabOfHash(last) !== tab) return root;
-  return last;
+export function tabLinkHash(tab: TabId, _current?: Tab, _mem?: TabMemory): string {
+  return tab === "workshop" ? WORKSHOP_LIST_HASH : tabHash(tab);
 }
 
 /** 저장된 글 → 기억(깨졌으면 빈 기억) */

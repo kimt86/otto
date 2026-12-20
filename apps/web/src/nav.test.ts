@@ -144,9 +144,10 @@ describe("작업실 탭 규칙 — 마지막 화면, 한 번 더 누르면 목�
     expect(tabLinkHash("workshop", "workshop", mem)).toBe("#/workshop/projects");
     expect(tabLinkHash("workshop", "workshop", {})).toBe("#/workshop/projects");
   });
-  it("다른 탭에서 처음 누르면 마지막 작업실 경로로(없으면 목록)", () => {
-    expect(tabLinkHash("workshop", "today", mem)).toBe("#/workshop/session/mbp/s1");
-    expect(tabLinkHash("workshop", "settings", mem)).toBe("#/workshop/session/mbp/s1");
+  it("다른 탭에서 눌러도 첫 화면으로(O-73 — 마지막 경로로 가지 않는다)", () => {
+    expect(tabLinkHash("workshop", "today", mem)).toBe("#/workshop/projects");
+    expect(tabLinkHash("workshop", "settings", mem)).toBe("#/workshop/projects");
+    expect(tabLinkHash("errands", "today", { errands: "#/errands/chat/x" })).toBe("#/errands");
     expect(tabLinkHash("workshop", "today", {})).toBe("#/workshop/projects");
   });
   it("마지막 작업실 경로는 localStorage(otto.tabLast)에 남고 다시 읽힌다", () => {
@@ -155,7 +156,7 @@ describe("작업실 탭 규칙 — 마지막 화면, 한 번 더 누르면 목�
     saveTabMemory(rememberTab(rememberTab({}, "#/workshop/usage"), "#/records/memo"), store);
     expect(JSON.parse(data.get(TAB_LAST_KEY)!)).toEqual({ workshop: "#/workshop/usage", records: "#/records/memo" });
     const back = loadTabMemory(store);
-    expect(tabLinkHash("workshop", "records", back)).toBe("#/workshop/usage");
+    expect(back.workshop).toBe("#/workshop/usage");
     expect(tabLinkHash("records", "records", back)).toBe("#/records");
     // 저장이 막힌 브라우저면 빈 기억
     const broken = { getItem: () => { throw new Error("막힘"); }, setItem: () => { throw new Error("막힘"); } };
