@@ -349,6 +349,16 @@
   font-size: 0.82em;
   color: var(--ink-2);
 }
+.otto-says__photo {
+  display: inline-block;
+  max-width: 100%;
+}
+.otto-says__photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: 12px;
+}
 .otto-says__code {
   padding: var(--s-2) 0;
   border-top: 1px solid var(--rule);

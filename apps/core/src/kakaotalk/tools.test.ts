@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { EXTERNAL_SEALED_TOOLS, resultText } from "../agent/registry.ts";
 import { KakaoClient, kakaoActions, kakaoTools } from "./tools.ts";
 
 function fakeFetch(calls: { url: string; init?: RequestInit }[]): typeof fetch {
   return (async (url: string, init?: RequestInit) => {
     calls.push({ url, ...(init ? { init } : {}) });
     if (url.includes("/chats?")) return Response.json({ chats: [{ name: "테니스", members: 5, time: "오후 1:00", preview: "안녕" }] });
-    if (url.includes("/messages?")) return Response.json({ chat: "테니스", messages: [{ kind: "date", text: "2026년 12월 20일" }, { kind: "message", sender: "가", text: "안녕", time: "오후 1:00" }, { kind: "media", mine: true, time: "오후 1:01" }] });
+    if (url.includes("/messages?")) return Response.json({ chat: "테니스", messages: [{ kind: "date", text: "2026년 12월 20일" }, { kind: "message", sender: "가", text: "안녕", time: "오후 1:00" }, { index: 7, kind: "media", mine: true, time: "오후 1:01", images: [{ n: 0, label: "사진 1/1" }] }] });
+    if (url.includes("/media/")) return new Response(new Uint8Array([255, 216, 255]), { headers: { "content-type": "image/jpeg", "x-media-key": "a".repeat(40) } });
     if (init?.method === "POST") return Response.json({ ok: true, chat: "테니스" });
     return Response.json({ error: "nope" }, { status: 404 });
   }) as typeof fetch;
@@ -22,7 +24,7 @@ describe("카카오톡 도구", () => {
     expect(a.content[0]!.text).toContain("테니스 (5명 · 오후 1:00): 안녕");
     expect(calls[0]!.url).toBe("http://k/api/chats?q=%ED%85%8C%EB%8B%88&limit=20");
     const b = await read.run({ chat: "테니스" }, { threadId: "t" });
-    expect(b.content[0]!.text).toBe("# 테니스\n-- 2026년 12월 20일 --\n오후 1:00 가: 안녕\n오후 1:01 나: (사진/파일)");
+    expect(b.content[0]!.text).toBe("# 테니스\n-- 2026년 12월 20일 --\n오후 1:00 가: 안녕\n오후 1:01 나: [사진 1/1 #7/0]");
   });
 
   it("보내기는 승인 카드로만 올라가고, 승인 뒤 실행이 POST 한다", async () => {
@@ -38,6 +40,17 @@ describe("카카오톡 도구", () => {
     expect(calls[0]!.url).toBe("http://k/api/chats/%ED%85%8C%EB%8B%88%EC%8A%A4/messages");
     expect(JSON.parse(String(calls[0]!.init!.body))).toEqual({ text: "곧 가요" });
     expect(r.text).toContain("테니스");
+  });
+
+  it("사진은 그림으로 돌려주고, 답에 넣을 주소를 함께 준다", async () => {
+    const calls: { url: string }[] = [];
+    const view = kakaoTools(new KakaoClient({ url: "http://k", fetch: fakeFetch(calls) })).find((t) => t.name === "kakao_view_image")!;
+    if (view.kind === "write") throw new Error("read tool");
+    const r = await view.run({ chat: "테니스", index: 7 }, { threadId: "t" });
+    expect(calls[0]!.url).toBe("http://k/api/chats/%ED%85%8C%EB%8B%88%EC%8A%A4/media/7/0");
+    expect(r.content[0]).toEqual({ type: "image", data: "/9j/", mimeType: "image/jpeg" });
+    expect(resultText(r)).toContain(`](/api/kakaotalk/media/${"a".repeat(40)})`);
+    expect(EXTERNAL_SEALED_TOOLS.has("kakaotalk.kakao_view_image")).toBe(true);
   });
 
   it("서버에 닿지 않으면 도구 오류로 돌려준다", async () => {

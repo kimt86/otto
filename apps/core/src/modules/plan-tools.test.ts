@@ -38,7 +38,7 @@ const tools = () => core.ctx.services.get("agent")!.tools;
 const thread = () => core.ctx.repo.createThread("시험").id;
 const invoke = async (group: string, name: string, args: unknown) => {
   const r = await tools().invoke(group, name, args, { threadId: thread() }, { approvals: core.ctx.approvals });
-  return { text: r.content[0]!.text, isError: !!r.isError };
+  return { text: r.content[0]!.text!, isError: !!r.isError };
 };
 
 describe("레지스트리", () => {

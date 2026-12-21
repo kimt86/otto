@@ -24,6 +24,7 @@ import {
 import { CONV_HALF, CONV_PEEK, hiddenUnder, loadTalkPage, moreDetent, OttoConversationHost, receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
 import { installMiniDom, type MiniDocument, type MiniElement } from "../design/mini-dom.ts";
 import { Sheet, sheetHeights, type Detent } from "../design/sheet.tsx";
+import { OttoLine } from "./turn.tsx";
 import { ReceiptLine, ReceiptWhat, splitWhere } from "./receipt-line.tsx";
 import { Suggestions, TodaysWords } from "./suggestions.tsx";
 
@@ -131,6 +132,14 @@ describe("조판(말풍선 없음)", () => {
     expect(h).toContain('data-approve="ap1"');
     expect(h).toContain(">그만<");
     expect(h).toContain(">어제<");
+  });
+  it("답 속 그림은 카카오톡 사진 중계 주소만 보이고 나머지는 숨긴다(O-76)", () => {
+    const ok = `/api/kakaotalk/media/${"a".repeat(40)}`;
+    const content = `사진이에요 ![카톡](${ok}) ![밖](https://x.co/a.png) ![다른 길](/api/kakaotalk/media/../../threads)`;
+    const m = { ...MSGS.find((x) => x.role === "assistant")!, content };
+    const h = renderToStaticMarkup(<OttoLine m={m} />);
+    expect(h.match(/<img/g)).toHaveLength(1);
+    expect(h).toContain(`<img src="${ok}" alt="카톡"`);
   });
   it("peek: 마지막 답 하나 + 그 앞 내 말 칩 한 줄(무엇에 대한 답인지) — 앞 대화는 접힘", () => {
     const h = renderToStaticMarkup(<TurnList compact turns={buildTurns(MSGS, [], [], T)} draft={null} now={now} />);

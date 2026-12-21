@@ -8,7 +8,7 @@
 import type { Options, Query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { InvokeDeps, OttoTool, ToolCtx, ToolRegistry, ToolResult } from "../agent/registry.ts";
-import { MCP_PREFIX } from "../agent/registry.ts";
+import { MCP_PREFIX, resultText } from "../agent/registry.ts";
 import type { QueryFn } from "../agent/session.ts";
 import type { CliProvider } from "./cli.ts";
 import type { ChatMessage, OpenAiCompatibleProvider, ToolDef } from "./openai.ts";
@@ -59,8 +59,6 @@ export function zodShapeToJsonSchema(shape: z.ZodRawShape): Record<string, unkno
     return { type: "object", properties: {} };
   }
 }
-
-const resultText = (r: ToolResult) => r.content.map((c) => c.text).join("\n");
 
 /** SDK 사용자 메시지 내용 → chat/completions 사용자 내용(사진은 data URL, PDF 는 이름만 알림) */
 function userContent(m: SDKUserMessage): ChatMessage & { role: "user" } {

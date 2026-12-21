@@ -145,7 +145,7 @@ describe("도구 record_line", () => {
     expect(tools.guides().map((g) => g.name)).toContain("records");
     const r = await tools.invoke("records", "record_line", { text: "점심 김치찌개 12,000원" }, { threadId: "t1" });
     expect(r.isError).toBeFalsy();
-    const lineId = Number(/\[줄 (\d+)\]/.exec(r.content[0]!.text)![1]);
+    const lineId = Number(/\[줄 (\d+)\]/.exec(r.content[0]!.text!)![1]);
     expect(count("rec_ledger")).toBe(1);
     expect(core.ctx.repo.listAudit().filter((a) => a.action === "records.created").every((a) => a.actor === "agent")).toBe(true);
     const u = await tools.invoke("records", "record_line_undo", { line_id: lineId }, { threadId: "t1" });

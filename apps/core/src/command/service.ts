@@ -13,7 +13,7 @@
 import { localDay, localHm } from "@otto/shared/tz";
 import type { ApprovalService, Registered } from "../approvals/service.ts";
 import { ApprovalError, reversibleFor } from "../approvals/service.ts";
-import type { ProposalText, ToolRegistry, ToolResult, WakeContext } from "../agent/registry.ts";
+import { resultText, type ProposalText, type ToolRegistry, type ToolResult, type WakeContext } from "../agent/registry.ts";
 import type { ExecOutcome, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 // 말 앞의 부름(「오토야」·「오토,」)을 떼는 규칙은 g2/wake.ts 와 같은 것(otto-bridge stripWake)
@@ -204,7 +204,7 @@ function mergeCalendarText(r: ToolResult | null, records: { day: string; item: R
   return gFail && !authLost ? `${sorted.join("\n")}\n${t("coreAgent.calGoogleFailed")}` : sorted.join("\n");
 }
 
-const textOf = (r: ToolResult) => r.content.map((c) => c.text).join("\n").trim();
+const textOf = (r: ToolResult) => resultText(r).trim();
 
 /** 날짜 있는 할 일 읽기 한 줄(todos/tools.ts todo_list 줄과 같은 꼴) */
 function todoLine(x: Todo): string {

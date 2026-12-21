@@ -54,6 +54,7 @@ export const EXTERNAL_SEALED_TOOLS: ReadonlySet<string> = new Set([
   // 카카오톡 대화·미리보기(O-76) — 남이 쓴 글
   "kakaotalk.kakao_list_chats",
   "kakaotalk.kakao_read_messages",
+  "kakaotalk.kakao_view_image",
 ]);
 
 /**
@@ -79,9 +80,12 @@ export interface WakeContext {
 /** 「오토야」 턴의 쓰기(command/service.ts CommandService.wakeWrite). null 이면 보통 길(승인 카드) */
 export type WakeWriter = (action: string, p: ProposalText, c: { threadId: string; wake: WakeContext }) => Promise<ToolResult | null>;
 
+/** 도구 결과 한 토막. 사진(O-76)은 MCP image 모양 그대로 SDK 로 넘어가 모델이 본다. 글만 쓰는 곳은 resultText 로 읽는다 */
+export type ToolContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string; text?: undefined };
+
 export interface ToolResult {
   [k: string]: unknown;
-  content: { type: "text"; text: string }[];
+  content: ToolContent[];
   isError?: boolean;
 }
 
@@ -121,6 +125,9 @@ export type OttoTool = RunTool<any> | WriteTool<any>; // eslint-disable-line @ty
 export function ottoTool<S extends Shape>(t: RunTool<S> | WriteTool<S>): OttoTool {
   return t as OttoTool;
 }
+
+/** 결과의 글만. 사진은 자리만 남긴다 */
+export const resultText = (r: ToolResult): string => r.content.map((c) => (c.type === "text" ? c.text : "(사진)")).join("\n"); // i18n-ignore — 모델에게 가는 글
 
 export const text = (t: string): ToolResult => ({ content: [{ type: "text", text: t }] });
 export const fail = (t: string): ToolResult => ({ content: [{ type: "text", text: t }], isError: true });
