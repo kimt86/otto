@@ -25,12 +25,12 @@ export const TABS: { tab: TabId; label: string; hash: string }[] = [
 /** 폰 아래 탭 — 여섯 모두(더보기 단추 없음: 찾기·계정·사용량·설정은 폰 머리 「더보기」 시트) */
 export const PHONE_TABS = TABS;
 
-/** OTTO 대화 한 장(O-76) — 넓은 화면의 첫 화면. 대화는 하나라 주소도 하나 */
+/** OTTO 대화 한 장(O-77) — 넓은 화면의 첫 화면. 대화는 하나라 주소도 하나 */
 export const TALK_HASH = "#/otto";
-/** 주제로 보기(O-76): 주제 쪽 목록 · 쪽 하나 #/pages/<번호> */
+/** 주제로 보기(O-77): 주제 쪽 목록 · 쪽 하나 #/pages/<번호> */
 export const PAGES_HASH = "#/pages";
 export const pageHash = (id: number | string) => `${PAGES_HASH}/${id}`;
-/** 대화 안 문서 크게 보기(O-76) */
+/** 대화 안 문서 크게 보기(O-77) */
 export const docHash = (id: string) => `#/doc/${id}`;
 export const TODAY_HASH = "#/today";
 export const PLAN_HASH = "#/plan";
@@ -145,11 +145,11 @@ export type Route =
   | { view: "inbox" }
   /** 도구(O-39) — path 가 비면 도구 첫 화면, [id, …] 면 그 도구. 깊이 1, 켜진 자리 없음 */
   | { view: "tools"; path: string[] }
-  /** OTTO 대화 한 장(O-76) — 하나의 대화가 본문 자리를 쓴다 */
+  /** OTTO 대화 한 장(O-77) — 하나의 대화가 본문 자리를 쓴다 */
   | { view: "talk" }
-  /** 주제로 보기(O-76). id 가 있으면 그 쪽 */
+  /** 주제로 보기(O-77). id 가 있으면 그 쪽 */
   | { view: "pages"; id?: number }
-  /** 대화 안 문서 하나(O-76) */
+  /** 대화 안 문서 하나(O-77) */
   | { view: "doc"; id: string };
 
 /** 세션 주소 머리(작업실 안). 모모 꼴 #/sessions/ 는 parseHash 가 이리로 옮겨 적는다 */
@@ -249,7 +249,7 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
     return { route: parseHash(to).route, canonical: to };
   }
 
-  // OTTO 대화 · 주제로 보기 · 대화 안 문서(O-76)
+  // OTTO 대화 · 주제로 보기 · 대화 안 문서(O-77)
   if (path === TALK_HASH) return keep({ view: "talk" });
   if (path === PAGES_HASH) return keep({ view: "pages" });
   const pg = path.match(/^#\/pages\/(\d{1,9})$/);
@@ -356,7 +356,7 @@ export const parentHash = (r: Route): string => {
 /** 옛 기록 주소(#/records/diary 등) → 렌즈 */
 export const LENS_ALIAS: Record<string, string> = { diary: "words", memo: "words", reading: "read", photos: "photo", travel: "place", "custom-new": "new" };
 
-/** 빈 주소로 열었을 때의 첫 화면(O-76): 폰은 오늘, 그보다 넓으면 OTTO 대화 */
+/** 빈 주소로 열었을 때의 첫 화면(O-77): 폰은 오늘, 그보다 넓으면 OTTO 대화 */
 export const homeHash = (phone: boolean): string => (phone ? TODAY_HASH : TALK_HASH);
 /** 빈 주소인가(아무 데도 가리키지 않고 연 앱) */
 export const isBlankHash = (hash: string): boolean => hash === "" || hash === "#" || hash === "#/";
@@ -384,7 +384,7 @@ function tabOfHash(hash: string): TabId | null {
   if (!hash.startsWith("#/")) return null;
   const { route, canonical } = parseHash(hash);
   if (canonical !== null) return null;
-  // 대화·주제·문서(O-76)는 자리 기억에 적지 않는다(오늘·기록의 마지막 자리가 아니다)
+  // 대화·주제·문서(O-77)는 자리 기억에 적지 않는다(오늘·기록의 마지막 자리가 아니다)
   if (route.view === "talk" || route.view === "pages" || route.view === "doc") return null;
   const t = tabOf(route);
   return t === "settings" ? null : t;

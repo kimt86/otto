@@ -1,4 +1,4 @@
-// 대화 안 문서 띄우기(O-76) — docs/design.md §5.6 「대화 안 문서」. 답 바로 아래(DocCard)와 크게 보기(DocScreen).
+// 대화 안 문서 띄우기(O-77) — docs/design.md §5.6 「대화 안 문서」. 답 바로 아래(DocCard)와 크게 보기(DocScreen).
 //   iframe sandbox 는 allow-scripts 하나. 응답도 같은 sandbox 와 네트워크를 전부 막는 CSP 를 단다(core screen/doc-frame.ts).
 //   화면 가까이 왔을 때만 띄운다(긴 대화에 문서가 많아도 가볍게). 상태는 조금 모아 저장한다.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";

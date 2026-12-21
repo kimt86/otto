@@ -1,7 +1,7 @@
 // 자리 「otto」(web) 한국어 글 — 원본. 열쇠는 영어 camelCase, 값은 화면에 보이는 글 그대로. 규칙: packages/shared/src/i18n/index.ts·areas.ts, docs/decisions.md O-51 ②-2a.
 // ②-2b: OTTO 대화(여백 단·대화 시트·입력창)·찾기·영수증·대화 부품(chat-parts)·기억 묶기(memory.ts)·첨부.
 export default {
-  // ── 하나의 OTTO(O-76) ──
+  // ── 하나의 OTTO(O-77) ──
   contextTalk: "OTTO와 대화",
   contextTarget: "보는 중 · {name}",
   keepTab: "탭에 두기",

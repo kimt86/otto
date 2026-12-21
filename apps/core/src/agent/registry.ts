@@ -28,7 +28,7 @@ export interface ToolCtx {
    * (비밀 보관함 · 카드 없이 바로 쓰는 direct 도구 · 사용자 브라우저·메일 본문 같은 남의 글 읽기). 쓰기는 평소처럼 승인 카드(「오토야」 길 아님).
    */
   external?: () => ExternalContext | null;
-  /** 이 턴의 답 아래에 문서를 띄운다(O-76 — 도구 doc_show·doc_update). 답 메시지 meta.docs 로 남는다 */
+  /** 이 턴의 답 아래에 문서를 띄운다(O-77 — 도구 doc_show·doc_update). 답 메시지 meta.docs 로 남는다 */
   attachDoc?: (d: TurnDoc) => void;
 }
 
@@ -45,7 +45,7 @@ export interface ExternalContext {
   client: string;
 }
 
-/** 바깥 에이전트 턴에서 통째로 닫는 도구 묶음: 비밀 보관함 · 사용자 브라우저·Aside 기억 읽기(asideread) · 화면(screen — 탭 이름과 문서에 봉인된 자료에서 온 글이 있을 수 있다, O-76) */
+/** 바깥 에이전트 턴에서 통째로 닫는 도구 묶음: 비밀 보관함 · 사용자 브라우저·Aside 기억 읽기(asideread) · 화면(screen — 탭 이름과 문서에 봉인된 자료에서 온 글이 있을 수 있다, O-77) */
 export const EXTERNAL_SEALED: ReadonlySet<string> = new Set(["vault", "asideread", "screen"]);
 /**
  * 바깥 턴에서 닫는 낱개 읽기 도구(묶음.이름): 메일 본문·첨부, Drive·Docs·Sheets 내용, 저장소 파일 원문 — 남이 쓴 글이 바깥 앱으로 그대로 나가고,

@@ -99,7 +99,7 @@ export interface ApprovalUpdate {
 export interface ViewContext {
   tab: string;
   screen?: string | undefined;
-  /** 지금 보는 것(O-76): 열린 탭·화면의 대상. 비밀 보관함은 실리지 않는다(safeView) */
+  /** 지금 보는 것(O-77): 열린 탭·화면의 대상. 비밀 보관함은 실리지 않는다(safeView) */
   target?: ViewTarget | undefined;
 }
 

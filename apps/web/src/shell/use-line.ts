@@ -73,7 +73,7 @@ export interface LineController {
 
 /**
  * 줄 앞에 꽂을 #이름(순수). 폰의 방은 처음부터 「시키기」(O-46).
- * 그보다 넓으면 방에서도 OTTO 에게 하는 말이 기본이고(늘 한 OTTO 와 말한다, 무엇을 보는지는 맥락이 알린다 — O-76), 「시키기」 칩을 눌렀을 때만 꽂는다.
+ * 그보다 넓으면 방에서도 OTTO 에게 하는 말이 기본이고(늘 한 OTTO 와 말한다, 무엇을 보는지는 맥락이 알린다 — O-77), 「시키기」 칩을 눌렀을 때만 꽂는다.
  */
 export const lineToken = <T,>(room: T | null, o: { off: boolean; toOtto: boolean; picked: Intent | null }): T | null => (room && (o.toOtto ? o.picked === "order" : !o.off) ? room : null);
 
@@ -123,7 +123,7 @@ export function useLine({ route, projects, onError, toOtto = false }: { route: R
     [],
   );
 
-  // 대화 안 문서의 「말하기」(O-76): 쓰던 글 뒤에 붙이고 초점만 — 보내기는 사용자가
+  // 대화 안 문서의 「말하기」(O-77): 쓰던 글 뒤에 붙이고 초점만 — 보내기는 사용자가
   useEffect(
     () =>
       onLineAdd((add) => {

@@ -1,4 +1,4 @@
-// 화면(O-76): 탭 규칙(누가 올렸나·닫은 탭·상한·저절로), 문서(판·경로·크기·상태), 띄우기 응답(CSP·두 겹·새는 글자), 도구, 웹 길, 바깥 턴 봉인, 맥락 머리.
+// 화면(O-77): 탭 규칙(누가 올렸나·닫은 탭·상한·저절로), 문서(판·경로·크기·상태), 띄우기 응답(CSP·두 겹·새는 글자), 도구, 웹 길, 바깥 턴 봉인, 맥락 머리.
 // 시험 자료는 모두 지어낸 것.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -200,7 +200,7 @@ export function TurnList({
     const text = me?.kind === "me" ? me.m.content : briefMe;
     return text ? () => onRetry(text) : undefined;
   };
-  // 같은 문서가 여러 답에 있으면 마지막 답에만 띄운다(O-76)
+  // 같은 문서가 여러 답에 있으면 마지막 답에만 띄운다(O-77)
   const lastDoc = lastShown(turns.flatMap((x) => (x.kind === "otto" ? [x.m] : [])));
   const docsAt = (m: Message) => new Set(docsOf(m).filter((d) => lastDoc.get(d.id) === m.id).map((d) => d.id));
   const out: ReactNode[] = [];
@@ -836,7 +836,7 @@ export function OttoConversationHost({
 
   // 넓은 화면 여백 단은 늘 하나의 대화를 보인다(열림 이벤트가 없어도)
   const shown: ConvView | null = view ?? (variant === "margin" ? { kind: "talk", context: nowContext ?? { tab, screen: tab } } : null);
-  // 맥락은 늘 지금 보는 화면(O-76 — 한 번 말한 뒤 자리를 옮기면 옛 자리로 남던 것)
+  // 맥락은 늘 지금 보는 화면(O-77 — 한 번 말한 뒤 자리를 옮기면 옛 자리로 남던 것)
   const ctx = nowContext ?? view?.context;
   const sendContext: ChatContext | undefined = detached || !ctx ? undefined : sentContext(ctx);
   const talkPlace = ctx?.screen === TALK_SCREEN;

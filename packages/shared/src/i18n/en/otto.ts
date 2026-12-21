@@ -3,7 +3,7 @@ import type { Shape } from "../index.ts";
 import type ko from "../ko/otto.ts";
 
 export default {
-  // ── 하나의 OTTO(O-76) ──
+  // ── 하나의 OTTO(O-77) ──
   contextTalk: "Chat with OTTO",
   contextTarget: "Viewing · {name}",
   keepTab: "Keep as tab",

@@ -1,4 +1,4 @@
-// 위쪽 탭(O-76)의 자료와 계산 — core GET·POST·DELETE /api/tabs. 목록은 하나(모듈 저장소)라 탭 줄·더하기 시트·문서의 「탭에 두기」가 같은 것을 본다.
+// 위쪽 탭(O-77)의 자료와 계산 — core GET·POST·DELETE /api/tabs. 목록은 하나(모듈 저장소)라 탭 줄·더하기 시트·문서의 「탭에 두기」가 같은 것을 본다.
 // 바뀜은 SSE tabs.updated 로 온다(App → refreshTabs). 규칙(누가 닫을 수 있나 등)은 core screen/tabs.ts 가 정한다.
 import { useSyncExternalStore } from "react";
 import { call } from "../api.ts";

@@ -1,7 +1,7 @@
 // 자리 「shell」(web) 한국어 글 — 원본. 열쇠는 영어 camelCase, 값은 화면에 보이는 글 그대로. 규칙: packages/shared/src/i18n/index.ts·areas.ts, docs/decisions.md O-51 ②-2a.
 // 앱 틀: 자리 이름(nav.ts)·자리 줄·목차 단·여백 단·데스크(OTTO 줄)·상태 점과 「나와 OTTO」 시트·뒤로 줄·단축키 표·새 버전 쪽지.
 export default {
-  // ── 하나의 OTTO(O-76) ──
+  // ── 하나의 OTTO(O-77) ──
   talk: "대화",
   talkSub: "위쪽 탭과 함께",
   doc: "문서",

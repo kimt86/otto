@@ -1,4 +1,4 @@
-// 지금 보는 것(O-76 「하나의 OTTO」) — 주소 하나를 「무엇을 보고 있나」(종류·id·이름·고른 날)로 바꾼다.
+// 지금 보는 것(O-77 「하나의 OTTO」) — 주소 하나를 「무엇을 보고 있나」(종류·id·이름·고른 날)로 바꾼다.
 //   대화를 보낼 때 맥락으로 함께 가서 OTTO 가 「이거」를 알아듣고(core <view>), 위쪽 탭에서 켜진 탭을 가리는 열쇠로도 쓴다.
 //   이름은 화면이 읽은 것을 여기 적어 둔다(rememberName) — 주소만으로는 id 밖에 모른다. 비밀 보관함은 대상이 되지 않는다.
 import { docHash, LENS_ALIAS, PAGES_HASH, pageHash, PLAN_HASH, RECORDS_HASH, tabPathHash, TODAY_HASH, WORKSHOP_LIST_HASH, type Route } from "../nav.ts";

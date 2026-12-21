@@ -127,7 +127,7 @@ describe("OTTO 답 저장(runtime)", () => {
   });
 });
 
-describe("답에 붙는 대화 안 문서(O-76)", () => {
+describe("답에 붙는 대화 안 문서(O-77)", () => {
   it("이 턴에 띄운 문서가 그 답의 meta.docs 로 남고(같은 문서는 마지막 판), 다음 답에는 넘어가지 않는다", async () => {
     const dataDir = mkdtempSync(path.join(tmpdir(), "otto-td-"));
     writeFileSync(path.join(dataDir, "policy.yaml"), "auto_approve: []\n");

@@ -557,7 +557,7 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(s).not.toContain("shell-margin");
     expect(s).toContain("data-session");
   });
-  it("목차 단(O-76): 워드마크 · 대화 · 내 기록 여섯 · 심부름·작업실·들은 것 + 요약 · 오늘·계획 낱말, 나와 OTTO", () => {
+  it("목차 단(O-77): 워드마크 · 대화 · 내 기록 여섯 · 심부름·작업실·들은 것 + 요약 · 오늘·계획 낱말, 나와 OTTO", () => {
     const h = renderToStaticMarkup(contents);
     expect(h).toContain("d-wordmark");
     expect([...h.matchAll(/class="shell-toc[^"]*" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/otto", "#/records", "#/pages", "#/records/money", "#/records/body", "#/records/food", "#/records/words", ...(["errands", "workshop", "heard"] as const).map((x) => hashOf(x))]);

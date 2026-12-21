@@ -197,7 +197,7 @@ function silentUnlessAuth(f: (e: unknown) => void): (e: unknown) => void {
 }
 
 function routeFromHash(): Route {
-  // 빈 주소: 폰은 오늘, 그보다 넓으면 OTTO 대화(O-76)
+  // 빈 주소: 폰은 오늘, 그보다 넓으면 OTTO 대화(O-77)
   if (isBlankHash(location.hash)) history.replaceState(null, "", homeHash(layoutOf(window.innerWidth) === "phone"));
   const { route, canonical } = parseHash(location.hash);
   if (canonical !== null) history.replaceState(null, "", canonical);
@@ -330,7 +330,7 @@ export function App() {
       if (!chatThreadOfHash(location.hash)) return;
       const r = parseHash(location.hash).route;
       openChatThreadFromHash(location.hash, askContext(r));
-      // 폰은 오늘 위 시트로, 넓으면 대화 한 장으로(O-76)
+      // 폰은 오늘 위 시트로, 넓으면 대화 한 장으로(O-77)
       const home = homeHash(layoutRef.current === "phone");
       history.replaceState(null, "", home);
       setRoute(parseHash(home).route);
@@ -499,7 +499,7 @@ export function App() {
           "cc.notes_updated": () => setCcKey((k) => k + 1),
           "cc.shells_changed": loadShells,
           "drafts.updated": () => setDraftsKey((k) => k + 1),
-          // 위쪽 탭·대화 안 문서(O-76)
+          // 위쪽 탭·대화 안 문서(O-77)
           "tabs.updated": () => void refreshTabs(),
           "docs.updated": (ev, info) => {
             if (!info.replay) relayDoc((JSON.parse(ev.data as string) as { id?: string }).id ?? "");
@@ -777,7 +777,7 @@ export function App() {
 
   const showDesk = hasDesk(route);
   const talk = route.view === "talk";
-  // 대화 한 장과 문서에서는 여섯 자리 중 켜진 것이 없다(O-76)
+  // 대화 한 장과 문서에서는 여섯 자리 중 켜진 것이 없다(O-77)
   const placeTab: typeof tab = talk || route.view === "doc" ? "settings" : tab;
   const marginOn = talk || (wide && !marginClosed && route.view !== "session");
   const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
@@ -788,7 +788,7 @@ export function App() {
   useEffect(() => {
     if (visitedId) markVisited(visitedId);
   }, [visitedId]);
-  // 위쪽 탭(O-76): 지금 보는 대상과 같은 열쇠의 탭이 켜진다. 이름은 읽은 것을 적어 두어 대화 맥락에 함께 싣는다
+  // 위쪽 탭(O-77): 지금 보는 대상과 같은 열쇠의 탭이 켜진다. 이름은 읽은 것을 적어 두어 대화 맥락에 함께 싣는다
   const tabs = useTabs();
   const target = targetOf(route);
   const activeTab = target ? targetKey(target) : null;
@@ -818,7 +818,7 @@ export function App() {
     [tabFail],
   );
   const onOrderTabs = useCallback((keys: string[]) => void orderTabs(keys).catch(tabFail), [tabFail]);
-  // 폰: 첫 화면은 그대로 두고(O-76), 대화 한 장과 탭으로 연 화면에서만 탭 줄을 보인다
+  // 폰: 첫 화면은 그대로 두고(O-77), 대화 한 장과 탭으로 연 화면에서만 탭 줄을 보인다
   const phoneTabs = talk || route.view === "doc" || route.view === "pages" || (target !== null && target.kind !== "today" && tabs.some((x) => x.key === activeTab));
   const tabStrip =
     layout !== "phone" || phoneTabs ? (

@@ -964,7 +964,7 @@
 - 시험 자료: modules/mcp-oauth.test.ts · mcp/assistant-tools.test.ts · apps/cli/src/cli.test.ts 는 지어낸 이름·토큰.
 - 되돌리기: 코드는 revert. 옛 core 는 kv mcp.tokens 의 scope 칸을 읽지 않으니 쓰기 토큰은 다시 읽기 토큰이 된다(쓰기 도구가 없으므로). DB 는 옛 core 를 띄우기 전에 V54_UNDO(OAuth 표 셋을 걷고 user_version 53) — 붙은 OAuth 앱은 모두 끊긴다. CLI 토큰은 `otto logout` 또는 `security delete-generic-password -s otto-cli-mcp-token`.
 
-## O-76 하나의 OTTO 1단계 — 대화가 첫 화면 · 위쪽 탭 · 대화 안 문서 (2026-12-21 사용자 「otto가 올릴수도있고 내가 원하는 탭을 추가도 할수있게」 · 「난 항상 한명의 오토로만 대화. 단 내가 탭을 보고잇을때 그 탭을 보는 상황이란걸 오토가 알수있게」)
+## O-77 하나의 OTTO 1단계 — 대화가 첫 화면 · 위쪽 탭 · 대화 안 문서 (2026-12-21 사용자 「otto가 올릴수도있고 내가 원하는 탭을 추가도 할수있게」 · 「난 항상 한명의 오토로만 대화. 단 내가 탭을 보고잇을때 그 탭을 보는 상황이란걸 오토가 알수있게」)
 
 - 정한 것 1(첫 화면): 700px 부터 빈 주소는 `#/otto` — O-69 의 하나의 대화(kv momo.thread) 그대로다. 새 스레드는 없다. 오늘·계획·기록 주소는 그대로 열린다. 폰의 첫 화면과 데스크는 바꾸지 않았다. 10분 안에 다시 열면 마지막 화면으로 가는 규칙(restoreHash)은 그대로 앞선다.
 - 정한 것 2(탭 — kv `otto.tabs` 한 열쇠, DB 표 없음): 탭 = 갈래(프로젝트·기록·주제 쪽·문서·오늘·계획) + 가리키는 것 + 올린 쪽(me·otto·auto) + 까닭. 이름은 저장하지 않고 읽을 때 찾는다. 바뀌면 SSE tabs.updated 로 열린 화면이 모두 바뀐다. 전체 24개.

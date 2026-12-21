@@ -200,7 +200,7 @@ export interface FrameProps {
   status?: ReactNode;
   /** 화면이 제 머리를 그린다(세션 화면) — 뒤로 줄을 그리지 않는다 */
   bare?: boolean;
-  /** 위쪽 탭 줄(O-76) */
+  /** 위쪽 탭 줄(O-77) */
   tabs?: ReactNode;
   onBack: () => void;
   mainRef?: RefObject<HTMLDivElement | null>;
@@ -212,7 +212,7 @@ export function Frame(p: FrameProps) {
   const tab = tabOf(route);
   const session = route.view === "session";
   const deep = isDeep(route);
-  // 대화 한 장(#/otto): 같은 대화 단이 본문 자리까지 넓어진다 — 다른 탭으로 가도 같은 단이라 흘러오는 답이 끊기지 않는다(O-76)
+  // 대화 한 장(#/otto): 같은 대화 단이 본문 자리까지 넓어진다 — 다른 탭으로 가도 같은 단이라 흘러오는 답이 끊기지 않는다(O-77)
   const talk = route.view === "talk" && !!p.margin;
   const hasMargin = talk || (layout === "wide" && !!p.margin && !session);
   return (

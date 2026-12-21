@@ -1765,7 +1765,7 @@ div.shell-me__row {
   grid-row: 1 / span 2;
 }
 
-/* ── 하나의 OTTO(O-76) ─────────────────────────────── */
+/* ── 하나의 OTTO(O-77) ─────────────────────────────── */
 /* 목차 단: 번호 없이 낱말 한 줄, 기록 줄은 한 단 작게 */
 .shell-toc {
   grid-template-columns: minmax(0, 1fr);

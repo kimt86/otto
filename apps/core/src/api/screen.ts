@@ -1,4 +1,4 @@
-// 탭·대화 안 문서 웹 길(O-76) — /api/tabs*, /api/docs*(웹 로그인 뒤). i18n-ignore-file — 오류 코드만(화면 글은 web)
+// 탭·대화 안 문서 웹 길(O-77) — /api/tabs*, /api/docs*(웹 로그인 뒤). i18n-ignore-file — 오류 코드만(화면 글은 web)
 // 문서 보기 응답만 HTML 이다. 자료실의 느슨한 CSP 를 쓰지 않는다(screen/doc-frame.ts DOC_CSP — 네트워크 전부 막음).
 import { Hono } from "hono";
 import { z } from "zod";

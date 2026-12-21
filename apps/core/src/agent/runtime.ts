@@ -137,7 +137,7 @@ export class AgentRuntime {
   private readonly wakeTurns = new Map<string, WakeContext>();
   /** 바깥 에이전트 턴 중인 대화 → 그 앱(O-75). 턴이 끝나면 지운다 */
   private readonly externalTurns = new Map<string, ExternalContext>();
-  /** 이 턴에 띄운 대화 안 문서(O-76). 답을 저장할 때 meta.docs 로 옮긴다 */
+  /** 이 턴에 띄운 대화 안 문서(O-77). 답을 저장할 때 meta.docs 로 옮긴다 */
   private readonly turnDocs = new Map<string, TurnDoc[]>();
   /** resume 실패로 새 세션을 열 대화 → 씨앗(DB 최근 원문). 다음에 열 때 한 번 쓴다(C2-1) */
   private readonly recoverSeeds = new Map<string, string>();

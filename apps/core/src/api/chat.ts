@@ -20,7 +20,7 @@ export const ViewBody = z
   .object({
     tab: z.string().trim().min(1).max(40),
     screen: z.string().trim().max(120).optional(),
-    // 지금 보는 것(O-76): 「이거」가 가리키는 대상. 이름은 자료로만 쓴다(system-prompt contextHeader)
+    // 지금 보는 것(O-77): 「이거」가 가리키는 대상. 이름은 자료로만 쓴다(system-prompt contextHeader)
     target: z
       .object({ kind: z.enum(VIEW_KINDS), id: z.string().trim().min(1).max(120), name: z.string().trim().max(200).optional(), date: z.string().regex(/^\d{4}(-\d\d){0,2}$/).optional() })
       .optional(),

@@ -65,7 +65,7 @@ const none = { momo: { n: 0, label: "" } } as never;
 
 describe("그림: 모든 자리에서 같은 강조(ask-hl + 낱말 표)", () => {
   const kinds = new Map<string, AskKind>([["mbp/q1", "question"]]);
-  it("넓은 화면 목차 단: 질문을 기다리는 프로젝트는 강조 + 「질문」 + 아래 그 세션 한 줄, 조용한 프로젝트는 단에 없다(O-76)", () => {
+  it("넓은 화면 목차 단: 질문을 기다리는 프로젝트는 강조 + 「질문」 + 아래 그 세션 한 줄, 조용한 프로젝트는 단에 없다(O-77)", () => {
     const quiet = Array.from({ length: 10 }, (_, i) => ({ id: `z${i}`, name: `조용 ${i}`, approvals: 0, quiet: true, sessions: [] }));
     const projects = [...quiet, { id: "p1", name: "OTTO 새 화면", approvals: 0, quiet: true, sessions: [{ host: "mbp", sessionId: "q1", name: "otto · 기록 화면 시안", state: "working" }] }];
     const h = wrap(<ContentsColumn current="workshop" currentProject={null} lines={{ today: "", plan: "", records: "", errands: "", workshop: "", heard: "" }} alerts={placeAlerts(none)} projects={projects} hashOf={((t: string) => `#/${t}`) as never} onMe={() => {}} alert={false} />, kinds);

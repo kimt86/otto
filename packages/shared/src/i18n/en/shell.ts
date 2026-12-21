@@ -3,7 +3,7 @@ import type { Shape } from "../index.ts";
 import type ko from "../ko/shell.ts";
 
 export default {
-  // ── 하나의 OTTO(O-76) ──
+  // ── 하나의 OTTO(O-77) ──
   talk: "Chat",
   talkSub: "With tabs on top",
   doc: "Document",

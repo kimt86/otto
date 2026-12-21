@@ -112,7 +112,7 @@ export function MeRows({
   onKeys?: () => void;
   /** 도구 열기(O-39) */
   onTools?: () => void;
-  /** 대화 한 장과 위쪽 탭(O-76 — 폰에서 탭으로 가는 길) */
+  /** 대화 한 장과 위쪽 탭(O-77 — 폰에서 탭으로 가는 길) */
   onTalk?: () => void;
   /** 도구 줄 오른쪽 값(도구 이름들) */
   toolNames?: string;

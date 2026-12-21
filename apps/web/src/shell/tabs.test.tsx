@@ -1,4 +1,4 @@
-// 하나의 OTTO(O-76) 화면 쪽: 주소·대상·맥락(비밀 보관함 제외) · 탭 줄 · 더하기 시트 · 문서가 보낸 말 검사
+// 하나의 OTTO(O-77) 화면 쪽: 주소·대상·맥락(비밀 보관함 제외) · 탭 줄 · 더하기 시트 · 문서가 보낸 말 검사
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Message } from "../api.ts";

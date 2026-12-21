@@ -1,4 +1,4 @@
-// 주제로 보기(O-76) — #/pages(/<번호>). OTTO 가 사람·프로젝트·주제·곳마다 정리해 둔 쪽(O-72)의 목록. 쪽은 기존 쪽 보기(PageBody)로 연다.
+// 주제로 보기(O-77) — #/pages(/<번호>). OTTO 가 사람·프로젝트·주제·곳마다 정리해 둔 쪽(O-72)의 목록. 쪽은 기존 쪽 보기(PageBody)로 연다.
 //   넓은 화면은 목록 | 쪽 두 칸, 그 밖은 목록 → 쪽(뒤로 줄). 고치기는 쪽 시트가 맡는다(한 곳에서만 고친다).
 import { localDay } from "@otto/shared/tz";
 import { useCallback, useEffect, useMemo, useState } from "react";

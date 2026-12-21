@@ -1,4 +1,4 @@
-// 화면 모듈(O-76 「하나의 OTTO」) — 위쪽 탭(kv otto.tabs)·대화 안 문서(data/otto-docs)·비서 도구 묶음 screen·/api/tabs·/api/docs.
+// 화면 모듈(O-77 「하나의 OTTO」) — 위쪽 탭(kv otto.tabs)·대화 안 문서(data/otto-docs)·비서 도구 묶음 screen·/api/tabs·/api/docs.
 //   - DB 표를 더하지 않는다. 버스 tabs.updated(탭이 바뀜)·docs.updated(문서가 바뀜)로 열린 화면이 바로 따라온다.
 //   - background: 켠 뒤 AUTO_FIRST_MS, 그다음 AUTO_EVERY_MS 마다 가장 활발한 프로젝트 하나를 탭으로(모델 없이 — screen/tabs.ts auto).
 //   projects·pages 서비스로 탭 이름을 풀므로 그 뒤. 두 서비스가 없으면 그 종류의 탭만 못 연다.

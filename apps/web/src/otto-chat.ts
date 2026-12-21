@@ -43,7 +43,7 @@ const NAMED: Record<string, [() => string, () => string, IconName]> = {
   cc_rename_session: [() => t("otto.tool_ccRename"), () => t("otto.tool_ccRenameRunning"), "terminal"],
   cc_projects: [() => t("otto.tool_ccProjects"), () => t("otto.tool_ccProjectsRunning"), "sessions"],
   cc_read_status_doc: [() => t("otto.tool_ccStatusDoc"), () => t("otto.tool_ccStatusDocRunning"), "file"],
-  // 화면(O-76): 위쪽 탭·대화 안 문서
+  // 화면(O-77): 위쪽 탭·대화 안 문서
   tab_list: [() => t("otto.tool_tabRead"), () => t("otto.tool_tabReading"), "sessions"],
   tab_open: [() => t("otto.tool_tabOpened"), () => t("otto.tool_tabOpening"), "sessions"],
   tab_close: [() => t("otto.tool_tabClosed"), () => t("otto.tool_tabClosing"), "sessions"],

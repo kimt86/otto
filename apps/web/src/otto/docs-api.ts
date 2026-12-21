@@ -1,4 +1,4 @@
-// 대화 안 문서(O-76)의 웹 길 — core /api/docs*. 문서가 바뀌면 SSE docs.updated → window "otto:docs"(App 이 낸다).
+// 대화 안 문서(O-77)의 웹 길 — core /api/docs*. 문서가 바뀌면 SSE docs.updated → window "otto:docs"(App 이 낸다).
 import { call, type Message } from "../api.ts";
 
 export interface DocMeta {

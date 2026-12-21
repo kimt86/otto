@@ -1,4 +1,4 @@
-// 대화 안 문서(O-76) — OTTO 가 답 아래에 띄우는 화면 한 장. data/otto-docs/<id>/ 에 파일로 둔다(DB 표 없음).
+// 대화 안 문서(O-77) — OTTO 가 답 아래에 띄우는 화면 한 장. data/otto-docs/<id>/ 에 파일로 둔다(DB 표 없음).
 //   meta.json  { id, title, createdAt, updatedAt, versions: [{ n, at, note, bytes }] }
 //   v<n>.html  그 판의 HTML(모델이 쓴 그대로)   state.json  사용자가 문서 안에서 고른 것(작은 JSON)
 // 판은 고치지 않고 쌓는다. 되돌리기는 옛 판을 새 판으로 베낀다 — 되돌린 것도 되돌릴 수 있다.

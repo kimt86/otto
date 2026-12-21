@@ -1,7 +1,7 @@
 // 자리 「coreAgent」(core) 한국어 글 — 원본. 열쇠는 영어 camelCase, 값은 화면에 보이는 글 그대로. 규칙: packages/shared/src/i18n/index.ts·areas.ts, docs/decisions.md O-51 ②-2a.
 // 사람에게 보이는 글만: 말 명령 알림·확인 카드 요약·되돌리기·API 오류(첨부·MCP 토큰)·미리 보기 답. 모델 지시문·도구 결과(모델이 읽는 글)는 정책대로 한국어 그대로(파일 표지 i18n-ignore-file).
 export default {
-  // ── 위쪽 탭(screen/tabs.ts, O-76) ──
+  // ── 위쪽 탭(screen/tabs.ts, O-77) ──
   tabAutoWhy: "지금 가장 활발한 프로젝트예요",
   // ── 말 명령(command/service.ts) ──
   calAdded: "{when} {title} 넣었어요",
