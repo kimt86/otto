@@ -579,7 +579,8 @@ export class CcService implements RelaySink {
     this.switching.add(key);
     try {
       const d = await this.hub.setModel(host, s.pane, family, label);
-      if (!d.ok) return fail(d.error);
+      // 옛 판으로 떠 있는 세션은 새 모델 줄이 없다(12-22 사용자 「오토앱 세션에서 모델이 안바껴」 — 2.1.353 세션에 Opus 5.6) → 업데이트하라고 알린다
+      if (!d.ok) return fail(label && this.sessionOutdated(host, sessionId) ? t("coreWork.ccModelNeedsUpdate", { error: d.error, version: this.versionOf(host, sessionId) ?? "", installed: this.installOf(host)?.installed ?? "" }) : d.error);
       this.switched.set(key, { model: d.model, at: new Date().toISOString() });
       this.learnModelLabels([...(d.labels ?? []), d.model]);
       if (d.rows?.length) this.repo.setKv(MODEL_ROWS_KEY, JSON.stringify(d.rows));

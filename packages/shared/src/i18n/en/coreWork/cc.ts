@@ -54,6 +54,7 @@ export default {
   ccAlreadySwitchingEffort: "Already changing effort or the model",
   ccAlreadySwitchingSession: "Already changing this session",
   ccLabelFamilyMismatch: "That version doesn't match the model family",
+  ccModelNeedsUpdate: "{error}. This session runs Claude Code {version}, which may not have that model. Update the session first (installed: {installed})",
   ccRestoreModelFailed: "Couldn't set the model back to {model}: {error}",
   ccRestoreEffortFailed: "Couldn't set effort back to {level}: {error}",
   ccNothingToSend: "Nothing to send",

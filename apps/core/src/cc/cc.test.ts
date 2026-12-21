@@ -610,6 +610,22 @@ describe("프롬프트 전송", () => {
     expect(repo.listAudit()[0]).toMatchObject({ action: "cc.effort.failed" });
   });
 
+  it("옛 판 세션에서 새 모델 줄이 없으면(12-22) 업데이트하라고 알린다", async () => {
+    const E7 = "7b8f6a8e-1c2d-4e5f-8a9b-0c1d2e3f4a57";
+    const r = await relay({ caps: [CAP_MODEL, CAP_MODEL_LABEL] });
+    await r.next((m) => m.t === "welcome");
+    r.send({ t: "herdr", at: T(1), pane: { pane: "w1:p7", tabId: null, sessionId: E7, status: "idle", cwd: "/p", title: "옛 판" } });
+    r.send({ t: "usage", at: T(2), sessionId: E7, version: "2.1.353" });
+    r.send({ t: "cc.install", at: T(2), installed: "2.1.354", latest: "2.1.354", way: "npm-global" });
+    await sleep();
+    const going = cc.setModel("mbp", E7, "opus", "me", "Opus 5.6");
+    const m = (await r.next((x) => x.t === "model.set")) as Extract<CoreToRelay, { t: "model.set" }>;
+    r.send({ t: "model.result", cmdId: m.cmdId, ok: false, error: "고르는 창에서 Opus 5.6 줄을 찾지 못했습니다" });
+    const d = await going;
+    expect(d).toMatchObject({ ok: false, error: expect.stringContaining("「업데이트」") });
+    expect(d).toMatchObject({ error: expect.stringContaining("2.1.353") });
+  });
+
   it("세션 업데이트(11-12): 상태줄 version·relay cc.install 로 낮은 판을 알고, 쉬는 세션에 session.restart → 결과 판·모드, 그 세션만 바꾼 effort 는 다시 맞춘다. 감사 로그", async () => {
     const E9 = "9b8f6a8e-1c2d-4e5f-8a9b-0c1d2e3f4a59";
     const r = await relay({ caps: [CAP_RESTART, CAP_EFFORT] });

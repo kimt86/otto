@@ -51,6 +51,7 @@ export default {
   ccAlreadySwitchingEffort: "이미 effort·모델을 바꾸는 중입니다",
   ccAlreadySwitchingSession: "이미 이 세션을 바꾸는 중입니다",
   ccLabelFamilyMismatch: "판 이름이 종류와 맞지 않습니다",
+  ccModelNeedsUpdate: "{error}. 이 세션은 Claude Code {version} 이라 그 모델이 없을 수 있습니다. 먼저 「업데이트」를 누르세요(설치된 판 {installed})",
   ccRestoreModelFailed: "모델을 {model} 로 다시 맞추지 못했습니다: {error}",
   ccRestoreEffortFailed: "effort 를 {level} 로 다시 맞추지 못했습니다: {error}",
   ccNothingToSend: "보낼 내용이 없습니다",
