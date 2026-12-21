@@ -17,6 +17,8 @@ import { OttoDot } from "../design/otto-dot.tsx";
 import { failureOf, hhmm, isRawFailureText, sentencesOf, type Failure, type ReceiptView } from "./conversation-model.ts";
 import { Receipts, ReceiptWhat, type ReceiptActs } from "./receipt-line.tsx";
 import { t, useT } from "../i18n.ts";
+import { DocCard } from "./doc-frame.tsx";
+import { docsOf } from "./docs-api.ts";
 
 /** 비서가 답에 넣는 카카오톡 사진 주소(core modules/kakaotalk.ts 가 중계) */
 const KAKAO_PHOTO = /^\/api\/kakaotalk\/media\/[0-9a-f]{40}$/;
@@ -184,8 +186,11 @@ export function OttoLine({
   fresh = false,
   found = false,
   onRetry,
+  docs = "brief",
 }: {
   m: Message;
+  /** 붙은 문서: 이 말에 띄울 문서 번호들(나머지는 한 줄), 「brief」 면 모두 한 줄(좁은 자리) */
+  docs?: ReadonlySet<string> | "brief";
   /** 찾기에서 고른 말 */
   found?: boolean;
   receipts?: ReceiptView[];
@@ -248,6 +253,9 @@ export function OttoLine({
           })}
         </div>
       )}
+      {docsOf(m).map((d) => (
+        <DocCard key={d.id} d={d} live={docs !== "brief" && docs.has(d.id)} brief={docs === "brief"} />
+      ))}
       <Receipts items={receipts} {...(acts ? { acts } : {})} />
       {note && <PageChips pages={note.pages} proposals={note.proposals} />}
     </>

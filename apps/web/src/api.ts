@@ -1696,7 +1696,7 @@ export type OttoAttachment =
   | { kind: "text"; name: string; text: string };
 
 /** 대화 맥락: 대화 시트를 연 탭·화면(core api/chat.ts ViewBody — 턴 머리 <view>, U04·U18) */
-export type ChatContext = { tab: string; screen?: string };
+export type ChatContext = { tab: string; screen?: string; target?: { kind: string; id: string; name?: string; date?: string } };
 
 export async function sendMessage(
   threadId: string,

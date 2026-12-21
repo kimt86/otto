@@ -7,7 +7,7 @@ import type { DispatchOption } from "../projects/projects-api.ts";
 import { sessionHash, type Route } from "../nav.ts";
 import { t } from "../i18n.ts";
 import { taskChatHash } from "../tasks-nav.ts";
-import { onDeskReceipt, onLineFill, onLineSend, openChatSheet, askContext } from "./line-events.ts";
+import { joinLine, onDeskReceipt, onLineAdd, onLineFill, onLineSend, openChatSheet, askContext } from "./line-events.ts";
 import { lineApi, placeIntent, readIntent, routeLine, undoReceipt, type Intent, type LineOutcome, type Undo } from "./route-line.ts";
 
 export type Receipt = {
@@ -71,7 +71,13 @@ export interface LineController {
   dropToken: () => void;
 }
 
-export function useLine({ route, projects, onError }: { route: Route; projects: Named[]; onError: (e: unknown) => void }): LineController {
+/**
+ * 줄 앞에 꽂을 #이름(순수). 폰의 방은 처음부터 「시키기」(O-46).
+ * 그보다 넓으면 방에서도 OTTO 에게 하는 말이 기본이고(늘 한 OTTO 와 말한다, 무엇을 보는지는 맥락이 알린다 — O-76), 「시키기」 칩을 눌렀을 때만 꽂는다.
+ */
+export const lineToken = <T,>(room: T | null, o: { off: boolean; toOtto: boolean; picked: Intent | null }): T | null => (room && (o.toOtto ? o.picked === "order" : !o.off) ? room : null);
+
+export function useLine({ route, projects, onError, toOtto = false }: { route: Route; projects: Named[]; onError: (e: unknown) => void; toOtto?: boolean }): LineController {
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<Intent | null>(null);
   const [focused, setFocused] = useState(false);
@@ -85,7 +91,7 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
   // 방에 들어오면 줄 맨 앞에 #이름 토큰이 꽂힌다. 백스페이스(또는 토큰을 누름)로 지우면 평소 OTTO(뜻 칩 「묻기」)
   const [tokenOff, setTokenOff] = useState(false);
   useEffect(() => setTokenOff(false), [room?.id]);
-  const token = room && !tokenOff ? room : null;
+  const token = lineToken(room, { off: tokenOff, toOtto, picked });
   const place = placeIntent(route);
   const base: Intent = token ? "order" : place === "order" ? "ask" : place;
   const intent = picked ?? readIntent(text, base);
@@ -112,6 +118,20 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
           if (!el) return;
           el.focus();
           el.setSelectionRange(t.length, t.length);
+        });
+      }),
+    [],
+  );
+
+  // 대화 안 문서의 「말하기」(O-76): 쓰던 글 뒤에 붙이고 초점만 — 보내기는 사용자가
+  useEffect(
+    () =>
+      onLineAdd((add) => {
+        setText((cur) => joinLine(cur, add));
+        requestAnimationFrame(() => {
+          const el = inputRef.current;
+          el?.focus();
+          el?.setSelectionRange(el.value.length, el.value.length);
         });
       }),
     [],

@@ -1,0 +1,108 @@
+/* 주제로 보기(O-76): 목록은 이름(명조) · 한 줄 · 요약, 상자 없이 괘선. 넓은 화면에서 쪽을 열면 두 칸 */
+.pages {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: var(--s-6) var(--gutter) calc(var(--desk-h) + env(safe-area-inset-bottom) + var(--s-6));
+}
+.pages[data-two] {
+  max-width: 1080px;
+  display: grid;
+  grid-template-columns: minmax(200px, 5fr) minmax(0, 8fr);
+  gap: var(--s-6);
+}
+.pages__title {
+  margin: 0 0 var(--s-3);
+  overflow-wrap: anywhere;
+}
+.pages__q {
+  width: 100%;
+  min-height: var(--hit);
+  padding: var(--s-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  appearance: none;
+}
+.pages__q:focus {
+  outline: none;
+  border-bottom-color: var(--ink);
+}
+.pages__kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-4);
+}
+.pages__kind {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.pages__kind[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.pages__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pages-row {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+  text-decoration: none;
+}
+.pages-row__name {
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.5;
+}
+.pages-row[aria-current] .pages-row__name {
+  font-weight: 600;
+}
+.pages-row[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: calc(var(--s-3) + 11px);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.pages-row__meta {
+  color: var(--ink-3);
+}
+.pages-row__sum {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.pages-read {
+  min-width: 0;
+}
+.pages-read__kind {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.shell-screen > .tabscreen > .pages-read {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: var(--s-4) var(--gutter) calc(var(--desk-h) + env(safe-area-inset-bottom) + var(--s-6));
+}

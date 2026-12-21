@@ -1,0 +1,92 @@
+/* 대화 안 문서(O-76) — 글 단에 맞춰 답 바로 아래. 면은 문서가 제 바탕(--paper-raised)을 칠하고, 앱은 위아래 괘선만 */
+.doc-card {
+  margin: 0 0 var(--s-2) 20px;
+}
+.doc-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.doc-card__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.doc-card__acts {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+.doc-frame {
+  /* 높이는 문서가 알린 그대로 — 괘선은 그 밖에(안에 두면 2px 모자라 굴림대가 생긴다) */
+  box-sizing: content-box;
+  border-block: 1px solid var(--rule);
+  background: var(--paper-raised);
+  overflow: hidden;
+}
+.doc-frame__in {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.doc-line {
+  margin: var(--s-1) 0 0 20px;
+  color: var(--ink-3);
+}
+.doc-line__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  color: var(--ink-2);
+  text-underline-offset: 4px;
+}
+.otto-margin .doc-card,
+.d-sheet .doc-card {
+  margin-left: 0;
+}
+.shell[data-talk] .otto-margin .doc-card {
+  margin-left: 20px;
+}
+.shell[data-talk]:not([data-layout="mid"]):not([data-layout="wide"]) .otto-margin .doc-card {
+  margin-left: 0;
+}
+
+.doc-screen {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: var(--s-6) var(--gutter) calc(var(--desk-h) + env(safe-area-inset-bottom) + var(--s-6));
+}
+.doc-screen__head {
+  display: grid;
+  gap: var(--s-2);
+  margin-bottom: var(--s-4);
+}
+.doc-screen__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.doc-screen__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-4);
+}
+.doc-screen__pick {
+  max-width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--s-1);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+}

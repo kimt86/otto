@@ -165,7 +165,7 @@ export function useRevealLine(): void {
 export function BackLine({ route, onBack }: { route: Route; onBack: () => void }) {
   useT();
   const t = tabOf(route);
-  const name = route.view === "tools" && route.path.length > 0 ? tt("shell.tools") : t === "settings" ? tt("shell.meAndOtto") : tabLabel(t);
+  const name = route.view === "doc" ? tt("shell.talk") : route.view === "pages" ? tt("shell.recByTopic") : route.view === "tools" && route.path.length > 0 ? tt("shell.tools") : t === "settings" ? tt("shell.meAndOtto") : tabLabel(t);
   return (
     <div className="shell-back">
       <a
@@ -200,6 +200,8 @@ export interface FrameProps {
   status?: ReactNode;
   /** 화면이 제 머리를 그린다(세션 화면) — 뒤로 줄을 그리지 않는다 */
   bare?: boolean;
+  /** 위쪽 탭 줄(O-76) */
+  tabs?: ReactNode;
   onBack: () => void;
   mainRef?: RefObject<HTMLDivElement | null>;
 }
@@ -210,10 +212,13 @@ export function Frame(p: FrameProps) {
   const tab = tabOf(route);
   const session = route.view === "session";
   const deep = isDeep(route);
-  const hasMargin = layout === "wide" && !!p.margin && !session;
+  // 대화 한 장(#/otto): 같은 대화 단이 본문 자리까지 넓어진다 — 다른 탭으로 가도 같은 단이라 흘러오는 답이 끊기지 않는다(O-76)
+  const talk = route.view === "talk" && !!p.margin;
+  const hasMargin = talk || (layout === "wide" && !!p.margin && !session);
   return (
-    <div className="shell" data-layout={layout} data-tab={tab} data-session={session ? "" : undefined} data-margin={hasMargin ? "" : undefined} data-desk={p.desk ? "" : undefined}>
+    <div className="shell" data-layout={layout} data-tab={tab} data-session={session ? "" : undefined} data-margin={hasMargin ? "" : undefined} data-desk={p.desk ? "" : undefined} data-talk={talk ? "" : undefined} data-tabs={p.tabs ? "" : undefined}>
       {layout !== "phone" && p.contents}
+      {p.tabs && <div className="shell-tabs">{p.tabs}</div>}
       <div className="shell-main d-behind" ref={p.mainRef}>
         {deep && !p.bare && <BackLine route={route} onBack={p.onBack} />}
         <div className="shell-screen">{p.children}</div>

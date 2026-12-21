@@ -33,6 +33,8 @@ import { PlanSpace } from "./plan/plan-view.tsx";
 import { RecordsBook } from "./records/book/book.tsx";
 import {
   chatThreadOfHash,
+  homeHash,
+  isBlankHash,
   isDeep,
   loadTabMemory,
   parentHash,
@@ -41,7 +43,7 @@ import {
   restoreHash,
   saveTabMemory,
   SETTINGS_GROUPS,
-  TODAY_HASH,
+  TALK_HASH,
   settingsGroup,
   tabLabel,
   tabLinkHash,
@@ -61,7 +63,7 @@ import { toast, ToastHost } from "./ui/toast.tsx";
 import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build } from "./version.ts";
 import { ContentsColumn } from "./shell/contents-column.tsx";
 import { Desk } from "./shell/desk.tsx";
-import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, type Layout } from "./shell/frame.tsx";
+import { Frame, layoutOf, placeTransition, useCloseOnNav, useLayout, useRevealLine, type Layout } from "./shell/frame.tsx";
 import { askContext, closeChatSheet, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
 import { PlacesSheet } from "./shell/places-sheet.tsx";
 import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
@@ -84,6 +86,13 @@ import { toolById } from "./tools/registry.ts";
 import { t as tt, useT } from "./i18n.ts";
 import { PageSheetHost } from "./pages/page-sheet.tsx";
 import { openPageSheet } from "./pages/pages-api.ts";
+import { PagesScreen } from "./pages/pages-screen.tsx";
+import { DocScreen } from "./otto/doc-frame.tsx";
+import { relayDoc } from "./otto/docs-api.ts";
+import { TabStrip } from "./shell/tab-strip.tsx";
+import { TabAddSheet } from "./shell/tab-add.tsx";
+import { addTab, closeTab, orderTabs, pushTarget, refreshTabs, useTabs, waitingIn } from "./shell/tabs.ts";
+import { hashOfTarget, rememberName, targetKey, targetOf } from "./shell/view-target.ts";
 
 /** 작업실 안 칸 이름 */
 const WORKSHOP_TITLES = { sessions: "shell.sessions", approvals: "shell.approvals", usage: "shell.usage", drafts: "shell.library" } as const;
@@ -107,6 +116,9 @@ export function screenTitle(r: Route): string {
     return g ? (SETTINGS_GROUPS.find((x) => x.id === g)?.label ?? tt("shell.meAndOtto")) : tt("shell.meAndOtto");
   }
   if (r.view === "inbox") return tt("shell.inbox");
+  if (r.view === "talk") return tt("shell.talk");
+  if (r.view === "pages") return tt("shell.recByTopic");
+  if (r.view === "doc") return tt("shell.doc");
   if (r.view === "tools") return toolById(r.path[0])?.name ?? tt("shell.tools");
   return tabLabel(r.tab);
 }
@@ -122,8 +134,11 @@ export function TabScreen({
   onError = () => {},
   newBuild = false,
   refreshKey = 0,
+  wide = false,
 }: {
   route: Route;
+  /** 두 칸을 놓을 만큼 넓은가(주제로 보기) */
+  wide?: boolean;
   now?: number;
   onBack?: () => void;
   onError?: (e: unknown) => void;
@@ -138,6 +153,8 @@ export function TabScreen({
   else if (route.view === "tab" && route.tab === "plan") body = <PlanSpace path={route.path} onError={onError} />;
   else if (route.view === "tab" && route.tab === "heard") body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
   else if (route.view === "tab" && route.tab === "records") body = <RecordsBook path={route.path} now={now} onError={onError} />;
+  else if (route.view === "pages") body = <PagesScreen id={route.id} wide={wide} onError={onError} />;
+  else if (route.view === "doc") body = <DocScreen id={route.id} onError={onError} />;
   else if (route.view === "settings") body = <MeView query={route.query} refreshKey={refreshKey} newBuild={newBuild} onError={onError} />;
   return (
     <section className={`tabscreen tabscreen--${ctx.tab}`} data-tab={ctx.tab} data-screen={ctx.screen} aria-label={label}>
@@ -180,6 +197,8 @@ function silentUnlessAuth(f: (e: unknown) => void): (e: unknown) => void {
 }
 
 function routeFromHash(): Route {
+  // 빈 주소: 폰은 오늘, 그보다 넓으면 OTTO 대화(O-76)
+  if (isBlankHash(location.hash)) history.replaceState(null, "", homeHash(layoutOf(window.innerWidth) === "phone"));
   const { route, canonical } = parseHash(location.hash);
   if (canonical !== null) history.replaceState(null, "", canonical);
   return route;
@@ -232,6 +251,8 @@ export function App() {
     if (back) history.replaceState(null, "", back);
     return routeFromHash();
   });
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const routeRef = useRef(route);
   routeRef.current = route;
   const tab = tabOf(route);
@@ -303,13 +324,16 @@ export function App() {
     }
   }, []);
 
-  // 알림 주소 #/today?thread=<id> → 그 대화를 연다(열고 나면 #/today 로 바꿔 적어 다시 열리지 않게). 처음 열 때도 한 번 본다
+  // 알림 주소 #/today?thread=<id> → 그 대화를 연다(열고 나면 첫 화면 주소로 바꿔 적어 다시 열리지 않게). 처음 열 때도 한 번 본다
   useEffect(() => {
     const openThread = () => {
       if (!chatThreadOfHash(location.hash)) return;
       const r = parseHash(location.hash).route;
       openChatThreadFromHash(location.hash, askContext(r));
-      history.replaceState(null, "", TODAY_HASH);
+      // 폰은 오늘 위 시트로, 넓으면 대화 한 장으로(O-76)
+      const home = homeHash(layoutRef.current === "phone");
+      history.replaceState(null, "", home);
+      setRoute(parseHash(home).route);
     };
     // 대화 쪽(OttoConversationHost)이 먼저 귀를 열도록 한 박자 뒤
     const t = setTimeout(openThread, 0);
@@ -354,7 +378,7 @@ export function App() {
   }, []);
   const mainRef = useRef<HTMLDivElement>(null);
   useEdgeBack(mainRef, isDeep(route) && layout === "phone", back);
-  const routeKey = route.view === "tab" ? `${route.tab}/${route.path.join("/")}` : route.view === "session" ? `s/${route.host}/${route.sessionId}` : route.view === "inbox" ? "inbox" : route.view === "tools" ? `tools/${route.path[0] ?? ""}` : "settings";
+  const routeKey = route.view === "tab" ? `${route.tab}/${route.path.join("/")}` : route.view === "session" ? `s/${route.host}/${route.sessionId}` : route.view === "inbox" ? "inbox" : route.view === "tools" ? `tools/${route.path[0] ?? ""}` : route.view === "pages" && wide ? "pages" : route.view === "settings" ? "settings" : askContext(route).screen;
   // 알림함에서 안 본 수(O-32) — 화면을 옮길 때마다 다시 읽는다
   const [inboxUnseen, setInboxUnseen] = useInboxUnseen(routeKey);
   // 자리를 옮기면 본문 단을 맨 위로
@@ -425,6 +449,7 @@ export function App() {
     loadPending();
     loadSessions();
     loadShells();
+    void refreshTabs();
     void api
       .status()
       .then((st) => setAgentMissing(st.agentAuthConfigured === false))
@@ -474,8 +499,17 @@ export function App() {
           "cc.notes_updated": () => setCcKey((k) => k + 1),
           "cc.shells_changed": loadShells,
           "drafts.updated": () => setDraftsKey((k) => k + 1),
+          // 위쪽 탭·대화 안 문서(O-76)
+          "tabs.updated": () => void refreshTabs(),
+          "docs.updated": (ev, info) => {
+            if (!info.replay) relayDoc((JSON.parse(ev.data as string) as { id?: string }).id ?? "");
+            void refreshTabs();
+          },
           "tasks.updated": () => setTasksKey((k) => k + 1),
-          "projects.updated": () => bumpProjects(),
+          "projects.updated": () => {
+            bumpProjects();
+            void refreshTabs();
+          },
           "talk.project": (ev, info) => {
             bumpProjects();
             core["talk.project"]!(ev, info);
@@ -501,6 +535,7 @@ export function App() {
           loadPending(true);
           loadSessions();
           loadShells();
+          void refreshTabs();
           setCcKey((k) => k + 1);
           bumpChat();
           setUsageKey((k) => k + 1);
@@ -531,6 +566,7 @@ export function App() {
     useCallback(() => {
       setPalette(false);
       setMe(false);
+      setAdding(false);
     }, []),
   );
   // 찾기에서 고른 기록 줄을 기록장에서 가운데로 데려와 물들인다
@@ -638,7 +674,7 @@ export function App() {
   useRovingList(mainRef, { items: "a.tools-row__in", enabled: route.view === "tools" });
 
   // OTTO 줄 하나(데스크·여백 단·대화 시트 발이 함께 쓴다)
-  const line = useLine({ route, projects: projectList, onError: handleError });
+  const line = useLine({ route, projects: projectList, onError: handleError, toOtto: layout !== "phone" });
   const openFrom = useCallback((href: string) => {
     if (href === "chat") openChatSheet({ context: askContext(routeRef.current) });
     else location.hash = href;
@@ -722,7 +758,7 @@ export function App() {
   ) : route.view === "inbox" ? (
     <InboxScreen now={now} newBuild={!!newer} onUpdate={startUpdate} onSeen={() => setInboxUnseen(0)} onError={handleError} />
   ) : (
-    <TabScreen route={route} now={now} onBack={back} onError={handleError} newBuild={!!newer} refreshKey={usageKey} />
+    <TabScreen route={route} now={now} onBack={back} onError={handleError} newBuild={!!newer} refreshKey={usageKey} wide={wide} />
   );
 
   const notice =
@@ -740,7 +776,10 @@ export function App() {
     );
 
   const showDesk = hasDesk(route);
-  const marginOn = wide && !marginClosed && route.view !== "session";
+  const talk = route.view === "talk";
+  // 대화 한 장과 문서에서는 여섯 자리 중 켜진 것이 없다(O-76)
+  const placeTab: typeof tab = talk || route.view === "doc" ? "settings" : tab;
+  const marginOn = talk || (wide && !marginClosed && route.view !== "session");
   const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
   // 홈 왼쪽 프로젝트 목록: 최근 들른 순(방 또는 그 프로젝트의 세션 화면에 들어오면 적음)
   const visits = useProjectVisits();
@@ -749,15 +788,51 @@ export function App() {
   useEffect(() => {
     if (visitedId) markVisited(visitedId);
   }, [visitedId]);
+  // 위쪽 탭(O-76): 지금 보는 대상과 같은 열쇠의 탭이 켜진다. 이름은 읽은 것을 적어 두어 대화 맥락에 함께 싣는다
+  const tabs = useTabs();
+  const target = targetOf(route);
+  const activeTab = target ? targetKey(target) : null;
+  const [adding, setAdding] = useState(false);
+  for (const p of projectList) rememberName("project", p.id, p.name);
+  useEffect(() => {
+    if (activeTab) pushTarget(activeTab);
+  }, [activeTab]);
+  const tabWaiting = useMemo(
+    () => Object.fromEntries(tabs.flatMap((x) => (x.kind === "project" ? [[x.key, waitingIn(projectList.find((p) => p.id === x.ref)?.sessions ?? [], askKinds)]] : []))),
+    [tabs, projectList, askKinds],
+  );
+  const tabFail = useCallback(
+    (e: unknown) => {
+      if (e instanceof AuthError) handleError(e);
+      else toast(tt("shell.tabFailed"), { tone: "error", key: "tabs" });
+    },
+    [handleError],
+  );
+  const onCloseTab = useCallback(
+    (key: string) => {
+      // 보던 탭을 닫으면 대화로(없어진 탭의 화면에 남지 않게)
+      const r = targetOf(routeRef.current);
+      if (r && targetKey(r) === key && layoutRef.current !== "phone") location.hash = TALK_HASH;
+      closeTab(key).catch(tabFail);
+    },
+    [tabFail],
+  );
+  const onOrderTabs = useCallback((keys: string[]) => void orderTabs(keys).catch(tabFail), [tabFail]);
+  // 폰: 첫 화면은 그대로 두고(O-76), 대화 한 장과 탭으로 연 화면에서만 탭 줄을 보인다
+  const phoneTabs = talk || route.view === "doc" || route.view === "pages" || (target !== null && target.kind !== "today" && tabs.some((x) => x.key === activeTab));
+  const tabStrip =
+    layout !== "phone" || phoneTabs ? (
+      <TabStrip tabs={tabs} active={activeTab} talkOn={talk} waiting={tabWaiting} talkWaiting={badges.momo?.n ?? 0} onAdd={() => setAdding(true)} onClose={onCloseTab} onOrder={onOrderTabs} />
+    ) : undefined;
   const contentsProjects = useMemo(() => {
     const activeAt = Object.fromEntries(projectList.map((p) => [p.id, p.lastActiveAt ? Date.parse(p.lastActiveAt) || 0 : 0]));
     return orderByVisit(summaries.projects, visits, activeAt);
   }, [summaries.projects, visits, projectList]);
-  const places = <PlaceRow current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;
+  const places = <PlaceRow current={placeTab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;
   // 폰 대화 시트 아래에도 자리 줄(O-73): 누르면 시트를 닫고 그 자리로
   const sheetPlaces = (
     <PlaceRow
-      current={tab}
+      current={placeTab}
       alerts={alerts}
       hashOf={hashOf}
       onPick={() => {
@@ -811,12 +886,15 @@ export function App() {
         layout={layout}
         notice={notice}
         mainRef={mainRef}
-        bare={workshopBare(wsPane, wideLike)}
+        bare={workshopBare(wsPane, wideLike) || (wideLike && (route.view === "doc" || route.view === "pages"))}
+        tabs={tabStrip}
         onBack={back}
         contents={
           <ContentsColumn
-            current={tab}
+            current={placeTab}
             currentProject={projectId}
+            talkOn={talk}
+            recordOn={target?.kind === "record" ? target.id : route.view === "pages" ? "topics" : null}
             lines={{ ...summaries.lines, errands: errandSummary(errands), ...(alerts.workshop?.kind === "count" ? { workshop: alerts.workshop.label } : {}) }}
             alerts={alerts}
             projects={contentsProjects}
@@ -831,7 +909,20 @@ export function App() {
             libraryOn={route.view === "tab" && route.tab === "workshop" && route.path[0] === "drafts"}
           />
         }
-        margin={marginOn ? chatHost("margin", <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" />) : undefined}
+        margin={
+          marginOn
+            ? chatHost(
+                "margin",
+                <Desk
+                  line={line}
+                  tab={tab}
+                  onOpen={openFrom}
+                  variant="dock"
+                  {...(layout === "phone" ? { places, me: { onOpen: () => setMe(true), conn, alert: meAlert }, voice: <VoiceToggle compact />, voiceOn: voicePhase === "listening" } : {})}
+                />,
+              )
+            : undefined
+        }
         desk={deskFloat}
         status={
           <>
@@ -848,6 +939,20 @@ export function App() {
       <PlacesSheet current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} />
       <ToastHost />
       <PageSheetHost />
+      <TabAddSheet
+        open={adding}
+        tabs={tabs}
+        now={activeTab}
+        projects={projectList}
+        onAdd={(kind, ref) => {
+          setAdding(false);
+          // 사용자가 더한 탭은 바로 보여 준다
+          addTab(kind, ref).then(() => (location.hash = hashOfTarget(kind, ref)), tabFail);
+        }}
+        onCloseTab={onCloseTab}
+        onOrder={onOrderTabs}
+        onClose={() => setAdding(false)}
+      />
       <KeyLayer go={keyGo} back={keyBack} fallbackNew={keyNew} findKey={keyLabel} />
       {needLogin && (
         // 로그인 화면(docs/design.md §5.7): 워드마크 + 한 문장 + 행동 하나. 새로 고침은 서비스 워커가 저장된 화면을 띄워 로그인으로 안 가므로

@@ -46,6 +46,7 @@ import { notifyRemindModule } from "./notify-remind.ts";
 import { shareModule } from "./share.ts";
 import { sourcesModule } from "./sources.ts";
 import { pagesModule } from "./pages.ts";
+import { screenModule } from "./screen.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -135,6 +136,8 @@ export const MODULES: OttoModule[] = [
   // 주제 쪽(세컨드 브레인 2단계, O-72) — 자료·기억 사실·기록을 근거로 쓰고 고치는 쪽. sources(자료·문)·agent(도구·대화) 뒤,
   // mcp(pages_search·page_read·records_stats 도구를 붙임) 앞. 붙이기·밤 다시 쓰기는 background(OTTO_BACKGROUND=off 면 안 돎)
   pagesModule,
+  // 화면(O-76) — 위쪽 탭·대화 안 문서. projects·pages 로 탭 이름을 풀고 agent 에 도구를 넣으므로 그 뒤. 저절로 올리는 탭은 background
+  screenModule,
   // MCP 서버(U45) — g2(실시간·지난 대화)·todos·records 서비스를 읽기만 하므로 그 뒤. machine /mcp·web /api/mcp/tokens. 구독은 live_* 를 부를 때만
   mcpModule,
   // 음성 조작 말 풀기(O-37 V3) — /api/voice/interpret. 다른 서비스를 쓰지 않는다(모델 한 번 묻기만)

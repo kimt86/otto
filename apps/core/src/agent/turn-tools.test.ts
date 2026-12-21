@@ -11,6 +11,7 @@ import { Repo, type Approval } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
 import { MemoryStore } from "../memory/store.ts";
 import { PolicyFile } from "../policy/policy.ts";
+import { ToolRegistry, type ToolCtx } from "./registry.ts";
 import { AgentRuntime } from "./runtime.ts";
 import type { Turn, TurnEvent } from "./session.ts";
 import { artifactOf, ToolTracker, toolSummary, turnArtifacts } from "./turn-tools.ts";
@@ -120,6 +121,44 @@ describe("OTTO 답 저장(runtime)", () => {
       const m2 = repo.listMessages(t.id).at(-1)!;
       expect(m2.tools).toBeUndefined();
       expect(m2.artifacts).toEqual([{ kind: "draft", title: "메일 초안: 견적", url: "https://mail.google.com/mail/u/0/#drafts" }]);
+    } finally {
+      runtime.shutdown();
+    }
+  });
+});
+
+describe("답에 붙는 대화 안 문서(O-76)", () => {
+  it("이 턴에 띄운 문서가 그 답의 meta.docs 로 남고(같은 문서는 마지막 판), 다음 답에는 넘어가지 않는다", async () => {
+    const dataDir = mkdtempSync(path.join(tmpdir(), "otto-td-"));
+    writeFileSync(path.join(dataDir, "policy.yaml"), "auto_approve: []\n");
+    const repo = new Repo(openDb(":memory:"));
+    const bus = new EventBus(repo);
+    let ctx: ToolCtx | null = null;
+    class Tools extends ToolRegistry {
+      override servers(...a: Parameters<ToolRegistry["servers"]>) {
+        ctx = a[0];
+        return super.servers(...a);
+      }
+    }
+    let turnNo = 0;
+    const queryFn = ({ prompt }: { prompt: AsyncIterable<SDKUserMessage>; options: Options }): Query => {
+      async function* gen(): AsyncGenerator<SDKMessage, void> {
+        yield { type: "system", subtype: "init", model: "fake" } as unknown as SDKMessage;
+        for await (const _m of prompt) {
+          if (++turnNo === 1) for (const v of [1, 2]) ctx!.attachDoc!({ id: "abcde12345", v, title: "제주 이틀" });
+          yield { type: "result", subtype: "success", result: `답${turnNo}`, total_cost_usd: 0 } as unknown as SDKMessage;
+        }
+      }
+      return Object.assign(gen() as Query, { close: () => {}, interrupt: async () => {} });
+    };
+    const t = repo.createThread();
+    const runtime = new AgentRuntime({ cfg: loadConfig({ OTTO_DATA_DIR: dataDir }), repo, bus, memory: new MemoryStore(path.join(dataDir, "memory")), queryFn, tools: new Tools() });
+    const ask = (s: string) => new Promise<void>((r) => runtime.send(t, s).subscribe((e) => (e.type === "done" || e.type === "error") && r()));
+    try {
+      await ask("표로 보여 줘");
+      expect(repo.listMessages(t.id).at(-1)!.meta?.docs).toEqual([{ id: "abcde12345", v: 2, title: "제주 이틀" }]);
+      await ask("고마워");
+      expect(repo.listMessages(t.id).at(-1)!.meta?.docs).toBeUndefined();
     } finally {
       runtime.shutdown();
     }

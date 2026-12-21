@@ -102,6 +102,18 @@ export function onPageSheet(fn: (d: PageSheetOpen) => void, target: EventTarget 
 
 // ── 본문 조판(순수) ─────────────────────────────
 
+/** 쪽을 고쳤다(시트 → 뒤에 열린 주제로 보기 화면이 다시 읽는다, O-76) */
+const PAGE_EDITED = "otto:page-edited";
+export function relayPageEdited(id: number): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent<number>(PAGE_EDITED, { detail: id }));
+}
+export function onPageEdited(fn: (id: number) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const h = (e: Event) => fn((e as CustomEvent<number>).detail);
+  window.addEventListener(PAGE_EDITED, h);
+  return () => window.removeEventListener(PAGE_EDITED, h);
+}
+
 export interface BodyLine {
   kind: "head" | "line" | "blank";
   text: string;

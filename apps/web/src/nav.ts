@@ -25,6 +25,13 @@ export const TABS: { tab: TabId; label: string; hash: string }[] = [
 /** 폰 아래 탭 — 여섯 모두(더보기 단추 없음: 찾기·계정·사용량·설정은 폰 머리 「더보기」 시트) */
 export const PHONE_TABS = TABS;
 
+/** OTTO 대화 한 장(O-76) — 넓은 화면의 첫 화면. 대화는 하나라 주소도 하나 */
+export const TALK_HASH = "#/otto";
+/** 주제로 보기(O-76): 주제 쪽 목록 · 쪽 하나 #/pages/<번호> */
+export const PAGES_HASH = "#/pages";
+export const pageHash = (id: number | string) => `${PAGES_HASH}/${id}`;
+/** 대화 안 문서 크게 보기(O-76) */
+export const docHash = (id: string) => `#/doc/${id}`;
 export const TODAY_HASH = "#/today";
 export const PLAN_HASH = "#/plan";
 export const RECORDS_HASH = "#/records";
@@ -137,7 +144,13 @@ export type Route =
   /** 알림함(O-32) — 깊이 1, 켜진 자리 없음(설정과 같이 「나와 OTTO」 쪽) */
   | { view: "inbox" }
   /** 도구(O-39) — path 가 비면 도구 첫 화면, [id, …] 면 그 도구. 깊이 1, 켜진 자리 없음 */
-  | { view: "tools"; path: string[] };
+  | { view: "tools"; path: string[] }
+  /** OTTO 대화 한 장(O-76) — 하나의 대화가 본문 자리를 쓴다 */
+  | { view: "talk" }
+  /** 주제로 보기(O-76). id 가 있으면 그 쪽 */
+  | { view: "pages"; id?: number }
+  /** 대화 안 문서 하나(O-76) */
+  | { view: "doc"; id: string };
 
 /** 세션 주소 머리(작업실 안). 모모 꼴 #/sessions/ 는 parseHash 가 이리로 옮겨 적는다 */
 export const SESSION_HASH_PREFIX = "#/workshop/session/";
@@ -236,6 +249,14 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
     return { route: parseHash(to).route, canonical: to };
   }
 
+  // OTTO 대화 · 주제로 보기 · 대화 안 문서(O-76)
+  if (path === TALK_HASH) return keep({ view: "talk" });
+  if (path === PAGES_HASH) return keep({ view: "pages" });
+  const pg = path.match(/^#\/pages\/(\d{1,9})$/);
+  if (pg) return keep({ view: "pages", id: Number(pg[1]) });
+  const doc = path.match(/^#\/doc\/([a-z0-9]{10})$/);
+  if (doc) return keep({ view: "doc", id: doc[1]! });
+
   // 도구(O-39): #/tools(/<id>(/조각…))
   if (path === TOOLS_HASH || path.startsWith(`${TOOLS_HASH}/`)) {
     const parts = decodeParts(path.slice(TOOLS_HASH.length).split("/").filter(Boolean));
@@ -283,7 +304,8 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
 }
 
 /** 지금 화면이 어느 탭에 속하나(세션은 작업실, 설정은 "settings") */
-export const tabOf = (r: Route): Tab => (r.view === "tab" ? r.tab : r.view === "session" ? "workshop" : "settings");
+export const tabOf = (r: Route): Tab =>
+  r.view === "tab" ? r.tab : r.view === "session" ? "workshop" : r.view === "talk" || r.view === "doc" ? "today" : r.view === "pages" ? "records" : "settings";
 
 /** 설정 묶음(없으면 null) */
 export const settingsGroup = (r: Route): SettingsGroup | null => (r.view === "settings" ? ((r.query.get("section") as SettingsGroup | null) ?? null) : null);
@@ -297,6 +319,9 @@ export function screenOf(r: Route): string {
   if (r.view === "session") return `workshop/session/${r.host}/${r.sessionId}${r.file !== undefined ? "/files" : ""}`;
   if (r.view === "inbox") return "inbox";
   if (r.view === "tools") return ["tools", ...r.path].join("/");
+  if (r.view === "talk") return "otto";
+  if (r.view === "pages") return r.id === undefined ? "pages" : `pages/${r.id}`;
+  if (r.view === "doc") return `doc/${r.id}`;
   const g = settingsGroup(r);
   return g ? `settings/${g}` : "settings";
 }
@@ -309,7 +334,9 @@ export const isDeep = (r: Route): boolean => {
   if (r.view === "session") return true;
   // 나와 OTTO 는 한 장(옛 묶음 주소는 그 줄을 펼칠 뿐 — docs/design.md §5.7)
   if (r.view === "settings") return false;
-  if (r.view === "inbox" || r.view === "tools") return true;
+  if (r.view === "inbox" || r.view === "tools" || r.view === "doc") return true;
+  if (r.view === "talk") return false;
+  if (r.view === "pages") return r.id !== undefined;
   if (r.tab === "workshop") return !(r.path.length === 1 && r.path[0] === "projects");
   // 기록장은 한 권이라 렌즈·줌(#/records/money/month/…)도 같은 지면 — 깊이 0(docs/design.md §5.3)
   if (r.tab === "records") return false;
@@ -320,17 +347,26 @@ export const isDeep = (r: Route): boolean => {
 export const parentHash = (r: Route): string => {
   // 도구 하나 → 도구 첫 화면, 도구 첫 화면 → 나와 OTTO(알림함과 같다)
   if (r.view === "tools" && r.path.length > 0) return TOOLS_HASH;
+  if (r.view === "doc") return TALK_HASH;
+  if (r.view === "pages") return r.id !== undefined ? PAGES_HASH : RECORDS_HASH;
   const t = tabOf(r);
   return t === "workshop" ? WORKSHOP_LIST_HASH : tabHash(t);
 };
+
+/** 옛 기록 주소(#/records/diary 등) → 렌즈 */
+export const LENS_ALIAS: Record<string, string> = { diary: "words", memo: "words", reading: "read", photos: "photo", travel: "place", "custom-new": "new" };
+
+/** 빈 주소로 열었을 때의 첫 화면(O-76): 폰은 오늘, 그보다 넓으면 OTTO 대화 */
+export const homeHash = (phone: boolean): string => (phone ? TODAY_HASH : TALK_HASH);
+/** 빈 주소인가(아무 데도 가리키지 않고 연 앱) */
+export const isBlankHash = (hash: string): boolean => hash === "" || hash === "#" || hash === "#/";
 
 /** 앱을 다시 열 때 마지막 화면으로 돌아가는 시간 */
 export const LAST_SCREEN_MS = 10 * 60_000;
 
 /** 첫 화면(빈 주소·#/)으로 열렸고 10분 안에 보던 화면이 있으면 그 주소. 알림처럼 주소를 갖고 열렸으면 그대로(null) */
 export function restoreHash(current: string, saved: { hash: string; at: number } | null, now: number): string | null {
-  const blank = current === "" || current === "#" || current === "#/";
-  if (!blank || !saved || now < saved.at || now - saved.at > LAST_SCREEN_MS) return null;
+  if (!isBlankHash(current) || !saved || now < saved.at || now - saved.at > LAST_SCREEN_MS) return null;
   if (!saved.hash.startsWith("#/") || saved.hash === "#/") return null;
   return saved.hash;
 }
@@ -348,6 +384,8 @@ function tabOfHash(hash: string): TabId | null {
   if (!hash.startsWith("#/")) return null;
   const { route, canonical } = parseHash(hash);
   if (canonical !== null) return null;
+  // 대화·주제·문서(O-76)는 자리 기억에 적지 않는다(오늘·기록의 마지막 자리가 아니다)
+  if (route.view === "talk" || route.view === "pages" || route.view === "doc") return null;
   const t = tabOf(route);
   return t === "settings" ? null : t;
 }

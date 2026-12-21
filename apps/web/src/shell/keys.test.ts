@@ -262,10 +262,10 @@ describe("줄 옮기기 · 표", () => {
     expect(stepIndex(2, 5, 1)).toBe(3);
     expect(stepIndex(-1, 0, 1)).toBeNull();
   });
-  it("표에 가기 아홉·목록·어디서나가 모두", () => {
+  it("표에 가기 열·목록·어디서나가 모두", () => {
     const g = sheetGroups("⌘K");
     expect(g.map((x) => x.title)).toEqual(["가기", "목록", "어디서나"]);
-    expect(g[0]!.rows.map((r) => r.keys.join(""))).toEqual(["GO", "GP", "GR", "GE", "GW", "GL", "GT", "GD", "GI"]);
+    expect(g[0]!.rows.map((r) => r.keys.join(""))).toEqual(["GC", "GO", "GP", "GR", "GE", "GW", "GL", "GT", "GD", "GI"]);
     expect(g.flatMap((x) => x.rows.flatMap((r) => r.keys))).toEqual(expect.arrayContaining(["J", "K", "Enter", "Esc", "/", "N", "[", "]", "⌘K", "?"]));
     // V(말로 조작)는 그 브라우저에서 쓸 수 있을 때만 표에(O-43)
     expect(g.flatMap((x) => x.rows.flatMap((r) => r.keys))).not.toContain("V");

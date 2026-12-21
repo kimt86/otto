@@ -330,7 +330,7 @@ describe("오늘 탭 입력칸 「#otto …」", () => {
     const r = sendAsk("#otto 테스트 고쳐줘", today, target);
     expect(r).toMatchObject({ dispatch: true });
     expect(chats).toEqual([]);
-    expect(dispatches).toEqual([{ dispatch: true, text: "#otto 테스트 고쳐줘", context: { tab: "today", screen: "today" } }]);
+    expect(dispatches).toEqual([{ dispatch: true, text: "#otto 테스트 고쳐줘", context: { tab: "today", screen: "today", target: { kind: "today", id: "today" } } }]);
     expect(CHAT_SHEET_EVENT).not.toBe(DISPATCH_EVENT);
 
     // 시키기 화면(DispatchHost 가 받는 것과 같은 함수): 이름 → id, dryRun 으로 고르기
@@ -357,7 +357,7 @@ describe("오늘 탭 입력칸 「#otto …」", () => {
     onDispatch((d) => dispatches.push(d), target);
     sendAsk("테스트 고쳐줘", parseHash("#/today").route, target);
     expect(dispatches).toEqual([]);
-    expect(chats).toEqual([{ text: "테스트 고쳐줘", context: { tab: "today", screen: "today" } }]);
+    expect(chats).toEqual([{ text: "테스트 고쳐줘", context: { tab: "today", screen: "today", target: { kind: "today", id: "today" } } }]);
   });
 });
 

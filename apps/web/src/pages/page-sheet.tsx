@@ -11,7 +11,7 @@ import { revealAfterNav } from "../shell/frame.tsx";
 import { askContext, openChatSheet } from "../shell/line-events.ts";
 import { parseHash } from "../nav.ts";
 import { t as tr, useT } from "../i18n.ts";
-import { bodyLines, onPageSheet, openPageSheet, pagesApi, type PageCite, type PageProposal, type PagesHealth, type PageView, type RecordPanel } from "./pages-api.ts";
+import { bodyLines, onPageSheet, openPageSheet, pagesApi, relayPageEdited, type PageCite, type PageProposal, type PagesHealth, type PageView, type RecordPanel } from "./pages-api.ts";
 import "./pages.css";
 
 const KIND_WORD: Record<string, () => string> = {
@@ -42,6 +42,19 @@ export function panelSum(p: Pick<RecordPanel, "unit">, v: number | null): string
   return p.unit === "won" ? tr("otto.amountWon", { amount: Math.round(v).toLocaleString("ko-KR") }) : `${v}km`;
 }
 
+/** 근거를 누르면 원래 자리로(시트와 주제로 보기 화면이 같이 쓴다). 갈 곳이 있을 때만 before 를 부른다 */
+export function followCite(c: PageCite, before: () => void = () => {}): void {
+  const to = citeTarget(c, localDay(Date.now()));
+  if (!to) return;
+  before();
+  if (to.message) openChatSheet({ threadId: to.message.threadId, messageId: to.message.id, context: askContext(parseHash(location.hash).route) });
+  else if (to.href?.startsWith("#")) {
+    const rec = /^rec_([a-z]+):(\d+)$/.exec(c.ref);
+    if (rec) revealAfterNav(recordLineIds(recordFindId(rec[1]!, Number(rec[2]))));
+    location.hash = to.href;
+  } else if (to.href) window.open(to.href, "_blank", "noreferrer");
+}
+
 export function PageSheetHost() {
   const [open, setOpen] = useState<{ id?: number } | null>(null);
   useEffect(() => onPageSheet((d) => setOpen({ ...d })), []);
@@ -69,17 +82,7 @@ export function PageSheet({ open, id, onClose, initial = null }: { open: boolean
     setView(null);
     load();
   }, [open, id, load, initial]);
-  const go = (c: PageCite) => {
-    const to = citeTarget(c, localDay(Date.now()));
-    if (!to) return;
-    onClose();
-    if (to.message) openChatSheet({ threadId: to.message.threadId, messageId: to.message.id, context: askContext(parseHash(location.hash).route) });
-    else if (to.href?.startsWith("#")) {
-      const rec = /^rec_([a-z]+):(\d+)$/.exec(c.ref);
-      if (rec) revealAfterNav(recordLineIds(recordFindId(rec[1]!, Number(rec[2]))));
-      location.hash = to.href;
-    } else if (to.href) window.open(to.href, "_blank", "noreferrer");
-  };
+  const go = (c: PageCite) => followCite(c, onClose);
   const title = id === undefined ? t("otto.pageProposals") : (view?.page.title ?? "");
   const eyebrow = id === undefined ? t("otto.kindPageEyebrow") : view ? pageKindWord(view.page.kind) : "";
   return (
@@ -105,6 +108,7 @@ export function PageSheet({ open, id, onClose, initial = null }: { open: boolean
                     .then((v) => {
                       setView(v);
                       setMode("read");
+                      relayPageEdited(v.page.id);
                     })
                     .catch(() => setErr(true)),
               },

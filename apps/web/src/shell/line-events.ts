@@ -6,6 +6,7 @@
 //   - OTTO 줄로 보내기: LINE_SEND_EVENT {text} — 음성 조작에서 「오토야 …」로 부른 말(O-37 V4). 줄에 친 것처럼 보낸다(줄의 글은 그대로).
 //   - 데스크 영수증: DESK_RECEIPT_EVENT {what, onUndo?} — 화면 안 일(기록장 줄 지우기 등)의 영수증도 데스크 위 한 자리에 띄운다(한 번에 하나).
 import { isDispatchText } from "../projects/dispatch-model.ts";
+import { targetOf, vaultView, type ViewTarget } from "./view-target.ts";
 import { chatThreadOfHash, parseHash, screenOf, tabOf, type Route, type Tab } from "../nav.ts";
 
 /** 대화 열림 이벤트 이름(CustomEvent<ChatSheetOpen>) */
@@ -17,8 +18,8 @@ export const LINE_FILL_EVENT = "otto:line-fill";
 /** OTTO 줄로 보내기 이벤트 이름(CustomEvent<{ text: string }>) */
 export const LINE_SEND_EVENT = "otto:line-send";
 
-/** 대화 맥락: 지금 보는 자리와 화면 id(nav.ts screenOf) — core 비서는 <view> 로 받는다(NOTES U04) */
-export type AskContext = { tab: Tab; screen: string };
+/** 대화 맥락: 지금 보는 자리와 화면 id(nav.ts screenOf), 그 화면의 대상(O-76 — view-target.ts) — core 비서는 <view> 로 받는다(NOTES U04) */
+export type AskContext = { tab: Tab; screen: string; target?: ViewTarget };
 
 /**
  * 대화를 여는 까닭(O-69 — OTTO 대화는 하나): OTTO 줄에서 보낸 글(text — 늘 하나의 대화로), 알림·승인 카드가 가리킨 대화(threadId —
@@ -31,7 +32,12 @@ export type ChatSheetOpen = { text?: string; threadId?: string; messageId?: stri
 export type DispatchOpen = { dispatch: true; text: string; context: AskContext; projectId?: string; name?: string };
 
 /** 지금 화면 → 대화 맥락 */
-export const askContext = (r: Route): AskContext => ({ tab: tabOf(r), screen: screenOf(r) });
+export const askContext = (r: Route): AskContext => {
+  // 비밀 보관함: 그 화면이라는 것까지만(항목 이름·번호는 싣지 않는다)
+  if (vaultView(r)) return { tab: tabOf(r), screen: "records/vault" };
+  const target = targetOf(r);
+  return { tab: tabOf(r), screen: screenOf(r), ...(target ? { target } : {}) };
+};
 
 const defaultTarget = (): EventTarget | null => (typeof window === "undefined" ? null : window);
 
@@ -130,6 +136,19 @@ export function onDeskReceipt(fn: (d: DeskReceiptOpen) => void, target: EventTar
 export function fillLine(text: string, target: EventTarget | null = defaultTarget()): void {
   target?.dispatchEvent(new CustomEvent<{ text: string }>(LINE_FILL_EVENT, { detail: { text } }));
 }
+
+/** OTTO 줄에 글을 더한다(대화 안 문서의 「말하기」 — O-76). 이미 쓴 글은 지우지 않고 뒤에 붙인다. 보내지는 않는다 */
+export const LINE_ADD_EVENT = "otto:line-add";
+export function addToLine(text: string, target: EventTarget | null = defaultTarget()): void {
+  target?.dispatchEvent(new CustomEvent<{ text: string }>(LINE_ADD_EVENT, { detail: { text } }));
+}
+export function onLineAdd(fn: (text: string) => void, target: EventTarget | null = defaultTarget()): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<{ text: string }>).detail.text);
+  target?.addEventListener(LINE_ADD_EVENT, h);
+  return () => target?.removeEventListener(LINE_ADD_EVENT, h);
+}
+/** 쓰던 글 + 더할 글(순수) */
+export const joinLine = (cur: string, add: string): string => (cur.trim() ? `${cur.trimEnd()} ${add}` : add);
 
 /** OTTO 줄 채우기 이벤트를 듣는다 */
 export function onLineFill(fn: (text: string) => void, target: EventTarget | null = defaultTarget()): () => void {

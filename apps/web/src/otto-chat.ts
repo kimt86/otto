@@ -43,6 +43,14 @@ const NAMED: Record<string, [() => string, () => string, IconName]> = {
   cc_rename_session: [() => t("otto.tool_ccRename"), () => t("otto.tool_ccRenameRunning"), "terminal"],
   cc_projects: [() => t("otto.tool_ccProjects"), () => t("otto.tool_ccProjectsRunning"), "sessions"],
   cc_read_status_doc: [() => t("otto.tool_ccStatusDoc"), () => t("otto.tool_ccStatusDocRunning"), "file"],
+  // 화면(O-76): 위쪽 탭·대화 안 문서
+  tab_list: [() => t("otto.tool_tabRead"), () => t("otto.tool_tabReading"), "sessions"],
+  tab_open: [() => t("otto.tool_tabOpened"), () => t("otto.tool_tabOpening"), "sessions"],
+  tab_close: [() => t("otto.tool_tabClosed"), () => t("otto.tool_tabClosing"), "sessions"],
+  doc_show: [() => t("otto.tool_docShown"), () => t("otto.tool_docShowing"), "file"],
+  doc_update: [() => t("otto.tool_docUpdated"), () => t("otto.tool_docUpdating"), "file"],
+  doc_read: [() => t("otto.tool_docRead"), () => t("otto.tool_docReading"), "file"],
+  doc_list: [() => t("otto.tool_docRead"), () => t("otto.tool_docReading"), "file"],
   // 웹 읽기(11-10 — OTTO 내장 도구 둘, 승인 카드 없음)
   WebSearch: [() => t("otto.tool_webSearched"), () => t("otto.tool_webSearching"), "search"],
   WebFetch: [() => t("otto.tool_webFetched"), () => t("otto.tool_webFetching"), "external"],

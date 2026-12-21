@@ -963,3 +963,19 @@
 - 보안 검토 반영(같은 날, 따로 본 검토 — 인증 우회는 없었고 배포 전에 고칠 것 9개): 위 2-1(세션 글 머리·제어 글자·권한 창), 4(바깥 턴 direct·브라우저·메일·문서·파일 봉인, 바쁠 때 봉인 풀림, 요청 상한, 연결 id 비교), 1(옛 토큰 도구 그대로), 6(쓰기 칸 기본 꺼짐·모르는 호스트 경고, 등록 가득 참이면 걷기, 동시 갱신 30초 유예), 8(CLI 평문 http 거절)에 적었다. 시험: assistant-tools.test(outsidePrompt·sessionBlocked·session_send·project_dispatch 거절·요청 상한·연결 id·externalBlock) · runtime.test(thread_busy 뒤에도 봉인 유지) · mcp-oauth.test(동시 갱신·등록 걷기·허락 화면) · mcp.test(옛 토큰) · cli.test(http 거절).
 - 시험 자료: modules/mcp-oauth.test.ts · mcp/assistant-tools.test.ts · apps/cli/src/cli.test.ts 는 지어낸 이름·토큰.
 - 되돌리기: 코드는 revert. 옛 core 는 kv mcp.tokens 의 scope 칸을 읽지 않으니 쓰기 토큰은 다시 읽기 토큰이 된다(쓰기 도구가 없으므로). DB 는 옛 core 를 띄우기 전에 V54_UNDO(OAuth 표 셋을 걷고 user_version 53) — 붙은 OAuth 앱은 모두 끊긴다. CLI 토큰은 `otto logout` 또는 `security delete-generic-password -s otto-cli-mcp-token`.
+
+## O-76 하나의 OTTO 1단계 — 대화가 첫 화면 · 위쪽 탭 · 대화 안 문서 (2026-12-21 사용자 「otto가 올릴수도있고 내가 원하는 탭을 추가도 할수있게」 · 「난 항상 한명의 오토로만 대화. 단 내가 탭을 보고잇을때 그 탭을 보는 상황이란걸 오토가 알수있게」)
+
+- 정한 것 1(첫 화면): 700px 부터 빈 주소는 `#/otto` — O-69 의 하나의 대화(kv momo.thread) 그대로다. 새 스레드는 없다. 오늘·계획·기록 주소는 그대로 열린다. 폰의 첫 화면과 데스크는 바꾸지 않았다. 10분 안에 다시 열면 마지막 화면으로 가는 규칙(restoreHash)은 그대로 앞선다.
+- 정한 것 2(탭 — kv `otto.tabs` 한 열쇠, DB 표 없음): 탭 = 갈래(프로젝트·기록·주제 쪽·문서·오늘·계획) + 가리키는 것 + 올린 쪽(me·otto·auto) + 까닭. 이름은 저장하지 않고 읽을 때 찾는다. 바뀌면 SSE tabs.updated 로 열린 화면이 모두 바뀐다. 전체 24개.
+- 정한 것 3(OTTO 의 탭): 도구 tab_list·tab_open·tab_close. OTTO 가 올린 것은 4개까지. 사용자가 더한 탭은 OTTO 가 닫지 못한다. 사용자가 닫은 탭은 7일 동안 OTTO 가 스스로 되살리지 못한다 — 사용자가 달라고 했다는 말은 모델 말만 믿지 않고, 닫은 뒤에 사용자의 말이 있었는지 코드가 본다. 보던 화면은 옮기지 않는다.
+- 정한 것 4(저절로 올리기 — 모델 없음): 3시간 안에 움직인 가장 활발한 프로젝트 하나를 2분마다 보고 올린다. 저절로 올린 것은 하나뿐이고 6시간 조용하면 내린다. 같은 규칙(닫은 것은 되살리지 않음)을 따른다.
+- 정한 것 5(보고 있는 것 알리기): 기존 askContext → `<view>` 길에 대상(갈래·id·이름·고른 날)을 더했다. 이름은 자료라고 적어 싣는다. 비밀 보관함은 화면이 `records/vault` 라는 것까지만 가고 대상은 웹과 core 두 곳에서 버린다. 말한 뒤 자리를 옮기면 예전 자리를 계속 싣던 것을 고쳤다.
+- 정한 것 6(프로젝트 방의 줄): 700px 부터는 「OTTO 에게」가 기본이다. 「시키기」 칩이나 `#` 으로만 세션에 보낸다. 까닭: 탭에서 하는 말도 한 OTTO 에게 하는 말이다. 폰은 그대로.
+- 정한 것 7(대화 안 문서): 도구 doc_show·doc_update·doc_list·doc_read. 파일은 `data/otto-docs/<id>/`(meta.json · v<n>.html · state.json). HTML 300KB, 판 30개, 상태 8KB. 되돌리기는 옛 판을 새 판으로 쌓는다. 답 메시지의 meta.docs 에 번호·판·제목만 남는다.
+- 안전(문서는 믿지 않는 것으로 다룬다): iframe sandbox 는 allow-scripts 하나이고 allow-same-origin 은 없다. 응답 CSP 는 네트워크를 모두 막는다. 문서를 껍데기 안 srcdoc 에 한 겹 더 넣었다 — 문서가 스스로 옮겨 가는 것은 품은 쪽의 frame-src 가 막는데, 앱의 frame-src 에는 유튜브와 파일 보기 출처가 있어서다(껍데기는 'none'). 앱 CSP 는 넓히지 않았다. 메시지는 셋(높이·상태·말하기)만 보낸 창과 꼴·크기를 보고 받는다. 말하기는 방금 누른 때만 받아 입력칸에 채우고, 앞의 「오토야」·`#`·`@` 는 뗀다(말 명령·시키기로 새지 않게). 바깥 에이전트 턴(O-75)에서는 screen 도구 묶음을 통째로 봉인한다.
+- 시도했지만 안 된 것: WebRTC 를 CSP `webrtc 'block'` 으로 막기 — Chromium 이 모르는 지시어라 STUN 이 실제로 나갔다. 그래서 (1) 문서 코드 앞에서 RTC* 를 지우고 (2) `<iframe` 이 든 HTML 을 받지 않고 (3) trusted types 의 default 정책으로 새 창틀에 HTML 을 넣는 길을 닫았다. 실제 브라우저에서 fetch·beacon·WebSocket·EventSource·그림·스타일·미리 잇기·폼·새 창·location·meta refresh·iframe(srcdoc·blob·data·javascript)·STUN 이 하나도 나가지 않는 것을 보았다(Chromium 145).
+- 확인하지 못한 것: Safari·Firefox. trusted types 가 없는 옛 Safari 에서는 (3)이 없어 새 창틀로 WebRTC 를 쓰는 길이 남는다. DNS 미리 묻기는 머리말과 meta 로 껐지만 따로 재지는 못했다.
+- 하지 않은 것: 문서 지우기, 폰 첫 화면 바꾸기, 「정한 것」만 모은 프로젝트 칸(지금은 「지금 상황」과 문서로 본다).
+- 자세히: apps/core/src/screen/(tabs.ts · docs.ts · doc-frame.ts · tools.ts) · api/screen.ts · modules/screen.ts, apps/web/src/shell/(tabs.ts · tab-strip.tsx · tab-add.tsx · view-target.ts) · otto/(doc-frame.tsx · doc-bridge.ts) · pages/pages-screen.tsx. 화면 규칙은 design.md §4.3·§4.4·§5.6.
+- 되돌리기: 코드는 revert. 옛 core 는 kv `otto.tabs` 와 메시지의 meta.docs 를 읽지 않으니 그대로 두어도 된다. 깨끗이 지우려면 kv `otto.tabs` 줄과 `data/otto-docs/` 폴더를 지운다(문서와 그 안에 고른 것은 돌아오지 않는다). 브라우저의 localStorage `otto.tabRecent` 도 남아 있어도 된다.

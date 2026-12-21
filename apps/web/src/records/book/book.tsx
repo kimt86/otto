@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { EmptyLine, GrainDot, Lead, LensRail, Receipt, SwipeRow, WordLink, type RailItem } from "../../design/index.ts";
 import { onData } from "../../live-data.ts";
-import { tabPathHash } from "../../nav.ts";
+import { LENS_ALIAS, tabPathHash } from "../../nav.ts";
 import { fillLine, showDeskReceipt } from "../../shell/line-events.ts";
 import { DeleteQueue, josa } from "../delete-queue.ts";
 import { LENS_CHANGED, LENS_OPEN } from "../writing/lens-kit.ts";
@@ -54,8 +54,7 @@ export interface BookPlace {
 export const weekStartOf = (iso: string) => addDays(iso, -mondayIndex(iso));
 
 /** 주소 조각 → 자리(순수) */
-/** 옛 기록 주소(#/records/diary 등) → 렌즈 */
-export const LENS_ALIAS: Record<string, string> = { diary: "words", memo: "words", reading: "read", photos: "photo", travel: "place", "custom-new": "new" };
+export { LENS_ALIAS };
 
 export function parseBookPath(path: string[]): BookPlace {
   const lens = path[0] && /^[a-z0-9-]+$/.test(path[0]) ? (LENS_ALIAS[path[0]] ?? path[0]) : "all";

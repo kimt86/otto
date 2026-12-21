@@ -6,7 +6,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccountList, AccountNotice, useAccounts } from "../me/account-list.tsx";
 import { switchNote } from "../accounts.ts";
 import { connState, subscribeConn, type ConnState } from "../events.ts";
-import { INBOX_HASH, SETTINGS_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { INBOX_HASH, SETTINGS_HASH, TALK_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { TOOLS } from "../tools/registry.ts";
 import { usageRing, type RingModel } from "../usage.ts";
 import { Sheet } from "../design/sheet.tsx";
@@ -83,6 +83,7 @@ export function MeRows({
   onKeys = openKeySheet,
   onLibrary = () => (location.hash = WORKSHOP_DRAFTS_HASH),
   onTools = () => (location.hash = TOOLS_HASH),
+  onTalk = () => (location.hash = TALK_HASH),
   toolNames = TOOLS.map((t) => t.name).join(" · "),
 }: {
   conn: ConnState;
@@ -111,6 +112,8 @@ export function MeRows({
   onKeys?: () => void;
   /** 도구 열기(O-39) */
   onTools?: () => void;
+  /** 대화 한 장과 위쪽 탭(O-76 — 폰에서 탭으로 가는 길) */
+  onTalk?: () => void;
   /** 도구 줄 오른쪽 값(도구 이름들) */
   toolNames?: string;
 }) {
@@ -126,6 +129,12 @@ export function MeRows({
             </button>
           </li>
         )}
+        <li>
+          <button type="button" className="shell-me__row" onClick={onTalk}>
+            <span className="shell-me__name t-body">{t("shell.talk")}</span>
+            <span className="shell-me__value">{t("shell.talkSub")}</span>
+          </button>
+        </li>
         <li>
           <button type="button" className="shell-me__row" onClick={onInbox}>
             <span className="shell-me__name t-body">{t("shell.inbox")}</span>
@@ -321,6 +330,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
       onInbox={go(() => (location.hash = INBOX_HASH))}
       onLibrary={go(() => (location.hash = WORKSHOP_DRAFTS_HASH))}
       onTools={go(() => (location.hash = TOOLS_HASH))}
+      onTalk={go(() => (location.hash = TALK_HASH))}
       onKeys={go(openKeySheet)}
       onUpdate={p.onUpdate}
     />

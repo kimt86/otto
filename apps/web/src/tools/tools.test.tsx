@@ -69,10 +69,10 @@ describe("주소", () => {
 describe("들어가는 길(아래 자리 줄에는 없음)", () => {
   const lines = { today: "", plan: "", records: "", errands: "", workshop: "", heard: "" };
   const none = { pending: [], sessions: [], errands: null, listening: false } as never;
-  it("넓은 화면 목차 단 맨 아래 「도구 · 자료실 · 알림함」 차례, 지금 도구면 켜짐", () => {
+  it("넓은 화면 목차 단 맨 아래 「오늘 · 계획 · 도구 · 자료실 · 알림함」 차례, 지금 도구면 켜짐", () => {
     const h = renderToStaticMarkup(<ContentsColumn current="today" currentProject={null} lines={lines} alerts={placeAlerts(none)} projects={[]} hashOf={() => "#/today"} onMe={() => {}} alert={false} inbox={{ unseen: 0, on: false }} />);
     const links = [...h.matchAll(/class="shell-contents__link[^"]*" href="([^"]+)"/g)].map((m) => m[1]);
-    expect(links).toEqual(["#/tools", "#/workshop/drafts", "#/inbox"]);
+    expect(links).toEqual(["#/today", "#/today", "#/tools", "#/workshop/drafts", "#/inbox"]);
     const on = renderToStaticMarkup(<ContentsColumn current="settings" currentProject={null} lines={lines} alerts={placeAlerts(none)} projects={[]} hashOf={() => "#/today"} onMe={() => {}} alert={false} toolsOn />);
     expect(on).toMatch(/shell-contents__link shell-contents__link--on" href="#\/tools" aria-current="page"[^>]*>도구/);
   });

@@ -28,6 +28,15 @@ export interface ToolCtx {
    * (비밀 보관함 · 카드 없이 바로 쓰는 direct 도구 · 사용자 브라우저·메일 본문 같은 남의 글 읽기). 쓰기는 평소처럼 승인 카드(「오토야」 길 아님).
    */
   external?: () => ExternalContext | null;
+  /** 이 턴의 답 아래에 문서를 띄운다(O-76 — 도구 doc_show·doc_update). 답 메시지 meta.docs 로 남는다 */
+  attachDoc?: (d: TurnDoc) => void;
+}
+
+/** 답에 붙은 대화 안 문서 */
+export interface TurnDoc {
+  id: string;
+  v: number;
+  title: string;
 }
 
 /** 바깥 에이전트 턴의 맥락(O-75) */
@@ -36,8 +45,8 @@ export interface ExternalContext {
   client: string;
 }
 
-/** 바깥 에이전트 턴에서 통째로 닫는 도구 묶음: 비밀 보관함 · 사용자 브라우저·Aside 기억 읽기(asideread) */
-export const EXTERNAL_SEALED: ReadonlySet<string> = new Set(["vault", "asideread"]);
+/** 바깥 에이전트 턴에서 통째로 닫는 도구 묶음: 비밀 보관함 · 사용자 브라우저·Aside 기억 읽기(asideread) · 화면(screen — 탭 이름과 문서에 봉인된 자료에서 온 글이 있을 수 있다, O-76) */
+export const EXTERNAL_SEALED: ReadonlySet<string> = new Set(["vault", "asideread", "screen"]);
 /**
  * 바깥 턴에서 닫는 낱개 읽기 도구(묶음.이름): 메일 본문·첨부, Drive·Docs·Sheets 내용, 저장소 파일 원문 — 남이 쓴 글이 바깥 앱으로 그대로 나가고,
  * 그 글 속 지시가 바깥 턴을 움직일 수 있어서. 일정·OTTO 자신의 데이터(할 일·기록·쪽·프로젝트) 읽기는 그대로 연다.
@@ -64,6 +73,7 @@ export const EXTERNAL_SEALED_TOOLS: ReadonlySet<string> = new Set([
  */
 export function externalBlock(group: string, t: Pick<OttoTool, "kind" | "name">): string | null {
   if (group === "vault") return "이 말은 바깥 에이전트 앱을 거쳐 왔어요 — 비밀 보관함은 OTTO 앱에서 사용자가 직접 물을 때만 열어요."; // i18n-ignore — 모델에게 가는 글
+  if (group === "screen") return "이 말은 바깥 에이전트 앱을 거쳐 왔어요 — 화면의 탭과 문서는 OTTO 앱에서만 다뤄요. 글로 답하세요."; // i18n-ignore — 모델에게 가는 글
   if (EXTERNAL_SEALED.has(group) || EXTERNAL_SEALED_TOOLS.has(`${group}.${t.name}`))
     return "이 말은 바깥 에이전트 앱을 거쳐 왔어요 — 브라우저·메일·문서 내용은 OTTO 앱에서 사용자가 직접 물을 때만 읽어요."; // i18n-ignore — 모델에게 가는 글
   if (t.kind === "direct") return "이 말은 바깥 에이전트 앱을 거쳐 왔어요 — 기억·쪽·계획·기록을 바로 바꾸는 도구는 OTTO 앱에서만 써요. 필요하면 사용자에게 OTTO 앱에서 말해 달라고 답하세요."; // i18n-ignore — 모델에게 가는 글

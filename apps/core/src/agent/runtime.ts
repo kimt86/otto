@@ -23,7 +23,7 @@ import { recalledBlock, type FactMemory } from "../memory/facts.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import { buildRecoverSeed, buildSideSeed, ccSentOf, ccSentText, recentTail, type OttoLine } from "../otto/line.ts";
 import { modelFor } from "./models.ts";
-import { ToolRegistry, type ExternalContext, type WakeContext, type WakeWriter } from "./registry.ts";
+import { ToolRegistry, type ExternalContext, type TurnDoc, type WakeContext, type WakeWriter } from "./registry.ts";
 import { ThreadSession, Turn, turnFailure, type QueryFn, type UserBlock } from "./session.ts";
 import { buildSystemPrompt, coachBlock, contextHeader, isCoachSeat, stripHeaders, type CoachSeat, type ViewContext } from "./system-prompt.ts";
 import { decideTool, WEB_TOOLS } from "./tool-gate.ts";
@@ -137,6 +137,8 @@ export class AgentRuntime {
   private readonly wakeTurns = new Map<string, WakeContext>();
   /** 바깥 에이전트 턴 중인 대화 → 그 앱(O-75). 턴이 끝나면 지운다 */
   private readonly externalTurns = new Map<string, ExternalContext>();
+  /** 이 턴에 띄운 대화 안 문서(O-76). 답을 저장할 때 meta.docs 로 옮긴다 */
+  private readonly turnDocs = new Map<string, TurnDoc[]>();
   /** resume 실패로 새 세션을 열 대화 → 씨앗(DB 최근 원문). 다음에 열 때 한 번 쓴다(C2-1) */
   private readonly recoverSeeds = new Map<string, string>();
 
@@ -164,6 +166,11 @@ export class AgentRuntime {
   /** 그 대화가 지금 바깥 에이전트 턴 중이면 그 앱(O-75). 아니면 null */
   externalOf(threadId: string): ExternalContext | null {
     return this.externalTurns.get(threadId) ?? null;
+  }
+
+  /** 같은 문서를 한 턴에 여러 번 고치면 마지막 판만 */
+  private attachDoc(threadId: string, d: TurnDoc): void {
+    this.turnDocs.set(threadId, [...(this.turnDocs.get(threadId) ?? []).filter((x) => x.id !== d.id), d]);
   }
 
   isBusy(threadId: string): boolean {
@@ -207,6 +214,7 @@ export class AgentRuntime {
     else this.wakeTurns.delete(thread.id);
     if (opts.external) this.externalTurns.set(thread.id, opts.external);
     else this.externalTurns.delete(thread.id);
+    this.turnDocs.delete(thread.id);
     const turn = this.withResumeFallback(thread.id, first, text, (s) => {
       session = s;
       return s.send(prompt, opts.blocks ?? []);
@@ -217,6 +225,8 @@ export class AgentRuntime {
       if (e.type !== "done" && e.type !== "error") return;
       if (opts.wake && this.wakeTurns.get(thread.id) === opts.wake) this.wakeTurns.delete(thread.id);
       if (opts.external && this.externalTurns.get(thread.id) === opts.external) this.externalTurns.delete(thread.id);
+      const docs = this.turnDocs.get(thread.id);
+      this.turnDocs.delete(thread.id);
       const seat = isCoachSeat(opts.kind) ? opts.kind : null;
       const report = opts.kind === "report" || seat !== null;
       const onLine = !!this.deps.line && thread.id === this.deps.line.threadId;
@@ -257,6 +267,7 @@ export class AgentRuntime {
           // 도구 줄·결과물 — API 는 메시지의 tools·artifacts 로 꺼내 준다(repo toMessage)
           ...(e.tools?.length ? { tools: e.tools } : {}),
           ...(artifacts.length ? { artifacts } : {}),
+          ...(docs?.length ? { docs } : {}),
         },
       });
       this.deps.bus.publish("chat.turn_completed", { threadId: thread.id, messageId: msg.id, status: msg.status, kind: opts.kind ?? "user" });
@@ -426,7 +437,7 @@ export class AgentRuntime {
       skills: [],
       tools: [...WEB_TOOLS],
       strictMcpConfig: true,
-      mcpServers: this.tools.servers({ threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id) }, { approvals, wakeWrite: this.deps.wakeWrite }),
+      mcpServers: this.tools.servers({ threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id), attachDoc: (d) => this.attachDoc(thread.id, d) }, { approvals, wakeWrite: this.deps.wakeWrite }),
       permissionMode: "default",
       canUseTool: async (toolName) => decideTool(toolName, this.tools),
       includePartialMessages: true,
@@ -451,7 +462,7 @@ export class AgentRuntime {
       this.deps.chatBrain?.queryFor({
         threadId: thread.id,
         tools: this.tools,
-        toolCtx: { threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id) },
+        toolCtx: { threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id), attachDoc: (d) => this.attachDoc(thread.id, d) },
         invokeDeps: { approvals: this.deps.approvals, wakeWrite: this.deps.wakeWrite },
       }) ?? null;
     if (brainQuery && fresh.sdkSessionStarted && thread.id !== this.deps.line?.threadId) {

@@ -9,7 +9,7 @@ import { localDay, localHm, wallClock } from "@otto/shared/tz";
 import type { CcSession, OttoSearchHit, TaskChat } from "./api.ts";
 import { taskChatHash } from "./tasks-nav.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
-import { INBOX_HASH, TOOLS_HASH, toolHash, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
+import { INBOX_HASH, PAGES_HASH, TALK_HASH, TOOLS_HASH, toolHash, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
 import { sessionKey } from "./sessions.tsx";
 import { askingOf, askingOfMany, type AskKind, type AskKinds } from "./asking-model.ts";
 import type { ProjectView } from "./projects/projects-api.ts";
@@ -186,6 +186,8 @@ export function screenItems(): PaletteItem[] {
     heard: "heard 들은 것 대화 자막 회의록 g2 안경 기기 마이크", // i18n-ignore
   };
   return [
+    v(TALK_HASH, tr("shell.talk"), "chat", undefined, "talk chat otto 오토 대화"), // i18n-ignore — 숨은 낱말
+    v(PAGES_HASH, tr("shell.recByTopic"), "file", tr("shell.tabRecords"), "topics pages 주제 쪽 사람 곳"), // i18n-ignore — 숨은 낱말
     ...TABS.map((t) => v(t.tab === "workshop" ? WORKSHOP_LIST_HASH : t.hash, t.label, TAB_ICON[t.tab], undefined, KEYWORDS[t.tab])),
     v(WORKSHOP_USAGE_HASH, tr("shell.usage"), "chart", tr("shell.tabWorkshop"), "토큰 usage 구독"), // i18n-ignore — 숨은 낱말
     v(WORKSHOP_DRAFTS_HASH, tr("shell.library"), "image", tr("shell.tabWorkshop"), "아티팩트 artifact library 시안 draft 자료 게시판"), // i18n-ignore — 숨은 낱말
@@ -295,6 +297,9 @@ export function paletteIdOf(r: Route): string | null {
     return g ? `v:#/settings/${g}` : "v:#/settings";
   }
   if (r.view === "inbox") return `v:${INBOX_HASH}`;
+  if (r.view === "talk") return `v:${TALK_HASH}`;
+  if (r.view === "pages") return r.id === undefined ? `v:${PAGES_HASH}` : null;
+  if (r.view === "doc") return null;
   if (r.view === "tools") return r.path.length === 0 ? `v:${TOOLS_HASH}` : r.path.length === 1 && TOOLS.some((t) => t.id === r.path[0]) ? `v:${toolHash(r.path[0]!)}` : null;
   if (r.tab === "errands" && r.path[0] === "c" && r.path[1]) return `e:${r.path[1]}`;
   if (r.tab === "workshop") {

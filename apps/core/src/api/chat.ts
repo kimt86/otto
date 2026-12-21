@@ -7,6 +7,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { AgentRuntime } from "../agent/runtime.ts";
 import type { TurnEvent } from "../agent/session.ts";
+import { safeView, VIEW_KINDS } from "../agent/system-prompt.ts";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { commandLike } from "../g2/wake.ts";
@@ -15,7 +16,16 @@ import { t as tr } from "../i18n.ts";
 
 // 글 또는 첨부 하나는 있어야 한다(첨부만 보내면 글은 "")
 /** 대화 시트를 연 곳(모든 탭 아래 입력칸). 화면 이름은 짧은 글만 */
-export const ViewBody = z.object({ tab: z.string().trim().min(1).max(40), screen: z.string().trim().max(120).optional() });
+export const ViewBody = z
+  .object({
+    tab: z.string().trim().min(1).max(40),
+    screen: z.string().trim().max(120).optional(),
+    // 지금 보는 것(O-76): 「이거」가 가리키는 대상. 이름은 자료로만 쓴다(system-prompt contextHeader)
+    target: z
+      .object({ kind: z.enum(VIEW_KINDS), id: z.string().trim().min(1).max(120), name: z.string().trim().max(200).optional(), date: z.string().regex(/^\d{4}(-\d\d){0,2}$/).optional() })
+      .optional(),
+  })
+  .transform(safeView);
 const SendBody = z
   .object({ text: z.string().trim().max(20_000).default(""), attachments: z.array(AttachmentIn).max(MAX_ATTACH).optional(), context: ViewBody.optional() })
   .refine((b) => b.text.length > 0 || (b.attachments?.length ?? 0) > 0);
@@ -153,7 +163,7 @@ export function chatRoutes(repo: Repo, bus: EventBus, runtime: AgentRuntime, mai
     const wake = text && commandLike(text)?.startsWithWake ? { utterance: text, via: "input" as const } : null;
     const turn = runtime.send(thread, prompt, {
       ...(prepared?.blocks.length ? { blocks: prepared.blocks } : {}),
-      ...(context ? { view: { tab: context.tab, screen: context.screen } } : {}),
+      ...(context ? { view: context } : {}),
       ...(wake ? { wake } : {}),
     });
 

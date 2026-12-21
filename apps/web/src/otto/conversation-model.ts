@@ -8,6 +8,7 @@ import type { Approval, Message } from "../api.ts";
 import { commandsApi, type CommandOutcome, type CommandRunView, type CommandsApi, isWakeText } from "../heard/commands.tsx";
 import { tabLabel, type TabId } from "../nav.ts";
 import { t } from "../i18n.ts";
+import { recordName } from "../shell/tabs.ts";
 import type { AskContext, ChatSheetOpen } from "../shell/line-events.ts";
 
 // ── 하나의 대화(O-69) ─────────────────────────────
@@ -44,6 +45,11 @@ export function mergeById<T extends { id: string; createdAt: string }>(a: T[], b
 
 /** 맥락 눈썹 글: 「오늘을 보며」·「나와 OTTO를 보며」 */
 export function contextEyebrow(c: AskContext): string {
+  // 대상이 있으면 그 이름(O-76) — 무엇을 보고 있는 줄로 OTTO 가 아는지 그대로
+  const g = c.target;
+  if (c.screen === "otto") return t("otto.contextTalk");
+  if (g?.kind === "record") return t("otto.contextTarget", { name: recordName(g.id) });
+  if (g?.name && g.kind !== "today" && g.kind !== "plan") return t("otto.contextTarget", { name: g.name });
   return c.tab === "settings" ? t("otto.contextSettings") : t("otto.contextTab", { name: tabLabel(c.tab as TabId) });
 }
 

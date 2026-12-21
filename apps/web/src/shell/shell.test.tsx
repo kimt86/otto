@@ -93,7 +93,7 @@ describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부
     const t = new EventTarget();
     onChatSheet((d) => got.push(d), t);
     const o = await routeLine("이번 달 어디까지 왔어?", { intent: "ask", route: route("#/plan") , projects }, { ...realDeps, chat: (d) => void t.dispatchEvent(new CustomEvent(CHAT_SHEET_EVENT, { detail: d })) });
-    expect(got).toEqual([{ text: "이번 달 어디까지 왔어?", context: { tab: "plan", screen: "plan" }, routed: true }]);
+    expect(got).toEqual([{ text: "이번 달 어디까지 왔어?", context: { tab: "plan", screen: "plan", target: { kind: "plan", id: "plan" } }, routed: true }]);
     expect(o?.kind).toBe("chat");
   });
 
@@ -557,18 +557,20 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(s).not.toContain("shell-margin");
     expect(s).toContain("data-session");
   });
-  it("목차 단: 워드마크 · 01 오늘 … 06 들은 것 + 요약, 프로젝트(내 차례 표시 없음), 나와 OTTO", () => {
+  it("목차 단(O-76): 워드마크 · 대화 · 내 기록 여섯 · 심부름·작업실·들은 것 + 요약 · 오늘·계획 낱말, 나와 OTTO", () => {
     const h = renderToStaticMarkup(contents);
     expect(h).toContain("d-wordmark");
-    expect([...h.matchAll(/shell-toc__no" aria-hidden="true">(\d+)</g)].map((m) => m[1])).toEqual(["01", "02", "03", "04", "05", "06"]);
-    expect(h).toContain("할 일 3 · 일정 2");
-    expect(h).toMatch(/shell-toc shell-toc--on" href="#\/today"/);
+    expect([...h.matchAll(/class="shell-toc[^"]*" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/otto", "#/records", "#/pages", "#/records/money", "#/records/body", "#/records/food", "#/records/words", ...(["errands", "workshop", "heard"] as const).map((x) => hashOf(x))]);
+    expect(h).toContain("승인 기다림 1");
+    expect(h).toMatch(/shell-contents__link--on" href="#\/today"/);
     expect(h).not.toContain("shell-proj--mine");
     expect(h).not.toContain("shell-proj__turn");
-    expect(h).toContain("shell-proj shell-proj--quiet");
+    // 기다리는 프로젝트만(나머지는 작업실·위쪽 탭이 맡는다)
+    expect(h).toContain("OTTO 새 화면");
+    expect(h).not.toContain("가족 사진첩");
     expect(h).toContain("나와 OTTO");
     // 맨 아래 작은 길 「자료실」(O-34 — 숫자 없음, 아래 탭은 여섯 그대로)
-    expect(h).toContain('<a class="shell-contents__link" href="#/workshop/drafts">자료실</a>');
+    expect(h).toContain('href="#/workshop/drafts">자료실</a>');
     expect(renderToStaticMarkup(<ContentsColumn current="workshop" currentProject={null} lines={{ today: "", plan: "", records: "", errands: "", workshop: "", heard: "" }} alerts={placeAlerts(none)} projects={[]} hashOf={hashOf as never} onMe={() => {}} alert={false} libraryOn />)).toContain('shell-contents__link shell-contents__link--on" href="#/workshop/drafts" aria-current="page">자료실');
     // 켜진 자리(오늘)에는 알림 점 없이 낭독 글만, 꺼진 자리(계획)는 알림 점(J1-5)
     const alerted = renderToStaticMarkup(

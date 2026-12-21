@@ -1,14 +1,15 @@
 // 목차 단(넓은 화면 왼쪽 232px) — docs/design.md §4.3.
-// 위 워드마크 ❛TT❛(O-36). `01 오늘 … 05 들은 것`(번호 serif caption ink-3, 이름 serif 19). 켜진 자리 앞 인주 점.
-// 자리마다 아래 caption 한 줄 살아 있는 요약. 그 아래 괘선, 프로젝트 이름 목록(최근 들른 순 — project-visits.ts, 조용한 것은 ink-3).
-// 질문·승인 카드를 기다리는 세션이 있는 프로젝트는 강조(asking.tsx — 인주 물 + 왼쪽 인주 괘 + 이름 옆 「질문」·「승인」, O-68) + 아래 그 세션 이름 한 줄(누르면 그 세션).
-//   그런 프로젝트는 목록 맨 위로 올리고 9개 너머라도 남긴다(단이 낮아 프로젝트 칸이 두세 줄뿐 — 스크롤 없이 보이게).
-// 「내 차례」 표시는 뺐다(2026-12-11 사용자 「전혀 공감이 안 됨」). 내가 답할 것은 작업실 자리 줄 숫자·승인함이 알린다.
-// 맨 아래 「도구」(O-39 — OTTO 안 작은 앱, 수 없음) · 「자료실」(O-34 — 작업실 시안 모음, 수 없음) · 「알림함」(안 본 수 — O-32) · 사용량 한 줄(O-40 — usage-glance.tsx) · 상태 점 + 「나와 OTTO」 + 말로 조작 켜기(O-43). 아이콘 없음.
+// 위 워드마크 ❛TT❛(O-36) → 「대화」 → 「내 기록」 여섯(날짜로 보기 · 주제로 보기 · 가계부 · 운동 · 식사 · 일기) → 심부름 · 작업실 · 들은 것(O-76).
+//   대화가 첫 화면이라 그 아래는 OTTO 가 정리해 둔 기록과 맡겨 둔 일이다. 오늘·계획은 아래 묶음 낱말로(주소는 그대로, 위쪽 탭으로도 연다).
+// 켜진 줄 앞 인주 점. 심부름·작업실·들은 것 아래 caption 한 줄 살아 있는 요약.
+// 질문·승인 카드를 기다리는 프로젝트만 「대화」 바로 아래(높이 900 에서도 굴리지 않고 보이게) 강조 줄(asking.tsx — 인주 물 + 왼쪽 인주 괘 + 「질문」·「승인」, O-68) + 그 세션 이름 한 줄(누르면 그 세션).
+//   나머지 프로젝트는 작업실과 위쪽 탭이 맡는다(O-76).
+// 맨 아래 「오늘」·「계획」 · 「도구」(O-39) · 「자료실」(O-34) · 「알림함」(안 본 수 — O-32) · 사용량 한 줄(O-40 — usage-glance.tsx) · 상태 점 + 「나와 OTTO」 + 말로 조작 켜기(O-43). 아이콘 없음.
 import { VoiceToggle } from "../voice/voice-toggle.tsx";
 import type { ReactNode } from "react";
-import { INBOX_HASH, TABS, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, type Tab, type TabId } from "../nav.ts";
+import { INBOX_HASH, PAGES_HASH, RECORDS_HASH, TABS, tabPathHash, TALK_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, type Tab, type TabId } from "../nav.ts";
 import { countText } from "../inbox-model.ts";
+import { recordName } from "./tabs.ts";
 import { projectHash } from "../projects/room-model.ts";
 import { Wordmark } from "../design/otto-dot.tsx";
 import { goKeyOf } from "./keys.ts";
@@ -19,8 +20,14 @@ import type { ContentsProject } from "./summaries.ts";
 import { AskMark, askHl, useAsking, type AskKind } from "../asking.tsx";
 import { askRowFace, useSessionTitle } from "../projects/ask-row.tsx";
 
-/** 프로젝트 목록에 보일 수(넘치면 「모든 프로젝트 N」) */
-export const CONTENTS_PROJECTS = 9;
+/** 「내 기록」 줄 — 기존 기록장(날·렌즈)과 주제 쪽 목록을 가리킨다. ref 는 위쪽 탭의 기록 대상과 같은 이름 */
+export const CONTENTS_RECORDS: { ref: string; hash: string }[] = [
+  { ref: "all", hash: RECORDS_HASH },
+  { ref: "topics", hash: PAGES_HASH },
+  ...["money", "body", "food", "words"].map((ref) => ({ ref, hash: tabPathHash("records", ref) })),
+];
+const WORK: readonly TabId[] = ["errands", "workshop", "heard"];
+const LATER: readonly TabId[] = ["today", "plan"];
 
 /** 목차 단 자리 줄 title: 「오늘 · G O」(단축키 O-38 — 마우스를 올리면 보인다. 아래 도구·자료실·알림함 열쇠는 단축키 표에) */
 const keyTitle = (label: string, to: string): string => {
@@ -31,6 +38,8 @@ const keyTitle = (label: string, to: string): string => {
 export function ContentsColumn({
   current,
   currentProject,
+  talkOn = false,
+  recordOn = null,
   lines,
   alerts,
   projects,
@@ -47,6 +56,10 @@ export function ContentsColumn({
   current: Tab;
   /** 지금 연 프로젝트 방 id */
   currentProject: string | null;
+  /** 지금 대화 한 장(#/otto)인가 */
+  talkOn?: boolean;
+  /** 지금 보는 기록(위쪽 탭 대상의 ref — all·topics·money …). 기록이 아니면 null */
+  recordOn?: string | null;
   lines: Record<TabId, string>;
   alerts: Record<TabId, PlaceAlert>;
   projects: ContentsProject[];
@@ -69,54 +82,39 @@ export function ContentsColumn({
   const asks = useAsking();
   const titleOf = useSessionTitle();
   const askOf = (p: ContentsProject): AskKind | null => asks.many(p.sessions ?? []) ?? (!p.sessions && p.approvals > 0 ? "approval" : null);
-  // 기다리는 프로젝트는 맨 위로(단 높이 900px 에서 프로젝트 칸이 두세 줄이라 스크롤 없이 보이게), 9개 너머라도 남긴다
-  const waiting = projects.filter((p) => !!askOf(p));
-  const shown = [...waiting, ...projects.filter((p) => !askOf(p)).slice(0, Math.max(0, CONTENTS_PROJECTS - waiting.length))];
+  const shown = projects.filter((p) => !!askOf(p));
+  const again = (on: boolean, href: string) => (e: { preventDefault: () => void }) => {
+    if (on && href === location.hash) {
+      e.preventDefault();
+      onAgain?.();
+      return;
+    }
+    onPick?.();
+  };
+  /** 자리 알림: 숫자 또는 점(켜진 자리에는 점을 그리지 않는다 — 앞의 켜짐 점과 겹쳐서, J1-5) */
+  const alertOf = (tab: TabId, on: boolean) => {
+    const a = alerts[tab];
+    if (!a) return null;
+    if (a.kind === "count") return <span className="shell-toc__count">{a.n}</span>;
+    return on ? <span className="d-sr">{` — ${a.label}`}</span> : <span className={`shell-toc__alert${a.kind === "breathe" ? " shell-toc__alert--breathe" : ""}`} aria-label={a.label} role="img" />;
+  };
   return (
     <nav className="shell-contents" aria-label={t("shell.contentsLabel")}>
       {/* 위(워드마크·자리·프로젝트)만 단 안에서 스크롤하고, 아래 묶음(도구·자료실·알림함·사용량·나와 OTTO)은 늘 제자리(O-40) */}
       <div className="shell-contents__scroll">
-        <a className="shell-contents__mark" href="#/today" aria-label={t("shell.homeLabel")} onClick={onPick}>
+        <a className="shell-contents__mark" href={TALK_HASH} aria-label={t("shell.homeLabel")} onClick={onPick}>
           <Wordmark />
         </a>
-        <ol className="shell-contents__places">
-          {TABS.map((x, i) => {
-            const on = current === x.tab;
-            const a = alerts[x.tab];
-            const href = hashOf(x.tab);
-            return (
-              <li key={x.tab}>
-                <a
-                  className={`shell-toc${on ? " shell-toc--on" : ""}`}
-                  href={href}
-                  aria-current={on ? "page" : undefined}
-                  title={keyTitle(x.label, x.tab)}
-                  onClick={(e) => {
-                    if (on && href === location.hash) {
-                      e.preventDefault();
-                      onAgain?.();
-                      return;
-                    }
-                    onPick?.();
-                  }}
-                >
-                  <span className="shell-toc__no" aria-hidden="true">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  {/* 켜진 자리에는 알림 점을 그리지 않는다 — 앞의 켜짐 점과 겹쳐서(J1-5, 자리 줄과 같은 규칙) */}
-                  <span className="shell-toc__name">
-                    {x.label}
-                    {a?.kind === "count" ? <span className="shell-toc__count">{a.n}</span> : a && !on ? <span className={`shell-toc__alert${a.kind === "breathe" ? " shell-toc__alert--breathe" : ""}`} aria-label={a.label} role="img" /> : a ? <span className="d-sr">{` — ${a.label}`}</span> : null}
-                  </span>
-                  {lines[x.tab] && <span className="shell-toc__sum">{lines[x.tab]}</span>}
-                </a>
-              </li>
-            );
-          })}
-        </ol>
+        <ul className="shell-contents__places">
+          <li>
+            <a className={`shell-toc${talkOn ? " shell-toc--on" : ""}`} href={TALK_HASH} aria-current={talkOn ? "page" : undefined} title={keyTitle(t("shell.talk"), TALK_HASH)} onClick={again(talkOn, TALK_HASH)}>
+              <span className="shell-toc__name">{t("shell.talk")}</span>
+            </a>
+          </li>
+        </ul>
         {shown.length > 0 && (
           <div className="shell-contents__projects">
-            <p className="t-label shell-contents__eyebrow">{t("shell.projects")}</p>
+            <p className="t-label shell-contents__eyebrow">{t("shell.waitingProjects")}</p>
             <ul>
               {shown.map((p) => {
                 const asking = askOf(p);
@@ -138,16 +136,56 @@ export function ContentsColumn({
                 );
               })}
             </ul>
-            {projects.length > shown.length && (
-              <a className="shell-contents__more t-caption" href="#/workshop/projects">
-                {t("shell.allProjects", { count: projects.length })}
-              </a>
-            )}
           </div>
         )}
+        <p className="t-label shell-contents__eyebrow" id="contents-records">
+          {t("shell.myRecords")}
+        </p>
+        <ul className="shell-contents__places" aria-labelledby="contents-records">
+          {CONTENTS_RECORDS.map((r) => {
+            const on = recordOn === r.ref;
+            const label = recordName(r.ref);
+            return (
+              <li key={r.ref}>
+                <a className={`shell-toc shell-toc--small${on ? " shell-toc--on" : ""}`} href={r.hash} aria-current={on ? "page" : undefined} title={r.ref === "all" ? keyTitle(label, "records") : undefined} onClick={again(on, r.hash)}>
+                  <span className="shell-toc__name">{label}</span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+        <ul className="shell-contents__places shell-contents__places--work">
+          {WORK.map((tab) => {
+            const x = TABS.find((p) => p.tab === tab)!;
+            const on = current === tab;
+            const href = hashOf(tab);
+            return (
+              <li key={tab}>
+                <a className={`shell-toc${on ? " shell-toc--on" : ""}`} href={href} aria-current={on ? "page" : undefined} title={keyTitle(x.label, tab)} onClick={again(on, href)}>
+                  <span className="shell-toc__name">
+                    {x.label}
+                    {alertOf(tab, on)}
+                  </span>
+                  {lines[tab] && <span className="shell-toc__sum">{lines[tab]}</span>}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
       </div>
       <div className="shell-contents__dock">
         <div className="shell-contents__links">
+          {LATER.map((tab) => {
+            const x = TABS.find((p) => p.tab === tab)!;
+            const on = current === tab && !talkOn;
+            const href = hashOf(tab);
+            return (
+              <a key={tab} className={`shell-contents__link${on ? " shell-contents__link--on" : ""}`} href={href} aria-current={on ? "page" : undefined} title={keyTitle(x.label, tab)} onClick={again(on, href)}>
+                {x.label}
+                {alertOf(tab, on)}
+              </a>
+            );
+          })}
           <a className={`shell-contents__link${toolsOn ? " shell-contents__link--on" : ""}`} href={TOOLS_HASH} aria-current={toolsOn ? "page" : undefined} onClick={onPick}>
             {t("shell.tools")}
           </a>

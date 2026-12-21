@@ -4,6 +4,7 @@ import type { Shape } from "../index.ts";
 import type ko from "../ko/coreAgent.ts";
 
 export default {
+  tabAutoWhy: "Your most active project right now",
   calAdded: "Added {title} · {when}",
   todoWhen: " · {when}",
   todoRepeat: " · repeats {label}",

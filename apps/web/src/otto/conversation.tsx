@@ -22,6 +22,7 @@ import { Receipts, type ReceiptActs, type ReceiptFail } from "./receipt-line.tsx
 import { DraftLine, MeBrief, MeLine, OttoLine } from "./turn.tsx";
 import { MarginQuiet, Suggestions } from "./suggestions.tsx";
 import { t, useT } from "../i18n.ts";
+import { docsOf, lastShown } from "./docs-api.ts";
 import "./otto.css";
 
 type RunRow = CommandRunView & { kind?: string; summary?: string };
@@ -71,10 +72,10 @@ export async function runTurn(
  * 보내지 않고 글을 OTTO 줄에 돌려준다. 읽지 못했으면 역시 돌려준다.
  */
 export async function sendPendingFirst(
-  first: { text: string; attachments: OttoAttachment[] },
+  first: Ask,
   deps: {
     load: () => Promise<{ busy?: boolean } | null>;
-    send: (text: string, attachments: OttoAttachment[]) => Promise<void>;
+    send: (text: string, attachments: OttoAttachment[], context?: ChatContext) => Promise<void>;
     fill: (text: string) => void;
     busy: () => void;
   },
@@ -89,7 +90,7 @@ export async function sendPendingFirst(
     deps.busy();
     return "busy";
   }
-  await deps.send(first.text, first.attachments);
+  await deps.send(first.text, first.attachments, first.context);
   return "sent";
 }
 
@@ -199,6 +200,9 @@ export function TurnList({
     const text = me?.kind === "me" ? me.m.content : briefMe;
     return text ? () => onRetry(text) : undefined;
   };
+  // 같은 문서가 여러 답에 있으면 마지막 답에만 띄운다(O-76)
+  const lastDoc = lastShown(turns.flatMap((x) => (x.kind === "otto" ? [x.m] : [])));
+  const docsAt = (m: Message) => new Set(docsOf(m).filter((d) => lastDoc.get(d.id) === m.id).map((d) => d.id));
   const out: ReactNode[] = [];
   let peekReceipts: ReceiptView[] = [];
   let day = "";
@@ -231,7 +235,7 @@ export function TurnList({
     else if (x.kind === "otto") {
       // peek: 영수증은 답 글과 떼어 시트 아래(OTTO 줄 바로 위)에 늘 보이게 — 답 글만 그 위에서 잘린다
       if (compact) peekReceipts = x.receipts;
-      out.push(<OttoLine key={x.id} m={x.m} receipts={compact ? [] : x.receipts} googleBroken={googleBroken} fresh={x.id === freshId} found={x.id === foundId} onRetry={retryOf(i)} {...(acts ? { acts } : {})} />);
+      out.push(<OttoLine key={x.id} m={x.m} receipts={compact ? [] : x.receipts} googleBroken={googleBroken} fresh={x.id === freshId} found={x.id === foundId} onRetry={retryOf(i)} docs={compact ? "brief" : docsAt(x.m)} {...(acts ? { acts } : {})} />);
     }
     else out.push(<Receipts key={x.id} items={x.receipts} {...(acts ? { acts } : {})} />);
   });
@@ -328,8 +332,12 @@ export async function loadTalkPage(side: string | null, a: Pick<typeof api, "ott
   return { threadId: r.thread.id, busy: !!r.thread.busy, messages: r.messages, approvals: r.approvals, hasMore: false };
 }
 
+/** 대화 한 장(#/otto)의 화면 id — 보고 있는 것이 대화뿐이라 맥락을 싣지 않는다 */
+export const TALK_SCREEN = "otto";
+export const sentContext = (c: AskContext): ChatContext | undefined => (c.screen === TALK_SCREEN ? undefined : c);
+
 /** OTTO 줄이 맡긴 글(대화가 받아 보낸다) */
-export type Ask = { text: string; attachments: OttoAttachment[] };
+export type Ask = { text: string; attachments: OttoAttachment[]; context?: ChatContext };
 /** 맡긴 글 상자: 대화가 한 번만 꺼낸다(다시 그려져도 두 번 보내지 않는다) */
 export type AskBox = { pending: () => boolean; take: () => Ask | null };
 
@@ -497,7 +505,8 @@ function TalkView({
     [],
   );
 
-  const send = async (text: string, attachments: OttoAttachment[] = []) => {
+  /** at: 맡긴 글이 떠난 자리(보내는 사이 화면을 옮겨도 그때 보던 것으로 간다) */
+  const send = async (text: string, attachments: OttoAttachment[] = [], at: ChatContext | undefined = context) => {
     const id = tidRef.current;
     if (!id || side !== null) return;
     holdEnd.current = false;
@@ -505,7 +514,7 @@ function TalkView({
     setNote(null);
     setDraft(newDraft(id, text));
     try {
-      await runTurn(id, text, attachments, context, {
+      await runTurn(id, text, attachments, at, {
         user: (m) => {
           putMessages(mergeById(msgs.current, [m]));
           setDraft((d) => d && { ...d, savedId: m.id });
@@ -547,7 +556,7 @@ function TalkView({
     if (!first) return;
     void sendPendingFirst(first, {
       load: () => loadRef.current(),
-      send: (text, a) => sendRef.current(text, a),
+      send: (text, a, c) => sendRef.current(text, a, c),
       fill: fillLine,
       busy: () => setNote(t("otto.stillTalking")),
     });
@@ -730,6 +739,11 @@ export function OttoConversationHost({
   const [view, setView] = useState<ConvView | null>(null);
   const [detent, setDetent] = useState<Detent>("peek");
   const [detached, setDetached] = useState(false);
+  const detachedRef = useRef(detached);
+  detachedRef.current = detached;
+  // 다른 것을 보러 가면 뗀 맥락을 다시 붙인다(떼기는 그 화면에서만)
+  const nowScreen = nowContext?.screen;
+  useEffect(() => setDetached(false), [nowScreen]);
   const [cmdBusy, setCmdBusy] = useState<string | null>(null);
   const [cmdFail, setCmdFail] = useState<ReceiptFail | null>(null);
   const [askN, setAskN] = useState(0);
@@ -769,7 +783,8 @@ export function OttoConversationHost({
           .catch(() => null);
       if (nonce.current !== mine) return;
       if (text) {
-        askRef.current = { text, attachments: [] };
+        const at = detachedRef.current ? undefined : sentContext(d.context);
+        askRef.current = { text, attachments: [], ...(at ? { context: at } : {}) };
         setAskN((n) => n + 1);
       }
       setView(viewOfOpen(d, main));
@@ -821,8 +836,10 @@ export function OttoConversationHost({
 
   // 넓은 화면 여백 단은 늘 하나의 대화를 보인다(열림 이벤트가 없어도)
   const shown: ConvView | null = view ?? (variant === "margin" ? { kind: "talk", context: nowContext ?? { tab, screen: tab } } : null);
-  const ctx = view?.context ?? nowContext;
-  const sendContext: ChatContext | undefined = detached || !view ? undefined : view.context;
+  // 맥락은 늘 지금 보는 화면(O-76 — 한 번 말한 뒤 자리를 옮기면 옛 자리로 남던 것)
+  const ctx = nowContext ?? view?.context;
+  const sendContext: ChatContext | undefined = detached || !ctx ? undefined : sentContext(ctx);
+  const talkPlace = ctx?.screen === TALK_SCREEN;
   const backToTalk = useCallback(() => setView((v) => ({ kind: "talk", context: v?.context ?? nowContext ?? { tab, screen: tab } })), [nowContext, tab]);
   // 따로 연 대화가 없어짐(O-70 — 하나의 대화로 합쳐 지운 것으로 둠): 같은 말(focus)을 하나의 대화에서 찾아 간다. 말 번호는 옮겨도 그대로다
   const sideGone = useCallback(
@@ -886,10 +903,12 @@ export function OttoConversationHost({
   if (variant === "margin")
     return (
       <section className="otto-margin" aria-label={t("otto.conversation")}>
-        <header className="otto-conv__head">
-          {label}
-          {words}
-        </header>
+        {(!talkPlace || words) && (
+          <header className="otto-conv__head">
+            {talkPlace ? <span /> : label}
+            {words}
+          </header>
+        )}
         <div className="otto-margin__body">
           {missing}
           {body}
