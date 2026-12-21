@@ -51,6 +51,9 @@ export const EXTERNAL_SEALED_TOOLS: ReadonlySet<string> = new Set([
   "google.sheets_read_range",
   // 저장소 파일 원문(.env 같은 것이 섞일 수 있음) — 세션 목록·상태 문서는 그대로
   "claude_code.cc_read_file",
+  // 카카오톡 대화·미리보기(O-76) — 남이 쓴 글
+  "kakaotalk.kakao_list_chats",
+  "kakaotalk.kakao_read_messages",
 ]);
 
 /**

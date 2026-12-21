@@ -18,6 +18,7 @@ import { dispatchModule } from "./dispatch.ts";
 import { draftsModule } from "./drafts.ts";
 import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
+import { kakaotalkModule } from "./kakaotalk.ts";
 import { geminiModule } from "./gemini.ts";
 import { higgsfieldModule } from "./higgsfield.ts";
 import { mcpModule } from "./mcp.ts";
@@ -76,6 +77,8 @@ export const MODULES: OttoModule[] = [
   recordsModule,
   // 할 일 core(U21) — 할 일 저장소·/api/todos·도구 묶음 todos(쓰기는 승인 서비스). projects 표·서비스를 쓰므로 projects 뒤
   todosModule,
+  // 카카오톡(O-76) — 도구 묶음 kakaotalk 을 agent 레지스트리에 넣으므로 agent 뒤. 카카오톡 서버는 도구를 부를 때만 닿는다
+  kakaotalkModule,
   // 후보함 + 들은 것 개편(U27) — 대화 정리 후보 → 후보함, 회의록 권함·회의 끝 프로젝트 권하기. todos·g2 서비스를 쓰므로 둘 뒤.
   // 정리 → 후보는 버스 구독(setup), 회의 알아채기는 background(OTTO_BACKGROUND=off 면 안 붙음)
   candidatesModule,
