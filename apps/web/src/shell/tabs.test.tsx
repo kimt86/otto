@@ -78,7 +78,7 @@ describe("보고 있는 것(맥락)", () => {
 
 describe("탭 줄", () => {
   const draw = (tabs: TabItem[], active: string | null, waiting = {}) => renderToStaticMarkup(<TabStrip tabs={tabs} active={active} talkOn={active === null} waiting={waiting} onAdd={() => {}} onClose={() => {}} onOrder={() => {}} />);
-  it("맨 앞 「대화」는 늘 있고 닫기 단추가 없다", () => {
+  it("맨 앞 「OTTO」는 늘 있고 닫기 단추가 없다", () => {
     const h = draw([], null);
     expect(h).toMatch(/href="#\/otto" aria-current="page"/);
     expect(h).not.toContain("tabs__close");

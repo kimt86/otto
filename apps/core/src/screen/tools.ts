@@ -72,7 +72,7 @@ export function screenTools(d: ScreenToolsDeps): OttoTool[] {
       input: {},
       run: async () => {
         const l = d.tabs.list();
-        return text(l.length ? l.map(tabLine).join("\n") : "(열린 탭 없음 — 「대화」만)");
+        return text(l.length ? l.map(tabLine).join("\n") : "(열린 탭 없음 — 「OTTO」만)");
       },
     }),
     ottoTool({

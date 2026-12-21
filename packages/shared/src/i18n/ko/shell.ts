@@ -2,7 +2,7 @@
 // 앱 틀: 자리 이름(nav.ts)·자리 줄·목차 단·여백 단·데스크(OTTO 줄)·상태 점과 「나와 OTTO」 시트·뒤로 줄·단축키 표·새 버전 쪽지.
 export default {
   // ── 하나의 OTTO(O-77) ──
-  talk: "대화",
+  talk: "OTTO",
   talkSub: "위쪽 탭과 함께",
   doc: "문서",
   myRecords: "내 기록",

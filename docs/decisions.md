@@ -978,4 +978,5 @@
 - 확인하지 못한 것: Safari·Firefox. trusted types 가 없는 옛 Safari 에서는 (3)이 없어 새 창틀로 WebRTC 를 쓰는 길이 남는다. DNS 미리 묻기는 머리말과 meta 로 껐지만 따로 재지는 못했다.
 - 하지 않은 것: 문서 지우기, 폰 첫 화면 바꾸기, 「정한 것」만 모은 프로젝트 칸(지금은 「지금 상황」과 문서로 본다).
 - 자세히: apps/core/src/screen/(tabs.ts · docs.ts · doc-frame.ts · tools.ts) · api/screen.ts · modules/screen.ts, apps/web/src/shell/(tabs.ts · tab-strip.tsx · tab-add.tsx · view-target.ts) · otto/(doc-frame.tsx · doc-bridge.ts) · pages/pages-screen.tsx. 화면 규칙은 design.md §4.3·§4.4·§5.6.
+- 이름 고침(2026-12-22 사용자 「대화 -> OTTO로 메뉴명 바꾸자」): 목차와 맨 앞 탭의 「대화」를 「OTTO」로 쓴다. 주소와 단축키는 그대로다.
 - 되돌리기: 코드는 revert. 옛 core 는 kv `otto.tabs` 와 메시지의 meta.docs 를 읽지 않으니 그대로 두어도 된다. 깨끗이 지우려면 kv `otto.tabs` 줄과 `data/otto-docs/` 폴더를 지운다(문서와 그 안에 고른 것은 돌아오지 않는다). 브라우저의 localStorage `otto.tabRecent` 도 남아 있어도 된다.

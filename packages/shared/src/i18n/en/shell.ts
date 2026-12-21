@@ -4,7 +4,7 @@ import type ko from "../ko/shell.ts";
 
 export default {
   // ── 하나의 OTTO(O-77) ──
-  talk: "Chat",
+  talk: "OTTO",
   talkSub: "With tabs on top",
   doc: "Document",
   myRecords: "My records",
