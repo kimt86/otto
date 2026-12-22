@@ -4,7 +4,6 @@
 //   화면과 이어 주는 일(주소가 바뀌면 켜진 탭에 적기 · 고르기 · 닫힌 뒤 옆 탭)은 tab-nav.ts.
 import { useSyncExternalStore } from "react";
 import { call } from "../api.ts";
-import { askingOf, type AskKinds, type AskTarget } from "../asking-model.ts";
 import { t } from "../i18n.ts";
 import { parseHash } from "../nav.ts";
 import { rememberName, targetOf, vaultView } from "./view-target.ts";
@@ -39,9 +38,6 @@ export const recordName = (ref: string): string => RECORD_NAME[ref]?.() ?? t("sh
 
 /** 탭에 적을 주소: 비밀 보관함은 첫 화면까지만(항목 번호를 보내지 않는다) */
 export const storedHash = (hash: string): string => (vaultView(parseHash(hash).route) ? "#/records/vault" : hash);
-
-/** 기다리는 질문·승인 수: 프로젝트의 세션마다 하나(순수) */
-export const waitingIn = (sessions: readonly AskTarget[], kinds: AskKinds): number => sessions.filter((s) => askingOf(s, kinds)).length;
 
 /** 차례 하나 옮기기(순수) */
 export function moveKey(keys: readonly string[], key: string, by: -1 | 1): string[] {

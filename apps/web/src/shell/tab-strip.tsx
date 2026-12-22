@@ -1,11 +1,12 @@
 // 위쪽 탭 줄(O-79) — docs/design.md §4.4. 브라우저 탭과 같다: 누르면 고르기 · × 나 가운데 단추로 닫기 · + 로 새 탭 · 끌어서 차례 바꾸기.
 //   자판: ←→ 초점, Enter 고르기, Delete 닫기, Alt+←→ 차례 바꾸기.
 //   사용자가 시켜 OTTO 가 연 탭도 보통 탭이다 — 막 열렸을 때만 잠깐 인주 밑줄 + 화면 읽기 한 줄(보던 화면은 넘어가지 않는다).
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon } from "../design/icon.tsx";
 import { useT } from "../i18n.ts";
 import { TALK_HASH } from "../nav.ts";
-import { RunRing } from "../running.tsx";
+import { TabCard, TabLead, TabTail } from "./tab-mark.tsx";
+import type { TabState } from "./tab-state.ts";
 import { dropKey, moveKey, type TabItem } from "./tabs.ts";
 import "./tabs.css";
 
@@ -32,12 +33,52 @@ function useFresh(tabs: readonly TabItem[]): ReadonlySet<string> {
   return fresh;
 }
 
+/** 올려 둔 뒤 카드가 나오기까지 · 탭에서 카드로 건너가는 동안 기다리는 시간 */
+const CARD_IN_MS = 350;
+const CARD_OUT_MS = 160;
+/** 카드 폭(tabs.css 와 같다) */
+const CARD_W = { session: 380, project: 600 };
+
+/** 상세 카드를 여닫기: 마우스는 잠깐 머물면, 자판은 초점이 오면. 열린 채 옆 탭으로 가면 바로 바뀐다 */
+function useTabCard() {
+  const [card, setCard] = useState<{ id: string; left: number; top: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const hold = useCallback(() => clearTimeout(timer.current), []);
+  const close = useCallback(() => {
+    clearTimeout(timer.current);
+    setCard(null);
+  }, []);
+  const show = useCallback((id: string, el: HTMLElement, wait: number) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const r = el.getBoundingClientRect();
+      setCard({ id, left: r.left, top: r.bottom + 6 });
+    }, wait);
+  }, []);
+  const leave = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCard(null), CARD_OUT_MS);
+  }, []);
+  useEffect(() => hold, [hold]);
+  const open = !!card;
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: globalThis.KeyboardEvent) => e.key === "Escape" && close();
+    addEventListener("keydown", esc);
+    addEventListener("resize", close);
+    return () => {
+      removeEventListener("keydown", esc);
+      removeEventListener("resize", close);
+    };
+  }, [open, close]);
+  return { card, show, hold, leave, close };
+}
+
 export function TabStrip({
   tabs,
   active,
   nameOf,
-  waiting = {},
-  running = {},
+  states = {},
   onSelect,
   onAdd,
   onClose,
@@ -46,10 +87,8 @@ export function TabStrip({
   tabs: readonly TabItem[];
   active: string | null;
   nameOf: (x: TabItem) => string;
-  /** 탭 번호 → 기다리는 질문·승인 수 */
-  waiting?: Readonly<Record<string, number>>;
-  /** 탭 번호 → 도는 세션 수 */
-  running?: Readonly<Record<string, number>>;
+  /** 탭 번호 → 그 탭의 세션 상태(tab-state.ts) */
+  states?: Readonly<Record<string, TabState | null>>;
   onSelect: (id: string) => void;
   onAdd: () => void;
   onClose: (id: string) => void;
@@ -89,15 +128,19 @@ export function TabStrip({
     e.preventDefault();
     onClose(id);
   };
+  const { card, show, hold, leave, close } = useTabCard();
+  const cardTab = card && !drag ? tabs.find((x) => x.id === card.id) : undefined;
+  const cardState = cardTab ? states[cardTab.id] : null;
   const said = tabs.filter((x) => fresh.has(x.id)).at(-1);
 
   return (
     <nav className="tabs" aria-label={t("shell.tabsLabel")}>
-      <ul className="tabs__list" ref={list}>
+      <ul className="tabs__list" ref={list} onScroll={close}>
         {tabs.map((x) => {
           const on = x.id === active;
           const name = nameOf(x);
-          const ask = waiting[x.id] ?? 0;
+          const state = states[x.id];
+          const hasCard = !!state && state.kind !== "asks";
           return (
             <li
               key={x.id}
@@ -106,6 +149,9 @@ export function TabStrip({
               data-fresh={fresh.has(x.id) ? "" : undefined}
               data-drag={drag === x.id ? "" : undefined}
               draggable
+              onPointerEnter={(e) => e.pointerType === "mouse" && (hasCard ? show(x.id, e.currentTarget, card ? 0 : CARD_IN_MS) : close())}
+              onPointerLeave={leave}
+              onPointerDown={close}
               onMouseDown={(e) => e.button === 1 && e.preventDefault()}
               onAuxClick={(e) => onAux(e, x.id)}
               onDragStart={(e) => {
@@ -127,21 +173,18 @@ export function TabStrip({
                 data-tab-link=""
                 draggable={false}
                 aria-current={on ? "page" : undefined}
-                title={name}
+                {...(hasCard ? {} : { title: name })}
+                onFocus={(e) => hasCard && e.currentTarget.matches(":focus-visible") && show(x.id, e.currentTarget, 0)}
+                onBlur={leave}
                 onClick={(e) => {
                   e.preventDefault();
                   onSelect(x.id);
                 }}
                 onKeyDown={(e) => onKey(e, x.id)}
               >
-                {(running[x.id] ?? 0) > 0 && <RunRing size={13} label={t("shell.tabRunning", { count: running[x.id]! })} />}
+                <TabLead state={state} />
                 <span className="tabs__name">{name}</span>
-                {ask > 0 && (
-                  <span className="tabs__count">
-                    <span aria-hidden="true">{ask}</span>
-                    <span className="d-sr">{t("shell.tabWaiting", { count: ask })}</span>
-                  </span>
-                )}
+                <TabTail state={state} />
               </a>
               {closable && (
                 <button type="button" className="tabs__close" aria-label={t("shell.tabCloseLabel", { name })} title={t("shell.tabClose")} onClick={() => onClose(x.id)}>
@@ -155,6 +198,18 @@ export function TabStrip({
       <button type="button" className="tabs__add" aria-label={t("shell.tabAdd")} title={t("shell.tabAdd")} onClick={onAdd}>
         <Icon name="plus" size={18} />
       </button>
+      {card && cardTab && cardState && cardState.kind !== "asks" && (
+        <div
+          className="tab-card"
+          data-kind={cardState.kind}
+          style={{ top: card.top, left: Math.max(12, Math.min(card.left, innerWidth - CARD_W[cardState.kind] - 12)) }}
+          onPointerEnter={hold}
+          onPointerLeave={leave}
+          onClick={close}
+        >
+          <TabCard name={nameOf(cardTab)} state={cardState} />
+        </div>
+      )}
       <p className="d-sr" role="status">
         {said ? t("shell.tabOpened", { name: nameOf(said) }) : ""}
       </p>

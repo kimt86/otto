@@ -12,8 +12,10 @@ import { homeHash, isBlankHash, isDeep, parentHash, parseHash } from "../nav.ts"
 import { askContext, joinLine } from "./line-events.ts";
 import { screenTitle, tabTitle } from "./screen-title.ts";
 import { firstTab, wantsNewTab } from "./tab-nav.ts";
+import { askLines, tabState } from "./tab-state.ts";
+import { TabCard } from "./tab-mark.tsx";
 import { TabStrip } from "./tab-strip.tsx";
-import { closeTab, dropKey, goTab, moveKey, neighborTab, openTab, refreshTabs, setActiveTab, storedHash, tabStore, waitingIn, type TabItem } from "./tabs.ts";
+import { closeTab, dropKey, goTab, moveKey, neighborTab, openTab, refreshTabs, setActiveTab, storedHash, tabStore, type TabItem } from "./tabs.ts";
 import { lineToken } from "./use-line.ts";
 import { hashOfTarget, rememberName, targetKey, targetOf } from "./view-target.ts";
 
@@ -80,7 +82,7 @@ describe("보고 있는 것(맥락)", () => {
 });
 
 describe("탭 줄", () => {
-  const draw = (tabs: TabItem[], active: string | null, waiting = {}) => renderToStaticMarkup(<TabStrip tabs={tabs} active={active} nameOf={(x) => tabTitle(x, [])} waiting={waiting} onSelect={() => {}} onAdd={() => {}} onClose={() => {}} onOrder={() => {}} />);
+  const draw = (tabs: TabItem[], active: string | null, states = {}) => renderToStaticMarkup(<TabStrip tabs={tabs} active={active} nameOf={(x) => tabTitle(x, [])} states={states} onSelect={() => {}} onAdd={() => {}} onClose={() => {}} onOrder={() => {}} />);
   it("어느 탭이나 닫을 수 있다 — 하나 남은 OTTO 탭만 빼고", () => {
     expect(draw([tab({})], "a")).not.toContain("tabs__close");
     expect(draw([tab({ hash: "#/plan" })], "a")).toContain('aria-label="계획 탭 닫기"');
@@ -88,7 +90,7 @@ describe("탭 줄", () => {
     expect(draw([], null)).toContain('aria-label="새 탭"');
   });
   it("같은 화면을 연 두 탭 중 켜진 하나만 켜진다 · 기다리는 수(화면 읽기 글)", () => {
-    const h = draw([tab({ hash: "#/records/money" }), tab({ id: "b", hash: "#/records/money" })], "b", { b: 2 });
+    const h = draw([tab({ hash: "#/records/money" }), tab({ id: "b", hash: "#/records/money" })], "b", { b: { kind: "asks", n: 2 } });
     expect(h.match(/aria-current="page"/g)).toHaveLength(1);
     expect(h).toContain("기다리는 질문·승인 2건");
     expect(h).toContain(">가계부<");
@@ -111,8 +113,39 @@ describe("탭 줄", () => {
     expect(neighborTab(["a", "b", "c"], ["a", "b"], "c")).toBe("b");
     expect(neighborTab(["a"], [], "a")).toBeNull();
   });
-  it("기다리는 수는 세션마다 하나(질문·승인)", () => {
-    expect(waitingIn([{ host: "m", sessionId: "1", state: "needs_attention" }, { host: "m", sessionId: "2", state: "working" }] as never, new Map([["m/2", "question"]]))).toBe(2);
+  it("세션 상태(O-82): 모든 세션 탭에 표시 하나, 프로젝트는 상태마다 수, 급한 것부터", () => {
+    const now = Date.parse("2026-12-22T07:00:00Z");
+    const s = (sessionId: string, state: string, o: object = {}) => ({ host: "m", sessionId, name: `세션${sessionId}`, title: "", workspace: "w", cwd: null, state, stateAt: "2026-12-22T06:48:00Z", lastPrompt: "요금제 글 고치기", ...o });
+    const card = { source: "cc", action: "claude_code.ask", status: "pending", summary: "요약", payload: { host: "m", sessionId: "2", questions: [{ question: "커밋할까요?" }] } };
+    const d = {
+      sessions: [s("1", "idle"), s("2", "working"), s("3", "working", { taskLine: "시안 그리는 중" }), s("4", "done"), s("5", "error", { lastError: "한도에 닿음" }), s("6", "ended"), s("7", "done")] as never,
+      projects: [{ id: "p1", sessions: ["1", "2", "3", "4", "5", "6"].map((sessionId) => ({ host: "m", sessionId })) }],
+      kinds: new Map([["m/2", "question"]]) as never,
+      asks: askLines([card] as never),
+      seen: { "m/7": now },
+      now,
+      ottoAsks: 0,
+    };
+    const one = (id: string) => {
+      const x = tabState(`#/workshop/session/m/${id}`, d);
+      return x?.kind === "session" ? [x.row.kind, x.row.line] : x;
+    };
+    expect(["1", "2", "3", "5", "6", "7", "없음"].map(one)).toEqual([["rest", "요금제 글 고치기"], ["question", "커밋할까요?"], ["running", "시안 그리는 중"], ["error", "한도에 닿음"], ["ended", "요금제 글 고치기"], ["rest", "요금제 글 고치기"], null]);
+    expect(one("4")).toEqual(["done", ""]);
+    const p = tabState("#/workshop/projects/p1", d)!;
+    expect(p).toMatchObject({ kind: "project", counts: { ask: 1, error: 1, running: 1, done: 1, rest: 1 } });
+    expect(p.kind === "project" && p.rows.map((r) => r.kind)).toEqual(["question", "error", "running", "done", "rest"]);
+    expect(tabState("#/plan", d)).toBeNull();
+    expect(tabState("#/otto", d)).toBeNull();
+    expect(tabState("#/otto", { ...d, ottoAsks: 3 })).toEqual({ kind: "asks", n: 3 });
+
+    const h = draw([tab({ hash: "#/workshop/session/m/3" }), tab({ id: "b", hash: "#/workshop/projects/p1" })], "a", { a: tabState("#/workshop/session/m/3", d), b: p });
+    expect(h).toContain("run-ring");
+    expect(h).toContain('<span class="tabs__time">12분</span>');
+    expect(h).toContain("끝났는데 안 본 세션 1");
+    const c = renderToStaticMarkup(<TabCard name="w" state={p as never} />);
+    expect(c).toContain("프로젝트 · 세션 5개");
+    expect(c).toContain("커밋할까요?");
   });
   it("새 탭으로 여는 누르기: ⌘클릭·가운데 단추. 맥의 Ctrl 클릭(오른쪽 단추)·Shift 는 아니다", () => {
     const k = (o: object) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...o });

@@ -78,7 +78,7 @@
   align-items: center;
   gap: 6px;
   min-height: var(--hit);
-  max-width: 220px;
+  max-width: 280px;
   padding: 0 0 0 var(--s-3);
   color: var(--ink-2);
   font-family: var(--font-sans);
@@ -104,9 +104,19 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.tabs__time {
+  flex: none;
+  color: var(--pine);
+  font-size: 0.75rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums lining-nums;
+}
 .tabs__count {
   flex: none;
-  color: var(--seal);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--mark);
   font-size: 0.75rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums lining-nums;
@@ -147,6 +157,123 @@
 .tabs__add:hover {
   color: var(--ink);
 }
+/* ── 상태 표시와 상세 카드(O-82, tab-mark.tsx) ── */
+[data-mark="ask"],
+[data-mark="error"] {
+  --mark: var(--seal);
+}
+[data-mark="running"] {
+  --mark: var(--pine);
+}
+[data-mark="done"] {
+  --mark: var(--grain-read);
+}
+[data-mark="rest"],
+[data-mark="ended"] {
+  --mark: var(--ink-3);
+}
+.tab-glyph {
+  flex: none;
+  display: block;
+}
+.tab-glyph__fill {
+  fill: var(--mark);
+}
+.tab-glyph__cut,
+.tab-glyph__line {
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab-glyph__line {
+  stroke: var(--mark);
+  stroke-width: 1.6;
+}
+.tab-card {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  padding: var(--s-4) 20px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  box-shadow: var(--lift-desk);
+  font-size: 0.875rem;
+}
+.tab-card[data-kind="project"] {
+  width: 600px;
+}
+.tab-card p {
+  margin: 0;
+}
+.tab-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.tab-card__word {
+  color: var(--mark);
+  font-weight: 700;
+}
+.tab-card .tab-card__name {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+}
+.tab-card__line {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  line-height: 1.45;
+}
+.tab-card__foot {
+  color: var(--ink-3);
+}
+.tab-card__line + .tab-card__foot {
+  margin-top: var(--s-3);
+}
+.tab-card__rows {
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tab-card__row {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 10.5rem) 4rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  border-top: 1px solid var(--rule);
+  color: var(--ink);
+  text-decoration: none;
+}
+.tab-card__row:hover .tab-card__title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tab-card__title,
+.tab-card__does {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tab-card__title {
+  font-weight: 600;
+}
+.tab-card__does {
+  color: var(--ink-2);
+}
+.tab-card__rows + .tab-card__foot {
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--rule);
+}
+
 /* 손가락만 있는 화면: × 는 켜진 탭에만, 44 칸 */
 @media (hover: none) {
   .tabs__item:not([data-on]) .tabs__close {

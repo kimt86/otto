@@ -91,8 +91,9 @@ import { BoardScreen } from "./boards/board-screen.tsx";
 import { refreshShelf, relayBoard, shelfHref, shelfName, useOpened, useShelfTop } from "./boards/boards-api.ts";
 import { Shelf } from "./boards/shelf.tsx";
 import { relayDoc } from "./otto/docs-api.ts";
+import { askLines, tabState } from "./shell/tab-state.ts";
 import { TabStrip } from "./shell/tab-strip.tsx";
-import { orderTabs, refreshTabs, useTabStore, waitingIn } from "./shell/tabs.ts";
+import { orderTabs, refreshTabs, useTabStore } from "./shell/tabs.ts";
 import { useTabNav } from "./shell/tab-nav.ts";
 import { screenTitle, tabTitle } from "./shell/screen-title.ts";
 import { markSeen, readSeen, sessionPicks } from "./shell/recommend.ts";
@@ -801,28 +802,6 @@ export function App() {
     onJump: onTab,
   });
   const onOrderTabs = useCallback((ids: string[]) => void orderTabs(ids).catch(tabFail), [tabFail]);
-  // 탭마다 기다리는 수·도는 수: 세션이면 그 세션, 프로젝트면 그 안의 세션들, OTTO 면 승인
-  const [tabWaiting, tabRunning] = useMemo(() => {
-    const live = new Set(sessions.filter(isRunning).map(sessionKey));
-    const wait: Record<string, number> = {};
-    const run: Record<string, number> = {};
-    for (const x of nav.tabs) {
-      const r = parseHash(x.hash).route;
-      const inTab =
-        r.view === "session"
-          ? sessions.filter((s) => sessionKey(s) === `${r.host}/${r.sessionId}`)
-          : r.view === "tab" && r.tab === "workshop" && r.path[0] === "projects" && r.path[1]
-            ? (projectList.find((p) => p.id === r.path[1])?.sessions ?? [])
-            : [];
-      wait[x.id] = r.view === "talk" ? (badges.momo?.n ?? 0) : waitingIn(inTab, askKinds);
-      run[x.id] = inTab.filter((s) => live.has(sessionKey(s))).length;
-    }
-    return [wait, run];
-  }, [nav.tabs, projectList, sessions, askKinds, badges.momo?.n]);
-  const tabStrip =
-    layout !== "phone" ? (
-      <TabStrip tabs={nav.tabs} active={nav.active} nameOf={(x) => (x.id === nav.active ? tabName : tabTitle(x, sessions))} waiting={tabWaiting} running={tabRunning} onSelect={nav.select} onAdd={nav.add} onClose={nav.close} onOrder={onOrderTabs} />
-    ) : undefined;
   // 왼쪽 단 추천(O-78): 볼 세션 + 볼 화면. 연 세션은 적어 두어 「끝남」 추천에서 빠진다
   const openSession = route.view === "session" ? `${route.host}/${route.sessionId}` : null;
   const openStateAt = openSession ? sessions.find((x) => sessionKey(x) === openSession)?.stateAt : undefined;
@@ -830,6 +809,15 @@ export function App() {
   useEffect(() => {
     if (openSession) setSeen(markSeen(openSession));
   }, [openSession, openStateAt]);
+  // 탭마다의 세션 상태(O-82) — 왼쪽 단과 같은 판정·같은 「본 세션」을 쓴다
+  const tabStates = useMemo(() => {
+    const d = { sessions, projects: projectList, kinds: askKinds, asks: askLines(pending), seen, now, ottoAsks: badges.momo?.n ?? 0 };
+    return Object.fromEntries(nav.tabs.map((x) => [x.id, tabState(x.hash, d)]));
+  }, [nav.tabs, projectList, sessions, askKinds, pending, seen, now, badges.momo?.n]);
+  const tabStrip =
+    layout !== "phone" ? (
+      <TabStrip tabs={nav.tabs} active={nav.active} nameOf={(x) => (x.id === nav.active ? tabName : tabTitle(x, sessions))} states={tabStates} onSelect={nav.select} onAdd={nav.add} onClose={nav.close} onOrder={onOrderTabs} />
+    ) : undefined;
   const picks = useMemo(() => sessionPicks(sessions, askKinds, seen, now), [sessions, askKinds, seen, now]);
   const places = <PlaceRow current={placeTab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;
   // 폰 대화 시트 아래에도 자리 줄(O-73): 누르면 시트를 닫고 그 자리로
