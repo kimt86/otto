@@ -3,7 +3,7 @@ import type { Shape } from "../index.ts";
 import type ko from "../ko/tools.ts";
 
 export default {
-  title: "Tools",
+  title: "TOOL",
   lead: "Small apps built inside OTTO.",
   empty: "No tools yet.",
   working: "Working",

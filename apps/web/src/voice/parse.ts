@@ -81,14 +81,15 @@ export function compact(s: string): string {
 }
 
 /** 자리 이름 — 단축키 가기 표(GO_KEYS)와 같은 것 + 「들은거」 같은 받아쓰기 변형 */
-// 큰 메뉴 셋은 이름이 영어다(O-78): 받아쓰기가 한글로 적은 꼴과 예전 이름(core voice/interpret.ts VOICE_PLACES 도 이 이름을 쓴다)을 함께 받는다
+// 큰 메뉴는 이름이 영어다(O-78): 받아쓰기가 한글로 적은 꼴과 예전 이름(core voice/interpret.ts VOICE_PLACES 도 이 이름을 쓴다)을 함께 받는다
 const ALSO: Partial<Record<string, string[]>> = {
   errands: ["심부름", "어사이드", "에이사이드", "aside"], // i18n-ignore — 받아쓴 말
   workshop: ["작업실", "워크", "웍", "work"], // i18n-ignore — 받아쓴 말
   heard: ["들은것", "들은거", "라이브", "live"], // i18n-ignore — 받아쓴 말
+  "#/tools": ["도구", "툴", "tool"], // i18n-ignore — 받아쓴 말
 };
 const PLACES: { names: string[]; label: string; to: GoTarget }[] = GO_KEYS.map((g) => ({
-  names: [compact(g.label), ...("tab" in g.to ? (ALSO[g.to.tab] ?? []) : [])],
+  names: [compact(g.label), ...(ALSO["tab" in g.to ? g.to.tab : g.to.hash] ?? [])],
   label: g.label,
   to: g.to,
 }));

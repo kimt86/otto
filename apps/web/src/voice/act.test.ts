@@ -44,7 +44,8 @@ describe("말 읽기(규칙)", () => {
     expect(go("들은 것 탭")).toBe("LIVE");
     expect(go("자료실 열어 주세요")).toBe("자료실");
     expect(go("알림함으로")).toBe("알림함");
-    expect(go("도구")).toBe("도구");
+    expect(go("도구")).toBe("TOOL");
+    expect(go("툴 열어 줘")).toBe("TOOL");
     expect(parseVoice("오늘 탭")).toEqual({ kind: "go", label: "오늘", to: { tab: "today" } });
     expect(parseVoice("자료실")).toEqual({ kind: "go", label: "자료실", to: { hash: "#/workshop/drafts" } });
   });
@@ -253,12 +254,12 @@ describe("하기", () => {
     expect(handleUtterance("오늘 탭", env)).toBe("오늘로 감");
     expect(handleUtterance("계획으로 가", env)).toBe("계획으로 감");
     expect(handleUtterance("작업실", env)).toBe("WORK로 감");
-    expect(handleUtterance("도구", env)).toBe("도구로 감");
+    expect(handleUtterance("도구", env)).toBe("TOOL로 감");
     expect(handleUtterance("뒤로", env)).toBe("뒤로 감");
     expect(handleUtterance("조금 내려", env)).toBe("조금 아래로 내림");
     expect(handleUtterance("맨 위", env)).toBe("맨 위로");
     expect(handleUtterance("그만", env)).toBe("말로 조작 끔");
-    expect(log).toEqual(["go #/today 오늘", "go #/plan 계획", "go #/workshop WORK", "go #/tools 도구", "back", "scroll down small", "scroll top", "stop"]);
+    expect(log).toEqual(["go #/today 오늘", "go #/plan 계획", "go #/workshop WORK", "go #/tools TOOL", "back", "scroll down small", "scroll top", "stop"]);
   });
 
   it("누르기: 하나면 누르고, 여럿·없음·위험은 누르지 않고 까닭을 말한다(없으면 모델에 물은 뒤)", async () => {

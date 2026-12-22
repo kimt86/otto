@@ -2,7 +2,7 @@
 // ②-2b: 도구 첫 화면(tools.tsx)·「영상 → 글」(O-61, 옛 「유튜브 → 글」)(youtube/tool.ts·model.ts·screen.tsx).
 export default {
   // 도구 첫 화면
-  title: "도구",
+  title: "TOOL",
   lead: "OTTO 안에서 만든 작은 앱이에요.",
   empty: "아직 도구가 없어요.",
   working: "일하는 중",
@@ -10,7 +10,7 @@ export default {
   factFailed: "지금은 못 읽었어요",
   missingTitle: "없는 도구예요",
   missingSentence: "그런 도구는 없어요.",
-  seeAll: "도구 모두 보기",
+  seeAll: "TOOL 모두 보기",
   opening: "「{name}」 여는 중…",
   // 유튜브 → 글 — 도구 줄
   ytName: "영상 → 글",

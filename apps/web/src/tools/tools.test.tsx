@@ -59,7 +59,7 @@ describe("주소", () => {
     expect(parseHash("#/records/words").canonical).toBeNull();
   });
   it("뒤로 줄: 도구 하나는 「‹ 도구」, 도구 첫 화면은 「‹ 설정」", () => {
-    expect(text(renderToStaticMarkup(<BackLine route={parseHash("#/tools/youtube").route} onBack={() => {}} />))).toBe("도구");
+    expect(text(renderToStaticMarkup(<BackLine route={parseHash("#/tools/youtube").route} onBack={() => {}} />))).toBe("TOOL");
     expect(renderToStaticMarkup(<BackLine route={parseHash("#/tools/youtube").route} onBack={() => {}} />)).toContain('href="#/tools"');
     expect(text(renderToStaticMarkup(<BackLine route={parseHash("#/tools").route} onBack={() => {}} />))).toBe("설정");
   });
@@ -73,15 +73,15 @@ describe("들어가는 길(아래 자리 줄에는 없음)", () => {
       <MeRows conn="open" usage={usageRing(null, { now: NOW, failed: false })} accounts={null} accountValue={null} newBuild={false} googleReconnect={false} open={null} onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />,
     );
     const t = text(h);
-    expect(t).toContain("도구 영상 → 글");
-    expect(t.indexOf("알림함")).toBeLessThan(t.indexOf("도구"));
-    expect(t.indexOf("도구")).toBeLessThan(t.indexOf("자료실"));
+    expect(t).toContain("TOOL 영상 → 글");
+    expect(t.indexOf("알림함")).toBeLessThan(t.indexOf("TOOL"));
+    expect(t.indexOf("TOOL")).toBeLessThan(t.indexOf("자료실"));
   });
   it("⌘K: 화면 「도구」와 도구마다 한 줄(「영상 글」로 찾아도 걸림), 지금 화면 id", () => {
     const items = screenItems();
-    expect(items.find((i) => i.href === "#/tools")).toMatchObject({ title: "도구" });
+    expect(items.find((i) => i.href === "#/tools")).toMatchObject({ title: "TOOL" });
     const yt = items.find((i) => i.href === "#/tools/youtube")!;
-    expect(yt).toMatchObject({ title: "영상 → 글", sub: "도구" });
+    expect(yt).toMatchObject({ title: "영상 → 글", sub: "TOOL" });
     expect(yt.keywords).toContain("영상 글");
     expect(paletteIdOf(parseHash("#/tools").route)).toBe("v:#/tools");
     expect(paletteIdOf(parseHash("#/tools/youtube").route)).toBe("v:#/tools/youtube");

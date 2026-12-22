@@ -51,7 +51,7 @@ export default {
   settingsPush: "Notifications",
   settingsApp: "App",
   settingsLog: "Log",
-  tools: "Tools",
+  tools: "TOOL",
   library: "Library",
   inbox: "Inbox",
   sessions: "Sessions",

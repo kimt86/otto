@@ -54,7 +54,7 @@ export default {
   settingsApp: "앱",
   settingsLog: "기록",
   // 화면 이름(App.tsx 문서 제목·뒤로 줄)
-  tools: "도구",
+  tools: "TOOL",
   library: "자료실",
   inbox: "알림함",
   sessions: "세션",

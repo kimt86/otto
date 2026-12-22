@@ -16,7 +16,7 @@ type Fact = { text: string; busy?: boolean } | null;
 export function ToolsHome({ tools, facts }: { tools: ToolDef[]; facts: Record<string, Fact | undefined> }) {
   const t = useT();
   return (
-    <Page eyebrow="OTTO" title={t("tools.title")} className="tools">
+    <Page eyebrow="OTTO" title={t("tools.title")} className="tools-page">
       <p className="t-lead tools-lead">{t("tools.lead")}</p>
       {tools.length === 0 ? (
         <EmptyLine sentence={t("tools.empty")} />
@@ -72,7 +72,7 @@ export function ToolsScreen({ path, now, onError, tools = TOOLS }: { path: strin
   const t = useT();
   if (path.length && !tool)
     return (
-      <Page eyebrow={t("tools.title")} title={t("tools.missingTitle")} className="tools">
+      <Page eyebrow={t("tools.title")} title={t("tools.missingTitle")} className="tools-page">
         <EmptyLine sentence={t("tools.missingSentence")} action={<WordLink label={t("tools.seeAll")} href={TOOLS_HASH} />} />
       </Page>
     );

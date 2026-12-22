@@ -1077,7 +1077,7 @@ body:has(.shell) {
   display: flex;
   align-items: center;
 }
-/* 드물게 가는 줄(O-79): 도구 · 자료실 · 설정 한 줄 + 말로 조작 점 */
+/* 드물게 가는 줄(O-79): 자료실 · 설정 한 줄 + 말로 조작 점 */
 .shell-seldom {
   display: inline-flex;
   align-items: center;
@@ -1668,6 +1668,12 @@ div.shell-me__row {
   color: var(--ink-3);
   text-decoration: none;
   transition: color var(--m-quick);
+}
+/* 메뉴가 다섯이라 마우스 화면에서는 줄을 좁혀 「도는 중」이 한 화면에 들게 한다 */
+@media (pointer: fine) {
+  .shell-big__in {
+    min-height: 38px;
+  }
 }
 .shell-big__name {
   margin-right: auto;

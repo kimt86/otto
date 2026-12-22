@@ -1,6 +1,6 @@
-// 왼쪽 단(넓은 화면 232px) — docs/design.md §4.3(O-79). 위에서 아래로 「크게 넷 → 자주 → 지금 → 드물게」.
-//   워드마크 ❛TT❛(O-36) + 찾기 → 큰 메뉴 넷 「OTTO · ASIDE · WORK · LIVE」 → 자주 가는 작은 줄 넷 「오늘 · 계획 · 기록 · 알림함」(오른쪽에 지금 값)
-//   → 「지금 볼 것」·「도는 중」(recommend.ts — 없으면 묶음째 없다) → 맨 아래 사용량 한 줄(O-40) · 한 줄에 「도구 · 자료실 · 설정」 + 말로 조작 켜기(O-43).
+// 왼쪽 단(넓은 화면 232px) — docs/design.md §4.3(O-79). 위에서 아래로 「크게 다섯 → 자주 → 지금 → 드물게」.
+//   워드마크 ❛TT❛(O-36) + 찾기 → 큰 메뉴 다섯 「OTTO · ASIDE · WORK · LIVE · TOOL」 → 자주 가는 작은 줄 넷 「오늘 · 계획 · 기록 · 알림함」(오른쪽에 지금 값)
+//   → 「지금 볼 것」·「도는 중」(recommend.ts — 없으면 묶음째 없다) → 맨 아래 사용량 한 줄(O-40) · 한 줄에 「자료실 · 설정」 + 말로 조작 켜기(O-43).
 //   메뉴 오른쪽에는 사실만: 답 기다림 수(인주 숫자) · 도는 수(소나무 고리 + 수) · 듣는 중이면 숨쉬는 점. 아이콘 없음.
 //   모든 줄이 링크라 ⌘클릭하면 새 탭으로 열린다(tab-nav.ts).
 import { VoiceToggle } from "../voice/voice-toggle.tsx";
@@ -126,6 +126,7 @@ export function ContentsColumn({
       a: alerts[tab] ?? null,
       run: tab === "workshop" ? running.length : tab === "errands" ? errandsRunning : 0,
     })),
+    { id: "tools", label: t("shell.tools"), href: TOOLS_HASH, to: TOOLS_HASH, a: null as PlaceAlert, run: 0 },
   ];
   const often: { id: Here; label: string; href: string; to: string; note: string; seal?: boolean }[] = [
     { id: "today", label: t("shell.tabToday"), href: hashOf("today"), to: "today", note: todayNote },
@@ -134,7 +135,6 @@ export function ContentsColumn({
     { id: "inbox", label: t("shell.inbox"), href: INBOX_HASH, to: INBOX_HASH, note: inboxUnseen ? t("shell.newInbox", { count: inboxUnseen }) : "", seal: true },
   ];
   const seldom = [
-    { id: "tools", label: t("shell.tools"), href: TOOLS_HASH },
     { id: "library", label: t("shell.library"), href: WORKSHOP_DRAFTS_HASH },
     { id: "settings", label: t("shell.settings"), href: SETTINGS_HASH },
   ];

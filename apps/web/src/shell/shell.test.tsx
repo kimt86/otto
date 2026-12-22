@@ -560,12 +560,12 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(s).not.toContain("shell-margin");
     expect(s).toContain("data-session");
   });
-  it("왼쪽 단(O-79): 큰 메뉴 넷 → 자주 가는 줄 넷 → 지금 → 맨 아래 드물게 가는 셋", () => {
+  it("왼쪽 단(O-79): 큰 메뉴 다섯 → 자주 가는 줄 넷 → 지금 → 맨 아래 드물게 가는 둘", () => {
     const h = renderToStaticMarkup(contents);
     const links = (cls: string) => [...h.matchAll(new RegExp(`<a class="${cls}[^"]*" href="([^"]+)"[^>]*>(?:<span[^>]*>)?([^<]+)`, "g"))].map((m) => [m[2], m[1]]);
-    expect(links("shell-big__in").map((x) => x[0])).toEqual(["OTTO", "ASIDE", "WORK", "LIVE"]);
+    expect(links("shell-big__in").map((x) => x[0])).toEqual(["OTTO", "ASIDE", "WORK", "LIVE", "TOOL"]);
     expect(links("shell-often__in")).toEqual([["오늘", hashOf("today")], ["계획", hashOf("plan")], ["기록", hashOf("records")], ["알림함", "#/inbox"]]);
-    expect(links("shell-seldom")).toEqual([["도구", "#/tools"], ["자료실", "#/workshop/drafts"], ["설정", "#/settings"]]);
+    expect(links("shell-seldom")).toEqual([["자료실", "#/workshop/drafts"], ["설정", "#/settings"]]);
     const order = ["shell-big", "shell-often", "shell-picks", "shell-contents__dock", "shell-seldom"].map((c) => h.indexOf(`class="${c}"`));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     for (const w of ["할 일 3 · 일정 2", "돌아볼 때", "새 알림 2", "도는 중 5분", "⌘K", "확인할 것 있음"]) expect(h).toContain(w);

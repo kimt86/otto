@@ -57,7 +57,7 @@ export function contextEyebrow(c: AskContext): string {
   const at = c.screen ?? ""; // 옛 메시지의 맥락에는 화면이 없다
   if (at === "inbox") return t("otto.contextTab", { name: t("shell.inbox") });
   if (at.startsWith("workshop/drafts")) return t("otto.contextTab", { name: t("shell.library") });
-  if (at.startsWith("tools")) return t("otto.contextTabOpen", { name: t("shell.tools") });
+  if (at.startsWith("tools")) return t("otto.contextTab", { name: t("shell.tools") });
   return c.tab === "settings" ? t("otto.contextSettings") : t(OPEN_NAMES.has(c.tab) ? "otto.contextTabOpen" : "otto.contextTab", { name: tabLabel(c.tab as TabId) });
 }
 
