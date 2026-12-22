@@ -773,66 +773,6 @@
   margin: 0 auto;
 }
 
-/* ── 갈래 미리보기(데스크 안 OTTO 줄 위) ─────────── */
-.book-split {
-  padding: var(--s-3) 18px var(--s-1);
-}
-.book-split__pieces {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-.book-split__piece {
-  display: grid;
-  grid-template-columns: 6px auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--s-3);
-  min-height: 20px;
-  animation: d-rise var(--m-settle) both;
-  animation-delay: calc(var(--i, 0) * 70ms);
-}
-.book-split__dot {
-  position: relative;
-  display: flex;
-  width: 6px;
-  height: 6px;
-}
-.book-split__piece + .book-split__piece .book-split__dot::before {
-  content: "";
-  position: absolute;
-  left: 2.5px;
-  bottom: 7px;
-  width: 1px;
-  height: 20px;
-  background: var(--ink-3);
-}
-.book-split__where {
-  min-width: 3.75em;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-.book-split__what {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  line-height: 1.25rem;
-  color: var(--ink);
-}
-.book-split__what--num {
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  font-variant-numeric: tabular-nums lining-nums;
-}
-.shell-desk--dock .book-split {
-  padding-left: 0;
-}
-
 /* 날아와 앉는 조각(split-land.ts — body 에 붙는다) */
 .book-ghost {
   position: fixed;
@@ -883,12 +823,6 @@
   }
   .book-scale__label {
     font-size: 0.75rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .book-split__piece {
-    animation-name: d-fade;
   }
 }
 

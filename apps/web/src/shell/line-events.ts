@@ -24,7 +24,7 @@ export type AskContext = { tab: Tab; screen: string; target?: ViewTarget };
 /**
  * 대화를 여는 까닭(O-69 — OTTO 대화는 하나): OTTO 줄에서 보낸 글(text — 늘 하나의 대화로), 알림·승인 카드가 가리킨 대화(threadId —
  * 하나의 대화가 아니면 예전에 따로 연 대화를 읽기만으로), 찾기에서 고른 말(messageId — 그 말까지 거슬러 올라가 보인다).
- * routed: OTTO 줄이 이미 말 명령 규칙(POST /api/commands)을 거쳤다 — 대화 쪽이 다시 묻지 않는다.
+ * routed: OTTO 줄에서 온 글 — 「오토야 …」여도 말 명령 규칙(POST /api/commands)을 부르지 않고 바로 대화한다(O-84).
  */
 export type ChatSheetOpen = { text?: string; threadId?: string; messageId?: string; context: AskContext; routed?: boolean };
 
@@ -101,7 +101,7 @@ export function onDispatch(fn: (d: DispatchOpen) => void, target: EventTarget | 
 
 /**
  * 글 하나를 바로 대화·시키기로 넘긴다(말 명령 규칙 없이 — 들은 것 「이걸로 대화」 등 화면 안 단추가 쓴다).
- * 빈 글이면 null. 「#이름 …」 이면 시키기, 아니면 대화. OTTO 줄의 네 갈래는 route-line.ts routeLine.
+ * 빈 글이면 null. 「#이름 …」 이면 시키기, 아니면 대화. OTTO 줄의 길은 route-line.ts routeLine.
  */
 export function sendAsk(text: string, route: Route, target: EventTarget | null = defaultTarget()): ChatSheetOpen | DispatchOpen | null {
   const t = text.trim();
@@ -157,7 +157,7 @@ export function onLineFill(fn: (text: string) => void, target: EventTarget | nul
   return () => target?.removeEventListener(LINE_FILL_EVENT, h);
 }
 
-/** OTTO 줄로 글을 보낸다(줄에 친 것처럼 — 말 명령·대화가 맡는다) */
+/** OTTO 줄로 글을 보낸다(줄에 친 것처럼 — 대화로 간다) */
 export function sendLine(text: string, target: EventTarget | null = defaultTarget()): void {
   target?.dispatchEvent(new CustomEvent<{ text: string }>(LINE_SEND_EVENT, { detail: { text } }));
 }

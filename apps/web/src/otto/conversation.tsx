@@ -27,7 +27,7 @@ import "./otto.css";
 
 type RunRow = CommandRunView & { kind?: string; summary?: string };
 
-/** 대화 시트 peek 높이(화면 비율): 아래 OTTO 줄(뜻 칩 포함)을 빼고도 내 말 칩 + 답 네 줄 + 영수증 한 줄이 보이게(J1-6, docs/open-items/J1-6.md). Sheet 가 half-0.05 로 묶는다 */
+/** 대화 시트 peek 높이(화면 비율): 아래 OTTO 줄을 빼고도 내 말 칩 + 답 네 줄 + 영수증 한 줄이 보이게(J1-6, docs/open-items/J1-6.md). Sheet 가 half-0.05 로 묶는다 */
 export const CONV_PEEK = 0.5;
 /** 대화 시트 half 높이: peek(0.5)과 눈에 띄게 다르게(J1-6 다듬기). 「더 보기」가 이 높이로 올린다 */
 export const CONV_HALF = 0.7;

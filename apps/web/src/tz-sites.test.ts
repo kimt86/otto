@@ -3,7 +3,6 @@ import { setOwnerTimeZone } from "@otto/shared/tz";
 import { afterEach, describe, expect, it } from "vitest";
 import { routineTime } from "./errands-model.ts";
 import { dayHead, hhmm } from "./otto/conversation-model.ts";
-import { kstNow, kstToday } from "./shell/route-line.ts";
 import { remindIso, remindParts } from "./today/todo-model.ts";
 import { kstDate, kstMinute } from "./today/today-model.ts";
 import { clockText, resetClock, resetShort } from "./usage.ts";
@@ -15,7 +14,7 @@ const AT = Date.parse("2026-12-15T03:30:00Z");
 
 describe("서울(기본) — 옛 +9시간 셈과 같은 값", () => {
   it("오늘·지금·할 일 알림 두 칸", () => {
-    expect([kstDate(AT), kstToday(AT), kstNow(AT)]).toEqual(["2026-12-15", "2026-12-15", "12:30"]);
+    expect(kstDate(AT)).toBe("2026-12-15");
     expect(kstMinute(AT)).toBe(12 * 60 + 30);
     expect(remindIso("2026-12-08", "09:00", "2026-12-01")).toBe("2026-12-08T09:00:00+09:00");
     expect(remindIso("", "09:00", "2026-12-01")).toBe("2026-12-01T09:00:00+09:00");
@@ -35,7 +34,7 @@ describe("서울(기본) — 옛 +9시간 셈과 같은 값", () => {
 describe("America/New_York — 그곳 날짜·시각(서머타임 포함)", () => {
   it("오늘·지금·할 일 알림 두 칸", () => {
     setOwnerTimeZone("America/New_York");
-    expect([kstDate(AT), kstToday(AT), kstNow(AT)]).toEqual(["2026-12-14", "2026-12-14", "22:30"]);
+    expect(kstDate(AT)).toBe("2026-12-14");
     expect(kstMinute(AT)).toBe(22 * 60 + 30);
     expect(remindIso("2026-12-08", "09:00", "2026-12-01")).toBe("2026-12-08T09:00:00-05:00");
     expect(remindIso("2026-07-01", "09:00", "2026-12-01")).toBe("2026-07-01T09:00:00-04:00");

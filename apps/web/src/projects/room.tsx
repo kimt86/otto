@@ -5,7 +5,7 @@
 //   → 맨 아래 「방 손질」(목표 붙이기 · 프로젝트 수정 · 보관). 이름·폴더는 이름 아래 「수정」 시트에서도 고친다(edit-project.tsx).
 // 띠 줄 = 제목 + 상태 낱말(「승인 기다림」 인주 / 「도는 중」 + 숨쉬는 점 / 「오류」 / 「끝남」 ink-3) + 마지막 한 줄(caption, mono).
 // 띠 안은 받은 차례(최근 것 먼저). 「내 차례」 판단은 없다(O-30) — 상태는 세션이 실제로 있는 상태만 낱말로.
-// 시키기 입력칸은 방에 따로 두지 않는다 — 방에 들어오면 데스크 OTTO 줄이 「#이름 에 시키기」가 되고 뜻 칩이 「시키기」다(shell/use-line.ts roomOf·withRoomToken).
+// 시키기 입력칸은 방에 따로 두지 않는다 — 데스크 OTTO 줄은 방에서도 OTTO 와의 대화이고, 「#이름 …」이라고 치면 세션으로 시킨다(O-84, shell/route-line.ts).
 import { serviceShort } from "@otto/shared/agents";
 import { wallClock } from "@otto/shared/tz";
 import { useCallback, useContext, useEffect, useState } from "react";

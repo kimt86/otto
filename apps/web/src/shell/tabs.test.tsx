@@ -16,7 +16,6 @@ import { askLines, tabState } from "./tab-state.ts";
 import { TabCard } from "./tab-mark.tsx";
 import { TabStrip } from "./tab-strip.tsx";
 import { closeTab, dragIndex, dropKey, goTab, moveKey, neighborTab, openTab, refreshTabs, setActiveTab, storedHash, tabStore, type TabItem } from "./tabs.ts";
-import { lineToken } from "./use-line.ts";
 import { hashOfTarget, rememberName, targetKey, targetOf } from "./view-target.ts";
 
 const route = (h: string) => parseHash(h).route;
@@ -67,13 +66,6 @@ describe("보고 있는 것(맥락)", () => {
   it("대화 한 장에서는 맥락을 싣지 않는다", () => {
     expect(sentContext(askContext(route("#/otto")))).toBeUndefined();
     expect(sentContext(askContext(route("#/plan")))).toMatchObject({ target: { kind: "plan" } });
-  });
-  it("프로젝트 방의 줄: 넓은 화면은 OTTO 에게가 기본, 「시키기」를 눌러야 #이름. 폰은 예전대로", () => {
-    const r = { id: "p1" };
-    expect(lineToken(r, { off: false, toOtto: true, picked: null })).toBeNull();
-    expect(lineToken(r, { off: false, toOtto: true, picked: "order" })).toBe(r);
-    expect(lineToken(r, { off: false, toOtto: false, picked: null })).toBe(r);
-    expect(lineToken(r, { off: true, toOtto: false, picked: null })).toBeNull();
   });
   it("대상 → 주소 → 같은 대상", () => {
     for (const [k, id] of [["project", "p1"], ["record", "all"], ["record", "topics"], ["record", "food"], ["page", "3"], ["doc", "abcde12345"], ["today", "today"], ["plan", "plan"]] as const)

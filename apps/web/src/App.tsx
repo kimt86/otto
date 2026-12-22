@@ -1,7 +1,7 @@
 // OTTO 앱(docs/design.md §4 「앱 뼈대」, docs/decisions.md O-13·O-20). 자리 다섯 「오늘 · 계획 · 기록 · 작업실 · 들은 것」 + 「설정」(설정). 주소는 nav.ts.
 // 틀은 shell/: 폰은 지면 + 떠 있는 데스크(OTTO 줄 + 자리 줄, desk.tsx) + 오른쪽 위 상태 점(status-dot.tsx),
 // 넓은 화면은 목차 단(contents-column.tsx) · 본문 단 · OTTO 여백 단(margin-column.tsx — 대화가 늘 열림). 틀 모양은 shell/frame.tsx Frame.
-// 입력은 앱 전체에 OTTO 줄 하나(shell/use-line.ts): 「#이름 …」 시키기 → 말 명령 → 적기·할 일 → 대화(shell/route-line.ts).
+// 입력은 앱 전체에 OTTO 줄 하나(shell/use-line.ts): 늘 OTTO 와의 대화, 「#이름 …」만 시키기(shell/route-line.ts — O-84).
 // 대화(otto/conversation.tsx)는 폰에서 아래 시트(peek), 넓은 화면에서 여백 단 안. 대화는 하나(O-69) — 그 안의 말은 찾기(otto/find.tsx — 상태 점·⌘K)로도 찾는다.
 // 작업실(U41): 세션 화면·세션 목록·승인함·사용량·자료실·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
 // 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고 작업실 목록·찾기·시키기 이름 맞추기에 같이 쓴다.
@@ -18,7 +18,6 @@ import { NewSessionSheet } from "./new-session.tsx";
 import { refreshMessage } from "./cc-screen/screen.tsx";
 import { sessionHash, sessionKey, SessionsContext, type HostShells } from "./sessions.tsx";
 import { AskingContext, askKindsOf } from "./asking.tsx";
-import { placeIntent } from "./shell/route-line.ts";
 import { ShellDock, type Dock } from "./shell-dock.tsx";
 import { useTaskList } from "./tasks-view.tsx";
 import { DispatchHost } from "./projects/dispatch-countdown.tsx";
@@ -669,10 +668,9 @@ export function App() {
   useRovingList(mainRef, { items: "a.tools-row__in", enabled: route.view === "tools" });
 
   // OTTO 줄 하나(데스크·여백 단·대화 시트 발이 함께 쓴다)
-  const line = useLine({ route, projects: projectList, onError: handleError, toOtto: layout !== "phone" });
+  const line = useLine({ route, projects: projectList, onError: handleError });
   const openFrom = useCallback((href: string) => {
-    if (href === "chat") openChatSheet({ context: askContext(routeRef.current) });
-    else location.hash = href;
+    location.hash = href;
   }, []);
 
   // 작업실(U41 — workshop.tsx): 터미널 창 열기·닫기·끄기, 세션 상황 새로 받기
@@ -778,8 +776,8 @@ export function App() {
   const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
   useOpened(route);
   const shelfTop = useShelfTop(wide);
-  // 줄의 안내 글: 모아 보기·대시보드 한 장에서는 「OTTO 에게」(O-81)
-  const lineTab = tab === "records" && placeIntent(route) === "ask" ? "today" : tab;
+  // 대화가 비었을 때의 권하는 말: 모아 보기에서는 오늘 것(O-81)
+  const lineTab = tab === "records" && route.view === "tab" && !route.path.length ? "today" : tab;
   // 위쪽 탭(O-79): 브라우저처럼 — 켜진 탭의 화면이 주소를 따라 바뀐다(shell/tab-nav.ts). 폰에는 없다
   for (const p of projectList) rememberName("project", p.id, p.name);
   const tabFail = useCallback(
@@ -854,7 +852,6 @@ export function App() {
     showDesk && !marginOn && !(chatOpen && !wide) ? (
       <Desk
         line={line}
-        tab={lineTab}
         onOpen={openFrom}
         voiceOn={voicePhase === "listening"}
         {...(layout === "phone"
@@ -907,7 +904,6 @@ export function App() {
                 "margin",
                 <Desk
                   line={line}
-                  tab={lineTab}
                   onOpen={openFrom}
                   variant="dock"
                   {...(layout === "phone" ? { places, me: { onOpen: () => setMe(true), conn, alert: meAlert }, voice: <VoiceToggle compact />, voiceOn: voicePhase === "listening" } : {})}
@@ -927,7 +923,7 @@ export function App() {
           {screen}
         </Crash>
       </Frame>
-      {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} tab={lineTab} onOpen={openFrom} variant="dock" {...(layout === "phone" ? { places: sheetPlaces } : {})} /> : undefined)}
+      {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} onOpen={openFrom} variant="dock" {...(layout === "phone" ? { places: sheetPlaces } : {})} /> : undefined)}
       <PlacesSheet current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} />
       <ToastHost />
       <PageSheetHost />

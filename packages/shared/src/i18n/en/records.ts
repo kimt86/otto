@@ -472,7 +472,6 @@ export default {
   today: "Today",
   slotsLabel: "Not logged yet",
   slotNotYet: "Not yet",
-  splitLabel: "Where this goes",
   photosCount: { one: "{count} photo", other: "{count} photos" },
   editFailed: "Couldn't save the change · {why}",
   date: "Date",

@@ -486,7 +486,6 @@ export default {
   today: "오늘",
   slotsLabel: "아직 없는 것",
   slotNotYet: "아직",
-  splitLabel: "어디에 들어가나",
   photosCount: "사진 {count}장",
   editFailed: "고치지 못했어요 · {why}",
   date: "날짜",

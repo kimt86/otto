@@ -28,7 +28,6 @@ import { addDays, dayHeadText, monthGrid, shiftMonth } from "./dates.ts";
 import { DayHead } from "./day-head.tsx";
 import { mergeLenses } from "./lens-registry.ts";
 import { DefaultLine } from "./line.tsx";
-import { SplitPreview } from "./split-preview.tsx";
 import { landPlan } from "./split-land.ts";
 import { MonthAgenda, ZoomMonth } from "./zoom-month.tsx";
 import { glanceSum, MonthGlance } from "./month-glance.tsx";
@@ -403,12 +402,6 @@ describe("그림", () => {
     expect((h.match(/class="book-year__d[ "]/g) ?? []).length).toBe(12 * 31);
     expect(h).toContain("book-year__d--today");
     expect(h).toContain("book-year__d--future");
-  });
-  it("갈래 미리보기: 「점심 김치찌개 12,000원」 → 조각 둘(먹은 것 · 점심 김치찌개 / 돈 · 식비 12,000)", () => {
-    const h = renderToStaticMarkup(<SplitPreview text="점심 김치찌개 12,000원" />);
-    expect((h.match(/book-split__piece"/g) ?? []).length).toBe(2);
-    expect(text(h)).toBe("먹은 것 점심 김치찌개 돈 식비 12,000");
-    expect(renderToStaticMarkup(<SplitPreview text="오늘 기분 좋음" />)).toBe("");
   });
   it("갈라 넣기 길: 조각마다 OTTO 줄 위로 떠올라 갈라졌다가 제 줄의 내용 칸으로", () => {
     const plan = landPlan({ left: 12, top: 700, width: 366, height: 96 }, [

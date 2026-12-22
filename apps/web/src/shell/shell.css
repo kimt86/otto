@@ -423,29 +423,6 @@ body:has(.shell) {
 .shell-line__dot .d-otto[data-state="countdown"] {
   margin: 0 -7px;
 }
-.shell-line__token {
-  flex: none;
-  align-self: center;
-  max-width: 45%;
-  /* 누름 칸 44(O-49): 위아래 10px 안쪽 여백을 음의 여백으로 되돌려 줄 높이는 그대로 */
-  margin: -10px -6px -10px 0;
-  padding: 10px 0;
-  border: 0;
-  background: none;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-family: var(--font-sans);
-  font-size: 1rem;
-  line-height: 24px;
-  font-weight: 600;
-  color: var(--ink);
-  cursor: pointer;
-}
-.shell-line__token:hover {
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-}
 .shell-line__input {
   flex: 1 1 0;
   min-width: 0;
@@ -542,7 +519,7 @@ body:has(.shell) {
   to { transform: none; opacity: 1; }
 }
 
-/* 자리 줄·뜻 칩 줄 48px(1px 괘선 아래 — O-73 아이콘 + 작은 낱말). 폰에서 스크롤로 접지 않는다(O-46) — 쓰는 중에는 이 칸에 뜻 칩 줄이 온다 */
+/* 자리 줄 48px(1px 괘선 아래 — O-73 아이콘 + 작은 낱말). 폰에서 스크롤로 접지 않는다(O-46) */
 .shell-desk__under {
   display: flex;
   align-items: center;
@@ -633,141 +610,8 @@ body:has(.shell) {
   font-variant-numeric: tabular-nums;
 }
 
-/* 뜻 칩 줄: 적기 · 할 일 · 묻기 · 시키기 (+ # @) */
-.shell-chips {
-  display: flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 var(--s-2) 0 18px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  animation: d-fade var(--m-settle) both;
-}
-.shell-chips::-webkit-scrollbar {
-  display: none;
-}
-.shell-chips__sep {
-  padding: 0 4px;
-  color: var(--rule);
-}
-.shell-chips__gap {
-  flex: 1;
-  min-width: var(--s-2);
-}
-.shell-chip {
-  position: relative;
-  flex: none;
-  height: 44px;
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  color: var(--ink-3);
-  font-size: 0.9375rem;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color var(--m-quick);
-}
-.shell-chip--on {
-  color: var(--ink);
-  font-weight: 600;
-}
-.shell-chip--on::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 6px;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-}
-.shell-chip--token {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 3px;
-  color: var(--ink-2);
-}
-.shell-chip--token + .shell-chip--token {
-  margin-left: 2px;
-}
-.shell-chip__sym {
-  font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1;
-}
-.shell-chip__word {
-  color: var(--ink-3);
-  font-size: 0.75rem;
-  font-weight: 500;
-  line-height: 1;
-}
-.shell-chip--token:hover .shell-chip__word {
-  color: var(--ink-2);
-}
-/* 좁은 폰(데스크 안 360 아래): 기호 뒤 낱말을 접는다(이름은 aria-label·title 로 남음) */
-.shell-desk__under {
-  container-type: inline-size;
-}
-/* rem 으로 재서 「글자 크게」(18px)에서는 390 폰(데스크 안 366)에서도 접힌다 — px 로 두면 「+ 사진」이 잘렸다(O-46) */
-@container (max-width: 22.4375rem) {
-  .shell-chip__word {
-    display: none;
-  }
-  .shell-chips__sep {
-    padding: 0 3px;
-  }
-  .shell-chip--token {
-    min-width: 28px;
-    justify-content: center;
-  }
-}
-
-/* 기록 자리 갈래 미리보기 */
-.shell-branches {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
-  padding: var(--s-3) 18px 0;
-  animation: d-rise var(--m-settle) both;
-}
-.shell-branch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.shell-branch {
-  max-width: 100%;
-}
-.shell-branch__label {
-  flex: none;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-.shell-branch__text {
-  min-width: 0;
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* 두 갈래 점 사이 세로 1px 선(한 입력에서 나왔음) — 점(6px) 가운데에 맞춘다 */
-.shell-branch__tie {
-  position: absolute;
-  left: 2.5px;
-  bottom: calc(50% + 3px);
-  width: 1px;
-  height: calc(var(--s-2) + 100% - 6px);
-  background: var(--ink-3);
-}
-
-/* 데스크 위 한 줄(시키기 셈·고르기·OTTO 한 마디) */
-.shell-notice,
-.shell-say {
+/* 데스크 위 한 줄(시키기 셈·고르기) */
+.shell-notice {
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -785,8 +629,7 @@ body:has(.shell) {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.shell-notice__acts,
-.shell-say__acts {
+.shell-notice__acts {
   flex: none;
   display: inline-flex;
   gap: var(--s-3);
@@ -818,30 +661,8 @@ body:has(.shell) {
   text-underline-offset: 4px;
   cursor: pointer;
 }
-.shell-notice__act--seal {
-  color: var(--seal);
-}
 .shell-notice__act--quiet {
   color: var(--ink-3);
-}
-.shell-say {
-  align-items: flex-start;
-  padding-top: var(--s-3);
-  padding-bottom: var(--s-1);
-}
-.shell-say .d-otto {
-  margin-top: 9px;
-}
-.shell-say__text {
-  flex: 1;
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.6;
-  color: var(--ink);
-}
-.shell-say__acts {
-  margin-top: -4px;
 }
 
 /* 단 안에 붙은 데스크(넓은 화면 여백 단·대화 시트 발) */
@@ -861,12 +682,7 @@ body:has(.shell) {
 .shell-desk--dock .shell-line {
   padding-left: 0;
 }
-.shell-desk--dock .shell-chips,
-.shell-desk--dock .shell-branches {
-  padding-left: 0;
-}
 .shell-desk--dock .shell-notice,
-.shell-desk--dock .shell-say,
 .shell-desk--dock .d-receipt--floating {
   padding-left: 0;
   padding-right: 0;
@@ -1422,13 +1238,11 @@ div.shell-me__row {
   }
   .shell-place--on::after,
   .shell-line__send,
-  .shell-branches,
   .shell-said,
   .shell-me__detail {
     animation: none;
   }
   .shell-notice,
-  .shell-say,
   .shell-desk--float .shell-desk__above > * {
     animation-name: d-fade;
   }
