@@ -22,6 +22,7 @@ import type { PermissionMode } from "@otto/shared/cc-mode";
 import { workspaceName } from "@otto/shared/workspace";
 import { serviceMark } from "@otto/shared/agents";
 import { t, useT } from "../i18n.ts";
+import { RunMark } from "../running.tsx";
 import { AskMark, useAsking } from "../asking.tsx";
 
 /** 요약 한 줄의 조각: strong = 굵게(모델·effort·모드 값), warn = 노랑(auto 꺼짐·연결 끊김).
@@ -91,9 +92,9 @@ export const STATE_WORD: Record<DisplayState, string> = {
 
 export function StateWordCc({ state }: { state: DisplayState }) {
   useT();
+  if (state === "working") return <RunMark className="ccs-state--working" />;
   return (
     <span className={`ccs-state ccs-state--${state}`} data-state={state}>
-      {state === "working" && <span className="ccs-state__pulse" aria-hidden="true" />}
       {STATE_WORD[state]}
     </span>
   );

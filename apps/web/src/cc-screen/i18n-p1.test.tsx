@@ -20,7 +20,7 @@ describe("한국어는 그대로", () => {
     const html = renderToStaticMarkup(<CcNav pane="approvals" approvals={2} />);
     expect(html).toContain('aria-label="코드 칸"');
     expect(html).toContain('aria-label="승인함 2개 기다림"');
-    expect(text(html)).toBe("세션승인함2사용량자료실심부름");
+    expect(text(html)).toBe("세션승인함2사용량자료실ASIDE");
     expect(saveLabel.saving).toBe("저장 중…");
     expect(toMemoName("a/b")).toEqual({ ok: false, why: "이름에 / \\ : 를 쓰거나 점으로 시작할 수 없습니다" });
     expect(pct(0.01)).toBe("0.1% 미만");

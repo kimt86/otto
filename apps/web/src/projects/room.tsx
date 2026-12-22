@@ -20,6 +20,7 @@ import { projectsApi, type GoalBrief, type ProjectBrief, type ProjectSessionLine
 import { docsSession, roomBands, taggableGoals, tagViews, type Band, type BandInput, type BandKey, type BandLine, type TagView } from "./room-model.ts";
 import { agoWord } from "./workshop-list.tsx";
 import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
+import { RunMark, runHl } from "../running.tsx";
 import { AskMark, askHl, useAsking, type AskKind } from "../asking.tsx";
 import "./workshop.css";
 
@@ -108,9 +109,9 @@ export const faceAsking = (f: Pick<LineFace, "ask" | "asking">): AskKind | null 
 
 export function StateWord({ state }: { state: LineState }) {
   if (!state) return null;
+  if (state === "running") return <RunMark className="ws-state--running" />;
   return (
     <span className={`ws-state ws-state--${state} t-label`} data-state={state}>
-      {state === "running" && <span className="ws-state__pulse" aria-hidden="true" />}
       {STATE_WORD[state]}
     </span>
   );
@@ -133,7 +134,7 @@ export function FaceLine({ f }: { f: LineFace }) {
     </>
   );
   return (
-    <li className={`ws-line${f.ask ? " ws-line--ask" : ""}${askHl(asking)}`} data-ask={f.ask ? "1" : "0"}>
+    <li className={`ws-line${f.ask ? " ws-line--ask" : ""}${askHl(asking)}${runHl(!asking && f.state === "running")}`} data-ask={f.ask ? "1" : "0"}>
       {f.href ? (
         <a className="ws-line__in" href={f.href}>
           {body}

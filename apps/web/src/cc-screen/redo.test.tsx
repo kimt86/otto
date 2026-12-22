@@ -179,7 +179,7 @@ describe("G3 세션 묶음 나누기", () => {
   it("숨쉬는 점은 움직임 줄이기면 멈춘다", () => {
     const css = readFileSync(join(import.meta.dirname, "cc-screen.css"), "utf8");
     const reduce = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
-    for (const sel of [".ccs-spin", ".ccs-state__pulse", ".ccs-tl__pulse", ".ccs-live__pulse", ".hr__dot--spin"]) expect(reduce).toContain(sel);
+    for (const sel of [".ccs-spin", ".ccs-tl__pulse", ".ccs-live__pulse", ".hr__dot--spin"]) expect(reduce).toContain(sel);
     expect(reduce).toMatch(/animation:\s*none/);
   });
 });

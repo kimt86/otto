@@ -101,7 +101,7 @@ describe("첫 화면", () => {
   });
   it("#/errands 첫 자리는 이 화면, #/errands/c/<id> 는 대화", () => {
     const h = renderToStaticMarkup(<ErrandsSpace path={[]} list={data} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
-    expect(h).toContain('aria-label="심부름"');
+    expect(h).toContain('aria-label="ASIDE"');
   });
 });
 

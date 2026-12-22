@@ -24,6 +24,8 @@ export interface Summaries {
   projects: ContentsProject[];
   listening: boolean;
   planDue: boolean;
+  /** 오늘 남은 할 일·일정 한 줄(없으면 빈 글) — 왼쪽 단 추천(O-78) */
+  todayLeft: string;
 }
 
 export const EMPTY_SUMMARIES: Summaries = {
@@ -31,6 +33,7 @@ export const EMPTY_SUMMARIES: Summaries = {
   projects: [],
   listening: false,
   planDue: false,
+  todayLeft: "",
 };
 
 /**
@@ -58,6 +61,7 @@ export function summariesOf(v: TodayView, ask?: string[] | null): Summaries {
     lines: { today, plan, records, errands: "", workshop, heard },
     projects: orderProjects(projects),
     listening,
+    todayLeft: todos || events ? today : "",
     planDue: !!(v.strip?.review && (v.strip.review.week || v.strip.review.month)),
   };
 }

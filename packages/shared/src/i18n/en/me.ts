@@ -290,7 +290,7 @@ export default {
   rowAsideNote: "Errands",
   rowGlasses: "Listening devices · Mic",
   glassesSay: "Pick a listening device (G2 glasses, phone or an external mic) in Heard. Sounds and voices live together in “Listening settings”.",
-  toHeard: "Go to Heard",
+  toHeard: "Go to LIVE",
   rowHealth: "Health import",
   healthMissing: "This server has no health import endpoint.",
   rowHealthNote: "Watch workouts → Body in Records",

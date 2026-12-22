@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "../design/icon.tsx";
 import { useT } from "../i18n.ts";
+import { RunRing } from "../running.tsx";
 import { TALK_HASH } from "../nav.ts";
 import { dropKey, moveKey, tabHref, tabName, tabWhy, type TabItem } from "./tabs.ts";
 import "./tabs.css";
@@ -39,6 +40,7 @@ export function TabStrip({
   active,
   talkOn,
   waiting,
+  running = {},
   talkWaiting = 0,
   onAdd,
   onClose,
@@ -50,6 +52,8 @@ export function TabStrip({
   talkOn: boolean;
   /** 탭 열쇠 → 기다리는 질문·승인 수 */
   waiting: Readonly<Record<string, number>>;
+  /** 탭 열쇠 → 도는 세션 수(O-78) */
+  running?: Readonly<Record<string, number>>;
   /** 대화에서 기다리는 승인 수 */
   talkWaiting?: number;
   onAdd: () => void;
@@ -133,6 +137,7 @@ export function TabStrip({
               onDragEnd={() => setDrag(null)}
             >
               <a className="tabs__link" href={tabHref(x)} draggable={false} aria-current={on ? "page" : undefined} title={reason ? `${name} — ${reason}` : name} onKeyDown={(e) => onKey(e, x.key)}>
+                {(running[x.key] ?? 0) > 0 && <RunRing size={13} label={t("shell.tabRunning", { count: running[x.key]! })} />}
                 <span className="tabs__name">{name}</span>
                 {count(waiting[x.key] ?? 0)}
               </a>

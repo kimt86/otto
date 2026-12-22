@@ -1,88 +1,91 @@
-// 목차 단(넓은 화면 왼쪽 232px) — docs/design.md §4.3.
-// 위 워드마크 ❛TT❛(O-36) → 「OTTO」 → 「내 기록」 여섯(날짜로 보기 · 주제로 보기 · 가계부 · 운동 · 식사 · 일기) → 심부름 · 작업실 · 들은 것(O-77).
-//   대화가 첫 화면이라 그 아래는 OTTO 가 정리해 둔 기록과 맡겨 둔 일이다. 오늘·계획은 아래 묶음 낱말로(주소는 그대로, 위쪽 탭으로도 연다).
-// 켜진 줄 앞 인주 점. 심부름·작업실·들은 것 아래 caption 한 줄 살아 있는 요약.
-// 질문·승인 카드를 기다리는 프로젝트만 「OTTO」 바로 아래(높이 900 에서도 굴리지 않고 보이게) 강조 줄(asking.tsx — 인주 물 + 왼쪽 인주 괘 + 「질문」·「승인」, O-68) + 그 세션 이름 한 줄(누르면 그 세션).
-//   나머지 프로젝트는 작업실과 위쪽 탭이 맡는다(O-77).
-// 맨 아래 「오늘」·「계획」 · 「도구」(O-39) · 「자료실」(O-34) · 「알림함」(안 본 수 — O-32) · 사용량 한 줄(O-40 — usage-glance.tsx) · 상태 점 + 「나와 OTTO」 + 말로 조작 켜기(O-43). 아이콘 없음.
+// 왼쪽 단(넓은 화면 232px) — docs/design.md §4.3(O-78).
+// 위 워드마크 ❛TT❛(O-36) → 큰 메뉴 넷 「OTTO · ASIDE · WORK · LIVE」 → 「지금 볼 것」(추천 — recommend.ts) → 「도는 중」(지금 도는 세션).
+//   메뉴 오른쪽에는 사실만: 답 기다림 수(인주 숫자) · 도는 수(소나무 고리 + 수, running.tsx) · 듣는 중이면 숨쉬는 점.
+//   오늘·계획·기록·도구·자료실·알림함은 메뉴에서 걷었다 — 볼 일이 있을 때만 추천에 서고, 늘 가는 길은 「나와 OTTO」 시트·⌘K·G 단축키·위쪽 탭의 +.
+// 맨 아래 사용량 한 줄(O-40 — usage-glance.tsx) · 상태 점 + 「나와 OTTO」 + 말로 조작 켜기(O-43). 아이콘 없음.
 import { VoiceToggle } from "../voice/voice-toggle.tsx";
 import type { ReactNode } from "react";
-import { INBOX_HASH, PAGES_HASH, RECORDS_HASH, TABS, tabPathHash, TALK_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, type Tab, type TabId } from "../nav.ts";
-import { countText } from "../inbox-model.ts";
-import { recordName } from "./tabs.ts";
-import { projectHash } from "../projects/room-model.ts";
+import { TABS, TALK_HASH, type Tab, type TabId } from "../nav.ts";
 import { Wordmark } from "../design/otto-dot.tsx";
 import { goKeyOf } from "./keys.ts";
 import type { PlaceAlert } from "./place-row.tsx";
 import { t, useT } from "../i18n.ts";
 import { StatusDot } from "./status-dot.tsx";
-import type { ContentsProject } from "./summaries.ts";
-import { AskMark, askHl, useAsking, type AskKind } from "../asking.tsx";
-import { askRowFace, useSessionTitle } from "../projects/ask-row.tsx";
+import { AskMark, askHl } from "../asking.tsx";
+import { RunMark, RunRing, runHl } from "../running.tsx";
+import type { PlacePick, SessionPick } from "./recommend.ts";
 
-/** 「내 기록」 줄 — 기존 기록장(날·렌즈)과 주제 쪽 목록을 가리킨다. ref 는 위쪽 탭의 기록 대상과 같은 이름 */
-export const CONTENTS_RECORDS: { ref: string; hash: string }[] = [
-  { ref: "all", hash: RECORDS_HASH },
-  { ref: "topics", hash: PAGES_HASH },
-  ...["money", "body", "food", "words"].map((ref) => ({ ref, hash: tabPathHash("records", ref) })),
-];
-const WORK: readonly TabId[] = ["errands", "workshop", "heard"];
-const LATER: readonly TabId[] = ["today", "plan"];
+const MENU: readonly TabId[] = ["errands", "workshop", "heard"];
 
-/** 목차 단 자리 줄 title: 「오늘 · G O」(단축키 O-38 — 마우스를 올리면 보인다. 아래 도구·자료실·알림함 열쇠는 단축키 표에) */
+/** 메뉴 title: 「WORK · G W」(단축키 O-38 — 마우스를 올리면 보인다) */
 const keyTitle = (label: string, to: string): string => {
   const k = goKeyOf(to);
   return k ? `${label} · ${k}` : label;
 };
 
+function PickRow({ p, on }: { p: SessionPick; on: boolean }) {
+  const ask = p.kind === "question" || p.kind === "approval" ? p.kind : null;
+  const running = p.kind === "running";
+  const sub = running ? p.doing || p.project : p.project;
+  return (
+    <li className={`shell-pick${askHl(ask)}${runHl(running)}`} data-kind={p.kind}>
+      <a className="shell-pick__in" href={p.href} aria-current={on ? "page" : undefined} title={[p.title, p.project, p.doing].filter(Boolean).join(" — ")}>
+        <span className="shell-pick__title">{p.title}</span>
+        <span className="shell-pick__sub t-caption">
+          {ask ? (
+            <AskMark kind={ask} />
+          ) : running ? (
+            <RunMark time={p.when} />
+          ) : (
+            <span className={`shell-pick__word t-label shell-pick__word--${p.kind}`}>{t(p.kind === "error" ? "shell.pickError" : "shell.pickDone")}</span>
+          )}
+          {!running && <span className="shell-pick__when">{p.when}</span>}
+          {sub && <span className="shell-pick__more">{sub}</span>}
+        </span>
+      </a>
+    </li>
+  );
+}
+
 export function ContentsColumn({
   current,
-  currentProject,
   talkOn = false,
-  recordOn = null,
-  lines,
   alerts,
-  projects,
   hashOf,
+  picks = [],
+  places = [],
+  currentSession = null,
+  errandsRunning = 0,
   onPick,
   onAgain,
   onMe,
   alert,
-  inbox,
-  libraryOn = false,
-  toolsOn = false,
   usage,
 }: {
   current: Tab;
-  /** 지금 연 프로젝트 방 id */
-  currentProject: string | null;
   /** 지금 대화 한 장(#/otto)인가 */
   talkOn?: boolean;
-  /** 지금 보는 기록(위쪽 탭 대상의 ref — all·topics·money …). 기록이 아니면 null */
-  recordOn?: string | null;
-  lines: Record<TabId, string>;
   alerts: Record<TabId, PlaceAlert>;
-  projects: ContentsProject[];
   hashOf: (t: TabId) => string;
+  /** 볼 세션(recommend.ts sessionPicks — 차례대로) */
+  picks?: readonly SessionPick[];
+  /** 세션이 아닌 볼 화면(placePicks) */
+  places?: readonly PlacePick[];
+  /** 지금 연 세션 키 */
+  currentSession?: string | null;
+  /** 지금 도는 심부름 수 */
+  errandsRunning?: number;
   onPick?: () => void;
   onAgain?: () => void;
   onMe: () => void;
   /** 상태 점 옆 「확인할 것」(새 버전·Google 다시 연결) */
   alert: boolean;
-  /** 알림함(O-32): 안 본 수 · 지금 알림함인가 */
-  inbox?: { unseen: number; on: boolean };
-  /** 지금 자료실(#/workshop/drafts…)인가(O-34) */
-  libraryOn?: boolean;
-  /** 지금 도구(#/tools…)인가(O-39) */
-  toolsOn?: boolean;
   /** 늘 보이는 사용량 한 줄(O-40) */
   usage?: ReactNode;
 }) {
   useT();
-  const asks = useAsking();
-  const titleOf = useSessionTitle();
-  const askOf = (p: ContentsProject): AskKind | null => asks.many(p.sessions ?? []) ?? (!p.sessions && p.approvals > 0 ? "approval" : null);
-  const shown = projects.filter((p) => !!askOf(p));
+  const look = picks.filter((p) => p.kind !== "running");
+  const running = picks.filter((p) => p.kind === "running");
   const again = (on: boolean, href: string) => (e: { preventDefault: () => void }) => {
     if (on && href === location.hash) {
       e.preventDefault();
@@ -91,115 +94,88 @@ export function ContentsColumn({
     }
     onPick?.();
   };
-  /** 자리 알림: 숫자 또는 점(켜진 자리에는 점을 그리지 않는다 — 앞의 켜짐 점과 겹쳐서, J1-5) */
-  const alertOf = (tab: TabId, on: boolean) => {
-    const a = alerts[tab];
-    if (!a) return null;
-    if (a.kind === "count") return <span className="shell-toc__count">{a.n}</span>;
-    return on ? <span className="d-sr">{` — ${a.label}`}</span> : <span className={`shell-toc__alert${a.kind === "breathe" ? " shell-toc__alert--breathe" : ""}`} aria-label={a.label} role="img" />;
-  };
+  const menu = [
+    { id: "talk", label: t("shell.talk"), href: TALK_HASH, on: talkOn, to: TALK_HASH, a: null as PlaceAlert, run: 0 },
+    ...MENU.map((tab) => ({
+      id: tab as string,
+      label: TABS.find((p) => p.tab === tab)!.label,
+      href: hashOf(tab),
+      on: !talkOn && current === tab,
+      to: tab as string,
+      a: alerts[tab] ?? null,
+      run: tab === "workshop" ? running.length : tab === "errands" ? errandsRunning : 0,
+    })),
+  ];
   return (
     <nav className="shell-contents" aria-label={t("shell.contentsLabel")}>
-      {/* 위(워드마크·자리·프로젝트)만 단 안에서 스크롤하고, 아래 묶음(도구·자료실·알림함·사용량·나와 OTTO)은 늘 제자리(O-40) */}
+      {/* 위(워드마크·메뉴·추천)만 단 안에서 스크롤하고, 아래 묶음(사용량·나와 OTTO)은 늘 제자리(O-40) */}
       <div className="shell-contents__scroll">
         <a className="shell-contents__mark" href={TALK_HASH} aria-label={t("shell.homeLabel")} onClick={onPick}>
           <Wordmark />
         </a>
-        <ul className="shell-contents__places">
-          <li>
-            <a className={`shell-toc${talkOn ? " shell-toc--on" : ""}`} href={TALK_HASH} aria-current={talkOn ? "page" : undefined} title={keyTitle(t("shell.talk"), TALK_HASH)} onClick={again(talkOn, TALK_HASH)}>
-              <span className="shell-toc__name">{t("shell.talk")}</span>
-            </a>
-          </li>
-        </ul>
-        {shown.length > 0 && (
-          <div className="shell-contents__projects">
-            <p className="t-label shell-contents__eyebrow">{t("shell.waitingProjects")}</p>
-            <ul>
-              {shown.map((p) => {
-                const asking = askOf(p);
-                const face = asking && p.sessions ? askRowFace(p.sessions, titleOf, asks.of) : null;
-                return (
-                  <li key={p.id} className={askHl(asking).trim() || undefined} data-ask={asking ? "1" : undefined}>
-                    <a className={`shell-proj${p.quiet && !asking ? " shell-proj--quiet" : ""}${currentProject === p.id ? " shell-proj--on" : ""}`} href={projectHash(p.id)} aria-current={currentProject === p.id ? "page" : undefined}>
-                      <span className="shell-proj__name">{p.name}</span>
-                      <AskMark kind={asking} />
-                    </a>
-                    {face && (
-                      <a className="shell-proj__ask t-caption" href={face.href}>
-                        <span className="shell-proj__ask-title">{face.title}</span>
-                        {face.more > 0 && <span className="shell-proj__ask-more">{t("workshop.askRowMore", { n: face.more })}</span>}
-                        <span aria-hidden="true"> →</span>
-                      </a>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-        <p className="t-label shell-contents__eyebrow" id="contents-records">
-          {t("shell.myRecords")}
-        </p>
-        <ul className="shell-contents__places" aria-labelledby="contents-records">
-          {CONTENTS_RECORDS.map((r) => {
-            const on = recordOn === r.ref;
-            const label = recordName(r.ref);
-            return (
-              <li key={r.ref}>
-                <a className={`shell-toc shell-toc--small${on ? " shell-toc--on" : ""}`} href={r.hash} aria-current={on ? "page" : undefined} title={r.ref === "all" ? keyTitle(label, "records") : undefined} onClick={again(on, r.hash)}>
-                  <span className="shell-toc__name">{label}</span>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-        <ul className="shell-contents__places shell-contents__places--work">
-          {WORK.map((tab) => {
-            const x = TABS.find((p) => p.tab === tab)!;
-            const on = current === tab;
-            const href = hashOf(tab);
-            return (
-              <li key={tab}>
-                <a className={`shell-toc${on ? " shell-toc--on" : ""}`} href={href} aria-current={on ? "page" : undefined} title={keyTitle(x.label, tab)} onClick={again(on, href)}>
-                  <span className="shell-toc__name">
-                    {x.label}
-                    {alertOf(tab, on)}
+        <ul className="shell-big">
+          {menu.map((m) => (
+            <li key={m.id}>
+              <a className={`shell-big__in${m.on ? " shell-big__in--on" : ""}`} href={m.href} aria-current={m.on ? "page" : undefined} title={keyTitle(m.label, m.to)} onClick={again(m.on, m.href)}>
+                <span className="shell-big__name">{m.label}</span>
+                {m.a?.kind === "count" && (
+                  <span className="shell-big__ask">
+                    <span aria-hidden="true">{m.a.n}</span>
+                    <span className="d-sr">{m.a.label}</span>
                   </span>
-                  {lines[tab] && <span className="shell-toc__sum">{lines[tab]}</span>}
+                )}
+                {(m.a?.kind === "dot" || m.a?.kind === "breathe") && <span className={`shell-big__dot${m.a.kind === "breathe" ? " shell-big__dot--breathe" : ""}`} aria-label={m.a.label} role="img" />}
+                {m.run > 0 && (
+                  <span className="shell-big__run">
+                    <RunRing size={13} />
+                    <span aria-hidden="true">{m.run}</span>
+                    <span className="d-sr">{t("common.runningN", { n: m.run })}</span>
+                  </span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <section className="shell-picks" aria-labelledby="picks-now">
+          <h2 className="t-label shell-picks__label" id="picks-now">
+            {t("shell.picksNow")}
+          </h2>
+          {look.length === 0 ? (
+            <p className="t-caption shell-picks__empty">{t("shell.picksEmpty")}</p>
+          ) : (
+            <ul className="shell-picks__list">
+              {look.map((p) => (
+                <PickRow key={p.key} p={p} on={p.key === currentSession} />
+              ))}
+            </ul>
+          )}
+        </section>
+        {running.length > 0 && (
+          <section className="shell-picks" aria-labelledby="picks-running">
+            <h2 className="t-label shell-picks__label" id="picks-running">
+              {t("shell.picksRunning", { n: running.length })}
+            </h2>
+            <ul className="shell-picks__list">
+              {running.map((p) => (
+                <PickRow key={p.key} p={p} on={p.key === currentSession} />
+              ))}
+            </ul>
+          </section>
+        )}
+        {places.length > 0 && (
+          <ul className="shell-goes" aria-label={t("shell.picksPlaces")}>
+            {places.map((p) => (
+              <li key={p.key}>
+                <a className="shell-goes__in" href={p.href} onClick={onPick}>
+                  <span>{p.label}</span>
+                  {p.note && <span className="shell-goes__note t-caption">{p.note}</span>}
                 </a>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        )}
       </div>
       <div className="shell-contents__dock">
-        <div className="shell-contents__links">
-          {LATER.map((tab) => {
-            const x = TABS.find((p) => p.tab === tab)!;
-            const on = current === tab && !talkOn;
-            const href = hashOf(tab);
-            return (
-              <a key={tab} className={`shell-contents__link${on ? " shell-contents__link--on" : ""}`} href={href} aria-current={on ? "page" : undefined} title={keyTitle(x.label, tab)} onClick={again(on, href)}>
-                {x.label}
-                {alertOf(tab, on)}
-              </a>
-            );
-          })}
-          <a className={`shell-contents__link${toolsOn ? " shell-contents__link--on" : ""}`} href={TOOLS_HASH} aria-current={toolsOn ? "page" : undefined} onClick={onPick}>
-            {t("shell.tools")}
-          </a>
-          <a className={`shell-contents__link${libraryOn ? " shell-contents__link--on" : ""}`} href={WORKSHOP_DRAFTS_HASH} aria-current={libraryOn ? "page" : undefined} onClick={onPick}>
-            {t("shell.library")}
-          </a>
-          {inbox && (
-            <a className={`shell-contents__link${inbox.on ? " shell-contents__link--on" : ""}`} href={INBOX_HASH} aria-current={inbox.on ? "page" : undefined} onClick={onPick}>
-              {t("shell.inbox")}
-              {inbox.unseen > 0 && <span className="shell-toc__count">{countText(inbox.unseen)}</span>}
-              {inbox.unseen > 0 && <span className="d-sr">{t("shell.newInboxSr", { count: inbox.unseen })}</span>}
-            </a>
-          )}
-        </div>
         {usage}
         <div className="shell-contents__foot">
           <StatusDot alert={alert} onClick={onMe} />

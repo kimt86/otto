@@ -320,13 +320,6 @@ body.resizing * {
 .ccs-state--idle {
   color: var(--ink-3);
 }
-.ccs-state__pulse {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-  animation: d-breathe var(--m-breathe) infinite;
-}
 
 .ccs-head__tools {
   flex: none;
@@ -2508,7 +2501,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   .ccs-tl__body {
     animation: d-fade var(--m-quick) both;
   }
-  .ccs-state__pulse,
   .ccs-fold__dot,
   .ccs-tl__pulse,
   .ccs-live__pulse,

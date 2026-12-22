@@ -109,7 +109,7 @@ export default {
   needsCheck: "확인 필요",
   undo: "되돌리기",
   // 들은 것 첫 화면(heard.tsx)
-  title: "들은 것",
+  title: "LIVE",
   starting: "켜는 중",
   listen: "듣기",
   listeningShowCaptions: "듣는 중 — 자막 보기",

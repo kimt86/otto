@@ -6,6 +6,12 @@ export default {
   askApproval: "승인",
   askQuestionAria: "질문 카드에 답을 기다림",
   askApprovalAria: "승인 카드를 기다림",
+  // 지금 도는 세션(running.tsx — O-78)
+  running: "도는 중",
+  runningN: "도는 중 {n}",
+  runJust: "방금",
+  runMin: "{n}분",
+  runHour: "{n}시간",
   close: "닫기",
   needsCheck: "확인 필요",
   notice: "알림",

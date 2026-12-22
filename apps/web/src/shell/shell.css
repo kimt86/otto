@@ -933,194 +933,7 @@ body:has(.shell) {
   color: var(--ink);
   text-decoration: none;
 }
-.shell-contents__places {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.shell-toc {
-  position: relative;
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  grid-template-areas: "no name" ". sum";
-  align-items: baseline;
-  padding: var(--s-2) 0 var(--s-3);
-  color: var(--ink-2);
-  text-decoration: none;
-}
-.shell-toc__no {
-  grid-area: no;
-  color: var(--ink-3);
-  font-family: var(--font-serif);
-  font-size: 0.8125rem;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-.shell-toc__name {
-  grid-area: name;
-  position: relative;
-  justify-self: start;
-  font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.5;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  transition: color var(--m-quick);
-}
-.shell-toc__sum {
-  grid-area: sum;
-  margin-top: 2px;
-  color: var(--ink-3);
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.shell-toc:hover .shell-toc__name {
-  color: var(--ink);
-}
-.shell-toc--on .shell-toc__name {
-  color: var(--ink);
-  font-weight: 600;
-}
-.shell-toc--on::before {
-  content: "";
-  position: absolute;
-  left: -14px;
-  top: calc(var(--s-2) + 12px);
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-  animation: shell-dot-in var(--m-land) both;
-}
-.shell-toc--on .shell-toc__sum {
-  color: var(--ink-2);
-}
-.shell-toc__alert {
-  position: absolute;
-  top: 4px;
-  right: -9px;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-}
-.shell-toc__alert--breathe {
-  animation: d-breathe var(--m-breathe) infinite;
-}
-.shell-toc__count {
-  margin-left: 6px;
-  color: var(--seal);
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  font-weight: 600;
-  vertical-align: super;
-}
-.shell-contents__projects {
-  margin-top: var(--s-5);
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--rule);
-}
-.shell-contents__eyebrow {
-  margin: 0 0 var(--s-2);
-  color: var(--ink-3);
-}
-.shell-contents__projects ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.shell-proj {
-  position: relative;
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-2);
-  min-height: 32px;
-  padding: 6px 0;
-  color: var(--ink-2);
-  font-size: 0.875rem;
-  line-height: 1.4;
-  text-decoration: none;
-}
-.shell-proj:hover {
-  color: var(--ink);
-}
-.shell-proj__name {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-/* 질문·승인 카드를 기다리는 세션이 있는 프로젝트(asking.css .ask-hl — li 에). 단이 스크롤 칸이라 바탕은 번지지 않고 안쪽 여백으로 */
-.shell-contents__projects li.ask-hl {
-  margin: 2px 0;
-  padding: 0 var(--s-2) 4px calc(var(--s-2) + 3px);
-}
-.shell-contents__projects li.ask-hl .shell-proj {
-  color: var(--ink);
-}
-.shell-proj .ask-mark {
-  margin-left: auto;
-}
-.shell-proj__ask {
-  display: flex;
-  min-width: 0;
-  min-height: 24px;
-  align-items: baseline;
-  color: var(--ink-2);
-  text-decoration: none;
-}
-.shell-proj__ask:hover .shell-proj__ask-title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.shell-proj__ask-title {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.shell-proj__ask-more {
-  flex: none;
-  white-space: pre;
-}
-.shell-proj--quiet {
-  color: var(--ink-3);
-}
-.shell-proj--on {
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-}
-.shell-contents__more {
-  display: inline-block;
-  margin-top: var(--s-1);
-  color: var(--ink-3);
-}
-/* 알림함 낱말(O-32): 「나와 OTTO」 바로 위, 같은 명조 낱말. 안 본 수는 자리 숫자와 같은 인주 caption */
-/* 목차 단 아래 작은 길(O-34 자료실 · O-32 알림함): 글이 「나와 OTTO」 글과 같은 세로줄에 서게(그 앞 상태 점 칸 44 − 끌어당김 16) */
-.shell-contents__links {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  margin-top: auto;
-  padding: var(--s-5) 0 0 calc(var(--hit) - 16px);
-}
-.shell-contents__link {
-  display: inline-flex;
-  align-items: baseline;
-  padding: 7px 0;
-  color: var(--ink-2);
-  font-family: var(--font-serif);
-  font-size: 0.9375rem;
-  text-decoration: none;
-}
-.shell-contents__link:hover,
-.shell-contents__link--on {
-  color: var(--ink);
-}
+
 /* 목차 단(O-40): 위 칸만 스크롤, 아래 묶음(도구·자료실·알림함·사용량·나와 OTTO)은 겹침 없이 제자리 */
 .shell-contents__scroll {
   flex: 1 1 auto;
@@ -1238,10 +1051,6 @@ body:has(.shell) {
   font-variant-numeric: tabular-nums;
 }
 
-.shell-contents__links + .shell-contents__foot {
-  margin-top: 0;
-  padding-top: 0;
-}
 .shell-contents__foot {
   margin-top: 0;
   padding-top: 0;
@@ -1582,7 +1391,6 @@ div.shell-me__row {
     transition: none;
   }
   .shell-place--on::after,
-  .shell-toc--on::before,
   .shell-line__send,
   .shell-branches,
   .shell-said,
@@ -1596,7 +1404,6 @@ div.shell-me__row {
   }
   .shell-status[data-conn="connecting"] .shell-status__dot,
   .shell-place__alert--breathe,
-  .shell-toc__alert--breathe,
   .shell-line__mic--on::before {
     animation: none;
   }
@@ -1766,61 +1573,10 @@ div.shell-me__row {
 }
 
 /* ── 하나의 OTTO(O-77) ─────────────────────────────── */
-/* 목차 단: 번호 없이 낱말 한 줄, 기록 줄은 한 단 작게 */
-.shell-toc {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "name" "sum";
-}
-.shell-toc--small {
-  align-items: center;
-  min-height: var(--hit);
-  padding: 0;
-}
-.shell-toc--small .shell-toc__name {
-  font-size: 1rem;
-}
-.shell-toc--small.shell-toc--on::before {
-  top: calc(50% - 3px);
-}
-@media (hover: hover) {
-  .shell-toc--small {
-    min-height: 34px;
-  }
-}
-/* 노트북 높이(900)에서도 들은 것까지 굴리지 않고 보이게 */
-@media (hover: hover) and (max-height: 960px) {
-  .shell-toc--small {
-    min-height: 30px;
-  }
-  .shell-contents__places--work .shell-toc {
-    padding: 4px 0 6px;
-  }
-  .shell-contents__places--work .shell-toc--on::before {
-    top: 16px;
-  }
-}
-.shell-contents__projects {
-  margin-top: var(--s-2);
-  padding-top: 0;
-  border-top: 0;
-}
 /* 켜진 줄 앞 점(-14px)이 굴림 칸에 잘리지 않게 */
 .shell-contents__scroll {
   margin-left: -16px;
   padding-left: 16px;
-}
-.shell-contents__scroll > .shell-contents__eyebrow {
-  margin: var(--s-4) 0 var(--s-1);
-}
-.shell-contents__places--work {
-  margin-top: var(--s-4);
-  padding-top: var(--s-2);
-  border-top: 1px solid var(--rule);
-}
-.shell-contents__links {
-  flex-flow: row wrap;
-  gap: 0 var(--s-4);
-  padding-left: 0;
 }
 
 /* 대화 한 장(#/otto): 여백 단이 본문 자리까지 넓어지고, 말과 줄은 읽는 폭 720 가운데로 */
@@ -1861,4 +1617,171 @@ div.shell-me__row {
 }
 .shell[data-talk]:not([data-layout="mid"]):not([data-layout="wide"]) .otto-margin > .shell-desk {
   padding: 0 var(--s-3) calc(var(--s-1) + env(safe-area-inset-bottom));
+}
+
+/* ── 왼쪽 단: 큰 메뉴 넷 + 지금 볼 것(O-78) ─────────────────── */
+.shell-big {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-big__in {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  color: var(--ink-3);
+  text-decoration: none;
+  transition: color var(--m-quick);
+}
+.shell-big__name {
+  margin-right: auto;
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+.shell-big__in:hover,
+.shell-big__in--on {
+  color: var(--ink);
+}
+.shell-big__in--on .shell-big__name {
+  font-weight: 600;
+}
+.shell-big__in--on::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.shell-big__ask,
+.shell-big__run {
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.shell-big__ask {
+  color: var(--seal);
+}
+.shell-big__run {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pine);
+}
+.shell-big__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.shell-big__dot--breathe {
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.shell-picks {
+  margin-top: var(--s-4);
+}
+.shell-big + .shell-picks {
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+.shell-picks:last-child {
+  padding-bottom: var(--s-5);
+}
+.shell-picks__label {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.shell-picks__empty {
+  margin: 0;
+}
+.shell-picks__list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* 세션이 아닌 볼 화면: 한 줄씩, 도는 중 아래 */
+.shell-goes {
+  margin: var(--s-4) 0 0;
+  padding: var(--s-3) 0 var(--s-5);
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+.shell-goes__in {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: 5px 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.shell-goes__in:hover {
+  color: var(--ink);
+}
+.shell-goes__note {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-pick__in {
+  display: grid;
+  gap: 2px;
+  padding: 7px 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+.shell-pick.ask-hl .shell-pick__in,
+.shell-pick.run-hl .shell-pick__in {
+  padding: 7px var(--s-2) 7px calc(var(--s-2) + 4px);
+}
+.shell-pick__title,
+.shell-pick__more {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-pick__title {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.shell-pick__in:hover .shell-pick__title,
+.shell-pick__in[aria-current] .shell-pick__title {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.shell-pick__in[aria-current] .shell-pick__title {
+  font-weight: 600;
+}
+.shell-pick__sub {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.shell-pick__when {
+  flex: none;
+}
+.shell-pick__word.t-label {
+  flex: none;
+  color: var(--pine);
+}
+.shell-pick__word--error.t-label {
+  color: var(--seal);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-big__dot--breathe {
+    animation: none;
+  }
 }

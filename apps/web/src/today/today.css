@@ -930,7 +930,8 @@ button.today-add:hover {
   border-bottom: 1px solid var(--rule);
 }
 /* 질문·승인 카드를 기다리는 세션이 있는 프로젝트 줄(asking.css .ask-hl): 인주 물이 좌우로 조금 번진다 */
-.today-ws__proj.ask-hl {
+.today-ws__proj.ask-hl,
+.today-ws__proj.run-hl {
   --ask-bleed: var(--s-3);
   border-bottom-color: transparent;
 }

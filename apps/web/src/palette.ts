@@ -182,8 +182,8 @@ export function screenItems(): PaletteItem[] {
     plan: "plan 목표 주 월 연 인생 돌아보기", // i18n-ignore
     records: "records 기록 가계부 일기 메모 나날로그", // i18n-ignore
     errands: "errands 심부름 aside 맡긴 일 시키기 웹 대신 에이전트", // i18n-ignore
-    workshop: "workshop 프로젝트 코드 세션 claude code", // i18n-ignore
-    heard: "heard 들은 것 대화 자막 회의록 g2 안경 기기 마이크", // i18n-ignore
+    workshop: "work workshop 작업실 프로젝트 코드 세션 claude code", // i18n-ignore
+    heard: "live heard 들은 것 대화 자막 회의록 g2 안경 기기 마이크", // i18n-ignore
   };
   return [
     v(TALK_HASH, tr("shell.talk"), "chat", undefined, "talk chat otto 오토 대화"), // i18n-ignore — 숨은 낱말

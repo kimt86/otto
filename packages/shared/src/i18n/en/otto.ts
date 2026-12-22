@@ -190,6 +190,7 @@ export default {
 
   contextSettings: "Viewing Me & OTTO",
   contextTab: "Viewing {name}",
+  contextTabOpen: "Viewing {name}",
   wordTodo: "To-do",
   wordEvent: "Event",
   wordRecord: "Record",

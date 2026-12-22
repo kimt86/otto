@@ -100,7 +100,7 @@
 .ccs-switch__row {
   position: relative;
   display: grid;
-  grid-template-columns: 6px minmax(0, 1fr) auto;
+  grid-template-columns: 13px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 2px var(--s-3);
   min-height: var(--row-min);
@@ -140,9 +140,12 @@
 .ccs-switch__dot--error {
   background: var(--seal);
 }
-.ccs-switch__dot--working {
-  background: var(--ink);
-  animation: d-breathe var(--m-breathe) infinite;
+.ccs-switch__dot {
+  justify-self: center;
+}
+.ccs-switch__ring {
+  align-self: center;
+  grid-row: 1;
 }
 .ccs-switch__dot--ended {
   background: none;

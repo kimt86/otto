@@ -54,7 +54,6 @@ import {
 } from "./nav.ts";
 import { actionList, errandItems, paletteIdOf, projectItems, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
 import { ErrandsSpace, useErrands } from "./errands.tsx";
-import { errandSummary } from "./errands-model.ts";
 import { MeView } from "./me/me.tsx";
 import { useEdgeBack } from "./swipe.ts";
 import { Crash } from "./ui/crash.tsx";
@@ -74,7 +73,6 @@ import { followViewport } from "./shell/viewport.ts";
 import { useUsageStatus } from "./shell/use-usage.ts";
 import { usageGlance } from "./usage.ts";
 import { useSummaries } from "./shell/summaries.ts";
-import { markVisited, orderByVisit, useProjectVisits } from "./shell/project-visits.ts";
 import { useLine } from "./shell/use-line.ts";
 import "./shell/shell.css";
 import "./inbox.css";
@@ -92,6 +90,8 @@ import { relayDoc } from "./otto/docs-api.ts";
 import { TabStrip } from "./shell/tab-strip.tsx";
 import { TabAddSheet } from "./shell/tab-add.tsx";
 import { addTab, closeTab, orderTabs, pushTarget, refreshTabs, useTabs, waitingIn } from "./shell/tabs.ts";
+import { markSeen, placePicks, readSeen, sessionPicks } from "./shell/recommend.ts";
+import { isRunning } from "./running.tsx";
 import { hashOfTarget, rememberName, targetKey, targetOf } from "./shell/view-target.ts";
 
 /** 작업실 안 칸 이름 */
@@ -781,13 +781,6 @@ export function App() {
   const placeTab: typeof tab = talk || route.view === "doc" ? "settings" : tab;
   const marginOn = talk || (wide && !marginClosed && route.view !== "session");
   const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
-  // 홈 왼쪽 프로젝트 목록: 최근 들른 순(방 또는 그 프로젝트의 세션 화면에 들어오면 적음)
-  const visits = useProjectVisits();
-  const sessionProject = route.view === "session" ? (projectList.find((p) => p.sessions.some((x) => x.host === route.host && x.sessionId === route.sessionId))?.id ?? null) : null;
-  const visitedId = projectId ?? sessionProject;
-  useEffect(() => {
-    if (visitedId) markVisited(visitedId);
-  }, [visitedId]);
   // 위쪽 탭(O-77): 지금 보는 대상과 같은 열쇠의 탭이 켜진다. 이름은 읽은 것을 적어 두어 대화 맥락에 함께 싣는다
   const tabs = useTabs();
   const target = targetOf(route);
@@ -801,6 +794,11 @@ export function App() {
     () => Object.fromEntries(tabs.flatMap((x) => (x.kind === "project" ? [[x.key, waitingIn(projectList.find((p) => p.id === x.ref)?.sessions ?? [], askKinds)]] : []))),
     [tabs, projectList, askKinds],
   );
+  // 도는 세션이 있는 프로젝트 탭(O-78)
+  const tabRunning = useMemo(() => {
+    const live = new Set(sessions.filter(isRunning).map(sessionKey));
+    return Object.fromEntries(tabs.flatMap((x) => (x.kind === "project" ? [[x.key, (projectList.find((p) => p.id === x.ref)?.sessions ?? []).filter((s) => live.has(sessionKey(s))).length]] : [])));
+  }, [tabs, projectList, sessions]);
   const tabFail = useCallback(
     (e: unknown) => {
       if (e instanceof AuthError) handleError(e);
@@ -822,12 +820,17 @@ export function App() {
   const phoneTabs = talk || route.view === "doc" || route.view === "pages" || (target !== null && target.kind !== "today" && tabs.some((x) => x.key === activeTab));
   const tabStrip =
     layout !== "phone" || phoneTabs ? (
-      <TabStrip tabs={tabs} active={activeTab} talkOn={talk} waiting={tabWaiting} talkWaiting={badges.momo?.n ?? 0} onAdd={() => setAdding(true)} onClose={onCloseTab} onOrder={onOrderTabs} />
+      <TabStrip tabs={tabs} active={activeTab} talkOn={talk} waiting={tabWaiting} running={tabRunning} talkWaiting={badges.momo?.n ?? 0} onAdd={() => setAdding(true)} onClose={onCloseTab} onOrder={onOrderTabs} />
     ) : undefined;
-  const contentsProjects = useMemo(() => {
-    const activeAt = Object.fromEntries(projectList.map((p) => [p.id, p.lastActiveAt ? Date.parse(p.lastActiveAt) || 0 : 0]));
-    return orderByVisit(summaries.projects, visits, activeAt);
-  }, [summaries.projects, visits, projectList]);
+  // 왼쪽 단 추천(O-78): 볼 세션 + 볼 화면. 연 세션은 적어 두어 「끝남」 추천에서 빠진다
+  const openSession = route.view === "session" ? `${route.host}/${route.sessionId}` : null;
+  const openStateAt = openSession ? sessions.find((x) => sessionKey(x) === openSession)?.stateAt : undefined;
+  const [seen, setSeen] = useState(readSeen);
+  useEffect(() => {
+    if (openSession) setSeen(markSeen(openSession));
+  }, [openSession, openStateAt]);
+  const picks = useMemo(() => sessionPicks(sessions, askKinds, seen, now), [sessions, askKinds, seen, now]);
+  const pickPlaces = placePicks({ approvals: badges.momo?.n ?? 0, errandsCheck: errands?.check ?? 0, inboxUnseen, planDue: summaries.planDue, today: summaries.todayLeft });
   const places = <PlaceRow current={placeTab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;
   // 폰 대화 시트 아래에도 자리 줄(O-73): 누르면 시트를 닫고 그 자리로
   const sheetPlaces = (
@@ -892,21 +895,18 @@ export function App() {
         contents={
           <ContentsColumn
             current={placeTab}
-            currentProject={projectId}
             talkOn={talk}
-            recordOn={target?.kind === "record" ? target.id : route.view === "pages" ? "topics" : null}
-            lines={{ ...summaries.lines, errands: errandSummary(errands), ...(alerts.workshop?.kind === "count" ? { workshop: alerts.workshop.label } : {}) }}
             alerts={alerts}
-            projects={contentsProjects}
+            picks={picks}
+            places={pickPlaces}
+            currentSession={openSession}
+            errandsRunning={errands?.running ?? 0}
             hashOf={hashOf}
             onPick={onTab}
             onAgain={toTop}
             onMe={() => setMe(true)}
             alert={badges.settingsDot}
-            inbox={{ unseen: inboxUnseen, on: route.view === "inbox" }}
-            toolsOn={route.view === "tools"}
             usage={<UsageLine m={glance} onPick={onTab} />}
-            libraryOn={route.view === "tab" && route.tab === "workshop" && route.path[0] === "drafts"}
           />
         }
         margin={

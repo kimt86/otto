@@ -99,7 +99,7 @@ export default {
   undoneTail: " · undone",
   needsCheck: "Needs a look",
   undo: "Undo",
-  title: "Heard",
+  title: "LIVE",
   starting: "Starting",
   listen: "Listen",
   listeningShowCaptions: "Listening — show captions",

@@ -11,6 +11,7 @@ import { api, type CcHost } from "../api.ts";
 import { FolderBrowser, browseStart } from "../folder-browser.tsx";
 import { shortPath } from "../sessions.tsx";
 import { AskRow, askRowFace, useSessionTitle } from "./ask-row.tsx";
+import { RunMark, runHl, useRunning } from "../running.tsx";
 import { AskMark, askHl, useAsking } from "../asking.tsx";
 import { Button, EmptyLine, Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
 import { fillLine } from "../shell/line-events.ts";
@@ -75,14 +76,17 @@ function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; 
   const asking = asks.many(p.sessions);
   const ask = asking ? askRowFace(p.sessions, titleOf, asks.of) : null;
   const line = projectLine(p);
-  const meta = projectMeta(p, now);
+  // 도는 세션이 있는 줄(O-78): 이름 옆 고리 + 수. 아래 caption 에서는 같은 말을 되풀이하지 않는다
+  const running = useRunning().count(p.sessions);
+  const meta = projectMeta({ ...p, counts: { ...p.counts, working: 0 } }, now);
   const goal = goalLine(p, goals);
   return (
-    <li className={`ws-proj${asking ? " ws-proj--ask" : ""}${askHl(asking)}`} data-ask={asking ? "1" : "0"}>
+    <li className={`ws-proj${asking ? " ws-proj--ask" : ""}${askHl(asking)}${runHl(!asking && running > 0)}`} data-ask={asking ? "1" : "0"}>
       <a className="ws-proj__in" href={projectHash(p.id)} aria-current={current ? "page" : undefined}>
         <span className="ws-proj__name t-title">
           {p.name}
           <AskMark kind={asking} />
+          <RunMark n={running} />
         </span>
         {line && <span className="ws-proj__line t-body">{line}</span>}
         {meta && <span className="ws-proj__meta t-caption">{meta}</span>}

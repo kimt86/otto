@@ -215,7 +215,7 @@ describe("대화 머리", () => {
     const h = renderToStaticMarkup(<ChatHead chat={chat("c", { status: "failed", error: "로그인이 풀려 있어요." })} />);
     expectNewFace(h);
     expect(h).toMatch(/tasks-state--check t-label" data-state="check">확인 필요<.*>이어서 말하기<.*t-body tasks-head__why">로그인이 풀려 있어요\.</s);
-    expect(h).toMatch(/<a class="tasks-head__crumb" href="#\/errands">심부름<\/a>/);
+    expect(h).toMatch(/<a class="tasks-head__crumb" href="#\/errands">ASIDE<\/a>/);
   });
   it("Aside 가 지운 대화는 「이어서 말하기」 없이 까닭만, 도는 중이면 「멈추기」", () => {
     const gone = renderToStaticMarkup(<ChatHead chat={chat("g", { status: "failed", error: `${ASIDE_GONE}.` })} />);

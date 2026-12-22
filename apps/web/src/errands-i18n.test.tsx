@@ -26,7 +26,7 @@ describe("심부름 글 — 한국어는 그대로", () => {
     expect(errandLine({ status: "running", progress: null, error: null })).toBe("시작했어요");
     expect(errandExamples()[0]).toBe("이번 주말 근처 아이랑 갈 만한 곳 찾아 줘");
     const h = renderToStaticMarkup(<ErrandsHome data={data} now={0} onReload={() => {}} onError={() => {}} />);
-    expect(h).toContain("심부름 · Aside 가 대신 해요");
+    expect(h).toContain("ASIDE · 웹 심부름을 대신 해요");
     expect(h).toContain("아직 시킨 심부름이 없어요.");
   });
 });
@@ -38,7 +38,7 @@ describe("심부름 글 — 영어", () => {
     expect(GROUP_WORD.done).toBe("Done");
     expect(durationText(125_000)).toBe("2m 5s");
     const h = renderToStaticMarkup(<ErrandsHome data={data} now={0} onReload={() => {}} onError={() => {}} />);
-    expect(h).toContain("Errands · Aside handles them");
+    expect(h).toContain("ASIDE · runs web errands for you");
     expect(h).toContain("No errands yet.");
     // 「예시」는 EmptyLine(common 자리) 글 — 그 자리가 옮긴다
     expect((h.match(/[^<>"]*[가-힣][^<>"]*/g) ?? []).filter((x) => x !== "예시")).toEqual([]);

@@ -197,6 +197,8 @@ export default {
   // 대화(otto/conversation-model.ts·conversation.tsx)
   contextSettings: "나와 OTTO를 보며",
   contextTab: "{name}을 보며",
+  // 받침 없이 읽는 이름(ASIDE·WORK·LIVE)
+  contextTabOpen: "{name}를 보며",
   wordTodo: "할 일",
   wordEvent: "일정",
   wordRecord: "기록",

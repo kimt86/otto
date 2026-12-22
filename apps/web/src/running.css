@@ -1,0 +1,50 @@
+/* 지금 도는 세션 표시 — 한 모양(running.tsx, decisions O-78). 줄: 소나무 물 바탕 + 왼쪽 소나무 괘 3px. --ask-bleed 를 같이 쓴다(asking.css). */
+.run-hl {
+  position: relative;
+  isolation: isolate;
+}
+.run-hl::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--ask-bleed, 0px));
+  z-index: -1;
+  background: color-mix(in oklab, var(--pine) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--pine);
+  pointer-events: none;
+}
+.run-mark.t-label {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pine);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.run-ring {
+  flex: none;
+  animation: run-turn 1.1s linear infinite;
+}
+.run-ring__track,
+.run-ring__arc {
+  fill: none;
+  stroke: var(--pine);
+  stroke-width: 2.5;
+}
+.run-ring__track {
+  opacity: 0.2;
+}
+.run-ring__arc {
+  stroke-dasharray: 36 64;
+  stroke-linecap: round;
+}
+@keyframes run-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-ring {
+    animation: none;
+  }
+}

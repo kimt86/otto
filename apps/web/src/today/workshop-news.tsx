@@ -5,6 +5,7 @@
 import { Chapter } from "../design/index.ts";
 import { t, useT } from "../i18n.ts";
 import { AskRow, askRowFace, useSessionTitle } from "../projects/ask-row.tsx";
+import { RunMark, runHl, useRunning } from "../running.tsx";
 import { AskMark, askHl, useAsking } from "../asking.tsx";
 import type { BoardProject, TodayBoard } from "./today-api.ts";
 import { boardOrder, othersHash, projectHash } from "./today-model.ts";
@@ -42,14 +43,16 @@ function ProjectLine({ p }: { p: BoardProject }) {
   const titleOf = useSessionTitle();
   const ask = mine ? askRowFace(p.sessions, titleOf, asks.of) : null;
   const line = p.doing ?? p.summary;
+  const running = useRunning().count(p.sessions);
   const sess = sessionWords(p);
   return (
-    <li className={`today-ws__proj${mine ? " today-ws__proj--ask" : ""}${askHl(asking)}`} data-project={p.id}>
+    <li className={`today-ws__proj${mine ? " today-ws__proj--ask" : ""}${askHl(asking)}${runHl(!asking && running > 0)}`} data-project={p.id}>
       <a className="today-ws__link" href={projectHash(p.id)}>
         <span className="today-ws__head">
           <span className="today-ws__name">
             {p.name}
             <AskMark kind={asking} />
+            <RunMark n={running} />
           </span>
         </span>
         {line && <span className="t-body today-ws__summary">{line}</span>}

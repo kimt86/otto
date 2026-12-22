@@ -118,7 +118,8 @@
   color: var(--seal);
 }
 /* 질문·승인 카드를 기다리는 세션이 있는 프로젝트 줄(asking.css .ask-hl — li 전체, 아래 한 줄까지): 인주 물이 좌우 여백까지 번진다 */
-.ws-proj.ask-hl {
+.ws-proj.ask-hl,
+.ws-proj.run-hl {
   --ask-bleed: var(--gutter);
 }
 .ws-group--ask .ws-proj:last-child {
@@ -397,7 +398,8 @@ a.ws-line__in:hover .ws-line__title {
   white-space: nowrap;
 }
 /* 질문·승인 카드를 기다리는 세션 줄(asking.css .ask-hl): 인주 물이 좌우 여백까지 번진다. 낱말 표는 상태 낱말 자리에 */
-.ws-line.ask-hl {
+.ws-line.ask-hl,
+.ws-line.run-hl {
   --ask-bleed: var(--gutter);
 }
 
@@ -418,13 +420,6 @@ a.ws-line__in:hover .ws-line__title {
 .ws-state.ws-state--idle {
   color: var(--ink-3);
   font-weight: 500;
-}
-.ws-state__pulse {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-round);
-  background: var(--ink);
-  animation: d-breathe var(--m-breathe) infinite;
 }
 
 /* 방 손질 */

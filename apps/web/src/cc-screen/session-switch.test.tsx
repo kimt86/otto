@@ -67,8 +67,9 @@ describe("SessionSwitch 넓은 화면", () => {
     expect(html).toContain('placeholder="세션·프로젝트 찾기"');
     expect([...html.matchAll(/ccs-switch__dot--(\w+)" role="img" aria-label="([^"]+)"/g)].map((m) => [m[1], m[2]])).toEqual([
       ["ask", "승인 기다림"],
-      ["working", "도는 중"],
     ]);
+    // 도는 세션은 점 대신 도는 고리 + 줄 강조(O-78)
+    expect(html).toMatch(/class="run-hl"[^]*class="run-ring ccs-switch__ring"[^>]*aria-label="도는 중"/);
     expect(html).toContain('<span class="ccs-switch__when">지금</span>');
     expect(html).toContain('<span class="ccs-switch__proj">otto</span> · 아직 대화가 없습니다');
     expect(renderToStaticMarkup(<SessionSwitch open={false} {...props} />)).toBe("");

@@ -980,3 +980,14 @@
 - 자세히: apps/core/src/screen/(tabs.ts · docs.ts · doc-frame.ts · tools.ts) · api/screen.ts · modules/screen.ts, apps/web/src/shell/(tabs.ts · tab-strip.tsx · tab-add.tsx · view-target.ts) · otto/(doc-frame.tsx · doc-bridge.ts) · pages/pages-screen.tsx. 화면 규칙은 design.md §4.3·§4.4·§5.6.
 - 이름 고침(2026-12-22 사용자 「대화 -> OTTO로 메뉴명 바꾸자」): 목차와 맨 앞 탭의 「대화」를 「OTTO」로 쓴다. 주소와 단축키는 그대로다.
 - 되돌리기: 코드는 revert. 옛 core 는 kv `otto.tabs` 와 메시지의 meta.docs 를 읽지 않으니 그대로 두어도 된다. 깨끗이 지우려면 kv `otto.tabs` 줄과 `data/otto-docs/` 폴더를 지운다(문서와 그 안에 고른 것은 돌아오지 않는다). 브라우저의 localStorage `otto.tabRecent` 도 남아 있어도 된다.
+
+## O-78 큰 메뉴 넷 + 지금 볼 것 + 도는 중 표시 (2026-12-22 사용자 「큰 메인 메뉴에는 OTTO / ASIDE / WORK / LIVE 요렇게 4개로 바꾸자 일단 · 잡 메뉴 빼주고 그밑에 내가 볼만한 화면들 추천을 넣자 · 뭐가 돌아가고 있는 세션은 그걸 알아볼수있는 표시를 해줘」)
+
+- 정한 것 1(메뉴): ASIDE = 심부름, WORK = 작업실, LIVE = 들은 것. 주소와 탭 id(errands·workshop·heard)는 그대로다. 화면 머리와 폰 아래 자리 줄의 이름도 같이 바꿨다. 예전 이름은 찾기(⌘K)와 말로 조작이 계속 알아듣는다. 문장 안의 「심부름」(맡긴 일 하나)은 그대로 쓴다.
+- 정한 것 2(걷은 메뉴): 내 기록 여섯 · 오늘 · 계획 · 도구 · 자료실 · 알림함. 화면은 없애지 않았고 「나와 OTTO」 시트에 오늘·계획·기록 줄을 더했다.
+- 정한 것 3(지금 볼 것): 모델 없이 사실만으로 고른다(shell/recommend.ts). 「끝남」은 3시간 안에 끝났고 이 기기에서 아직 열지 않은 것만 넷까지 — 연 때는 localStorage `otto.sessionSeen`. O-30 의 「내 차례」 판단은 되살리지 않았다.
+- 정한 것 4(도는 중): 전에는 6px 점이 옅어졌다 짙어지기만 했고 「모든 세션」의 도는 줄에는 표시가 아예 없었다. 부품 하나(running.tsx)로 왼쪽 단 · 위쪽 탭 · WORK 목록 · 프로젝트 방 · 모든 세션 · 세션 머리 · 세션 바꾸기 · 오늘에 같이 쓴다. 메인 턴이 끝나고 백그라운드 에이전트만 남은 세션도 왼쪽 단 · 탭 · 프로젝트 줄에서는 도는 중으로 친다.
+- 함께 고친 것: 「질문」·「승인」 낱말 표가 label 색에 덮여 인주가 아니던 것.
+- 하지 않은 것: 백그라운드 쉘 명령만 남은 세션은 목록이 그 수를 받지 않아 도는 중으로 못 친다(세션 화면 안에서만 보인다). 기록 화면 자체의 새 모양은 아직 정하지 않았다.
+- 버린 것: 최근 들른 프로젝트 순서(shell/project-visits.ts) — 프로젝트 전체 목록을 O-77 에서 걷어 쓰는 곳이 없었다.
+- 되돌리기: revert. localStorage `otto.sessionSeen` 은 남아 있어도 된다.

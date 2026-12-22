@@ -119,7 +119,7 @@ export default {
   workingCount: "도는 중 {count}",
   errorsCount: "오류 {count}",
   meetingLive: "회의 중",
-  workshop: "작업실",
+  workshop: "WORK",
   seeAll: "전부 보기",
   others: "그 밖",
   quietProjects: "조용한 프로젝트",

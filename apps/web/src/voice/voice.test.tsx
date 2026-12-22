@@ -99,7 +99,7 @@ describe("말로 조작 켜기 단추(O-43)", () => {
 
   it("쓸 수 있는 브라우저면 목차 단 맨 아래 「나와 OTTO」 다음에 단추가 있다", async () => {
     const { ContentsColumn } = await import("../shell/contents-column.tsx");
-    const h = renderToStaticMarkup(<ContentsColumn current="today" currentProject={null} lines={{} as never} alerts={{} as never} projects={[]} hashOf={(t) => `#/${t}`} onMe={() => {}} alert={false} />);
+    const h = renderToStaticMarkup(<ContentsColumn current="today" alerts={{} as never} hashOf={(t) => `#/${t}`} onMe={() => {}} alert={false} />);
     const dock = h.slice(h.indexOf("shell-contents__dock"));
     expect(dock.indexOf("voice-toggle")).toBeGreaterThan(dock.indexOf("나와 OTTO"));
   });

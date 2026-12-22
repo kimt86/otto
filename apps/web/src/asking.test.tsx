@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import type { CcSession } from "./api.ts";
 import { askingFirst, askingOf, askingOfMany, AskingContext, askKindOfCard, askKindsOf, type AskKind } from "./asking.tsx";
 import { SessionsContext } from "./sessions.tsx";
-import { ContentsColumn } from "./shell/contents-column.tsx";
 import { placeAlerts } from "./shell/place-row.tsx";
 import { ProjectListView } from "./projects/workshop-list.tsx";
 import { FaceLine } from "./projects/room.tsx";
@@ -65,16 +64,6 @@ const none = { momo: { n: 0, label: "" } } as never;
 
 describe("그림: 모든 자리에서 같은 강조(ask-hl + 낱말 표)", () => {
   const kinds = new Map<string, AskKind>([["mbp/q1", "question"]]);
-  it("넓은 화면 목차 단: 질문을 기다리는 프로젝트는 강조 + 「질문」 + 아래 그 세션 한 줄, 조용한 프로젝트는 단에 없다(O-77)", () => {
-    const quiet = Array.from({ length: 10 }, (_, i) => ({ id: `z${i}`, name: `조용 ${i}`, approvals: 0, quiet: true, sessions: [] }));
-    const projects = [...quiet, { id: "p1", name: "OTTO 새 화면", approvals: 0, quiet: true, sessions: [{ host: "mbp", sessionId: "q1", name: "otto · 기록 화면 시안", state: "working" }] }];
-    const h = wrap(<ContentsColumn current="workshop" currentProject={null} lines={{ today: "", plan: "", records: "", errands: "", workshop: "", heard: "" }} alerts={placeAlerts(none)} projects={projects} hashOf={((t: string) => `#/${t}`) as never} onMe={() => {}} alert={false} />, kinds);
-    expect(h).toMatch(/<li class="ask-hl" data-ask="1"><a class="shell-proj" href="#\/workshop\/projects\/p1"><span class="shell-proj__name">OTTO 새 화면<\/span><span class="ask-mark t-label" data-ask-kind="question"[^>]*>[^]*>질문<\/span>/);
-    expect(h).toMatch(/<a class="shell-proj__ask t-caption" href="#\/workshop\/session\/mbp\/q1"><span class="shell-proj__ask-title">기록 화면 시안<\/span>/);
-    expect(h).toContain("답을 기다리는 프로젝트");
-    expect(h).not.toContain("조용 0");
-    expect(h.match(/ask-hl/g)).toHaveLength(1);
-  });
   it("작업실 목록: 승인만 기다리면 「승인」, 같은 모양(ask-hl). 30일 조용한 프로젝트도 기다리면 움직이는 쪽으로", () => {
     const view = (id: string, name: string, sessions: ProjectView["sessions"], o: Partial<ProjectView> = {}): ProjectView =>
       ({ id, key: id, name, kind: "repo", createdBy: "auto", createdAt: "", lastActiveAt: null, lastAt: 1_000, archivedAt: null, repos: [], goalTags: [], summary: null, cwd: null, doing: null, doingFrom: null, counts: { working: 0, waiting: 0, needsYou: 0, done: 0 }, approvals: 0, sessions, folded: false, ...o }) as ProjectView;

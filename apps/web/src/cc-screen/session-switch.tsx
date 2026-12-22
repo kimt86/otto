@@ -17,6 +17,7 @@ import { lastLineOf, shortAgo } from "./cc-home-model.ts";
 import { matchesQuery } from "./list-model.ts";
 import { sessionOwnTitle } from "./session-header.tsx";
 import { t, useT } from "../i18n.ts";
+import { RunRing, runHl } from "../running.tsx";
 import { AskMark, askHl, askingOf, useAsking, type AskKind, type AskKinds } from "../asking.tsx";
 import "./session-switch.css";
 
@@ -228,7 +229,7 @@ export function SessionSwitch({
       </p>
       <ul className="ccs-switch__list" id="ccs-switch-list" role="listbox" aria-label={t("session.sessionSwitchListAria")} ref={list}>
         {rows.map((r, i) => (
-          <li key={r.key} role="option" id={`ccs-switch-${i}`} aria-selected={i === active} aria-current={r.current ? "page" : undefined} data-i={i} className={askHl(r.asking).trim() || undefined}>
+          <li key={r.key} role="option" id={`ccs-switch-${i}`} aria-selected={i === active} aria-current={r.current ? "page" : undefined} data-i={i} className={`${askHl(r.asking)}${runHl(!r.asking && r.mark === "working")}`.trim() || undefined}>
             <a
               className={`ccs-switch__row${i === active ? " ccs-switch__row--on" : ""}${r.current ? " ccs-switch__row--now" : ""}`}
               href={r.href}
@@ -239,7 +240,7 @@ export function SessionSwitch({
                 go(r);
               }}
             >
-              <span className={`ccs-switch__dot ccs-switch__dot--${r.mark}`} role="img" aria-label={MARK_WORD[r.mark]} />
+              {r.mark === "working" && !r.asking ? <RunRing size={13} label={MARK_WORD.working} className="ccs-switch__ring" /> : <span className={`ccs-switch__dot ccs-switch__dot--${r.mark}`} role="img" aria-label={MARK_WORD[r.mark]} />}
               <span className="ccs-switch__title">{r.title}</span>
               {r.asking ? <AskMark kind={r.asking} className="ccs-switch__ask" /> : <span className="ccs-switch__when">{r.current ? t("session.sessionSwitchNow") : r.when}</span>}
               <span className="ccs-switch__last">

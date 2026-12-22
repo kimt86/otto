@@ -290,7 +290,7 @@ export default {
   rowAsideNote: "맡긴 일",
   rowGlasses: "듣는 기기 · 마이크",
   glassesSay: "듣는 기기(G2 안경·폰·바깥 마이크)는 들은 것에서 고르고, 소리·목소리는 「듣기 설정」 한 곳에 있어요.",
-  toHeard: "들은 것으로",
+  toHeard: "LIVE 로",
   rowHealth: "건강 가져오기",
   healthMissing: "이 서버에는 건강 가져오기 입구가 없어요.",
   rowHealthNote: "워치 운동 → 기록의 몸",

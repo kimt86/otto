@@ -44,13 +44,16 @@ export function mergeById<T extends { id: string; createdAt: string }>(a: T[], b
 }
 
 /** 맥락 눈썹 글: 「오늘을 보며」·「나와 OTTO를 보며」 */
+/** 받침 없이 읽는 메뉴 이름(ASIDE·WORK·LIVE) — 「WORK를 보며」 */
+const OPEN_NAMES: ReadonlySet<string> = new Set(["errands", "workshop", "heard"]);
+
 export function contextEyebrow(c: AskContext): string {
   // 대상이 있으면 그 이름(O-77) — 무엇을 보고 있는 줄로 OTTO 가 아는지 그대로
   const g = c.target;
   if (c.screen === "otto") return t("otto.contextTalk");
   if (g?.kind === "record") return t("otto.contextTarget", { name: recordName(g.id) });
   if (g?.name && g.kind !== "today" && g.kind !== "plan") return t("otto.contextTarget", { name: g.name });
-  return c.tab === "settings" ? t("otto.contextSettings") : t("otto.contextTab", { name: tabLabel(c.tab as TabId) });
+  return c.tab === "settings" ? t("otto.contextSettings") : t(OPEN_NAMES.has(c.tab) ? "otto.contextTabOpen" : "otto.contextTab", { name: tabLabel(c.tab as TabId) });
 }
 
 /**

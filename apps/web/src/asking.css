@@ -14,7 +14,7 @@
   box-shadow: inset 3px 0 0 var(--seal);
   pointer-events: none;
 }
-.ask-mark {
+.ask-mark.t-label {
   flex: none;
   display: inline-flex;
   align-items: center;

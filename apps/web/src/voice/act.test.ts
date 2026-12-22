@@ -35,10 +35,13 @@ describe("말 읽기(규칙)", () => {
     expect(go("오늘탭으로 가 줘")).toBe("오늘");
     expect(go("계획")).toBe("계획");
     expect(go("기록 화면 열어")).toBe("기록");
-    expect(go("심부름 눌러")).toBe("심부름");
-    expect(go("작업실로 가자")).toBe("작업실");
-    expect(go("들은 거 보여 줘")).toBe("들은 것");
-    expect(go("들은 것 탭")).toBe("들은 것");
+    expect(go("심부름 눌러")).toBe("ASIDE");
+    expect(go("워크 화면")).toBe("WORK");
+    expect(go("라이브 열어 줘")).toBe("LIVE");
+    expect(go("어사이드로 가")).toBe("ASIDE");
+    expect(go("작업실로 가자")).toBe("WORK");
+    expect(go("들은 거 보여 줘")).toBe("LIVE");
+    expect(go("들은 것 탭")).toBe("LIVE");
     expect(go("자료실 열어 주세요")).toBe("자료실");
     expect(go("알림함으로")).toBe("알림함");
     expect(go("도구")).toBe("도구");
@@ -249,13 +252,13 @@ describe("하기", () => {
     const { env, log } = fake();
     expect(handleUtterance("오늘 탭", env)).toBe("오늘로 감");
     expect(handleUtterance("계획으로 가", env)).toBe("계획으로 감");
-    expect(handleUtterance("작업실", env)).toBe("작업실로 감");
+    expect(handleUtterance("작업실", env)).toBe("WORK로 감");
     expect(handleUtterance("도구", env)).toBe("도구로 감");
     expect(handleUtterance("뒤로", env)).toBe("뒤로 감");
     expect(handleUtterance("조금 내려", env)).toBe("조금 아래로 내림");
     expect(handleUtterance("맨 위", env)).toBe("맨 위로");
     expect(handleUtterance("그만", env)).toBe("말로 조작 끔");
-    expect(log).toEqual(["go #/today 오늘", "go #/plan 계획", "go #/workshop 작업실", "go #/tools 도구", "back", "scroll down small", "scroll top", "stop"]);
+    expect(log).toEqual(["go #/today 오늘", "go #/plan 계획", "go #/workshop WORK", "go #/tools 도구", "back", "scroll down small", "scroll top", "stop"]);
   });
 
   it("누르기: 하나면 누르고, 여럿·없음·위험은 누르지 않고 까닭을 말한다(없으면 모델에 물은 뒤)", async () => {
@@ -304,7 +307,7 @@ describe("하기", () => {
     expect(c.did).toBe("「러닝 크루 홈페이지 모임 사…」 누름");
     expect(c.asked).toEqual([{ text: "러닝 크루 거 열어 봐", items }]);
     expect((await ask({ do: "click", i: 2 })).did).toBe("「메일 보내기」를 누를까요? — 「응」 하면 눌러요");
-    expect((await ask({ do: "go", place: "심부름" })).did).toBe("심부름으로 감");
+    expect((await ask({ do: "go", place: "심부름" })).did).toBe("ASIDE로 감");
     expect((await ask({ do: "scroll", how: "bottom" })).did).toBe("맨 아래로");
     expect((await ask({ do: "back" })).did).toBe("뒤로 감");
     const ch = await ask({ do: "choose", is: [0, 1] });

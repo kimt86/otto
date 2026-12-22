@@ -161,7 +161,7 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
               <ul className="ws-band__lines">
                 {/* 장 이름이 이미 「승인 기다림」「도는 중」이면 줄 끝 낱말은 빼고 줄만(같은 말 반복 없음) */}
                 {c.faces.map((f) => (
-                  <FaceLine key={f.id} f={c.key === "ask" || c.key === "running" ? { ...f, state: null } : f} />
+                  <FaceLine key={f.id} f={c.key === "ask" ? { ...f, state: null } : f} />
                 ))}
               </ul>
             </Chapter>

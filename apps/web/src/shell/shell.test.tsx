@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseHash, TABS, type Route } from "../nav.ts";
 import { lensList, mergeEntries, type LensDef } from "../records/lens-types.ts";
+import type { CcSession } from "../api.ts";
 import { ContentsColumn } from "./contents-column.tsx";
+import { placePicks, sessionPicks } from "./recommend.ts";
 import { deskState, deskUnder, dotState, IntentChips, meDotLabel, placeholderOf, Desk } from "./desk.tsx";
 import { Frame, layoutOf, navKey, placeTransition, placeVtMode, REVEAL_EVENT, revealAfterNav, revealSelector, VT_ATTR, watchNav } from "./frame.tsx";
 import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
@@ -428,7 +430,7 @@ describe("데스크(§4.2)", () => {
     expect(h).toContain('placeholder="한 줄 적기"');
     expect(h).toContain("shell-line__mic");
     const words = [...h.matchAll(/class="shell-place__word">([^<]+)</g)].map((m) => m[1]);
-    expect(words).toEqual(["오늘", "계획", "기록", "심부름", "작업실", "들은 것"]);
+    expect(words).toEqual(["오늘", "계획", "기록", "ASIDE", "WORK", "LIVE"]);
     expect(h).toMatch(/class="shell-place shell-place--on" href="#\/records" aria-current="page"/);
     expect(h).not.toContain("<svg class=\"d-icon\" width=\"21\"");
   });
@@ -525,7 +527,8 @@ describe("자리 줄(§4.2)", () => {
 });
 
 describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", () => {
-  const contents = <ContentsColumn current="today" currentProject={null} lines={{ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "", errands: "확인 필요 1", workshop: "승인 기다림 1", heard: "듣는 중" }} alerts={placeAlerts(none)} projects={[{ id: "p1", name: "OTTO 새 화면", approvals: 1, quiet: false }, { id: "p2", name: "가족 사진첩", approvals: 0, quiet: true }]} hashOf={hashOf as never} onMe={() => {}} alert={false} />;
+  const picks = sessionPicks([{ host: "mbp", sessionId: "s1", state: "working", stateAt: "2026-12-22T00:00:00Z", updatedAt: "2026-12-22T00:00:00Z", name: "새 화면", title: "", workspace: "otto", cwd: null } as CcSession], new Map(), {}, Date.parse("2026-12-22T00:05:00Z"));
+  const contents = <ContentsColumn current="workshop" alerts={placeAlerts(none)} picks={picks} places={placePicks({ approvals: 0, errandsCheck: 0, inboxUnseen: 2, planDue: false, today: "할 일 3 · 일정 2" })} hashOf={hashOf as never} onMe={() => {}} alert={false} />;
   it("폰: 지면 + 상태 점 + 데스크, 목차 단·여백 단 없음", () => {
     const h = renderToStaticMarkup(
       <Frame route={route("#/today")} layout="phone" onBack={() => {}} contents={contents} margin={<p>여백</p>} desk={<div className="shell-desk" />} status={<StatusDotView state="open" />}>
@@ -557,27 +560,22 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(s).not.toContain("shell-margin");
     expect(s).toContain("data-session");
   });
-  it("목차 단(O-77): 워드마크 · 대화 · 내 기록 여섯 · 심부름·작업실·들은 것 + 요약 · 오늘·계획 낱말, 나와 OTTO", () => {
+  it("왼쪽 단(O-78): 워드마크 · 큰 메뉴 넷 · 지금 볼 것 · 도는 중 · 나와 OTTO. 오늘·기록·도구 메뉴는 없다", () => {
     const h = renderToStaticMarkup(contents);
     expect(h).toContain("d-wordmark");
-    expect([...h.matchAll(/class="shell-toc[^"]*" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/otto", "#/records", "#/pages", "#/records/money", "#/records/body", "#/records/food", "#/records/words", ...(["errands", "workshop", "heard"] as const).map((x) => hashOf(x))]);
-    expect(h).toContain("승인 기다림 1");
-    expect(h).toMatch(/shell-contents__link--on" href="#\/today"/);
-    expect(h).not.toContain("shell-proj--mine");
-    expect(h).not.toContain("shell-proj__turn");
-    // 기다리는 프로젝트만(나머지는 작업실·위쪽 탭이 맡는다)
-    expect(h).toContain("OTTO 새 화면");
-    expect(h).not.toContain("가족 사진첩");
+    expect([...h.matchAll(/class="shell-big__in[^"]*" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/otto", ...(["errands", "workshop", "heard"] as const).map((x) => hashOf(x))]);
+    expect([...h.matchAll(/shell-big__name">([^<]+)</g)].map((m) => m[1])).toEqual(["OTTO", "ASIDE", "WORK", "LIVE"]);
+    expect(h).toMatch(/shell-big__in--on" href="[^"]*workshop/);
+    expect(h).toContain("새 알림 2");
+    expect(h).toContain("할 일 3 · 일정 2");
+    expect(h).toContain("도는 중 5분");
+    for (const gone of ["가계부", "도구", "자료실", "알림함", "날짜로 보기"]) expect(h).not.toContain(gone);
     expect(h).toContain("나와 OTTO");
-    // 맨 아래 작은 길 「자료실」(O-34 — 숫자 없음, 아래 탭은 여섯 그대로)
-    expect(h).toContain('href="#/workshop/drafts">자료실</a>');
-    expect(renderToStaticMarkup(<ContentsColumn current="workshop" currentProject={null} lines={{ today: "", plan: "", records: "", errands: "", workshop: "", heard: "" }} alerts={placeAlerts(none)} projects={[]} hashOf={hashOf as never} onMe={() => {}} alert={false} libraryOn />)).toContain('shell-contents__link shell-contents__link--on" href="#/workshop/drafts" aria-current="page">자료실');
-    // 켜진 자리(오늘)에는 알림 점 없이 낭독 글만, 꺼진 자리(계획)는 알림 점(J1-5)
-    const alerted = renderToStaticMarkup(
-      <ContentsColumn current="today" currentProject={null} lines={{ today: "", plan: "", records: "", errands: "", workshop: "", heard: "" }} alerts={placeAlerts({ ...none, momo: { n: 1, label: "승인 대기 1건" } }, { planDue: true })} projects={[]} hashOf={hashOf as never} onMe={() => {}} alert={false} />,
-    );
-    expect(alerted).toContain('오늘<span class="d-sr"> — 승인 대기 1건</span>');
-    expect(alerted).toContain('계획<span class="shell-toc__alert" aria-label="돌아볼 때" role="img"></span>');
+    const empty = renderToStaticMarkup(<ContentsColumn current="heard" talkOn alerts={placeAlerts(none, { listening: true })} hashOf={hashOf as never} onMe={() => {}} alert={false} />);
+    expect(empty).toContain("답을 기다리는 세션이 없어요.");
+    expect(empty).toContain('shell-big__dot shell-big__dot--breathe" aria-label="듣는 중"');
+    // 대화 한 장이면 OTTO 만 켜진다
+    expect(empty.match(/aria-current="page"/g)).toHaveLength(1);
   });
   it("깊이 1 화면은 지면 안 「← 자리」 한 줄(세션처럼 제 머리를 그리면 없음)", () => {
     const h = renderToStaticMarkup(<Frame route={route("#/plan/review")} layout="phone" onBack={() => {}} />);
@@ -837,22 +835,6 @@ describe("자리 바꿈 전환(J5-2) — 본문 단 한 장이 통째로, 판 �
     expect(reduce).toMatch(/::view-transition-old\(shell-desk\) \{\s*animation: shell-vt-fade-out var\(--m-quick-d\) linear both;/);
     expect(reduce).toMatch(/::view-transition-new\(shell-desk\) \{\s*animation: d-fade var\(--m-quick-d\) linear both;/);
     expect(reduce).toMatch(/::view-transition-group\(\*\),[^{]*\{\s*animation: none;/);
-  });
-});
-
-describe("프로젝트 목록 순서(최근 들른 순)", () => {
-  it("들른 것은 최근 들른 순, 들른 적 없는 것은 최근 움직인 순, 저장은 60개까지", async () => {
-    const { orderByVisit, markVisited, readVisits } = await import("./project-visits.ts");
-    const ps = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
-    expect(orderByVisit(ps, { c: 200, a: 100 }, { b: 5, d: 9 }).map((p) => p.id)).toEqual(["c", "a", "d", "b"]);
-    expect(orderByVisit(ps, {}).map((p) => p.id)).toEqual(["a", "b", "c", "d"]);
-    const mem = new Map<string, string>();
-    const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
-    for (let i = 0; i < 70; i++) markVisited(`p${i}`, i, store);
-    const v = readVisits(store);
-    expect(Object.keys(v)).toHaveLength(60);
-    expect(v.p69).toBe(69);
-    expect(v.p0).toBeUndefined();
   });
 });
 

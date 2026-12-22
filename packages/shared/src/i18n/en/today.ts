@@ -113,7 +113,7 @@ export default {
   workingCount: "{count} running",
   errorsCount: { one: "{count} error", other: "{count} errors" },
   meetingLive: "Meeting live",
-  workshop: "Workshop",
+  workshop: "WORK",
   seeAll: "See all",
   others: "Other",
   quietProjects: "Quiet projects",

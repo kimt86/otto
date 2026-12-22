@@ -143,9 +143,8 @@ describe("프로젝트 방 띠", () => {
     expect(h).toMatch(/<li class="ws-line ws-line--ask ask-hl" data-ask="1">[^]*data-ask-kind="approval"[^]*>승인</);
     expect(words).toContain("failed:실패");
     expect(h).toContain("승인 기다림 1");
-    expect(words).toContain("running:도는 중");
+    expect(h).toMatch(/<li class="ws-line run-hl"[^]*class="run-ring"[^]*도는 중</);
     expect(words).toContain("done:끝남");
-    expect(h).toContain("ws-state__pulse");
     expect(h).toMatch(/<nav class="ws-index" aria-label="띠">/);
     // 상자·알약 없음
     expect(h).not.toMatch(/badge|pill|card/);
@@ -373,7 +372,7 @@ describe("프로젝트 목록과 보관", () => {
   };
   it("목록: display 「작업실」, 움직이는 것 → 조용한 것(「내 차례」 묶음 없음), 승인 기다림은 사실 caption, 조용한 것은 이름만, 보관한 것은 없음, ⌘K 문장 없음", () => {
     const h = renderToStaticMarkup(<ProjectListView board={board} now={NOW} />);
-    expect(h).toMatch(/<h1 class="t-display ws-list__title">작업실<\/h1>/);
+    expect(h).toMatch(/<h1 class="t-display ws-list__title">WORK<\/h1>/);
     const order = [...h.matchAll(/<h2 class="t-label ws-group__label[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]!.trim());
     expect(order).toEqual(["움직이는 것", "조용한 것"]);
     expect(h).not.toContain("내 차례");
@@ -496,7 +495,7 @@ describe("방에서 새 세션 · 목록에서 새 프로젝트(2026-12-10 — �
     const h = renderToStaticMarkup(<ProjectListView board={board} now={NOW} onCreate={() => {}} />);
     const head = h.slice(h.indexOf("ws-list__head"), h.indexOf("</header>"));
     expect(head).toContain("+ 새 프로젝트");
-    expect(h.indexOf("+ 새 프로젝트")).toBeLessThan(h.indexOf("작업실"));
+    expect(h.indexOf("+ 새 프로젝트")).toBeLessThan(h.indexOf(">WORK<"));
     expect(h.slice(h.indexOf("ws-list__foot"))).toContain("+ 프로젝트");
     const empty = renderToStaticMarkup(<ProjectListView board={{ now: NOW, projects: [], quietOver30d: [] }} now={NOW} onCreate={() => {}} />);
     expect(empty).toContain("새 프로젝트 만들기");

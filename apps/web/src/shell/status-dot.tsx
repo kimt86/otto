@@ -6,7 +6,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccountList, AccountNotice, useAccounts } from "../me/account-list.tsx";
 import { switchNote } from "../accounts.ts";
 import { connState, subscribeConn, type ConnState } from "../events.ts";
-import { INBOX_HASH, SETTINGS_HASH, TALK_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { INBOX_HASH, PLAN_HASH, RECORDS_HASH, SETTINGS_HASH, TALK_HASH, TODAY_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { TOOLS } from "../tools/registry.ts";
 import { usageRing, type RingModel } from "../usage.ts";
 import { Sheet } from "../design/sheet.tsx";
@@ -84,6 +84,7 @@ export function MeRows({
   onLibrary = () => (location.hash = WORKSHOP_DRAFTS_HASH),
   onTools = () => (location.hash = TOOLS_HASH),
   onTalk = () => (location.hash = TALK_HASH),
+  onGo = (hash) => (location.hash = hash),
   toolNames = TOOLS.map((t) => t.name).join(" · "),
 }: {
   conn: ConnState;
@@ -114,6 +115,8 @@ export function MeRows({
   onTools?: () => void;
   /** 대화 한 장과 위쪽 탭(O-77 — 폰에서 탭으로 가는 길) */
   onTalk?: () => void;
+  /** 오늘·계획·기록 열기(O-78) */
+  onGo?: (hash: string) => void;
   /** 도구 줄 오른쪽 값(도구 이름들) */
   toolNames?: string;
 }) {
@@ -133,6 +136,25 @@ export function MeRows({
           <button type="button" className="shell-me__row" onClick={onTalk}>
             <span className="shell-me__name t-body">{t("shell.talk")}</span>
             <span className="shell-me__value">{t("shell.talkSub")}</span>
+          </button>
+        </li>
+        {/* 왼쪽 단에서 걷은 자리(O-78) — 여기와 ⌘K, 위쪽 탭의 + 로 들어간다 */}
+        <li>
+          <button type="button" className="shell-me__row" onClick={() => onGo(TODAY_HASH)}>
+            <span className="shell-me__name t-body">{t("shell.tabToday")}</span>
+            <span className="shell-me__value">{t("shell.todaySub")}</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" className="shell-me__row" onClick={() => onGo(PLAN_HASH)}>
+            <span className="shell-me__name t-body">{t("shell.tabPlan")}</span>
+            <span className="shell-me__value">{t("shell.planSub")}</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" className="shell-me__row" onClick={() => onGo(RECORDS_HASH)}>
+            <span className="shell-me__name t-body">{t("shell.tabRecords")}</span>
+            <span className="shell-me__value">{t("shell.recordsSub")}</span>
           </button>
         </li>
         <li>
@@ -331,6 +353,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
       onLibrary={go(() => (location.hash = WORKSHOP_DRAFTS_HASH))}
       onTools={go(() => (location.hash = TOOLS_HASH))}
       onTalk={go(() => (location.hash = TALK_HASH))}
+      onGo={(hash) => go(() => (location.hash = hash))()}
       onKeys={go(openKeySheet)}
       onUpdate={p.onUpdate}
     />

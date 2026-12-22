@@ -7,7 +7,6 @@ import { addBundle } from "../i18n.ts";
 import type { VideoChannel, VideoJob, VideoPostMeta } from "../api.ts";
 import { isDeep, parentHash, parseHash, screenOf, TOOLS_HASH, toolHash } from "../nav.ts";
 import { paletteIdOf, screenItems } from "../palette.ts";
-import { ContentsColumn } from "../shell/contents-column.tsx";
 import { BackLine } from "../shell/frame.tsx";
 import { placeAlerts } from "../shell/place-row.tsx";
 import { MeRows } from "../shell/status-dot.tsx";
@@ -69,13 +68,6 @@ describe("주소", () => {
 describe("들어가는 길(아래 자리 줄에는 없음)", () => {
   const lines = { today: "", plan: "", records: "", errands: "", workshop: "", heard: "" };
   const none = { pending: [], sessions: [], errands: null, listening: false } as never;
-  it("넓은 화면 목차 단 맨 아래 「오늘 · 계획 · 도구 · 자료실 · 알림함」 차례, 지금 도구면 켜짐", () => {
-    const h = renderToStaticMarkup(<ContentsColumn current="today" currentProject={null} lines={lines} alerts={placeAlerts(none)} projects={[]} hashOf={() => "#/today"} onMe={() => {}} alert={false} inbox={{ unseen: 0, on: false }} />);
-    const links = [...h.matchAll(/class="shell-contents__link[^"]*" href="([^"]+)"/g)].map((m) => m[1]);
-    expect(links).toEqual(["#/today", "#/today", "#/tools", "#/workshop/drafts", "#/inbox"]);
-    const on = renderToStaticMarkup(<ContentsColumn current="settings" currentProject={null} lines={lines} alerts={placeAlerts(none)} projects={[]} hashOf={() => "#/today"} onMe={() => {}} alert={false} toolsOn />);
-    expect(on).toMatch(/shell-contents__link shell-contents__link--on" href="#\/tools" aria-current="page"[^>]*>도구/);
-  });
   it("나와 OTTO 시트: 알림함 아래 「도구 · 영상 → 글」 줄", () => {
     const h = renderToStaticMarkup(
       <MeRows conn="open" usage={usageRing(null, { now: NOW, failed: false })} accounts={null} accountValue={null} keyLabel={null} newBuild={false} googleReconnect={false} open={null} onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />,

@@ -105,7 +105,7 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
   });
   it("머리 이름: 작업실 안 칸은 그 이름", () => {
     expect(screenTitle(parseHash("#/workshop/approvals").route)).toBe("승인함");
-    expect(screenTitle(parseHash("#/workshop/aside/new").route)).toBe("심부름");
+    expect(screenTitle(parseHash("#/workshop/aside/new").route)).toBe("ASIDE");
     expect(screenTitle(parseHash("#/workshop/drafts/abcdef12").route)).toBe("자료실");
   });
   it("앱 머리줄을 빼는 칸: 세션은 늘, 넓은 화면 코드 칸(세션 첫 자리·승인함·사용량·자료실)", () => {
@@ -129,7 +129,7 @@ describe("작업실 칸 화면", () => {
       expect(hrefs.length).toBeGreaterThan(0);
       expect(new Set(hrefs).size).toBe(hrefs.length);
       // 맨 위 코드 칸 낱말 줄(J1-4): 켜진 낱말은 「세션」 하나, 승인함·사용량·자료실·맡긴 일은 꺼진 낱말
-      expect(html).toMatch(/<nav class="ccn" aria-label="코드 칸">[^]*승인함[^]*사용량[^]*자료실[^]*심부름/);
+      expect(html).toMatch(/<nav class="ccn" aria-label="코드 칸">[^]*승인함[^]*사용량[^]*자료실[^]*ASIDE/);
       expect(html).toMatch(/<a class="ccn__item t-ui ccn__item--on" href="#\/workshop\/sessions" aria-current="page">세션<\/a>/);
       expect(html).not.toContain("ws-sessions__foot");
     }
@@ -137,7 +137,7 @@ describe("작업실 칸 화면", () => {
   it("작업실 첫 화면(#/workshop/projects)은 작업실 목록 지면(display 「작업실」 — 세션 목록 아님)", () => {
     for (const wide of [true, false]) {
       const html = frame("#/workshop/projects", { wide });
-      expect(html).toContain('<h1 class="t-display ws-list__title">작업실</h1>');
+      expect(html).toContain('<h1 class="t-display ws-list__title">WORK</h1>');
       expect(html).not.toContain("snav__grp--active");
     }
   });
@@ -166,7 +166,7 @@ describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 �
     const act = html.slice(html.indexOf("snav__grp--active"), html.indexOf('aria-label="atelier'));
     expect([...act.matchAll(/<span class="snav__liname">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(["otto · 리뷰", "otto · main"]);
     expect(act).toMatch(/hr__dot--warn"[^>]*><\/i><span class="snav__liname">otto · 리뷰<\/span><span class="snav__svc svc-tag" data-svc="Claude">Claude<\/span><small class="snav__badge">답하기<\/small>/);
-    expect(act).toContain("hr__dot--spin");
+    expect(act).toContain("run-ring");
     expect(act).not.toContain("atelier");
     expect(act).not.toContain("soom");
     // 진행 중이 없으면 묶음도 없다
