@@ -24,7 +24,7 @@ function window(o: unknown): LimitWindow | undefined {
 
 /** 상태줄 JSON 하나 → usage 메시지(세션 ID 가 없으면 null) */
 export function usageFrom(payload: unknown, at: string): UsageMsg | null {
-  const p = payload as { session_id?: unknown; context_window?: Record<string, unknown>; rate_limits?: Record<string, unknown>; effort?: { level?: unknown }; version?: unknown } | null;
+  const p = payload as { session_id?: unknown; context_window?: Record<string, unknown>; rate_limits?: Record<string, unknown>; effort?: { level?: unknown }; version?: unknown; model?: { id?: unknown } } | null;
   const sessionId = typeof p?.session_id === "string" ? p.session_id : "";
   if (!SESSION_ID_RE.test(sessionId)) return null;
   const msg: UsageMsg = { t: "usage", at, sessionId };
@@ -52,6 +52,9 @@ export function usageFrom(payload: unknown, at: string): UsageMsg | null {
   // 그 세션이 쓰는 Claude Code 판(11-12 세션 업데이트 — 상태줄 version)
   const version = cleanVersion(typeof p?.version === "string" ? p.version : null);
   if (version) msg.version = version;
+  // 지금 모델(12-22 — 상태줄 model.id). 앱에서 바꾼 모델이 core 재시작 뒤에도 맞게 보이게
+  const model = typeof p?.model?.id === "string" ? p.model.id.trim() : "";
+  if (/^[A-Za-z0-9.\-[\]]{1,80}$/.test(model)) msg.model = model;
   return msg;
 }
 

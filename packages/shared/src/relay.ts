@@ -677,6 +677,8 @@ export const RelayToCore = z.discriminatedUnion("t", [
     effort: z.enum(EFFORT_LEVELS).optional(),
     /** 그 세션이 쓰는 Claude Code 판(상태줄 version, 「2.1.322」 — 11-12 세션 업데이트) */
     version: z.string().max(40).optional(),
+    /** 그 세션이 지금 쓰는 모델 ID(상태줄 model.id, 「claude-opus-5-6」 — 12-22). core 를 다시 켜도 앱에서 바꾼 모델이 맞게 보이게 */
+    model: z.string().regex(/^[A-Za-z0-9.\-\[\]]{1,80}$/).optional(),
   }),
   /**
    * 호스트에 설치된 Claude Code 판(cc-version.ts, 11-12): installed 는 `claude --version`, latest 는 npm 최신판(못 읽으면 없음), way 는 설치 방식(npm 전역 등 — 올릴 수 있을 때만).

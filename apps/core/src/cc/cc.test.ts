@@ -610,6 +610,22 @@ describe("프롬프트 전송", () => {
     expect(repo.listAudit()[0]).toMatchObject({ action: "cc.effort.failed" });
   });
 
+  it("상태줄이 알린 지금 모델(12-22): 마지막 답보다 늦으면 그 모델 — core 를 다시 켜 앱에서 바꾼 기억이 없어도 맞게", async () => {
+    const S6 = "6b8f6a8e-1c2d-4e5f-8a9b-0c1d2e3f4a56";
+    const r = await relay({});
+    await r.next((m) => m.t === "welcome");
+    r.send({ t: "herdr", at: T(1), pane: { pane: "w1:p6", tabId: null, sessionId: S6, status: "idle", cwd: "/p", title: "바꾼 세션" } });
+    await sleep();
+    cc.setModelSource(() => new Map([[`mbp/${S6}`, { model: "claude-opus-5-5", at: T(3) }]]));
+    expect(cc.session("mbp", S6)?.model).toBe("Opus 5.5");
+    r.send({ t: "usage", at: T(4), sessionId: S6, model: "claude-opus-5-6" });
+    await sleep();
+    expect(cc.session("mbp", S6)?.model).toBe("Opus 5.6");
+    // 더 늦은 답이 다른 모델이면 그 답
+    cc.setModelSource(() => new Map([[`mbp/${S6}`, { model: "claude-sonnet-5-5", at: T(5) }]]));
+    expect(cc.session("mbp", S6)?.model).toBe("Sonnet 5.5");
+  });
+
   it("옛 판 세션에서 새 모델 줄이 없으면(12-22) 업데이트하라고 알린다", async () => {
     const E7 = "7b8f6a8e-1c2d-4e5f-8a9b-0c1d2e3f4a57";
     const r = await relay({ caps: [CAP_MODEL, CAP_MODEL_LABEL] });

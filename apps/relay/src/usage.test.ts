@@ -30,6 +30,9 @@ describe("상태줄 JSON → 사용량", () => {
   it("없는 값은 빼고(0 으로 채우지 않음), 세션 ID 가 이상하면 null", () => {
     expect(usageFrom({ session_id: SID, context_window: { used_percentage: null } }, "2026-10-19T02:10:00.000Z")).toEqual({ t: "usage", at: "2026-10-19T02:10:00.000Z", sessionId: SID });
     expect(usageFrom({ session_id: SID, rate_limits: { five_hour: { used_percentage: 120 } } }, "2026-10-19T02:10:00.000Z")!.limits).toEqual({ fiveHour: { percent: 100 } });
+    // 지금 모델(12-22, 상태줄 model.id) — 이상한 모양은 싣지 않는다
+    expect(usageFrom({ session_id: SID, model: { id: "claude-opus-5-6", display_name: "Opus 5.6" } }, "2026-10-19T02:10:00.000Z")).toEqual({ t: "usage", at: "2026-10-19T02:10:00.000Z", sessionId: SID, model: "claude-opus-5-6" });
+    expect(usageFrom({ session_id: SID, model: { id: "a b<c>" } }, "2026-10-19T02:10:00.000Z")!.model).toBeUndefined();
     // 지금 effort(11-12, 2.1.322 상태줄 effort.level) — 모르는 값은 싣지 않는다
     expect(usageFrom({ session_id: SID, effort: { level: "xhigh" } }, "2026-10-19T02:10:00.000Z")).toEqual({ t: "usage", at: "2026-10-19T02:10:00.000Z", sessionId: SID, effort: "xhigh" });
     expect(usageFrom({ session_id: SID, effort: { level: "auto" } }, "2026-10-19T02:10:00.000Z")!.effort).toBeUndefined();

@@ -473,6 +473,8 @@ export class CcService implements RelaySink {
   // ── 모델(11-10 사용자 「코드 세션에서 모델 변경」 — 그 세션만, @otto/shared cc-model.ts) ──
   /** 앱에서 바꾼 결과(core 가 켜져 있는 동안만 — 재시작 뒤엔 마지막 답의 모델로) */
   private readonly switched = new Map<string, { model: string; at: string }>();
+  /** 상태줄이 알린 지금 모델(12-22 — relay usage model). 앱에서 바꾼 것보다 늦으면 이것. core 재시작 뒤에도 상태줄이 다시 그려지면 채워진다 */
+  private readonly liveModels = new Map<string, { model: string; at: string }>();
   /** 바꾸는 중인 세션(같은 세션에 겹쳐 보내지 않는다) */
   private readonly switching = new Set<string>();
   /** 세션마다 마지막 답(본 대화, 서브 에이전트 빼고)의 모델 ID — main.ts 가 cc_tokens(TokenStore.lastModels)로 채운다 */
@@ -551,11 +553,11 @@ export class CcService implements RelaySink {
   /** 지금 모델 화면 이름: 앱에서 바꾼 것과 마지막 답의 모델 중 늦은 것. 모르면 null */
   private modelOf(host: string, sessionId: string, last: Map<string, { model: string; at: string }>): string | null {
     const key = `${host}/${sessionId}`;
-    const sw = this.switched.get(key);
+    // 앱에서 바꾼 것 · 상태줄이 알린 것 · 마지막 답의 모델 가운데 가장 늦은 것(12-22 — core 재시작 뒤 바꾼 모델이 5.5 로 보였다)
     const t = last.get(key);
-    const fromTokens = t ? modelLabel(t.model) : null;
-    if (sw && (!t || !fromTokens || sw.at >= t.at)) return sw.model;
-    return fromTokens;
+    const tok = t ? modelLabel(t.model) : null;
+    const cands = [this.switched.get(key), this.liveModels.get(key), t && tok ? { model: tok, at: t.at } : undefined].filter((x): x is { model: string; at: string } => !!x);
+    return cands.reduce<{ model: string; at: string } | null>((a, b) => (!a || b.at > a.at ? b : a), null)?.model ?? null;
   }
 
   /**
@@ -1353,6 +1355,15 @@ export class CcService implements RelaySink {
     if (s && m.version && this.versions.get(`${host}/${m.sessionId}`) !== m.version) {
       this.versions.set(`${host}/${m.sessionId}`, m.version);
       changed = true;
+    }
+    if (s && m.model) {
+      const label = modelLabel(m.model);
+      const key = `${host}/${m.sessionId}`;
+      const prev = this.liveModels.get(key);
+      if (label && (!prev || m.at >= prev.at)) {
+        this.liveModels.set(key, { model: label, at: m.at });
+        if (prev?.model !== label) this.bus.publish("cc.session_updated", { host, sessionId: m.sessionId, state: s.state, prevState: s.state, model: true });
+      }
     }
     if (s && m.effort && this.noteEffort(host, m.sessionId, m.effort, m.at)) this.bus.publish("cc.session_updated", { host, sessionId: m.sessionId, state: s.state, prevState: s.state, effort: true });
     if (s && m.ctx) {
