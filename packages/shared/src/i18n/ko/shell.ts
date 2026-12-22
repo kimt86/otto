@@ -4,6 +4,8 @@ export default {
   // ── 하나의 OTTO(O-77) ──
   talk: "OTTO",
   doc: "문서",
+  board: "대시보드",
+  recByDay: "날마다 기록",
   recByTopic: "주제로 보기",
   recMoney: "가계부",
   recBody: "운동",
@@ -21,7 +23,7 @@ export default {
   tabRunning: "도는 세션 {count}",
   todaySub: "일정과 할 일",
   planSub: "목표와 돌아보기",
-  recordsSub: "날마다 · 주제 · 가계부 · 운동",
+  recordsSub: "가계부 · 운동 · 일기 · OTTO가 만든 것",
   tabsLabel: "열어 둔 탭",
   tabAdd: "새 탭",
   tabClose: "탭 닫기",
@@ -33,7 +35,8 @@ export default {
   // 자리(nav.ts TABS)
   tabToday: "오늘",
   tabPlan: "계획",
-  tabRecords: "기록",
+  tabRecords: "대시보드",
+  kindRecord: "기록",
   // 큰 메뉴 넷(O-78): OTTO 와 함께 한국어 화면에서도 영어 이름 그대로
   tabErrands: "ASIDE",
   tabWorkshop: "WORK",

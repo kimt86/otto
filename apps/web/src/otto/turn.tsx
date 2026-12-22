@@ -19,6 +19,7 @@ import { Receipts, ReceiptWhat, type ReceiptActs } from "./receipt-line.tsx";
 import { t, useT } from "../i18n.ts";
 import { DocCard } from "./doc-frame.tsx";
 import { docsOf } from "./docs-api.ts";
+import { BoardCard } from "../boards/board-card.tsx";
 
 /** 비서가 답에 넣는 카카오톡 사진 주소(core modules/kakaotalk.ts 가 중계) */
 const KAKAO_PHOTO = /^\/api\/kakaotalk\/media\/[0-9a-f]{40}$/;
@@ -146,6 +147,15 @@ export function MeLine({ m, pending = false, found = false }: { m: Pick<Message,
   );
 }
 
+export type SaysSize = "short" | "spread";
+/** PC 대화 한 장의 글 크기(O-81, 순수): 한두 문장은 제목처럼, 중간 길이의 글은 두 단. 표·코드·그림이 있거나 더 길면 읽는 폭 한 단 */
+export function saysSize(text: string): SaysSize | undefined {
+  const s = text.trim();
+  if (/^\s*(```|\|)|!\[/m.test(s)) return undefined;
+  if (s.length <= 70 && !/\n\s*([-*#>]|\d+\.)/.test(`\n${s}`)) return "short";
+  return s.length >= 420 && s.length <= 1600 ? "spread" : undefined;
+}
+
 /** OTTO 말 한 덩어리의 틀: 왼쪽 여백에 OTTO 점, 오른쪽에 글 */
 function OttoFrame({
   children,
@@ -154,6 +164,7 @@ function OttoFrame({
   fresh = false,
   msg,
   found = false,
+  size,
 }: {
   children: ReactNode;
   state?: "idle" | "thinking" | "done";
@@ -163,9 +174,10 @@ function OttoFrame({
   msg?: string;
   /** 찾기에서 고른 말: 인주 물이 머물다 사라진다 */
   found?: boolean;
+  size?: SaysSize | undefined;
 }) {
   return (
-    <div className="otto-turn otto-turn--otto" data-fresh={fresh ? "" : undefined} data-msg={msg || undefined} data-found={found ? "" : undefined}>
+    <div className="otto-turn otto-turn--otto" data-size={size} data-fresh={fresh ? "" : undefined} data-msg={msg || undefined} data-found={found ? "" : undefined}>
       {eyebrow !== undefined && <p className="t-label otto-turn__eyebrow">{eyebrow}</p>}
       <div className="otto-says-wrap">
         <span className="otto-says__dot">
@@ -211,7 +223,7 @@ export function OttoLine({
   return (
     <>
       {text ? (
-        <OttoFrame eyebrow={eyebrow} fresh={fresh} msg={m.id} found={found}>
+        <OttoFrame eyebrow={eyebrow} fresh={fresh} msg={m.id} found={found} size={fail ? undefined : saysSize(text)}>
           <div className="otto-says__body">
             <Markdown remarkPlugins={MD_PLUGINS} components={MD}>
               {text}
@@ -253,9 +265,10 @@ export function OttoLine({
           })}
         </div>
       )}
-      {docsOf(m).map((d) => (
-        <DocCard key={d.id} d={d} live={docs !== "brief" && docs.has(d.id)} brief={docs === "brief"} />
-      ))}
+      {docsOf(m).map((d) => {
+        const Card = d.kind === "board" ? BoardCard : DocCard;
+        return <Card key={d.id} d={d} live={docs !== "brief" && docs.has(d.id)} brief={docs === "brief"} />;
+      })}
       <Receipts items={receipts} {...(acts ? { acts } : {})} />
       {note && <PageChips pages={note.pages} proposals={note.proposals} />}
     </>

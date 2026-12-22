@@ -8,7 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records/records-api.ts";
 import { loadRecent, PALETTE_KINDS, pushRecent, recentItems, searchPalette, talkItems, type PaletteAction, type PaletteItem } from "../palette.ts";
 import { api, type OttoSearchHit, type OttoSourceHit } from "../api.ts";
-import { docHash, TABS, TALKS_HASH, tabPathHash, toolHash, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { docHash, TABS, TALKS_HASH, DAY_BOOK_HASH, tabPathHash, toolHash, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { GrainDot } from "../design/marks.tsx";
 import { fillLine } from "../shell/line-events.ts";
 import { revealAfterNav } from "../shell/frame.tsx";
@@ -45,7 +45,7 @@ export function shortDate(d: string): string {
 
 /** 기록 결과 → 기록장 그 날의 주소(순수). 오늘이거나 날짜를 모르면 기록장 첫 장(J4-6) */
 export function recordDayHash(date: string, today: string): string {
-  return /^\d{4}-\d\d-\d\d$/.test(date) && date !== today ? tabPathHash("records", "all", "day", date) : tabPathHash("records");
+  return /^\d{4}-\d\d-\d\d$/.test(date) && date !== today ? tabPathHash("records", "all", "day", date) : DAY_BOOK_HASH;
 }
 
 /** 찾기 결과 id 「r:<앱>/<번호>」 → 기록장 줄 id 후보(순수). 기본 렌즈 「ledger:7」, 렌즈 폴더 「money:7」, 글 「diary-7」 */

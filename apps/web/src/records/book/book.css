@@ -16,6 +16,7 @@
 .book-head__top > .t-label {
   margin: 0;
 }
+.book-head__home,
 .book-head__topics {
   display: inline-flex;
   align-items: center;
@@ -24,6 +25,11 @@
   color: var(--ink-2);
   text-underline-offset: 4px;
 }
+.book-head__home {
+  margin-right: 0;
+  text-decoration: none;
+}
+.book-head__home:hover,
 .book-head__topics:hover {
   color: var(--ink);
 }

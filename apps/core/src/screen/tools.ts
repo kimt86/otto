@@ -10,7 +10,7 @@ import { isVaultHash, PLACE_HASH, RECORD_REFS, TabError, TARGET_KINDS, type TabE
 export const SCREEN_GROUP = "screen";
 export const SCREEN_GUIDE = [
   "사용자 화면을 다룬다. 두 가지다: 위쪽 탭(tab_*)과 대화 안 문서(doc_*).",
-  "문서 — 언제: 고르기·견주기, 셋 넘는 숫자 견줌, 일정표·체크리스트·계산기처럼 보고 누르는 것이 글보다 나을 때만 doc_show. 사실 하나, 짧은 답, 두세 줄이면 글로 답한다. 문서를 띄웠으면 답 글은 한두 문장(결론)만 쓰고 문서 내용을 되풀이하지 않는다.",
+  "문서 — 언제: 고르기·견주기, 셋 넘는 숫자 견줌, 일정표·계산기처럼 보고 누르는 것이 글보다 나을 때만 doc_show. 사용자의 기록(가계부·운동·식사·일기 …)을 세어 보이는 것이면 문서가 아니라 대시보드(board_show)다. 사실 하나, 짧은 답, 두세 줄이면 글로 답한다. 문서를 띄웠으면 답 글은 한두 문장(결론)만 쓰고 문서 내용을 되풀이하지 않는다.",
   "문서 — 숫자·이름·날짜는 이번 대화에서 도구로 읽었거나 사용자가 말한 것만 쓴다. 모르는 칸은 「모름」으로 둔다. 비밀 보관함의 값·이름은 문서에 넣지 않는다.",
   "문서 — 만드는 법: 바깥 주소·라이브러리·그림 링크는 모두 막혀 있다. HTML 하나에 다 담는다(인라인 style·script, svg, data: 그림). 색·글꼴은 기본 CSS 변수를 쓴다: --paper --raised --sunk --ink --ink-2 --ink-3 --rule --seal --on-seal --seal-wash --pine, --serif --sans. 색을 직접 적지 않는다(어두운 화면에서도 읽혀야 한다). 표·button·input·.bar(안쪽 요소의 폭)·.row·.big·.num·.note 는 꾸며져 있다. 폭은 320~680px 에 맞춘다. 화면 높이(100vh)에 기대지 않는다. 이모지는 쓰지 않는다.",
   "문서 — 누르기: <button data-say=\"둘째 안으로 해 줘\"> 는 사용자의 입력칸에 그 글을 채운다(보내기는 사용자가 한다). 입력에 data-keep=\"이름\" 을 달면 값이 저장되고 다시 열 때 돌아온다. script 에서는 otto.state, otto.save({이름:값}), otto.say(글).",
@@ -83,7 +83,7 @@ export function screenTools(d: ScreenToolsDeps): OttoTool[] {
     ottoTool({
       kind: "direct",
       name: "tab_open",
-      description: `사용자가 시켰을 때만: 위쪽에 탭 하나를 연다(보던 화면은 넘어가지 않는다). ref: place=${Object.keys(PLACE_HASH).join("·")}(errands=ASIDE, workshop=WORK, heard=LIVE, tools=TOOL, library=자료실, inbox=알림함), record=${Object.keys(RECORD_REFS).join("·")}·custom-<번호>, project=프로젝트 id, page=주제 쪽 번호, doc=문서 id, session=<호스트>/<세션 id>.`,
+      description: `사용자가 시켰을 때만: 위쪽에 탭 하나를 연다(보던 화면은 넘어가지 않는다). ref: place=${Object.keys(PLACE_HASH).join("·")}(errands=ASIDE, workshop=WORK, heard=LIVE, tools=TOOL, library=자료실, inbox=알림함), record=${Object.keys(RECORD_REFS).join("·")}·custom-<번호>, project=프로젝트 id, page=주제 쪽 번호, doc=문서 id, board=대시보드 id, session=<호스트>/<세션 id>.`,
       input: { kind: z.enum(TARGET_KINDS), ref: z.string().trim().min(1).max(200) },
       run: async (a, ctx) =>
         guard(() => {

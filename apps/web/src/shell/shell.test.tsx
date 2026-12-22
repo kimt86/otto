@@ -115,8 +115,8 @@ describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부
     const calls = fakeFetch(() => ({ status: 200, body: { status: "done", notice: "운동(러닝)에 넣었어요", run: { id: 3, status: "done", action: "records.line", notice: "", reversible: true, via: "input" } } }));
     for (const [q, at] of [
       ["이번 주 러닝 몇 번 했어?", "#/today"],
-      ["오늘 몇 km 뛰었지?", "#/records"],
-      ["오늘 몇 km 뛰었지", "#/records"],
+      ["오늘 몇 km 뛰었지?", "#/records/all/day"],
+      ["오늘 몇 km 뛰었지", "#/records/all/day"],
     ] as const) {
       const got: ChatSheetOpen[] = [];
       const intent = readIntent(q, placeIntent(route(at)));
@@ -129,7 +129,7 @@ describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부
   });
 
   it("기록 자리(기본 칩 적기)에서 물음표 없는 물음은 명령·기록 0번, 대화 1번(J5-1 다듬기)", async () => {
-    const at = route("#/records");
+    const at = route("#/records/all/day");
     expect(placeIntent(at)).toBe("write");
     for (const q of ["오늘 운동 했나", "어제 5km 뛰었나", "점심값 12,000원 맞나요", "오늘 러닝 30분 했니"]) {
       const n = { command: 0, recordLine: 0, todo: 0, chat: 0 };
@@ -204,7 +204,7 @@ describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부
     const notice = "가계부(지출 5,000원 식비 라면) · 식사(저녁 라면)에 넣었어요";
     fakeFetch(() => ({ status: 200, body: { status: "done", notice, run: { id: 6, action: "records.line", notice, reversible: true, status: "done", via: "input" }, told: true } }));
     const o = await routeLine("저녁 라면 5000원", { intent: "write", route: route("#/records"), projects });
-    expect(o).toEqual({ kind: "receipt", what: "돈·먹은 것에 넣었어요", open: "#/records", undo: { kind: "command", id: 6 } });
+    expect(o).toEqual({ kind: "receipt", what: "돈·먹은 것에 넣었어요", open: "#/records/all/day", undo: { kind: "command", id: 6 } });
   });
 
   it("기록 영수증은 갈래(app)만 뽑아 삶의 결 이름으로 짓는다 — 낡은 앱 이름·괄호 내용 없음", () => {
@@ -230,7 +230,8 @@ describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부
 
 describe("뜻 칩 — 자리 기본값과 미리 읽기", () => {
   it("기본 칩: 기록 = 적기, 작업실 프로젝트 방 = 시키기, 그 밖 = 묻기", () => {
-    expect(placeIntent(route("#/records"))).toBe("write");
+    expect(placeIntent(route("#/records/all/day"))).toBe("write");
+    expect(placeIntent(route("#/records"))).toBe("ask");
     expect(placeIntent(route("#/workshop/projects/p1"))).toBe("order");
     expect(placeIntent(route("#/workshop/projects"))).toBe("ask");
     expect(placeIntent(route("#/today"))).toBe("ask");
@@ -430,7 +431,7 @@ describe("데스크(§4.2)", () => {
     expect(h).toContain('placeholder="한 줄 적기"');
     expect(h).toContain("shell-line__mic");
     const words = [...h.matchAll(/class="shell-place__word">([^<]+)</g)].map((m) => m[1]);
-    expect(words).toEqual(["오늘", "계획", "기록", "ASIDE", "WORK", "LIVE"]);
+    expect(words).toEqual(["오늘", "계획", "대시보드", "ASIDE", "WORK", "LIVE"]);
     expect(h).toMatch(/class="shell-place shell-place--on" href="#\/records" aria-current="page"/);
     expect(h).not.toContain("<svg class=\"d-icon\" width=\"21\"");
   });
@@ -564,7 +565,7 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     const h = renderToStaticMarkup(contents);
     const links = (cls: string) => [...h.matchAll(new RegExp(`<a class="${cls}[^"]*" href="([^"]+)"[^>]*>(?:<span[^>]*>)?([^<]+)`, "g"))].map((m) => [m[2], m[1]]);
     expect(links("shell-big__in").map((x) => x[0])).toEqual(["OTTO", "ASIDE", "WORK", "LIVE", "TOOL"]);
-    expect(links("shell-often__in")).toEqual([["오늘", hashOf("today")], ["계획", hashOf("plan")], ["기록", hashOf("records")], ["알림함", "#/inbox"]]);
+    expect(links("shell-often__in")).toEqual([["오늘", hashOf("today")], ["계획", hashOf("plan")], ["대시보드", hashOf("records")], ["알림함", "#/inbox"]]);
     expect(links("shell-seldom")).toEqual([["자료실", "#/workshop/drafts"], ["설정", "#/settings"]]);
     const order = ["shell-big", "shell-often", "shell-picks", "shell-contents__dock", "shell-seldom"].map((c) => h.indexOf(`class="${c}"`));
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -679,8 +680,8 @@ describe("주소가 바뀌면 덮개를 닫는다(J4-6)", () => {
   it("찾기 결과의 기록 줄: 기록장 그 날의 주소로 가고, 기록장 줄 id 후보로 그 줄을 찾는다", () => {
     const today = "2026-12-09";
     expect(recordDayHash("2026-12-03", today)).toBe("#/records/all/day/2026-12-03");
-    expect(recordDayHash(today, today)).toBe("#/records");
-    expect(recordDayHash("", today)).toBe("#/records");
+    expect(recordDayHash(today, today)).toBe("#/records/all/day");
+    expect(recordDayHash("", today)).toBe("#/records/all/day");
     const [it1] = recordItems([{ app: "ledger", label: "가계부", titleField: "memo", dateField: "date" }], {
       ledger: [{ id: 7, sourceLineId: null, extId: null, createdAt: "2026-12-03T03:00:00.000Z", updatedAt: "2026-12-03T03:00:00.000Z", memo: "동네 빵집 식빵", amount: 4500, date: "2026-12-03" } as never],
     }, today);

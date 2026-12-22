@@ -18,6 +18,7 @@ import { NewSessionSheet } from "./new-session.tsx";
 import { refreshMessage } from "./cc-screen/screen.tsx";
 import { sessionHash, sessionKey, SessionsContext, type HostShells } from "./sessions.tsx";
 import { AskingContext, askKindsOf } from "./asking.tsx";
+import { placeIntent } from "./shell/route-line.ts";
 import { ShellDock, type Dock } from "./shell-dock.tsx";
 import { useTaskList } from "./tasks-view.tsx";
 import { DispatchHost } from "./projects/dispatch-countdown.tsx";
@@ -86,6 +87,9 @@ import { PageSheetHost } from "./pages/page-sheet.tsx";
 import { openPageSheet } from "./pages/pages-api.ts";
 import { PagesScreen } from "./pages/pages-screen.tsx";
 import { DocScreen } from "./otto/doc-frame.tsx";
+import { BoardScreen } from "./boards/board-screen.tsx";
+import { refreshShelf, relayBoard, shelfHref, shelfName, useOpened, useShelfTop } from "./boards/boards-api.ts";
+import { Shelf } from "./boards/shelf.tsx";
 import { relayDoc } from "./otto/docs-api.ts";
 import { TabStrip } from "./shell/tab-strip.tsx";
 import { orderTabs, refreshTabs, useTabStore, waitingIn } from "./shell/tabs.ts";
@@ -126,9 +130,10 @@ export function TabScreen({
     body = route.path[0] === "diary" && /^\d{4}-\d{2}-\d{2}$/.test(route.path[1] ?? "") ? <DiaryDraftScreen day={route.path[1]!} onError={onError} /> : <TodayScreen onError={onError} />;
   else if (route.view === "tab" && route.tab === "plan") body = <PlanSpace path={route.path} onError={onError} />;
   else if (route.view === "tab" && route.tab === "heard") body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
-  else if (route.view === "tab" && route.tab === "records") body = <RecordsBook path={route.path} now={now} onError={onError} />;
+  else if (route.view === "tab" && route.tab === "records") body = route.path.length ? <RecordsBook path={route.path} now={now} onError={onError} /> : <Shelf onError={onError} />;
   else if (route.view === "pages") body = <PagesScreen id={route.id} wide={wide} onError={onError} />;
   else if (route.view === "doc") body = <DocScreen id={route.id} onError={onError} />;
+  else if (route.view === "board") body = <BoardScreen id={route.id} onError={onError} />;
   else if (route.view === "settings") body = <MeView query={route.query} refreshKey={refreshKey} newBuild={newBuild} onError={onError} />;
   return (
     <section className={`tabscreen tabscreen--${ctx.tab}`} data-tab={ctx.tab} data-screen={ctx.screen} aria-label={label}>
@@ -487,6 +492,14 @@ export function App() {
             if (!info.replay) relayDoc((JSON.parse(ev.data as string) as { id?: string }).id ?? "");
             void refreshTabs();
           },
+          // 대시보드(O-81)
+          "boards.updated": (ev, info) => {
+            if (info.replay) return;
+            const d = JSON.parse(ev.data as string) as { id?: string; why?: string };
+            relayBoard(d.id ?? "", d.why ?? "");
+            refreshShelf();
+            if (d.id) void refreshTabs();
+          },
           "tasks.updated": () => setTasksKey((k) => k + 1),
           "projects.updated": () => {
             bumpProjects();
@@ -762,6 +775,10 @@ export function App() {
   const placeTab: typeof tab = talk || route.view === "doc" ? "settings" : tab;
   const marginOn = talk || (wide && !marginClosed && route.view !== "session");
   const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
+  useOpened(route);
+  const shelfTop = useShelfTop(wide);
+  // 줄의 안내 글: 모아 보기·대시보드 한 장에서는 「OTTO 에게」(O-81)
+  const lineTab = tab === "records" && placeIntent(route) === "ask" ? "today" : tab;
   // 위쪽 탭(O-79): 브라우저처럼 — 켜진 탭의 화면이 주소를 따라 바뀐다(shell/tab-nav.ts). 폰에는 없다
   for (const p of projectList) rememberName("project", p.id, p.name);
   const tabFail = useCallback(
@@ -830,7 +847,7 @@ export function App() {
   );
   const chatHost = (variant: "sheet" | "margin", foot?: ReactNode) => (
     <OttoConversationHost
-      tab={tab}
+      tab={lineTab}
       variant={variant}
       signal={chatSignal}
       googleBroken={googleReconnect}
@@ -849,7 +866,7 @@ export function App() {
     showDesk && !marginOn && !(chatOpen && !wide) ? (
       <Desk
         line={line}
-        tab={tab}
+        tab={lineTab}
         onOpen={openFrom}
         voiceOn={voicePhase === "listening"}
         {...(layout === "phone"
@@ -872,7 +889,7 @@ export function App() {
         layout={layout}
         notice={notice}
         mainRef={mainRef}
-        bare={workshopBare(wsPane, wideLike) || (wideLike && (route.view === "doc" || route.view === "pages"))}
+        bare={workshopBare(wsPane, wideLike) || (wideLike && (route.view === "doc" || route.view === "board" || route.view === "pages"))}
         tabs={tabStrip}
         onBack={back}
         contents={
@@ -884,6 +901,8 @@ export function App() {
             inboxUnseen={inboxUnseen}
             picks={picks}
             currentSession={openSession}
+            boards={shelfTop.map((x) => ({ key: x.key, name: shelfName(x), href: shelfHref(x.key) }))}
+            currentHash={location.hash}
             errandsRunning={errands?.running ?? 0}
             hashOf={hashOf}
             onPick={onTab}
@@ -900,7 +919,7 @@ export function App() {
                 "margin",
                 <Desk
                   line={line}
-                  tab={tab}
+                  tab={lineTab}
                   onOpen={openFrom}
                   variant="dock"
                   {...(layout === "phone" ? { places, me: { onOpen: () => setMe(true), conn, alert: meAlert }, voice: <VoiceToggle compact />, voiceOn: voicePhase === "listening" } : {})}
@@ -920,7 +939,7 @@ export function App() {
           {screen}
         </Crash>
       </Frame>
-      {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" {...(layout === "phone" ? { places: sheetPlaces } : {})} /> : undefined)}
+      {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} tab={lineTab} onOpen={openFrom} variant="dock" {...(layout === "phone" ? { places: sheetPlaces } : {})} /> : undefined)}
       <PlacesSheet current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} />
       <ToastHost />
       <PageSheetHost />

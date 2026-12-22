@@ -43,7 +43,9 @@ describe("주소", () => {
 describe("보고 있는 것(맥락)", () => {
   it("화면마다 대상 하나, 고른 날도 함께", () => {
     expect(askContext(route("#/records/money/month/2026-12"))).toEqual({ tab: "records", screen: "records/money/month/2026-12", target: { kind: "record", id: "money", date: "2026-12" } });
-    expect(targetOf(route("#/records"))).toEqual({ kind: "record", id: "all" });
+    expect(targetOf(route("#/records"))).toEqual({ kind: "record", id: "shelf" });
+    expect(targetOf(route("#/records/all/day"))).toEqual({ kind: "record", id: "all" });
+    expect(targetOf(route("#/board/abcde12345"))).toEqual({ kind: "board", id: "abcde12345" });
     expect(targetOf(route("#/records/diary"))).toMatchObject({ id: "words" });
     expect(targetOf(route("#/pages"))).toEqual({ kind: "record", id: "topics" });
     expect(targetOf(route("#/otto"))).toBeNull();
@@ -93,7 +95,7 @@ describe("탭 줄", () => {
   });
   it("이름: 화면마다 제 이름, 세션·프로젝트는 읽은 이름 → core 가 푼 이름 → 적어 둔 제목", () => {
     const name = (o: Partial<TabItem>) => tabTitle(tab(o), [{ host: "m", sessionId: "s1", name: "로그인 고치기", workspace: "otto", cwd: null } as never]);
-    expect(["#/otto", "#/today", "#/workshop/projects", "#/errands", "#/workshop/drafts", "#/inbox", "#/tools", "#/settings", "#/records", "#/pages", "#/heard"].map((hash) => name({ hash }))).toEqual(["OTTO", "오늘", "WORK", "ASIDE", "자료실", "알림함", "TOOL", "설정", "기록", "주제로 보기", "LIVE"]);
+    expect(["#/otto", "#/today", "#/workshop/projects", "#/errands", "#/workshop/drafts", "#/inbox", "#/tools", "#/settings", "#/records", "#/pages", "#/heard"].map((hash) => name({ hash }))).toEqual(["OTTO", "오늘", "WORK", "ASIDE", "자료실", "알림함", "TOOL", "설정", "대시보드", "주제로 보기", "LIVE"]);
     expect(name({ hash: "#/workshop/session/m/s1", title: "옛 이름" })).toBe("로그인 고치기");
     expect(name({ hash: "#/workshop/session/m/없음", title: "옛 이름" })).toBe("옛 이름");
     expect(name({ hash: "#/workshop/projects/p77", name: "별빛앱" })).toBe("별빛앱");

@@ -25,7 +25,7 @@ describe("한국어는 지금 글 그대로", () => {
     expect(text(html)).toContain("비밀번호를 잊었으면 OTTO 서버에서 pnpm otto:reset-password 를 실행해요.");
   });
   it("자리 이름·데스크·단축키·자리 알림", () => {
-    expect(TABS.map((t) => t.label)).toEqual(["오늘", "계획", "기록", "ASIDE", "WORK", "LIVE"]);
+    expect(TABS.map((t) => t.label)).toEqual(["오늘", "계획", "대시보드", "ASIDE", "WORK", "LIVE"]);
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["연결", "계정", "사용량", "기억", "소식", "OTTO", "알림", "앱", "기록"]);
     expect(placeholderOf("records", null)).toBe("한 줄 적기");
     expect(meDotLabel("reconnecting", true)).toBe("전체 메뉴 열기 — 끊김 · 다시 붙는 중, 확인할 것 있음");
@@ -40,7 +40,7 @@ describe("주인 언어가 en 이면 영어", () => {
   it("같은 표·함수가 다시 읽으면 영어(다시 읽기 없이)", () => {
     setLanguage("en");
     expect(tabLabel("heard")).toBe("LIVE");
-    expect(TABS.map((t) => t.label)).toEqual(["Today", "Plan", "Records", "ASIDE", "WORK", "LIVE"]);
+    expect(TABS.map((t) => t.label)).toEqual(["Today", "Plan", "Dashboards", "ASIDE", "WORK", "LIVE"]);
     expect(placeholderOf("records", null)).toBe("Log a line");
     expect(waitWord(1_000)).toBe("1 second");
     expect(waitWord(125_000)).toBe("3 minutes");

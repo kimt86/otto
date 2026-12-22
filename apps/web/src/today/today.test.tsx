@@ -279,7 +279,7 @@ describe("저녁판", () => {
     expect(closed).toContain('data-part="day-folded"');
     expect(closed).toContain("닫은 하루");
     expect(closed).toMatch(/today-fold__line">[^<]*끝낸 일 0[^<]*\.</);
-    expect(closed).toContain('href="#/records"');
+    expect(closed).toContain('href="#/records/all/day"');
     expect(closed).toContain("다시 펼치기");
     // 아침판에는 닫기가 없다
     expect(renderToStaticMarkup(<TodayBody view={view({ strip: morning() })} act={noop} nowMs={NOW} fold={fold} />)).not.toContain("오늘 닫기");

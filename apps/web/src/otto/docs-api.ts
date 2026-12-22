@@ -14,6 +14,8 @@ export interface TurnDoc {
   id: string;
   v: number;
   title: string;
+  /** 대시보드(O-81). 없으면 HTML 문서 */
+  kind?: "board";
 }
 
 export const docsApi = {

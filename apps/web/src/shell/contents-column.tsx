@@ -22,7 +22,7 @@ export type Here = TabId | "talk" | "inbox" | "tools" | "library" | "settings" |
 export function hereOf(r: Route): Here {
   if (r.view === "tab") return r.tab === "workshop" && r.path[0] === "drafts" ? "library" : r.tab;
   if (r.view === "session") return "workshop";
-  if (r.view === "pages") return "records";
+  if (r.view === "pages" || r.view === "board") return "records";
   return r.view === "doc" ? null : r.view;
 }
 
@@ -65,6 +65,8 @@ export function ContentsColumn({
   inboxUnseen = 0,
   picks = [],
   currentSession = null,
+  boards = [],
+  currentHash = "",
   errandsRunning = 0,
   onPick,
   onAgain,
@@ -85,6 +87,10 @@ export function ContentsColumn({
   picks?: readonly SessionPick[];
   /** 지금 연 세션 키 */
   currentSession?: string | null;
+  /** 「대시보드」 아래에 세울 자주 보는 것(O-81) */
+  boards?: readonly { key: string; name: string; href: string }[];
+  /** 지금 주소(그 줄을 켠다) */
+  currentHash?: string;
   /** 지금 도는 심부름 수 */
   errandsRunning?: number;
   onPick?: () => void;
@@ -187,6 +193,17 @@ export function ContentsColumn({
                 <span>{m.label}</span>
                 {m.note && <span className={`shell-often__note t-caption${m.seal ? " t-seal" : ""}`}>{m.note}</span>}
               </a>
+              {m.id === "records" && boards.length > 0 && (
+                <ul className="shell-boards">
+                  {boards.map((b) => (
+                    <li key={b.key}>
+                      <a className="shell-boards__in" href={b.href} aria-current={currentHash === b.href || currentHash.startsWith(`${b.href}/`) ? "page" : undefined} onClick={onPick}>
+                        {b.name}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

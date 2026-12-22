@@ -33,10 +33,13 @@ const APPS: Record<string, AppDef> = {
   },
   meal: { table: "rec_meal", date: "date", text: ["food", "place", "note"], line: (r) => [s(r.food), s(r.place)].filter(Boolean).join(" · ") },
   travel: { table: "rec_travel", date: "start_date", text: ["title", "place", "note", "tags"], line: (r) => `${s(r.title)} · ${s(r.start_date)}${s(r.end_date) ? `~${s(r.end_date)}` : ""}` },
-  reading: { table: "rec_reading", date: "COALESCE(started, finished, substr(created_at, 1, 10))", text: ["title", "author", "note"], line: (r) => [s(r.title), s(r.author), s(r.status)].filter(Boolean).join(" · ") },
+  reading: { table: "rec_reading", date: "COALESCE(started, finished, substr(created_at, 1, 10))", text: ["title", "author", "note"], line: (r) => [s(r.title), s(r.author), READING[s(r.status)] ?? ""].filter(Boolean).join(" · ") },
   diary: { table: "rec_diary", date: "date", text: ["title", "body_md", "place", "people", "tags"], line: (r) => s(r.title) || s(r.body_md).slice(0, 40) },
   memo: { table: "rec_memo", date: "COALESCE(date, substr(created_at, 1, 10))", text: ["title", "body_md", "tags"], line: (r) => s(r.title) || s(r.body_md).slice(0, 40) },
 };
+
+/** 독서 상태 낱말(줄에 보이는 글) */
+const READING: Record<string, string> = { reading: "읽는 중", want: "읽고 싶음", done: "다 읽음", paused: "쉬는 중", dropped: "그만둠" }; // i18n-ignore — 줄 글
 
 function defOf(db: DatabaseSync, app: string): AppDef | null {
   if (APPS[app]) return APPS[app]!;
@@ -165,8 +168,11 @@ export interface StatsQuery {
   group?: StatsGroup;
   from?: string;
   to?: string;
+  /** 여럿이면 쉼표로(run,weight) */
   kind?: string;
   category?: string;
+  /** 식사 끼니(breakfast·lunch·dinner·snack) */
+  slot?: string;
   terms?: string[];
   limit?: number;
 }
@@ -207,25 +213,39 @@ function fieldExpr(app: string, field: string): string | null {
   return m[app]?.[field] ?? null;
 }
 
-/** 기록 셈(읽기만). 틀린 입력은 던진다(도구 오류) */
-export function recordStats(db: DatabaseSync, q: StatsQuery): StatsResult {
+interface Source {
+  app: string;
+  d: AppDef;
+  op: NonNullable<StatsQuery["op"]>;
+  field: string;
+  from: string;
+  where: string;
+  args: (string | number)[];
+  dateCol: string;
+  /** 셈 식(「sum(amount)」) */
+  agg: string;
+  /** 묶음 기준 → SQL 식. 이 앱에서 안 되면 null */
+  key(group: string): string | null;
+  note: string;
+}
+
+/** 물음 → SQL 조각. 틀린 입력은 던진다 */
+function sourceOf(db: DatabaseSync, q: StatsQuery, exercise: boolean): Source {
   const app = q.app;
   const d = defOf(db, app);
   if (!d) throw new Error(`모르는 앱: ${app} (ledger·workout·meal·travel·reading·diary·memo·custom:<id>)`);
   const op = q.op ?? (q.field && q.field !== "count" ? "sum" : "count");
   if (!["sum", "avg", "count", "max", "min"].includes(op)) throw new Error(`모르는 셈: ${op}`);
   const field = q.field ?? "count";
-  const group = q.group ?? "month";
-  if (!(STATS_GROUPS as readonly string[]).includes(group)) throw new Error(`모르는 묶음: ${group}`);
-  const setLevel = app === "workout" && (group === "exercise" || ["volume_kg", "reps", "set_weight_kg"].includes(field));
+  const setLevel = app === "workout" && (exercise || ["volume_kg", "reps", "set_weight_kg"].includes(field));
   const alias = app === "workout" ? "w" : "t";
   const from = setLevel ? "rec_workout w JOIN rec_workout_sets x ON x.workout_id = w.id" : `${d.table} ${alias}`;
   const dateCol = app === "workout" ? "w.date" : d.date.includes("(") ? d.date : `${alias}.${d.date}`;
-  const val = field === "count" ? "1" : app === "workout" ? fieldExpr(app, field) : fieldExpr(app, field) ? `${alias}.${fieldExpr(app, field)}` : null;
+  const custom = /^custom:(\d+)$/.exec(app);
+  const val = field === "count" ? "1" : custom ? customField(db, Number(custom[1]), field) : app === "workout" ? fieldExpr(app, field) : fieldExpr(app, field) ? `${alias}.${fieldExpr(app, field)}` : null;
   if (!val) throw new Error(`이 앱에서 셀 수 없는 칸: ${field}`);
   const parts: string[] = [];
   const args: (string | number)[] = [];
-  const custom = /^custom:(\d+)$/.exec(app);
   if (custom) {
     parts.push(`${alias}.app_id = ?`);
     args.push(Number(custom[1]));
@@ -233,13 +253,18 @@ export function recordStats(db: DatabaseSync, q: StatsQuery): StatsResult {
   let note = "";
   const kind = q.kind ?? (app === "ledger" && field === "amount" ? "expense" : undefined);
   if (kind && (app === "ledger" || app === "workout")) {
-    parts.push(`${alias}.kind = ?`);
-    args.push(kind);
+    const kinds = kind.split(",").map((k) => k.trim()).filter(Boolean);
+    parts.push(`${alias}.kind IN (${kinds.map(() => "?").join(", ")})`);
+    args.push(...kinds);
     if (!q.kind) note = "kind 를 주지 않아 지출(expense)만 셈. ";
   }
   if (q.category && app === "ledger") {
     parts.push(`${alias}.category = ?`);
     args.push(q.category);
+  }
+  if (q.slot && app === "meal") {
+    parts.push(`${alias}.slot = ?`);
+    args.push(q.slot);
   }
   if (q.from) {
     parts.push(`${dateCol} >= ?`);
@@ -269,15 +294,75 @@ export function recordStats(db: DatabaseSync, q: StatsQuery): StatsResult {
     slot: app === "meal" ? "COALESCE(t.slot, '없음')" : null,
     place: app === "meal" ? "COALESCE(NULLIF(t.place, ''), '없음')" : null,
   };
-  const key = PERIOD[group] ? PERIOD[group]!(dateCol) : groupCols[group];
+  return {
+    app,
+    d,
+    op,
+    field,
+    from,
+    where: parts.length ? parts.join(" AND ") : "1",
+    args,
+    dateCol,
+    agg: op === "count" ? "count(*)" : `${op}(${val})`,
+    key: (group) => (PERIOD[group] ? PERIOD[group]!(dateCol) : (groupCols[group] ?? null)),
+    note,
+  };
+}
+
+/** 내가 만든 기록의 숫자 칸(정의에 있는 것만) → SQL 식 */
+function customField(db: DatabaseSync, id: number, field: string): string | null {
+  const row = db.prepare("SELECT spec_json FROM custom_apps WHERE id = ?").get(id) as { spec_json: string } | undefined;
+  const cols = ((JSON.parse(row?.spec_json ?? "{}") as { cols?: { key: string; kind: string; header: string; hidden?: boolean }[] }).cols ?? []).filter((c) => !c.hidden && ["number", "duration", "rating"].includes(c.kind));
+  if (cols.some((c) => c.key === field) && /^[a-z][a-z0-9_]{0,30}$/.test(field)) return `CAST(json_extract(t.data_json, '$.${field}') AS REAL)`;
+  throw new Error(`이 기록에서 셀 수 없는 칸: ${field} (셀 수 있는 칸: count${cols.map((c) => ` ${c.key}(${c.header})`).join("")})`);
+}
+
+/** 기록 셈(읽기만). 틀린 입력은 던진다(도구 오류) */
+export function recordStats(db: DatabaseSync, q: StatsQuery): StatsResult {
+  const group = q.group ?? "month";
+  if (!(STATS_GROUPS as readonly string[]).includes(group)) throw new Error(`모르는 묶음: ${group}`);
+  const { app, op, field, from, where, args, agg, key: keyOf, note } = sourceOf(db, q, group === "exercise");
+  const key = keyOf(group);
   if (!key) throw new Error(`이 앱에서 묶을 수 없는 기준: ${group}`);
-  const agg = op === "count" ? "count(*)" : `${op}(${val})`;
   const limit = Math.min(400, Math.max(1, q.limit ?? 60));
   const order = PERIOD[group] ? "k DESC" : "v DESC";
   const rows = db
-    .prepare(`SELECT ${key} AS k, ${agg} AS v, count(*) AS n FROM ${from} WHERE ${parts.length ? parts.join(" AND ") : "1"} GROUP BY k ORDER BY ${order} LIMIT ?`)
+    .prepare(`SELECT ${key} AS k, ${agg} AS v, count(*) AS n FROM ${from} WHERE ${where} GROUP BY k ORDER BY ${order} LIMIT ?`)
     .all(...args, limit) as Row[];
-  return { app, op, field, group, rows: rows.map((r) => ({ key: s(r.k), value: Math.round(Number(r.v ?? 0) * 100) / 100, n: Number(r.n) })), note };
+  return { app, op, field, group, rows: rows.map((r) => ({ key: s(r.k), value: round(r.v), n: Number(r.n) })), note };
+}
+
+const round = (v: unknown) => Math.round(Number(v ?? 0) * 100) / 100;
+
+/** 날마다(갈래로 나누면 갈래마다) 한 줄 — 대시보드(O-81)가 기간·갈래를 바꿔 가며 더한다. last 는 기간 밖까지 본 마지막 날 */
+export function recordDaily(db: DatabaseSync, q: StatsQuery, split?: string): { op: Source["op"]; field: string; rows: [string, string, number, number][]; last: string | null } {
+  const src = sourceOf(db, q, split === "exercise");
+  const key = split ? src.key(split) : "''";
+  if (!key) throw new Error(`이 앱에서 묶을 수 없는 기준: ${split}`);
+  const day = `substr(${src.dateCol}, 1, 10)`;
+  const rows = db.prepare(`SELECT ${day} AS d, ${key} AS k, ${src.agg} AS v, count(*) AS n FROM ${src.from} WHERE ${src.where} GROUP BY d, k ORDER BY d`).all(...src.args) as Row[];
+  // 마지막 날: 시작 날짜만 떼고 본다(끝 날짜는 남겨 앞날에 적어 둔 것은 뺀다)
+  const { from: _from, ...open } = q;
+  const all = sourceOf(db, open, split === "exercise");
+  const last = (db.prepare(`SELECT max(substr(${all.dateCol}, 1, 10)) AS d FROM ${all.from} WHERE ${all.where}`).get(...all.args) as Row | undefined)?.d;
+  return { op: src.op, field: src.field, rows: rows.map((r) => [s(r.d), s(r.k), round(r.v), Number(r.n)]), last: last ? s(last) : null };
+}
+
+/** 최근 줄(가계부는 갈래도) — 내가 만든 기록은 정의의 제목 모양으로 */
+export function recordLines(db: DatabaseSync, q: StatsQuery, limit: number): { date: string; key: string; line: string }[] {
+  const src = sourceOf(db, { ...q, field: "count", op: "count", ...(q.kind || q.app !== "ledger" ? {} : { kind: "expense" }) }, false);
+  const alias = q.app === "workout" ? "w" : "t";
+  const custom = /^custom:(\d+)$/.exec(q.app);
+  const spec = custom ? (JSON.parse((db.prepare("SELECT spec_json FROM custom_apps WHERE id = ?").get(Number(custom[1])) as { spec_json: string }).spec_json) as { record?: { title?: string } }) : null;
+  const rows = db.prepare(`SELECT ${alias}.*, substr(${src.dateCol}, 1, 10) AS d FROM ${src.from} WHERE ${src.where} ORDER BY d DESC, ${alias}.id DESC LIMIT ?`).all(...src.args, limit) as Row[];
+  return rows.map((r) => {
+    let line = src.d.line(r);
+    if (spec?.record?.title) {
+      const data = JSON.parse(s(r.data_json) || "{}") as Record<string, unknown>;
+      line = spec.record.title.replace(/\{([^{}]*)\}/g, (_, k: string) => s(data[k])).trim() || line;
+    }
+    return { date: s(r.d), key: q.app === "ledger" ? s(r.category) || "갈래 없음" : "", line: line.replace(/\s+/g, " ").slice(0, 160) };
+  });
 }
 
 /** 셈 결과 → 모델이 읽는 표 글 */

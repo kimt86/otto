@@ -106,13 +106,13 @@ export function DocFrame({ id, v, title }: { id: string; v: number; title: strin
 }
 
 /** 「새 탭으로 열기」 낱말. 탭이 없는 폰에서는 없다 */
-function useTabWord(hash: string): WordLinkProps[] {
+export function useTabWord(hash: string): WordLinkProps[] {
   const t = useT();
   if (useLayout() === "phone") return [];
   return [{ label: t("otto.newTab"), onClick: () => void openTab(hash, { after: tabStore().active }).done.catch(() => toast(t("shell.tabFailed"), { tone: "error", key: "tabs" })) }];
 }
 
-const useHash = (): string =>
+export const useHash = (): string =>
   useSyncExternalStore(
     (f) => {
       window.addEventListener("hashchange", f);

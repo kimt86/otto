@@ -5,6 +5,7 @@ import common from "./common.ts";
 import today from "./today.ts";
 import plan from "./plan.ts";
 import records from "./records.ts";
+import boards from "./boards.ts";
 import errands from "./errands.ts";
 import workshop from "./workshop.ts";
 import session from "./session.ts";
@@ -15,4 +16,4 @@ import tools from "./tools.ts";
 import voice from "./voice.ts";
 import webMisc from "./webMisc.ts";
 
-export default { setup, shell, common, today, plan, records, errands, workshop, session, heard, otto, me, tools, voice, webMisc } as const;
+export default { setup, shell, common, today, plan, records, boards, errands, workshop, session, heard, otto, me, tools, voice, webMisc } as const;

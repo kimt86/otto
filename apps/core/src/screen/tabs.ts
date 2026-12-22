@@ -25,9 +25,10 @@ export const HASH_MAX = 700;
 export const TITLE_MAX = 120;
 export const TAB_ID_RE = /^[\w:.-]{1,160}$/;
 
-/** 기록 화면이 가리키는 곳: 날짜로(all) · 주제로(topics) · 렌즈 · 내가 만든 기록 앱. 비밀 보관함은 없다 */
+/** 기록 화면이 가리키는 곳: 모아 보기(shelf) · 날마다(all) · 주제로(topics) · 렌즈 · 내가 만든 기록 앱. 비밀 보관함은 없다 */
 export const RECORD_REFS: Readonly<Record<string, string>> = {
-  all: "기록", // i18n-ignore — 모델이 읽는 이름(화면은 웹이 제 낱말로)
+  shelf: "대시보드", // i18n-ignore — 모아 보기
+  all: "날마다 기록", // i18n-ignore — 모델이 읽는 이름(화면은 웹이 제 낱말로)
   topics: "주제로 보기", // i18n-ignore
   money: "가계부", // i18n-ignore
   body: "운동", // i18n-ignore
@@ -54,7 +55,7 @@ export const PLACE_HASH: Readonly<Record<string, string>> = {
 };
 
 /** OTTO 도구가 부르는 대상의 종류 */
-export const TARGET_KINDS = ["place", "record", "project", "page", "doc", "session"] as const;
+export const TARGET_KINDS = ["place", "record", "project", "page", "doc", "board", "session"] as const;
 export type TargetKind = (typeof TARGET_KINDS)[number];
 
 export type TabErrorCode = "bad_target" | "not_found" | "full" | "vault";
@@ -71,6 +72,8 @@ export interface TabNames {
   project(id: string): string | undefined;
   page(id: string): string | undefined;
   doc(id: string): string | undefined;
+  /** 대시보드(O-81) */
+  board(id: string): string | undefined;
 }
 
 /** 한 줄로 다듬기(꺾쇠·줄바꿈 없이) */
@@ -98,11 +101,12 @@ function oldHash(kind: unknown, ref: string): string | null {
   if (kind === "project") return `#/workshop/projects/${encodeURIComponent(ref)}`;
   if (kind === "page") return `#/pages/${ref}`;
   if (kind === "doc") return `#/doc/${ref}`;
+  if (kind === "board") return `#/board/${ref}`;
   if (kind === "today" || kind === "plan") return `#/${kind}`;
   if (kind === "record") return recordHash(ref);
   return null;
 }
-const recordHash = (ref: string) => (ref === "all" ? "#/records" : ref === "topics" ? "#/pages" : `#/records/${ref}`);
+const recordHash = (ref: string) => (ref === "shelf" ? "#/records" : ref === "all" ? "#/records/all/day" : ref === "topics" ? "#/pages" : `#/records/${ref}`);
 
 export interface TabsDeps {
   repo: { getKv(k: string): string | undefined; setKv(k: string, v: string): void };
@@ -146,10 +150,10 @@ export class TabStore {
   }
 
   private nameOf(hash: string): string | undefined {
-    const m = /^#\/(workshop\/projects|pages|doc)\/([^/?]+)/.exec(hash);
+    const m = /^#\/(workshop\/projects|pages|doc|board)\/([^/?]+)/.exec(hash);
     if (!m) return undefined;
     const id = plain(m[2]!);
-    return m[1] === "pages" ? this.d.names.page(id) : m[1] === "doc" ? this.d.names.doc(id) : this.d.names.project(id);
+    return m[1] === "pages" ? this.d.names.page(id) : m[1] === "doc" ? this.d.names.doc(id) : m[1] === "board" ? this.d.names.board(id) : this.d.names.project(id);
   }
 
   list(): TabView[] {

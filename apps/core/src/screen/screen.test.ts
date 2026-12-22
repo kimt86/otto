@@ -31,7 +31,7 @@ function world() {
   const tabs = new TabStore({
     repo: { getKv: (k) => kv.get(k), setKv: (k, v) => void kv.set(k, v) },
     bus: { publish: (type, data) => void events.push({ type, data }) as never },
-    names: { project: (id) => names[id], page: (id) => (id === "3" ? "가짜섬 여행" : undefined), doc: (id) => docs.get(id)?.title },
+    names: { project: (id) => names[id], page: (id) => (id === "3" ? "가짜섬 여행" : undefined), doc: (id) => docs.get(id)?.title, board: (id) => (id === "abcdefghij" ? "러닝과 야식" : undefined) },
     now: () => now,
   });
   return { kv, events, docs, tabs, names };
@@ -84,9 +84,9 @@ describe("탭 규칙", () => {
     const { tabs, kv } = world();
     const old = (kind: string, ref: string, by = "me") => ({ key: `${kind}:${ref}`, kind, ref, by, why: "", at: "2030-01-01T00:00:00Z" });
     kv.set(TABS_KEY, JSON.stringify({ tabs: [old("project", "p1", "auto"), old("project", "p2"), old("record", "all"), old("record", "topics"), old("record", "money", "otto"), old("page", "3"), old("today", "today"), old("doc", "abcde12345")], closed: [{ key: "page:9", at: "x" }] }));
-    expect(tabs.list().map((t) => t.hash)).toEqual(["#/workshop/projects/p2", "#/records", "#/pages", "#/records/money", "#/pages/3", "#/today", "#/doc/abcde12345"]);
+    expect(tabs.list().map((t) => t.hash)).toEqual(["#/workshop/projects/p2", "#/records/all/day", "#/pages", "#/records/money", "#/pages/3", "#/today", "#/doc/abcde12345"]);
     tabs.close("project:p2");
-    expect(JSON.parse(kv.get(TABS_KEY)!).tabs[0]).toMatchObject({ id: "record:all", hash: "#/records" });
+    expect(JSON.parse(kv.get(TABS_KEY)!).tabs[0]).toMatchObject({ id: "record:all", hash: "#/records/all/day" });
     kv.set(TABS_KEY, "깨진 글");
     expect(tabs.list()).toEqual([]);
   });

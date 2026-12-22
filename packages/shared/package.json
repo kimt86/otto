@@ -28,6 +28,7 @@
     "./acp": "./src/acp.ts",
     "./cc-tokens": "./src/cc-tokens.ts",
     "./cc-tokens-scan": "./src/cc-tokens-scan.ts",
+    "./board": "./src/board.ts",
     "./calendar-repeat": "./src/calendar-repeat.ts",
     "./ask": "./src/ask.ts",
     "./shell-wire": "./src/shell-wire.ts",

@@ -37,6 +37,8 @@ export interface TurnDoc {
   id: string;
   v: number;
   title: string;
+  /** 없으면 문서(O-77), board 면 대시보드(O-81) */
+  kind?: "board";
 }
 
 /** 바깥 에이전트 턴의 맥락(O-75) */
@@ -46,7 +48,7 @@ export interface ExternalContext {
 }
 
 /** 바깥 에이전트 턴에서 통째로 닫는 도구 묶음: 비밀 보관함 · 사용자 브라우저·Aside 기억 읽기(asideread) · 화면(screen — 탭 이름과 문서에 봉인된 자료에서 온 글이 있을 수 있다, O-77) */
-export const EXTERNAL_SEALED: ReadonlySet<string> = new Set(["vault", "asideread", "screen"]);
+export const EXTERNAL_SEALED: ReadonlySet<string> = new Set(["vault", "asideread", "screen", "boards"]);
 /**
  * 바깥 턴에서 닫는 낱개 읽기 도구(묶음.이름): 메일 본문·첨부, Drive·Docs·Sheets 내용, 저장소 파일 원문 — 남이 쓴 글이 바깥 앱으로 그대로 나가고,
  * 그 글 속 지시가 바깥 턴을 움직일 수 있어서. 일정·OTTO 자신의 데이터(할 일·기록·쪽·프로젝트) 읽기는 그대로 연다.

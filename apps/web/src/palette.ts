@@ -9,7 +9,7 @@ import { localDay, localHm, wallClock } from "@otto/shared/tz";
 import type { CcSession, OttoSearchHit, TaskChat } from "./api.ts";
 import { taskChatHash } from "./tasks-nav.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
-import { INBOX_HASH, PAGES_HASH, TALK_HASH, TOOLS_HASH, toolHash, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
+import { DAY_BOOK_HASH, INBOX_HASH, PAGES_HASH, TALK_HASH, TOOLS_HASH, toolHash, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
 import { sessionKey } from "./sessions.tsx";
 import { askingOf, askingOfMany, type AskKind, type AskKinds } from "./asking-model.ts";
 import type { ProjectView } from "./projects/projects-api.ts";
@@ -32,7 +32,7 @@ export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
   { kind: "source", get label() { return tr("shell.kindSource"); } },
   { kind: "project", get label() { return tr("shell.kindProject"); } },
   { kind: "errand", get label() { return tr("shell.tabErrands"); } },
-  { kind: "record", get label() { return tr("shell.tabRecords"); } },
+  { kind: "record", get label() { return tr("shell.kindRecord"); } },
   { kind: "session", get label() { return tr("shell.kindSession"); } },
   { kind: "screen", get label() { return tr("shell.kindScreen"); } },
   { kind: "action", get label() { return tr("shell.kindAction"); } },
@@ -180,14 +180,15 @@ export function screenItems(): PaletteItem[] {
   const KEYWORDS: Record<string, string> = {
     today: "today 홈 브리핑 정리 보고판 일정", // i18n-ignore
     plan: "plan 목표 주 월 연 인생 돌아보기", // i18n-ignore
-    records: "records 기록 가계부 일기 메모 나날로그", // i18n-ignore
+    records: "records dashboard 대시보드 기록 가계부 일기 메모 나날로그", // i18n-ignore
     errands: "errands 심부름 aside 맡긴 일 시키기 웹 대신 에이전트", // i18n-ignore
     workshop: "work workshop 작업실 프로젝트 코드 세션 claude code", // i18n-ignore
     heard: "live heard 들은 것 대화 자막 회의록 g2 안경 기기 마이크", // i18n-ignore
   };
   return [
     v(TALK_HASH, tr("shell.talk"), "chat", undefined, "talk chat otto 오토 대화"), // i18n-ignore — 숨은 낱말
-    v(PAGES_HASH, tr("shell.recByTopic"), "file", tr("shell.tabRecords"), "topics pages 주제 쪽 사람 곳"), // i18n-ignore — 숨은 낱말
+    v(DAY_BOOK_HASH, tr("shell.recByDay"), "calendar", tr("shell.kindRecord"), "days 날마다 하루 기록장 흐름"), // i18n-ignore — 숨은 낱말
+    v(PAGES_HASH, tr("shell.recByTopic"), "file", tr("shell.kindRecord"), "topics pages 주제 쪽 사람 곳"), // i18n-ignore — 숨은 낱말
     ...TABS.map((t) => v(t.tab === "workshop" ? WORKSHOP_LIST_HASH : t.hash, t.label, TAB_ICON[t.tab], undefined, KEYWORDS[t.tab])),
     v(WORKSHOP_USAGE_HASH, tr("shell.usage"), "chart", tr("shell.tabWorkshop"), "토큰 usage 구독"), // i18n-ignore — 숨은 낱말
     v(WORKSHOP_DRAFTS_HASH, tr("shell.library"), "image", tr("shell.tabWorkshop"), "아티팩트 artifact library 시안 draft 자료 게시판"), // i18n-ignore — 숨은 낱말
@@ -299,7 +300,7 @@ export function paletteIdOf(r: Route): string | null {
   if (r.view === "inbox") return `v:${INBOX_HASH}`;
   if (r.view === "talk") return `v:${TALK_HASH}`;
   if (r.view === "pages") return r.id === undefined ? `v:${PAGES_HASH}` : null;
-  if (r.view === "doc") return null;
+  if (r.view === "doc" || r.view === "board") return null;
   if (r.view === "tools") return r.path.length === 0 ? `v:${TOOLS_HASH}` : r.path.length === 1 && TOOLS.some((t) => t.id === r.path[0]) ? `v:${toolHash(r.path[0]!)}` : null;
   if (r.tab === "errands" && r.path[0] === "c" && r.path[1]) return `e:${r.path[1]}`;
   if (r.tab === "workshop") {

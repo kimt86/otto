@@ -38,7 +38,8 @@ export const intentLabel = (i: Intent): string => INTENTS.find((x) => x.id === i
 
 /** 자리가 정하는 기본 칩: 기록 = 적기, 작업실 프로젝트 방 = 시키기, 그 밖 = 묻기 */
 export function placeIntent(r: Route): Intent {
-  if (r.view === "tab" && r.tab === "records") return "write";
+  // 모아 보기(#/records)는 적는 장부가 아니라 고르는 자리 — OTTO 에게(O-81). 금액·끼니 꼴의 글은 거기서도 적기로 읽힌다
+  if (r.view === "tab" && r.tab === "records" && r.path.length) return "write";
   if (r.view === "tab" && r.tab === "workshop" && r.path[0] === "projects" && r.path.length >= 2) return "order";
   return "ask";
 }
@@ -323,7 +324,7 @@ export function commandReceipt(o: CommandOutcome): LineOutcome | null {
   const run = o.run;
   // 기록 한 줄을 명령 길이 넣었으면 영수증 글은 갈래 이름으로(서버 notice 의 낡은 앱 이름·괄호 내용을 쓰지 않는다)
   const what = run?.action === "records.line" ? grainsLine(appsOfNotice(o.notice)) : o.notice;
-  return { kind: "receipt", what, ...(run?.action === "records.line" ? { open: "#/records" } : {}), ...(run && run.status === "done" && run.reversible ? { undo: { kind: "command", id: run.id } as Undo } : {}) };
+  return { kind: "receipt", what, ...(run?.action === "records.line" ? { open: "#/records/all/day" } : {}), ...(run && run.status === "done" && run.reversible ? { undo: { kind: "command", id: run.id } as Undo } : {}) };
 }
 
 /** 기록 앱 key → 삶의 결 이름(docs/design.md §6 렌즈 낱말). 모르는 앱(내가 만든 것)은 「기록」 */
@@ -385,7 +386,7 @@ const grainsLine = (apps: string[]): string => {
  */
 export function lineReceipt(r: LineSendResult): LineOutcome {
   if (!r.ok) return { kind: "fail", text: tr("shell.lineNotUnderstood") };
-  return { kind: "receipt", what: grainsLine(r.made.map((m) => m.app)), undo: { kind: "line", id: r.line.id }, open: "#/records" };
+  return { kind: "receipt", what: grainsLine(r.made.map((m) => m.app)), undo: { kind: "line", id: r.line.id }, open: "#/records/all/day" };
 }
 
 /**

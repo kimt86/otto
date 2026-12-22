@@ -63,8 +63,9 @@ const statsInput = {
   group: z.enum(STATS_GROUPS).optional().describe("묶음: none day week month(기본) year category method kind exercise slot place"),
   from: z.string().regex(DAY).optional().describe("이 날부터(YYYY-MM-DD)"),
   to: z.string().regex(DAY).optional().describe("이 날까지(그날 포함)"),
-  kind: z.string().optional().describe("ledger: expense(가계부 amount 기본) income transfer · workout: run weight body other"),
+  kind: z.string().optional().describe("ledger: expense(가계부 amount 기본) income transfer · workout: run weight body other. 여럿이면 쉼표(run,weight)"),
   category: z.string().optional().describe("가계부 갈래(식비·교통 …)"),
+  slot: z.enum(["breakfast", "lunch", "dinner", "snack"]).optional().describe("식사 끼니"),
   terms: z.array(z.string()).optional().describe("메모·글에 든 낱말(OR)"),
   limit: z.number().int().min(1).max(400).optional(),
 };

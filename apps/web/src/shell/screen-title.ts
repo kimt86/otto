@@ -32,6 +32,7 @@ export function screenTitle(r: Route): string {
   if (r.view === "talk") return t("shell.talk");
   if (r.view === "pages") return t("shell.recByTopic");
   if (r.view === "doc") return t("shell.doc");
+  if (r.view === "board") return t("shell.board");
   if (r.view === "tools") return toolById(r.path[0])?.name ?? t("shell.tools");
   return tabLabel(r.tab);
 }
@@ -46,6 +47,6 @@ export function tabTitle(x: Pick<TabItem, "hash"> & Partial<Pick<TabItem, "name"
   }
   const target = targetOf(r);
   if (target?.kind === "record") return recordName(target.id);
-  if (target && (target.kind === "project" || target.kind === "page" || target.kind === "doc")) return nameOf(targetKey(target)) ?? x.name ?? (x.title || screenTitle(r));
+  if (target && (target.kind === "project" || target.kind === "page" || target.kind === "doc" || target.kind === "board")) return nameOf(targetKey(target)) ?? x.name ?? (x.title || screenTitle(r));
   return screenTitle(r);
 }

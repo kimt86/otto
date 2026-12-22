@@ -5,14 +5,15 @@
 //   달 줌: 달 한 장(예전 「캘린더」). 해 줌: 12달 × 날 점 격자.
 //   적기는 OTTO 줄 하나(데스크). 보낸 줄이 갈라져 들어오면(core records.line 이벤트 made) 오늘 맨 위에 seal-wash 로 앉는다(split-land.ts).
 //   고치기는 줄을 눌러 그 자리에서 펼침(row-expand.tsx). 왼쪽 밀기 = 지우기(영수증 되돌리기 4초).
+// 첫 화면 #/records 는 모아 보기(boards/shelf.tsx, O-81)이고 이 장부는 #/records/all/day 부터다.
 // 주소: #/records(/<렌즈>(/day|month|year(/<날|달|해>))) — 렌즈는 all 또는 렌즈 id. 예) #/records/money/month/2026-12
-// 날짜로 보기(O-64): 「전부」는 날·주·달·해 지면이다 — #/records = 오늘 하루, #/records/all/day/<날>(그날 있었던 일 모두: 기록·들은 대화·끝낸 할 일),
+// 날짜로 보기(O-64): 「전부」는 날·주·달·해 지면이다 — #/records/all/day = 오늘 하루, #/records/all/day/<날>(그날 있었던 일 모두: 기록·들은 대화·끝낸 할 일),
 //   #/records/all/week/<월요일>(큰 일 요약 + 이레 줄), #/records/all/month/<달>(요약 + 달 한 장), #/records/all/year/<해>(요약 + 해 격자 + 열두 달 줄).
 //   예전 「전부」 끝없는 흐름은 #/records/all/flow(/<날>) 로 남는다(하루 지면 끝 「흐름으로 보기」). 렌즈를 고르면 예전처럼 렌즈 흐름·달·해.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { EmptyLine, GrainDot, Lead, LensRail, Receipt, SwipeRow, WordLink, type RailItem } from "../../design/index.ts";
 import { onData } from "../../live-data.ts";
-import { LENS_ALIAS, PAGES_HASH, tabPathHash } from "../../nav.ts";
+import { DAY_BOOK_HASH, LENS_ALIAS, PAGES_HASH, RECORDS_HASH, tabPathHash } from "../../nav.ts";
 import { fillLine, showDeskReceipt } from "../../shell/line-events.ts";
 import { DeleteQueue, josa } from "../delete-queue.ts";
 import { LENS_CHANGED, LENS_OPEN } from "../writing/lens-kit.ts";
@@ -69,7 +70,7 @@ export function parseBookPath(path: string[]): BookPlace {
 /** 자리 → 주소(순수) */
 export function bookHash(p: BookPlace): string {
   if (p.flow && p.lens === "all") return tabPathHash("records", "all", "flow", ...(p.at ? [p.at] : []));
-  if (p.zoom === "day" && !p.at) return p.lens === "all" ? tabPathHash("records") : tabPathHash("records", p.lens);
+  if (p.zoom === "day" && !p.at) return p.lens === "all" ? DAY_BOOK_HASH : tabPathHash("records", p.lens);
   return tabPathHash("records", p.lens, p.zoom, ...(p.at ? [p.at] : []));
 }
 
@@ -698,7 +699,10 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     <main className={`d-page book book--${place.zoom}`} aria-label={t("records.pageLabel")} data-load-ms={flow.ms ?? undefined} data-zoom-ms={zoomData?.ms ?? undefined}>
       <header className="book-head">
         <div className="book-head__top">
-          <p className="t-label">{t("records.bookName")}</p>
+          {/* 첫 화면은 모아 보기(O-81) — 이 장부는 그 아래 한 장 */}
+          <a className="book-head__home t-caption" href={RECORDS_HASH}>
+            ← {t("shell.tabRecords")}
+          </a>
           {/* 주제로 보기(#/pages): 왼쪽 메뉴의 「기록」 하나로 모았으니 들어가는 길이 여기 있다(O-79) */}
           <a className="book-head__topics t-caption" href={PAGES_HASH}>
             {t("shell.recByTopic")}

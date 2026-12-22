@@ -1609,7 +1609,7 @@ div.shell-me__row {
   padding-left: 16px;
 }
 
-/* 대화 한 장(#/otto): 여백 단이 본문 자리까지 넓어지고, 말과 줄은 읽는 폭 720 가운데로 */
+/* 대화 한 장(#/otto): 여백 단이 본문 자리까지 넓어진다. PC 는 답이 곧 지면(O-81, otto.css 끝) — 말은 1180, 줄은 760 */
 .shell[data-talk] > .shell-main {
   display: none;
 }
@@ -1630,10 +1630,12 @@ div.shell-me__row {
 .shell[data-layout="wide"][data-talk] .shell-slip {
   right: var(--s-4);
 }
-.shell[data-talk] .otto-conv__head,
-.shell[data-talk] .otto-margin__body,
 .shell[data-talk] .otto-margin > .shell-desk {
-  padding-inline: max(var(--s-5), calc((100% - 720px) / 2));
+  padding-inline: max(var(--s-5), calc((100% - 760px) / 2));
+}
+.shell[data-talk] .otto-conv__head,
+.shell[data-talk] .otto-margin__body {
+  padding-inline: max(var(--s-6), calc((100% - 1180px) / 2));
 }
 .shell[data-talk] .otto-margin__body {
   padding-top: var(--s-6);
@@ -1746,6 +1748,31 @@ div.shell-me__row {
   color: var(--ink);
 }
 .shell-often__in[aria-current] {
+  font-weight: 600;
+}
+/* 자주 보는 대시보드 셋(O-81) */
+.shell-boards {
+  margin: 0 0 var(--s-1);
+  padding: 0;
+  list-style: none;
+}
+.shell-boards__in {
+  display: block;
+  padding: 4px 0 4px 14px;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-boards__in:hover,
+.shell-boards__in[aria-current] {
+  color: var(--ink);
+}
+.shell-boards__in[aria-current] {
   font-weight: 600;
 }
 .shell-often__note {

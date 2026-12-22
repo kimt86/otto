@@ -37,6 +37,7 @@ export const screenModule: OttoModule = {
         },
         page: (id) => (/^\d{1,9}$/.test(id) ? ctx.services.get("pages")?.pages.resolve(Number(id))?.title : undefined),
         doc: (id) => docs.get(id)?.title,
+        board: (id) => ctx.services.get("boards")?.store.get(id)?.title,
       },
     });
     const changed = (id: string, why: string) => void ctx.bus.publish(DOCS_EVENT, { id, why });

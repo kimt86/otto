@@ -29,8 +29,8 @@ import {
 const tab = (t: Extract<Route, { view: "tab" }>["tab"], ...path: string[]): Route => ({ view: "tab", tab: t, path });
 
 describe("탭 여섯(O-12·O-13 + O-31 심부름)", () => {
-  it("순서는 오늘 · 계획 · 기록 · 심부름 · 작업실 · 들은 것, 경로는 #/today · #/plan · #/records · #/errands · #/workshop · #/heard", () => {
-    expect(TABS.map((t) => t.label)).toEqual(["오늘", "계획", "기록", "ASIDE", "WORK", "LIVE"]);
+  it("순서는 오늘 · 계획 · 대시보드 · 심부름 · 작업실 · 들은 것, 경로는 #/today · #/plan · #/records · #/errands · #/workshop · #/heard", () => {
+    expect(TABS.map((t) => t.label)).toEqual(["오늘", "계획", "대시보드", "ASIDE", "WORK", "LIVE"]);
     expect(TABS.map((t) => t.hash)).toEqual(["#/today", "#/plan", "#/records", "#/errands", "#/workshop", "#/heard"]);
     expect(TABS.map((t) => t.tab)).toEqual(["today", "plan", "records", "errands", "workshop", "heard"]);
   });

@@ -34,7 +34,11 @@ export const pageHash = (id: number | string) => `${PAGES_HASH}/${id}`;
 export const docHash = (id: string) => `#/doc/${id}`;
 export const TODAY_HASH = "#/today";
 export const PLAN_HASH = "#/plan";
+/** 모아 보기(O-81) — 자주 보는 대시보드와 기록 화면. 예전 첫 화면(하루 기록)은 DAY_BOOK_HASH */
 export const RECORDS_HASH = "#/records";
+export const DAY_BOOK_HASH = "#/records/all/day";
+/** OTTO 가 만든 대시보드 하나(O-81) */
+export const boardHash = (id: string) => `#/board/${id}`;
 export const ERRANDS_HASH = "#/errands";
 export const WORKSHOP_HASH = "#/workshop";
 export const HEARD_HASH = "#/heard";
@@ -150,7 +154,9 @@ export type Route =
   /** 주제로 보기(O-77). id 가 있으면 그 쪽 */
   | { view: "pages"; id?: number }
   /** 대화 안 문서 하나(O-77) */
-  | { view: "doc"; id: string };
+  | { view: "doc"; id: string }
+  /** 대시보드 하나(O-81) */
+  | { view: "board"; id: string };
 
 /** 세션 주소 머리(작업실 안). 모모 꼴 #/sessions/ 는 parseHash 가 이리로 옮겨 적는다 */
 export const SESSION_HASH_PREFIX = "#/workshop/session/";
@@ -256,6 +262,8 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
   if (pg) return keep({ view: "pages", id: Number(pg[1]) });
   const doc = path.match(/^#\/doc\/([a-z0-9]{10})$/);
   if (doc) return keep({ view: "doc", id: doc[1]! });
+  const board = path.match(/^#\/board\/([a-z0-9]{10})$/);
+  if (board) return keep({ view: "board", id: board[1]! });
 
   // 도구(O-39): #/tools(/<id>(/조각…))
   if (path === TOOLS_HASH || path.startsWith(`${TOOLS_HASH}/`)) {
@@ -305,7 +313,7 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
 
 /** 지금 화면이 어느 탭에 속하나(세션은 작업실, 설정은 "settings") */
 export const tabOf = (r: Route): Tab =>
-  r.view === "tab" ? r.tab : r.view === "session" ? "workshop" : r.view === "talk" || r.view === "doc" ? "today" : r.view === "pages" ? "records" : "settings";
+  r.view === "tab" ? r.tab : r.view === "session" ? "workshop" : r.view === "talk" || r.view === "doc" ? "today" : r.view === "pages" || r.view === "board" ? "records" : "settings";
 
 /** 설정 묶음(없으면 null) */
 export const settingsGroup = (r: Route): SettingsGroup | null => (r.view === "settings" ? ((r.query.get("section") as SettingsGroup | null) ?? null) : null);
@@ -322,6 +330,7 @@ export function screenOf(r: Route): string {
   if (r.view === "talk") return "otto";
   if (r.view === "pages") return r.id === undefined ? "pages" : `pages/${r.id}`;
   if (r.view === "doc") return `doc/${r.id}`;
+  if (r.view === "board") return `board/${r.id}`;
   const g = settingsGroup(r);
   return g ? `settings/${g}` : "settings";
 }
@@ -334,7 +343,7 @@ export const isDeep = (r: Route): boolean => {
   if (r.view === "session") return true;
   // 설정 는 한 장(옛 묶음 주소는 그 줄을 펼칠 뿐 — docs/design.md §5.7)
   if (r.view === "settings") return false;
-  if (r.view === "inbox" || r.view === "tools" || r.view === "doc") return true;
+  if (r.view === "inbox" || r.view === "tools" || r.view === "doc" || r.view === "board") return true;
   if (r.view === "talk") return false;
   if (r.view === "pages") return r.id !== undefined;
   if (r.tab === "workshop") return !(r.path.length === 1 && r.path[0] === "projects");
@@ -385,7 +394,7 @@ function tabOfHash(hash: string): TabId | null {
   const { route, canonical } = parseHash(hash);
   if (canonical !== null) return null;
   // 대화·주제·문서(O-77)는 자리 기억에 적지 않는다(오늘·기록의 마지막 자리가 아니다)
-  if (route.view === "talk" || route.view === "pages" || route.view === "doc") return null;
+  if (route.view === "talk" || route.view === "pages" || route.view === "doc" || route.view === "board") return null;
   const t = tabOf(route);
   return t === "settings" ? null : t;
 }

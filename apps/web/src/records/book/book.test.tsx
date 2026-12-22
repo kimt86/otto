@@ -62,7 +62,7 @@ describe("주소 — 렌즈·줌은 같은 지면의 주소", () => {
       const h = bookHash(p);
       expect(parseBookPath(h.replace("#/records", "").split("/").filter(Boolean))).toEqual(p);
     }
-    expect(bookHash({ lens: "all", zoom: "day" })).toBe("#/records");
+    expect(bookHash({ lens: "all", zoom: "day" })).toBe("#/records/all/day");
   });
 });
 
@@ -260,10 +260,10 @@ describe("렌즈 모음", () => {
 });
 
 describe("그림", () => {
-  it("장부 첫 그림: 앱 격자 없이 「기록장」 + 「날 · 주 · 달 · 해」(전부 — O-64) + 낱말 렌즈 줄(전부·돈·…·+·보관함), 첫 지면은 오늘 하루", () => {
+  it("장부 첫 그림: 앱 격자 없이 「← 대시보드」 + 「날 · 주 · 달 · 해」(전부 — O-64) + 낱말 렌즈 줄(전부·돈·…·+·보관함), 첫 지면은 오늘 하루", () => {
     const h = renderToStaticMarkup(<RecordsBook path={[]} now={Date.parse("2026-12-09T10:00:00")} />);
     const t = text(h);
-    expect(t).toContain("기록장");
+    expect(h).toContain('href="#/records">← 대시보드');
     expect(t).toMatch(/날 · 주 · 달 · 해/);
     expect(h).toContain('data-period="day"');
     expect(t).toContain("12월 9일 수");

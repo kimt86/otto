@@ -155,7 +155,7 @@ export function FoldedDay({ head, line, onOpen }: { head: string; line: string; 
       <WordLinks
         className="today-fold__acts"
         items={[
-          { label: t("today.viewInRecords"), href: "#/records" },
+          { label: t("today.viewInRecords"), href: "#/records/all/day" },
           { label: t("today.reopen"), onClick: onOpen },
         ]}
       />

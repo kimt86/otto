@@ -29,6 +29,7 @@ export const AREAS: readonly Area[] = [
   { id: "common", app: "web", paths: [`${W}design/`, `${W}ui/`, `${W}api.ts`, `${W}link-text.tsx`, `${W}markdown-links.ts`, `${W}marks.ts`], note: "여러 화면이 함께 쓰는 낱말(닫기·다시·불러오는 중…)과 디자인 부품·api 오류 글" },
   { id: "today", app: "web", paths: [`${W}today/`, `${W}candidates/`, `${W}home.ts`, `${W}rhythm.ts`, `${W}hints.ts`, `${W}insights.ts`], note: "오늘 — 하루 줄·할 일·매일 질문·후보·리듬" },
   { id: "plan", app: "web", paths: [`${W}plan/`], note: "계획 — 목표·인터뷰·돌아보기·비움" },
+  { id: "boards", app: "web", paths: [`${W}boards/`], note: "대시보드 — 답 아래·한 장·모아 보기" },
   { id: "records", app: "web", paths: [`${W}records/`, `${W}health-ingest-api.ts`], note: "기록 — 기록장·앱 화면(가계부·일기·캘린더…)·렌즈·보관함" },
   { id: "errands", app: "web", paths: [`${W}errands`, `${W}tasks-`, `${W}tasks.`], note: "심부름(Aside)" },
   {

@@ -226,7 +226,7 @@ export function useLine({ route, projects, onError, toOtto = false }: { route: R
       setReceipt(null);
       try {
         const id = await lineApi.attachPhoto(file);
-        show({ what: t("shell.photoSaved"), undo: { kind: "photo", id }, open: "#/records" });
+        show({ what: t("shell.photoSaved"), undo: { kind: "photo", id }, open: "#/records/all/day" });
       } catch (e) {
         if (e instanceof AuthError) onError(e);
         show({ what: e instanceof Error ? e.message : String(e), fail: true });

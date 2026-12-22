@@ -1164,3 +1164,66 @@
     transition: none;
   }
 }
+
+/* ── PC 대화 한 장: 답이 곧 지면(O-81) ───────────────────
+   내 말은 괘선 위 작은 한 줄, 답은 그 아래 크게. 짧은 답은 제목처럼, 긴 답은 두 단. 폰과 여백 단은 그대로 */
+.shell[data-talk]:is([data-layout="mid"], [data-layout="wide"]) {
+  .otto-turn--me {
+    align-items: stretch;
+    padding-top: var(--s-3);
+    border-top: 2px solid var(--ink);
+  }
+  .otto-me {
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: var(--s-3);
+  }
+  .otto-me__at {
+    margin: 0;
+    font-size: 0.75rem;
+  }
+  .otto-me__chip {
+    max-width: 52rem;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--ink-2);
+  }
+  .otto-says-wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .otto-says__dot {
+    display: none;
+  }
+  .otto-turn__eyebrow {
+    margin-left: 0;
+  }
+  .otto-says {
+    max-width: 46rem;
+  }
+  .otto-turn--otto[data-size="short"] {
+    --says-size: 1.875rem;
+    --says-line: 2.625rem;
+  }
+  .otto-turn--otto[data-size="short"] .otto-says {
+    max-width: 60rem;
+  }
+  .otto-turn--otto[data-size="spread"] .otto-says {
+    max-width: none;
+  }
+  .otto-turn--otto[data-size="spread"] .otto-says__body {
+    columns: 2 26rem;
+    column-gap: var(--s-7);
+  }
+  .otto-turn--otto[data-size="spread"] .otto-says__body > * {
+    break-inside: avoid;
+  }
+  .otto-margin .doc-card,
+  .doc-line,
+  .otto-receipts {
+    margin-left: 0;
+  }
+  .doc-card {
+    max-width: 880px;
+  }
+}

@@ -23,7 +23,8 @@ const post = (url: string, body: unknown) => call<Got>(url, { method: "POST", bo
 
 /** 기록 렌즈 이름(대화의 「무엇을 보며」에도 쓴다) */
 const RECORD_NAME: Record<string, () => string> = {
-  all: () => t("shell.tabRecords"),
+  shelf: () => t("shell.tabRecords"),
+  all: () => t("shell.recByDay"),
   topics: () => t("shell.recByTopic"),
   money: () => t("shell.recMoney"),
   body: () => t("shell.recBody"),
@@ -32,6 +33,7 @@ const RECORD_NAME: Record<string, () => string> = {
   read: () => t("shell.recRead"),
   place: () => t("shell.recPlace"),
   photo: () => t("shell.recPhoto"),
+  vault: () => t("shell.recVault"),
 };
 export const recordName = (ref: string): string => RECORD_NAME[ref]?.() ?? t("shell.recCustom");
 

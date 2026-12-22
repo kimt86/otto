@@ -46,6 +46,7 @@ import { notifyRemindModule } from "./notify-remind.ts";
 import { shareModule } from "./share.ts";
 import { sourcesModule } from "./sources.ts";
 import { pagesModule } from "./pages.ts";
+import { boardsModule } from "./boards.ts";
 import { screenModule } from "./screen.ts";
 
 export const MODULES: OttoModule[] = [
@@ -138,6 +139,8 @@ export const MODULES: OttoModule[] = [
   pagesModule,
   // 화면(O-77) — 위쪽 탭·대화 안 문서. projects·pages 로 탭 이름을 풀고 agent 에 도구를 넣으므로 그 뒤. 저절로 올리는 탭은 background
   screenModule,
+  // 대시보드(O-81) — OTTO 가 만든 대시보드와 모아 보기. 기록 표를 읽기만 하고 agent 에 도구를 넣으므로 records·agent 뒤
+  boardsModule,
   // MCP 서버(U45) — g2(실시간·지난 대화)·todos·records 서비스를 읽기만 하므로 그 뒤. machine /mcp·web /api/mcp/tokens. 구독은 live_* 를 부를 때만
   mcpModule,
   // 음성 조작 말 풀기(O-37 V3) — /api/voice/interpret. 다른 서비스를 쓰지 않는다(모델 한 번 묻기만)

@@ -83,6 +83,7 @@ export function compact(s: string): string {
 /** 자리 이름 — 단축키 가기 표(GO_KEYS)와 같은 것 + 「들은거」 같은 받아쓰기 변형 */
 // 큰 메뉴는 이름이 영어다(O-78): 받아쓰기가 한글로 적은 꼴과 예전 이름(core voice/interpret.ts VOICE_PLACES 도 이 이름을 쓴다)을 함께 받는다
 const ALSO: Partial<Record<string, string[]>> = {
+  records: ["기록"], // i18n-ignore — 예전 이름(O-81)
   errands: ["심부름", "어사이드", "에이사이드", "aside"], // i18n-ignore — 받아쓴 말
   workshop: ["작업실", "워크", "웍", "work"], // i18n-ignore — 받아쓴 말
   heard: ["들은것", "들은거", "라이브", "live"], // i18n-ignore — 받아쓴 말

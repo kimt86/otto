@@ -34,7 +34,8 @@ describe("말 읽기(규칙)", () => {
     expect(go("오늘 탭")).toBe("오늘");
     expect(go("오늘탭으로 가 줘")).toBe("오늘");
     expect(go("계획")).toBe("계획");
-    expect(go("기록 화면 열어")).toBe("기록");
+    expect(go("기록 화면 열어")).toBe("대시보드");
+    expect(go("대시보드 열어")).toBe("대시보드");
     expect(go("심부름 눌러")).toBe("ASIDE");
     expect(go("워크 화면")).toBe("WORK");
     expect(go("라이브 열어 줘")).toBe("LIVE");
