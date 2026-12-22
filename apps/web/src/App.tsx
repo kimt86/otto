@@ -388,17 +388,23 @@ export function App() {
   }, []);
   /** 이미 본 기다리는 승인(새로 생긴 것만 토스트) — 처음 읽기 전엔 null */
   const knownPending = useRef<Set<string> | null>(null);
+  /** 읽은 차례 — 늦게 온 옛 응답이 새 목록을 덮지 않게(답한 카드가 되살아나 「질문」으로 남을 수 있다) */
+  const pendingAsk = useRef({ sent: 0, shown: 0 });
   const loadPending = useCallback(
-    (announce = false) =>
+    (announce = false) => {
+      const n = ++pendingAsk.current.sent;
       void api
         .approvals("pending")
         .then((list) => {
+          if (n < pendingAsk.current.shown) return;
+          pendingAsk.current.shown = n;
           setPending(list);
           const known = knownPending.current;
           knownPending.current = new Set(list.map((a) => a.id));
           if (announce && known) for (const a of list) if (!known.has(a.id)) showLive(approvalToast(a, viewing()));
         })
-        .catch(handleError),
+        .catch(handleError);
+    },
     [handleError, showLive, viewing],
   );
   const loadSessions = useCallback(

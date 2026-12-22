@@ -37,13 +37,24 @@ export interface SessionData {
   updateCard: (a: Approval) => void;
 }
 
-/** sessions·loaded: App 이 읽어 둔 세션 목록과, 한 번이라도 받았는지(받기 전엔 session 이 undefined) */
+/** 이 세션이 기다리는 카드(순수). answered: 이 화면에서 방금 답한 카드 — 목록을 다시 읽기 전에도 바로 사라진다 */
+export function cardsOf(pending: readonly Approval[], host: string, sessionId: string, answered: ReadonlySet<string>): Approval[] {
+  return pending.filter((a) => {
+    const p = a.payload as { host?: string; sessionId?: string } | undefined;
+    return a.source === "cc" && a.status === "pending" && p?.host === host && p?.sessionId === sessionId && !answered.has(a.id);
+  });
+}
+
+/** pending: App 이 읽은 기다리는 카드 — 왼쪽 단·탭 표시와 같은 목록이라 「표시는 있는데 카드가 없는」 일이 없다(2026-12-22). onAnswered: 답했으니 다시 읽으라
+ * sessions·loaded: App 이 읽어 둔 세션 목록과, 한 번이라도 받았는지(받기 전엔 session 이 undefined) */
 export function useSession(
   host: string,
   sessionId: string,
   sessions: CcSession[],
   loaded: boolean,
   refreshKey: number,
+  pending: readonly Approval[],
+  onAnswered: (() => void) | undefined,
   onError: (e: unknown) => void,
 ): SessionData {
   const listed = useMemo(
@@ -72,7 +83,8 @@ export function useSession(
   const [page, setPage] = useState<TranscriptPage | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [cards, setCards] = useState<Approval[]>([]);
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
+  const cards = useMemo(() => cardsOf(pending, host, sessionId, answered), [pending, host, sessionId, answered]);
   const pageRef = useRef(page);
   pageRef.current = page;
   const seen = useRef(false);
@@ -86,22 +98,12 @@ export function useSession(
     [onError],
   );
 
-  useEffect(() => {
-    api
-      .approvals("pending")
-      .then((list) =>
-        setCards(
-          list.filter((a) => {
-            const p = a.payload as { host?: string; sessionId?: string } | undefined;
-            return a.source === "cc" && p?.host === host && p?.sessionId === sessionId;
-          }),
-        ),
-      )
-      .catch(onError);
-  }, [host, sessionId, refreshKey, onError]);
   const updateCard = useCallback(
-    (a: Approval) => setCards((cs) => (a.status === "pending" ? cs.map((c) => (c.id === a.id ? a : c)) : cs.filter((c) => c.id !== a.id))),
-    [],
+    (a: Approval) => {
+      if (a.status !== "pending") setAnswered((ids) => new Set(ids).add(a.id));
+      onAnswered?.();
+    },
+    [onAnswered],
   );
 
   // 세션 열기 시간(임시 측정 — open-timing.ts): 첫 쪽을 받아 그린 뒤 한 번 core 로그로

@@ -13,7 +13,7 @@
 import { ShellsCard } from "./running-shells.tsx";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useKeyAction } from "../shell/key-layer.tsx";
-import { api, AuthError, type CcHost, type CcLive, type CcSession } from "../api.ts";
+import { api, type Approval, AuthError, type CcHost, type CcLive, type CcSession } from "../api.ts";
 import { sessionKey } from "../sessions.tsx";
 import { Banner, toast } from "../ui/index.ts";
 import { LensRail, WordLink } from "../design/index.ts";
@@ -68,6 +68,8 @@ export function SessionView({
   hosts = [],
   loaded,
   pendingBySession,
+  pending: pendingCards,
+  onApprovalChange,
   onBack,
   onPopOutShell,
   onReload,
@@ -93,6 +95,9 @@ export function SessionView({
   /** 세션 목록을 한 번이라도 받았나(세션 상태는 이 목록에서 찾는다) */
   loaded: boolean;
   pendingBySession: Map<string, number>;
+  /** 기다리는 카드(App) — 왼쪽 단·탭 표시와 같은 목록 */
+  pending: readonly Approval[];
+  onApprovalChange?: (() => void) | undefined;
   onBack: () => void;
   /** 떠 있는 터미널 창(셸 ID — "new" 면 이 세션 폴더에서 새로) */
   onPopOutShell: (shellId: string) => void;
@@ -102,7 +107,7 @@ export function SessionView({
 }) {
   // 이 함수에는 지역 이름 t(타이머·탭)가 여럿이라 글 함수는 tr
   const tr = useT();
-  const d = useSession(host, sessionId, sessions, loaded, refreshKey, onError);
+  const d = useSession(host, sessionId, sessions, loaded, refreshKey, pendingCards, onApprovalChange, onError);
   const { session } = d;
   const cwd = session?.cwd ?? null;
   const pathCtx = useMemo(() => ({ host, sessionId, cwd }), [host, sessionId, cwd]);

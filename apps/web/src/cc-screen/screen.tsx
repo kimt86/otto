@@ -129,6 +129,8 @@ export function CcScreen({
       hosts={hosts}
       loaded={loaded}
       pendingBySession={pendingBySession}
+      pending={pending}
+      onApprovalChange={onApprovalChange}
       onBack={onBack}
       onPopOutShell={(shellId) => onOpenShell(selected.host, shellId, shellId === "new" ? selected.sessionId : undefined)}
       onReload={reload}
