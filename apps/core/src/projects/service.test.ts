@@ -414,6 +414,38 @@ describe("직접 만들기·저장소·목표 태그", () => {
     expect(p.observe(sess({ sessionId: "b", cwd: "/p/tool" }))).toBe(m.id);
   });
 
+  it("수정: 이름과 폴더를 한 번에 바꾸고, 하나라도 틀리면 아무것도 안 바뀐다", () => {
+    const { p } = setup();
+    const auto = p.observe(sess({ sessionId: "a", cwd: "/p/new" }))!;
+    const m = p.create({ name: "이사", by: "user", repos: [{ host: "mbp", path: "/p/old" }] });
+    expect(() => p.edit(m.id, { name: "바뀜", remove: [{ host: "mbp", path: "/p/old" }], add: [{ host: "mbp", path: "relative" }] })).toThrow(/절대 경로/);
+    expect(p.get(m.id)!.name).toBe("이사");
+    expect(p.repos(m.id).map((r) => r.path)).toEqual(["/p/old"]);
+    expect(p.edit(m.id, { name: "바뀜", remove: [{ host: "mbp", path: "/p/old" }], add: [{ host: "mbp", path: "/p/new/" }] })).toEqual({ movedFrom: ["new"] });
+    expect(p.get(m.id)!.name).toBe("바뀜");
+    expect(p.repos(m.id).map((r) => r.path)).toEqual(["/p/new"]);
+    expect(p.get(auto)!.archived_at).not.toBeNull();
+    expect(p.observe(sess({ sessionId: "a", cwd: "/p/new" }))).toBe(m.id);
+    expect(p.observe(sess({ sessionId: "b", cwd: "/p/old" }))).not.toBe(m.id);
+  });
+
+  it("수정: 워크스페이스 프로젝트의 폴더를 바꾸면 워크스페이스를 이어받고, 뗀 폴더는 도로 붙지 않는다", () => {
+    const { p } = setup();
+    const id = p.observe(sess({ sessionId: "a", cwd: "/p/old", workspace: "w" }))!;
+    p.edit(id, { remove: [{ host: "mbp", path: "/p/old" }], add: [{ host: "mbp", path: "/p/new" }] });
+    expect(p.observe(sess({ sessionId: "a", cwd: "/p/old", workspace: "w" }))).toBe(id);
+    expect(p.observe(sess({ sessionId: "b", cwd: "/p/new", workspace: "w" }))).toBe(id);
+    expect(p.repos(id).map((r) => r.path)).toEqual(["/p/new"]);
+  });
+
+  it("이름을 고친 저절로 만든 프로젝트는 워크스페이스 세션이 와도 이름이 그대로다", () => {
+    const { p } = setup();
+    const id = p.observe(sess({ sessionId: "a", cwd: "/p/tool" }))!;
+    p.edit(id, { name: "내 도구" });
+    expect(p.observe(sess({ sessionId: "a", cwd: "/p/tool", workspace: "w" }))).toBe(id);
+    expect(p.get(id)!.name).toBe("내 도구");
+  });
+
   it("만들기는 한 번에: 뒤 저장소가 틀리면(상대 경로) 프로젝트·앞 저장소·옮김이 남지 않는다", () => {
     const { p, count, repo } = setup();
     const auto = p.observe(sess({ sessionId: "a", cwd: "/p/tool" }))!;

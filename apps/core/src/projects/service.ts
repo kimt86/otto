@@ -306,7 +306,7 @@ export class ProjectsService {
       changed = true;
     } else {
       id = hit.row.project_id;
-      if (hit.via === "workspace" && root && !isShallowDir(root) && !this.pathRow(s.host, root, rows) && !(top && this.pathRow(s.host, top, rows))) {
+      if (hit.via === "workspace" && root && !isShallowDir(root) && !this.pathRow(s.host, root, rows) && !(top && this.pathRow(s.host, top, rows)) && !this.userRemoved(id, s.host, top ?? root)) {
         // 같은 워크스페이스의 다른 저장소 — 붙여 둔다(그 저장소의 워크스페이스 없는 세션도 이쪽으로). 얕은 폴더(홈 등)는 붙이지 않는다
         this.attach(id, s.host, top ?? root, ws, now);
         changed = true;
@@ -314,7 +314,8 @@ export class ProjectsService {
         // 저장소로 먼저 만든 프로젝트가 워크스페이스 안에서 보임 — 그 워크스페이스로 묶는다(저절로 만든 저장소 프로젝트면 이름·종류도)
         this.db.prepare("UPDATE project_repos SET workspace = ? WHERE host = ? AND path = ?").run(ws, hit.row.host, hit.row.path);
         const p = this.get(id);
-        if (p && p.kind === "repo" && p.created_by === "auto") this.db.prepare("UPDATE projects SET kind = 'workspace', name = ? WHERE id = ?").run(ws, id);
+        // 사용자가 이름을 고친 프로젝트(이름이 폴더 이름과 다름)는 종류만 바꾼다
+        if (p && p.kind === "repo" && p.created_by === "auto") this.db.prepare("UPDATE projects SET kind = 'workspace', name = ? WHERE id = ?").run(p.name === folderName(hit.row.path).slice(0, NAME_MAX) ? ws : p.name, id);
         changed = true;
       }
     }
@@ -406,6 +407,14 @@ export class ProjectsService {
     return !!this.db
       .prepare("SELECT 1 FROM audit_log WHERE action = 'project.repo.add' AND target = ? AND json_extract(detail, '$.host') = ? AND json_extract(detail, '$.path') = ? LIMIT 1")
       .get(r.project_id, r.host, r.path);
+  }
+
+  /** 사용자가 이 프로젝트에서 뗀 폴더인가(그 폴더의 마지막 감사가 떼기) — 같은 워크스페이스 세션이 보여도 도로 붙이지 않는다 */
+  private userRemoved(id: string, host: string, dir: string): boolean {
+    const a = this.db
+      .prepare("SELECT action FROM audit_log WHERE action IN ('project.repo.add', 'project.repo.remove') AND target = ? AND json_extract(detail, '$.host') = ? AND json_extract(detail, '$.path') = ? ORDER BY id DESC LIMIT 1")
+      .get(id, host, dir) as { action: string } | undefined;
+    return a?.action === "project.repo.remove";
   }
 
   /**
@@ -579,6 +588,52 @@ export class ProjectsService {
     this.d.repo.audit(by === "user" ? "me" : "agent", "project.repo.add", id, { host, path: dir, movedFrom });
     this.d.bus?.publish("projects.updated", { id, why: "repo" });
     return { movedFrom };
+  }
+
+  /**
+   * 프로젝트 수정(방의 「수정」 시트): 이름·폴더를 한 트랜잭션으로 — 하나라도 틀리면 아무것도 바뀌지 않는다.
+   * 폴더 바꾸기는 remove + add. 뗀 줄에 워크스페이스가 있으면 새 줄이 이어받는다(그 워크스페이스의 세션이 다른 프로젝트로 갈리지 않게).
+   * 다른 프로젝트에 붙어 있던 폴더는 옮겨 온다. 옮겨 온 프로젝트 이름들을 돌려준다.
+   */
+  edit(id: string, o: { name?: string | undefined; add?: { host: string; path: string }[] | undefined; remove?: { host: string; path: string }[] | undefined }): { movedFrom: string[] } {
+    const p = this.must(id);
+    const name = o.name?.trim().slice(0, NAME_MAX);
+    if (o.name !== undefined && !name) throw new ProjectError(tr("coreWork.workProjectNoName"));
+    const add = (o.add ?? []).map((r) => this.normRepo(r));
+    const remove = (o.remove ?? []).map((r) => ({ host: r.host.trim(), dir: projectRoot(r.path.trim()) ?? r.path.trim() }));
+    const now = this.now();
+    const moved: string[] = [];
+    this.db.exec("BEGIN");
+    try {
+      if (name && name !== p.name) {
+        this.db.prepare("UPDATE projects SET name = ? WHERE id = ?").run(name, id);
+        this.d.repo.audit("me", "project.rename", id, { chars: name.length });
+      }
+      const mine = this.allRepos().filter((r) => r.project_id === id);
+      let ws: string | null = null;
+      for (const r of remove) {
+        // 다듬으면 같은 폴더면(끝 빗금 등) 떼지 않는다
+        if (add.some((a) => a.host === r.host && a.dir === r.dir)) continue;
+        const row = mine.find((m) => m.host === r.host && m.path === r.dir);
+        if (!row) continue;
+        ws ??= row.workspace;
+        this.db.prepare("DELETE FROM project_repos WHERE project_id = ? AND host = ? AND path = ?").run(id, r.host, r.dir);
+        this.d.repo.audit("me", "project.repo.remove", id, { host: r.host, path: r.dir });
+      }
+      for (const a of add) {
+        if (this.repoOwner(a.host, a.dir)?.id === id) continue;
+        const from = this.placeRepo(id, a.host, a.dir, ws, now);
+        if (from) moved.push(from);
+        this.d.repo.audit("me", "project.repo.add", id, { host: a.host, path: a.dir, movedFrom: from });
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+    for (const m of new Set(moved)) this.d.bus?.publish("projects.updated", { id: m, why: "repo" });
+    this.d.bus?.publish("projects.updated", { id, why: "edit" });
+    return { movedFrom: [...new Set(moved)].map((m) => this.get(m)?.name ?? m) };
   }
 
   removeRepo(id: string, host: string, dir: string): boolean {

@@ -14,6 +14,7 @@ import { workshopPane } from "../workshop.tsx";
 import { DISPATCH_COUNTDOWN_S, DispatchFlow, isDispatchText, splitDispatch, type DispatchState } from "./dispatch-model.ts";
 import { DispatchCountdown, startDispatch } from "./dispatch-countdown.tsx";
 import type { DispatchReply, DispatchResult, ProjectBoard, ProjectBrief, ProjectNote, ProjectView, TodoBrief } from "./projects-api.ts";
+import { editOf, leavingSessions } from "./edit-project.tsx";
 import { BriefBlock, bandEmpty, ProjectRoomView, roomActions, type RoomActions } from "./room.tsx";
 import { askRowFace } from "./ask-row.tsx";
 import { groupProjects, ProjectListView, projectLine } from "./workshop-list.tsx";
@@ -72,8 +73,6 @@ const noopAct: RoomActions = {
   dismissTag: async () => {},
   removeTag: async () => {},
   addTag: async () => {},
-  addRepo: async () => {},
-  removeRepo: async () => {},
   archive: async () => {},
   unarchive: async () => {},
 };
@@ -503,7 +502,7 @@ describe("방에서 새 세션 · 목록에서 새 프로젝트(2026-12-10 — �
     expect(renderToStaticMarkup(<ProjectListView board={board} now={NOW} />)).not.toContain("새 프로젝트");
   });
   it("folderChoices: 찾기 글이 든 폴더, 최근 먼저, 여섯 개까지", async () => {
-    const { folderChoices } = await import("./workshop-list.tsx");
+    const { folderChoices } = await import("./folder-pick.tsx");
     const fs = [
       { path: "/Users/name/Projects/alpha", recent: false },
       { path: "/Users/name/Projects/beta", recent: true },
@@ -568,5 +567,31 @@ describe("둘러보기 첫 폴더", () => {
     expect(browseStart(" ~/Desk ")).toBe("~/Desk");
     expect(browseStart("/Users/me/x")).toBe("/Users/me/x");
     expect(browseStart("app")).toBe("~/Projects");
+  });
+});
+
+describe("프로젝트 수정", () => {
+  const room = proj("p1", "otto", {
+    repos: [{ host: "mbp", path: "/p/old", workspace: null }, { host: "mbp", path: "/p/ws", workspace: "w" }],
+    sessions: [
+      { host: "mbp", sessionId: "s1", name: "a", state: "working", cwd: "/p/old/web" },
+      { host: "mbp", sessionId: "s2", name: "b", state: "working", cwd: "/p/older" },
+      { host: "mbp", sessionId: "s3", name: "c", state: "working", cwd: "/p/ws" },
+    ],
+  });
+  const keep = { host: "mbp", path: "/p/ws" };
+  it("editOf: 고친 것만 보낸다 — 바꾸기는 떼기 + 붙이기, 끝 빗금만 다르면 그대로", () => {
+    expect(editOf(room, "otto", [{ host: "mbp", path: "/p/old/" }, keep])).toBeNull();
+    expect(editOf(room, " 새 이름 ", [{ host: "mbp", path: "/p/old" }, keep])).toEqual({ name: "새 이름" });
+    expect(editOf(room, "otto", [{ host: "mbp", path: "/p/new/" }, keep])).toEqual({ addRepos: [{ host: "mbp", path: "/p/new" }], removeRepos: [{ host: "mbp", path: "/p/old" }] });
+  });
+  it("leavingSessions: 뗀 폴더 안의 세션만 센다(이름이 비슷한 폴더·워크스페이스 폴더는 빼고)", () => {
+    expect(leavingSessions(room, [{ host: "mbp", path: "/p/old" }, keep])).toBe(0);
+    expect(leavingSessions(room, [{ host: "mbp", path: "/p/new" }])).toBe(1);
+    expect(leavingSessions(room, [{ host: "mbp", path: "/p" }])).toBe(0);
+  });
+  it("방 이름 아래에 「수정」이 있고, 보관한 방에는 없다", () => {
+    expect(roomHtml({ room })).toContain('aria-label="프로젝트 수정"');
+    expect(roomHtml({ room: { ...room, archivedAt: "2026-12-01T00:00:00.000Z" } })).not.toContain("프로젝트 수정");
   });
 });

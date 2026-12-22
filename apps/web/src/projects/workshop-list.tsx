@@ -7,9 +7,8 @@
 // 상자·알약·아이콘 없음. 자료 읽기는 ProjectList(훅), 그리기는 ProjectListView(시험이 그대로 그림).
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRovingList } from "../shell/key-layer.tsx";
-import { api, type CcHost } from "../api.ts";
-import { FolderBrowser, browseStart } from "../folder-browser.tsx";
-import { shortPath } from "../sessions.tsx";
+import type { CcHost } from "../api.ts";
+import { baseName, FolderPick, fullPath } from "./folder-pick.tsx";
 import { AskRow, askRowFace, useSessionTitle } from "./ask-row.tsx";
 import { RunMark, runHl, useRunning } from "../running.tsx";
 import { AskMark, askHl, useAsking } from "../asking.tsx";
@@ -229,24 +228,13 @@ export function ProjectList({ board, now, current = null, onCreate, onReload, on
   return <ProjectListView board={board} now={now} goals={goals} current={current} {...(onCreate ? { onCreate } : {})} onUnarchive={unarchive} />;
 }
 
-/** 새 프로젝트 시트의 폴더 고르기: 찾기 글이 경로·줄인 경로에 든 것, 최근 먼저, limit 개까지 */
-export function folderChoices(folders: { path: string; recent: boolean }[] | null, q: string, limit = 6): { path: string; recent: boolean }[] {
-  const needle = q.trim().toLowerCase();
-  const hit = (folders ?? []).filter((f) => !needle || f.path.toLowerCase().includes(needle) || shortPath(f.path).toLowerCase().includes(needle));
-  return [...hit.filter((f) => f.recent), ...hit.filter((f) => !f.recent)].slice(0, limit);
-}
-
-/** 폴더 이름(경로 끝 칸) — 이름 칸이 비었을 때 채운다 */
-const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? "";
-
-/** 직접 만들기 시트: 이름 + (있으면) 저장소 폴더. 밑줄형 칸 둘과 주 단추 하나. 폴더는 맥이 아는 폴더 목록에서 고르거나 직접 쓴다 */
+/** 직접 만들기 시트: 이름 + (있으면) 저장소 폴더. 폴더는 맥이 아는 폴더 목록에서 고르거나 직접 쓴다. 만든 뒤에는 방의 「수정」으로 고친다(edit-project.tsx) */
 export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }: { open: boolean; hosts: CcHost[]; onClose: () => void; onCreated: (p: ProjectView) => void; onError: (e: unknown) => void }) {
   const t = useT();
   const [name, setName] = useState("");
   const [host, setHost] = useState("");
   const [dir, setDir] = useState("");
   const [busy, setBusy] = useState(false);
-  const [folders, setFolders] = useState<{ path: string; recent: boolean }[] | null>(null);
   const [browse, setBrowse] = useState(false);
   const on = host || hosts[0]?.name || "";
   useEffect(() => {
@@ -256,30 +244,13 @@ export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }:
     setDir(p);
     if (!name.trim()) setName(baseName(p));
   };
-  useEffect(() => {
-    if (!open || !on) return;
-    let live = true;
-    setFolders(null);
-    api.ccFolders(on).then(
-      (r) => live && setFolders(r.folders),
-      () => live && setFolders([]),
-    );
-    return () => {
-      live = false;
-    };
-  }, [open, on]);
-  const picked = dir.trim();
-  const choices = folderChoices(folders, folders?.some((f) => f.path === picked) ? "" : picked);
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!name.trim() || busy) return;
     setBusy(true);
     try {
-      // ~ 로 쓴 경로는 그 맥의 홈으로 푼다(없는 폴더면 여기서 막힘)
-      const raw = dir.trim();
-      const path = raw.startsWith("~") ? (await api.ccDirs(on, raw)).path : raw;
-      const repos = path ? [{ host: on, path }] : [];
-      const p = await projectsApi.create(name.trim(), repos);
+      const path = await fullPath(on, dir);
+      const p = await projectsApi.create(name.trim(), path ? [{ host: on, path }] : []);
       setName("");
       setDir("");
       onCreated(p);
@@ -293,38 +264,7 @@ export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }:
     <Sheet open={open} onClose={onClose} eyebrow={t("workshop.workshopListEyebrow")} title={t("workshop.workshopListNewProject")} detent={browse ? "full" : "half"}>
       <form className="ws-form" onSubmit={(e) => void submit(e)}>
         <Field label={t("workshop.workshopListName")} value={name} onChange={setName} serif autoFocus />
-        <div>
-          <Field label={t("workshop.workshopListRepoFolder")} value={dir} onChange={setDir} placeholder={t("workshop.workshopListSearch")} note={t("workshop.workshopListRepoNote")} />
-          <WordLinks items={[{ label: browse ? t("workshop.workshopBrowseClose") : t("workshop.workshopBrowseOpen"), onClick: () => setBrowse((v) => !v) }]} />
-          {browse && on && <FolderBrowser host={on} start={browseStart(dir)} onPick={pick} />}
-          {!browse && choices.length > 0 && (
-            <ul className="tasks-folders ws-form__folders" aria-label={t("workshop.workshopListFolders")}>
-              {choices.map((f) => (
-                <li key={f.path}>
-                  <button
-                    type="button"
-                    className="tasks-folder"
-                    aria-pressed={picked === f.path}
-                    onClick={() => pick(f.path)}
-                  >
-                    <span className="tasks-folder__path">{shortPath(f.path)}</span>
-                    {f.recent && <span className="tasks-folder__tag t-caption">{t("workshop.workshopListRecent")}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {hosts.length > 1 && (
-          <p className="ws-form__hosts" role="radiogroup" aria-label={t("workshop.workshopListWhichMac")}>
-            {hosts.map((h, i) => (
-              <Fragment key={h.name}>
-                {i > 0 && <span aria-hidden="true"> · </span>}
-                <WordLink label={h.name} current={on === h.name} onClick={() => setHost(h.name)} />
-              </Fragment>
-            ))}
-          </p>
-        )}
+        <FolderPick active={open} hosts={hosts} host={on} onHost={setHost} dir={dir} onDir={setDir} onPick={pick} browse={browse} onBrowse={setBrowse} note={t("workshop.workshopListRepoNote")} />
         <div className="ws-form__end">
           <Button type="submit" busy={busy} disabled={!name.trim()}>
             {t("workshop.workshopListCreate")}

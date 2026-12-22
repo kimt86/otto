@@ -2,7 +2,7 @@
 // 위 → 아래: label 목표 태그(OTTO 권함은 점선 밑줄 「+ 체력 되찾기?」, 누르면 확정) → display 이름 → 「지금 상황」 인용문(O-30 — 사람 말 3~5 문장,
 //   첫 문장 lead, 나머지 body, 왼쪽 2px 먹 세로선) + caption 「12월 11일 14:20 기준 · 다시 쓰기 · CURRENT.md 원문」(원문은 접힘)
 //   → 띠 이름 줄(위에 붙어 따라오고, 누르면 그 띠로 뛴다) → 띠 다섯 장 「세션 · 맡긴 일 · 회의록 · 문서 · 할 일」
-//   → 맨 아래 「방 손질」(목표 붙이기 · 저장소 · 보관).
+//   → 맨 아래 「방 손질」(목표 붙이기 · 프로젝트 수정 · 보관). 이름·폴더는 이름 아래 「수정」 시트에서도 고친다(edit-project.tsx).
 // 띠 줄 = 제목 + 상태 낱말(「승인 기다림」 인주 / 「도는 중」 + 숨쉬는 점 / 「오류」 / 「끝남」 ink-3) + 마지막 한 줄(caption, mono).
 // 띠 안은 받은 차례(최근 것 먼저). 「내 차례」 판단은 없다(O-30) — 상태는 세션이 실제로 있는 상태만 낱말로.
 // 시키기 입력칸은 방에 따로 두지 않는다 — 방에 들어오면 데스크 OTTO 줄이 「#이름 에 시키기」가 되고 뜻 칩이 「시키기」다(shell/use-line.ts roomOf·withRoomToken).
@@ -11,11 +11,12 @@ import { wallClock } from "@otto/shared/tz";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useKeyAction, useRovingList } from "../shell/key-layer.tsx";
 import type { CcHost, CcSession } from "../api.ts";
-import { Button, EmptyLine, Field, WordLink, WordLinks } from "../design/index.ts";
+import { Button, EmptyLine, WordLink, WordLinks } from "../design/index.ts";
 import { WORKSHOP_LIST_HASH } from "../nav.ts";
 import { SessionsContext } from "../sessions.tsx";
 import { toast } from "../ui/toast.tsx";
 import { t as tt, useT } from "../i18n.ts";
+import { EditProjectSheet } from "./edit-project.tsx";
 import { projectsApi, type GoalBrief, type ProjectBrief, type ProjectSessionLine, type ProjectView } from "./projects-api.ts";
 import { docsSession, roomBands, taggableGoals, tagViews, type Band, type BandInput, type BandKey, type BandLine, type TagView } from "./room-model.ts";
 import { agoWord } from "./workshop-list.tsx";
@@ -220,8 +221,6 @@ export interface RoomActions {
   dismissTag: (goalId: string) => Promise<void>;
   removeTag: (goalId: string) => Promise<void>;
   addTag: (goalId: string) => Promise<void>;
-  addRepo: (host: string, path: string) => Promise<void>;
-  removeRepo: (host: string, path: string) => Promise<void>;
   archive: () => Promise<void>;
   unarchive: () => Promise<void>;
 }
@@ -242,8 +241,6 @@ export function roomActions(room: { id: string; name: string }, o: { reload: () 
     dismissTag: (g) => run(() => projectsApi.dismissTag(room.id, g))(),
     removeTag: (g) => run(() => projectsApi.removeGoalTag(room.id, g))(),
     addTag: (g) => run(() => projectsApi.addGoalTag(room.id, g))(),
-    addRepo: (h, p) => run(() => projectsApi.addRepo(room.id, h, p), tt("workshop.roomRepoAdded"))(),
-    removeRepo: (h, p) => run(() => projectsApi.removeRepo(room.id, h, p))(),
     archive: async () => {
       try {
         await projectsApi.archive(room.id);
@@ -341,10 +338,9 @@ export function BriefBlock({ brief, busy = false, onRewrite }: { brief: ProjectB
 
 // ── 방 손질(목표·저장소·보관) ─────────────────────────────
 
-function Upkeep({ room, tags, goals, hosts, act }: { room: ProjectView; tags: TagView[]; goals: GoalBrief[] | null; hosts: CcHost[]; act: RoomActions }) {
+function Upkeep({ room, tags, goals, act, onEdit }: { room: ProjectView; tags: TagView[]; goals: GoalBrief[] | null; act: RoomActions; onEdit: () => void }) {
   const t = useT();
-  const [open, setOpen] = useState<"goal" | "repo" | null>(null);
-  const [dir, setDir] = useState("");
+  const [open, setOpen] = useState<"goal" | null>(null);
   const can = goals ? taggableGoals(goals, room.goalTags) : [];
   const fixed = tags.filter((tag) => !tag.suggested);
   if (room.archivedAt)
@@ -359,7 +355,7 @@ function Upkeep({ room, tags, goals, hosts, act }: { room: ProjectView; tags: Ta
       <WordLinks
         items={[
           { label: t("workshop.roomLinkGoal"), onClick: () => setOpen((o) => (o === "goal" ? null : "goal")), ...(open === "goal" ? { current: true } : {}) },
-          { label: `${t("workshop.roomRepos")}${room.repos.length ? ` ${room.repos.length}` : ""}`, onClick: () => setOpen((o) => (o === "repo" ? null : "repo")), ...(open === "repo" ? { current: true } : {}) },
+          { label: t("workshop.editTitle"), onClick: onEdit },
           { label: t("workshop.roomArchive"), onClick: () => void act.archive() },
         ]}
       />
@@ -378,27 +374,6 @@ function Upkeep({ room, tags, goals, hosts, act }: { room: ProjectView; tags: Ta
             </p>
           ))}
           {!fixed.length && !can.length && <p className="t-caption ws-upkeep__none">{t("workshop.roomNoGoals")}</p>}
-        </div>
-      )}
-      {open === "repo" && (
-        <div className="ws-upkeep__open">
-          {room.repos.map((r) => (
-            <p key={`${r.host}:${r.path}`} className="ws-upkeep__row">
-              <span className="ws-upkeep__path">{r.path.replace(/^\/(Users|home)\/[^/]+/, "~")}</span>
-              <WordLink label={t("workshop.roomRemove")} ariaLabel={t("workshop.roomRemoveX", { x: r.path })} onClick={() => void act.removeRepo(r.host, r.path)} />
-            </p>
-          ))}
-          <Field
-            label={t("workshop.roomAttachRepo")}
-            value={dir}
-            onChange={setDir}
-            onSubmit={(v) => {
-              if (!v.trim()) return;
-              void act.addRepo(hosts[0]?.name ?? "", v.trim());
-              setDir("");
-            }}
-            note={hosts.length ? t("workshop.roomRepoNote", { host: hosts[0]!.name }) : t("workshop.roomNoMac")}
-          />
         </div>
       )}
     </footer>
@@ -424,11 +399,15 @@ export interface RoomViewProps {
   live?: CcSession[];
   /** 세션 띠의 「+ 새 세션」(이 방 저장소로 미리 고른 새 세션 시트). 없거나 연결된 맥이 없으면 낱말을 안 그린다 */
   onNewSession?: (at: { host: string; path: string } | null) => void;
+  /** 수정 시트가 저장한 뒤 · 실패 — 둘 다 있어야 시트를 그린다 */
+  onSaved?: () => void;
+  onError?: (e: unknown) => void;
 }
 
 /** 프로젝트 방(그리기만) */
-export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, bands, hosts, act, now, live, onNewSession }: RoomViewProps) {
+export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, bands, hosts, act, now, live, onNewSession, onSaved, onError }: RoomViewProps) {
   const t = useT();
+  const [editing, setEditing] = useState(false);
   const ctx = useContext(SessionsContext);
   const tags = tagViews(room.goalTags, goals);
   const faces: Record<string, LineFace[]> = {};
@@ -447,11 +426,17 @@ export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, band
       <header className="ws-room__head">
         {room.archivedAt ? <p className="t-label ws-room__eyebrow">{t("workshop.roomVault")}</p> : <TagLine tags={tags} act={act} />}
         <h1 className="t-display ws-room__name">{room.name}</h1>
-        {(turns > 0 || when) && (
+        {(turns > 0 || when || !room.archivedAt) && (
           <p className="t-caption ws-room__meta">
             {turns > 0 && <span className="ws-room__turns">{t("workshop.roomTurns", { n: turns })}</span>}
             {turns > 0 && when && <span aria-hidden="true"> · </span>}
             {when && <span>{t("workshop.roomMoved", { when })}</span>}
+            {!room.archivedAt && (
+              <>
+                {(turns > 0 || when) && <span aria-hidden="true"> · </span>}
+                <WordLink label={t("workshop.editOpen")} ariaLabel={t("workshop.editTitle")} onClick={() => setEditing(true)} />
+              </>
+            )}
           </p>
         )}
       </header>
@@ -463,7 +448,8 @@ export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, band
           <BandChapter key={b.key} band={b} faces={faces[b.key] ?? []} {...(b.key === "sessions" && newSession ? { action: newSession } : {})} />
         ))}
       </div>
-      <Upkeep room={room} tags={tags} goals={goals} hosts={hosts} act={act} />
+      <Upkeep room={room} tags={tags} goals={goals} act={act} onEdit={() => setEditing(true)} />
+      {onSaved && onError && <EditProjectSheet open={editing} room={room} hosts={hosts} onClose={() => setEditing(false)} onSaved={onSaved} onError={onError} />}
     </article>
   );
 }
@@ -571,5 +557,5 @@ export function ProjectRoom({
     );
   if (!room) return <div className="ws-room" aria-busy="true" />;
   const act = roomActions(room, { reload, onError, afterArchive: () => (location.hash = WORKSHOP_LIST_HASH) });
-  return <ProjectRoomView room={room} brief={brief} onRewrite={rewrite} rewriting={rewriting} goals={goals} bands={roomBands({ sessions: room.sessions, ...extra, now })} hosts={hosts} act={act} now={now} {...(onNewSession ? { onNewSession } : {})} />;
+  return <ProjectRoomView room={room} brief={brief} onRewrite={rewrite} rewriting={rewriting} goals={goals} bands={roomBands({ sessions: room.sessions, ...extra, now })} hosts={hosts} act={act} now={now} onSaved={reload} onError={onError} {...(onNewSession ? { onNewSession } : {})} />;
 }

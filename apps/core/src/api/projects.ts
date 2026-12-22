@@ -43,6 +43,9 @@ const CreateBody = z.object({
 });
 const PatchBody = z.object({
   name: z.string().trim().min(1).max(80).optional(),
+  /** 폴더 붙이기·떼기(바꾸기 = 둘 다) — 이름과 한 번에 저장된다 */
+  addRepos: z.array(RepoBody).max(20).optional(),
+  removeRepos: z.array(RepoBody).max(20).optional(),
   goalTags: z.array(z.object({ goalId: z.string().trim().min(1).max(100), suggested: z.boolean().optional() })).max(20).optional(),
 });
 
@@ -100,9 +103,10 @@ export function projectsRoutes(projects: ProjectsService, route?: ProjectRouteDe
     const b = await body(c, PatchBody);
     if (!b.ok) return bad(c, b.message);
     return guard(c, async () => {
-      if (b.data.name) projects.rename(id, b.data.name);
+      const { name, addRepos, removeRepos } = b.data;
+      const { movedFrom } = name || addRepos?.length || removeRepos?.length ? projects.edit(id, { name, add: addRepos, remove: removeRepos }) : { movedFrom: [] };
       for (const t of b.data.goalTags ?? []) projects.setGoalTag(id, t.goalId, !!t.suggested);
-      return c.json(await projects.room(id));
+      return c.json({ ...(await projects.room(id)), movedFrom });
     });
   });
 

@@ -457,6 +457,19 @@ a.ws-line__in:hover .ws-line__title {
   padding: var(--s-3) 0;
 }
 
+/* 프로젝트 수정 시트 */
+.ws-edit__acts {
+  display: flex;
+  flex: none;
+  gap: var(--s-3);
+}
+.ws-edit__pick {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
 /* 새 프로젝트 시트 */
 .ws-form {
   display: grid;
