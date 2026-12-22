@@ -133,6 +133,21 @@ describe("토스트", () => {
     expect(s.snapshot()).toHaveLength(1);
   });
 
+  it("올려 둔 동안은 사라지지 않고, 떠나면 잠깐 뒤 사라진다", () => {
+    const s = new ToastStore();
+    const id = s.show("읽는 중");
+    s.hold(id);
+    vi.advanceTimersByTime(60_000);
+    expect(s.snapshot()[0]!.leaving).toBe(false);
+    s.release(id);
+    vi.advanceTimersByTime(2500);
+    expect(s.snapshot()[0]!.leaving).toBe(true);
+    const stay = s.show("오래 남는 것", { timeout: 0 });
+    s.release(stay);
+    vi.advanceTimersByTime(60_000);
+    expect(s.snapshot().map((t) => t.title)).toEqual(["오래 남는 것"]);
+  });
+
   it("한꺼번에 4개까지(오래된 것부터 지움), 같은 key 는 새 것으로 바꿈", () => {
     const s = new ToastStore();
     for (let i = 1; i <= 6; i++) s.show(`t${i}`);

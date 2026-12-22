@@ -2,7 +2,7 @@
 //   줄 = 네모 ■ · 첨부 · 입력(자리표시 한 줄 명조) · 마이크 · 보내기(글이 생기면 인주 원 ↑). 아래 한 줄은 상대 「세션에게 ⇄ OTTO 에게」뿐 —
 //   입력칸 밖 설명문(Enter·Shift+Enter·끌어다 놓기 안내)은 두지 않는다(§7 「입력칸 안 설명문」). 키는 그대로 동작한다.
 // 보내는 경로는 예전과 같다(api.ccPrompt · ccInterrupt — 사용자가 직접 하는 것이라 승인 없이, 감사 로그에 남음).
-// 보낸 뒤 토스트 「보냈습니다」에 「취소」(= interrupt, Esc 한 번). 파일(계약 6): 첨부 버튼·붙여넣기·끌어다 놓기로 받아 칩으로 보이고,
+// 보낸 뒤 한마디는 없다(O-83). 그만두기는 띠의 「중지」(interrupt, Esc 한 번). 파일(계약 6): 첨부 버튼·붙여넣기·끌어다 놓기로 받아 칩으로 보이고,
 // relay 가 원래 확장자를 살린 이름으로 저장해 보낼 글 끝에 「첨부 파일: <경로>」 줄을 붙인다.
 // 진행 표시·추천 문구(1차 A+C): 입력창 바로 위에 진행 띠(중지 Esc)·완료 줄, 입력창이 비면 흐린 추천 글 + 「Tab 채우기」,
 // 아래에 안내 줄 한 줄. 띠가 보이면 입력창 옆 중지 버튼은 숨긴다. 입력창 Esc = 중지, Tab·→ = 채우기(폰은 버튼만).
@@ -23,7 +23,7 @@ import type { LiveData } from "./use-live.ts";
 import { argHintOf, filterCommands, insertText, moveActive, slashKey, slashQuery, type SlashMatch } from "./slash.ts";
 import { SLASH_LIST_ID, SlashList, slashOptionId } from "./slash-list.tsx";
 import { useCommands } from "./use-commands.ts";
-import { sendBlock, sentPreview } from "./send-rules.ts";
+import { sendBlock } from "./send-rules.ts";
 import { DictateButton } from "../dictate-button.tsx";
 import { VoiceToggle } from "../voice/voice-toggle.tsx";
 import { t, useT } from "../i18n.ts";
@@ -81,8 +81,8 @@ export function AttachList({
   );
 }
 
-// 보낼 수 있나(sendBlock)·보낸 글 미리보기(sentPreview)는 send-rules.ts 한 곳(U40 — 잎이 입력창을 import 하지 않게). 부르던 쪽을 위해 다시 내보낸다
-export { sendBlock, sentPreview };
+// 보낼 수 있나(sendBlock)는 send-rules.ts 한 곳(U40 — 잎이 입력창을 import 하지 않게). 부르던 쪽을 위해 다시 내보낸다
+export { sendBlock };
 
 export function PromptComposer({
   s,
@@ -174,20 +174,20 @@ export function PromptComposer({
   // 띠는 화면이 작업 중이라고 하면 세션 상태와 상관없이 중지를 단다(hook 이 늦게 와도)
   const canStop = ((s.state === "working" || s.state === "needs_attention") && s.stateAt !== stoppedAt) || band?.kind === "live";
 
-  const interrupt = async (after: "cancel" | "stop") => {
+  const interrupt = async () => {
     try {
       await api.ccInterrupt(s.host, s.sessionId);
       setStoppedAt(s.stateAt);
       live?.markStopped();
-      toast(after === "cancel" ? t("session.composerCancelled") : t("session.composerStopped"), {
+      toast(t("session.composerStopped"), {
         tone: "info",
-        body: after === "cancel" ? t("session.composerCancelledBody") : t("session.composerStoppedBody"),
+        body: t("session.composerStoppedBody"),
         timeout: 3500,
       });
       onSent();
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else toast(after === "cancel" ? t("session.composerCancelFailed") : t("session.composerStopFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
+      else toast(t("session.composerStopFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
     }
   };
 
@@ -201,7 +201,6 @@ export function PromptComposer({
     setBusy("sending");
     setProblem(null);
     const sent = text.trim();
-    const attached = images.length + files.length;
     try {
       await api.ccPrompt(
         s.host,
@@ -216,7 +215,7 @@ export function PromptComposer({
       // 보낸 뒤에는 그 추천을 지운다(원문 5절)
       if (live?.status.kind === "ok" && live.status.live.suggestion) setDismissed(live.status.live.suggestion);
       live?.refresh();
-      toast(t("session.composerSent"), { tone: "success", body: sentPreview(sent, attached), timeout: 7000, action: { label: t("session.composerCancel"), onClick: () => void interrupt("cancel") } });
+      // 보냈다는 한마디는 띄우지 않는다(O-83) — 보낸 글이 바로 대화에 보이고, 실패는 입력창 위에 남는다
       onSent();
     } catch (e) {
       fail(e);
@@ -229,7 +228,7 @@ export function PromptComposer({
     if (busy !== "idle") return;
     setBusy("stopping");
     setProblem(null);
-    await interrupt("stop");
+    await interrupt();
     setBusy("idle");
   };
 

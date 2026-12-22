@@ -667,14 +667,9 @@ export default {
   // composer.tsx
   composerRemovePhoto: "사진 빼기",
   composerRemoveFile: "{name} 빼기",
-  composerCancelled: "보낸 지시를 취소했습니다",
   composerStopped: "멈췄습니다",
-  composerCancelledBody: "Claude가 막 시작한 일을 멈췄습니다.",
   composerStoppedBody: "하던 일을 멈추라고 보냈습니다.",
-  composerCancelFailed: "취소하지 못했습니다",
   composerStopFailed: "멈추지 못했습니다",
-  composerSent: "보냈습니다",
-  composerCancel: "취소",
   composerDropHere: "여기에 놓으면 첨부합니다",
   composerAttachFull: "더 붙일 수 없습니다(사진 4장, 파일 3개)",
   composerAttachAria: "첨부 (사진 4장, 파일 3개, 파일 하나 25MB)",
@@ -787,7 +782,6 @@ export default {
   askSheetDeleteDesc: "답이 필요 없어진 질문 — 문서에서 그 줄을 지움",
   askSheetUnknown: "세션 상태를 아직 모릅니다.",
   askSheetAllLater: "모두 「나중에」라 보낼 답이 없습니다.",
-  askSheetSent: "답을 보냈습니다",
   askSheetTitle: "답해야 할 것",
   askSheetNote: "고른 답을 한 번에 세션으로 보내요. 「나중에」는 그대로 둬요.",
   askSheetWorking: "작업 중 — 보내면 다음 차례로 쌓입니다.",
@@ -996,7 +990,6 @@ export default {
   // send-rules.ts — 보낼 수 없는 까닭·보낸 글 미리보기
   sendRulesEnded: "끝난 세션입니다. 기록만 볼 수 있습니다.",
   sendRulesRelay: "{host} relay 가 연결되어 있지 않아 보낼 수 없습니다.",
-  sendRulesAttached: "첨부 {count}개",
   // session-switch.tsx — 세션 바꾸기
   sessionSwitchMarkAsk: "승인 기다림",
   sessionSwitchMarkError: "오류",

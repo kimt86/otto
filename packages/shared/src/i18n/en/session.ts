@@ -669,14 +669,9 @@ export default {
   // composer.tsx
   composerRemovePhoto: "Remove photo",
   composerRemoveFile: "Remove {name}",
-  composerCancelled: "Instruction cancelled",
   composerStopped: "Stopped",
-  composerCancelledBody: "Claude stopped what it had just started.",
   composerStoppedBody: "Asked Claude to stop what it was doing.",
-  composerCancelFailed: "Couldn't cancel",
   composerStopFailed: "Couldn't stop",
-  composerSent: "Sent",
-  composerCancel: "Cancel",
   composerDropHere: "Drop to attach",
   composerAttachFull: "Can't attach more (4 photos, 3 files)",
   composerAttachAria: "Attach (4 photos, 3 files, 25 MB per file)",
@@ -789,7 +784,6 @@ export default {
   askSheetDeleteDesc: "No longer needs an answer — remove the line from the doc",
   askSheetUnknown: "Session status isn't known yet.",
   askSheetAllLater: "Everything is set to “Later”, so there's nothing to send.",
-  askSheetSent: "Answers sent",
   askSheetTitle: "Needs your answer",
   askSheetNote: "Your answers go to the session in one message. “Later” items stay as they are.",
   askSheetWorking: "Working — your answers will queue for the next turn.",
@@ -998,7 +992,6 @@ export default {
   // send-rules.ts — 보낼 수 없는 까닭·보낸 글 미리보기
   sendRulesEnded: "This session has ended. You can only read the log.",
   sendRulesRelay: "Can't send: the {host} relay isn't connected.",
-  sendRulesAttached: { one: "{count} attachment", other: "{count} attachments" },
   // session-switch.tsx — 세션 바꾸기
   sessionSwitchMarkAsk: "Awaiting approval",
   sessionSwitchMarkError: "Error",

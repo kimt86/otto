@@ -13,10 +13,3 @@ export function sendBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnect
   if (!s.hostConnected) return t("session.sendRulesRelay", { host: s.host });
   return null;
 }
-
-/** 보낸 글 앞 60자(토스트 본문) */
-export function sentPreview(text: string, attached: number): string {
-  const x = text.replace(/\s+/g, " ").trim();
-  const head = x.length > 60 ? `${x.slice(0, 60)}…` : x;
-  return [head, attached ? t("session.sendRulesAttached", { count: attached }) : ""].filter(Boolean).join(", ");
-}

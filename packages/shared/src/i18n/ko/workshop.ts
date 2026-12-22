@@ -429,7 +429,6 @@ export default {
   agentPaneInput: "보낼 글",
   agentPaneInputHint: "에이전트에게 보낼 말",
   agentPaneSend: "보내기",
-  agentPaneSent: "보냈어요",
   agentPaneClose: "닫기",
   agentPaneCloseAsk: "이 탭을 닫을까요? 에이전트가 끝나고 화면이 사라집니다.",
   agentPaneCloseYes: "닫기",

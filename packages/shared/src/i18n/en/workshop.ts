@@ -416,7 +416,6 @@ export default {
   agentPaneInput: "Text to send",
   agentPaneInputHint: "Message for the agent",
   agentPaneSend: "Send",
-  agentPaneSent: "Sent",
   agentPaneClose: "Close",
   agentPaneCloseAsk: "Close this tab? The agent ends and the screen goes away.",
   agentPaneCloseYes: "Close",

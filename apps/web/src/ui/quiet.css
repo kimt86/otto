@@ -114,8 +114,8 @@
   animation: d-fade var(--m-rise) both;
 }
 
-/* ── 한마디(토스트): 영수증 한 줄(§3 Receipt) — 괘선 사이 한 줄, 화면 위 가운데에 6초. 둥근 카드·그림자 없음.
-   12-10 사용자 「중앙하단은 거슬려 → 중앙 상단」: 입력창(데스크) 바로 위를 가리던 자리를 위로 옮겼다. ── */
+/* ── 한마디(토스트): 영수증 한 줄(§3 Receipt) — 괘선 사이 한 줄, 6초. 폰은 화면 위 한 줄, 700px 부터는 오른쪽 위 말풍선(아래 O-83).
+   12-10 사용자 「중앙하단은 거슬려 → 중앙 상단」, 12-22 「탭 영역을 가린다 … 맥처럼 우상단에 bubble」. ── */
 @keyframes toast-drop {
   from {
     opacity: 0;
@@ -135,15 +135,6 @@
   display: flex;
   flex-direction: column;
   pointer-events: none;
-}
-@media (min-width: 1100px) {
-  .toasts {
-    left: calc(232px + (100vw - 232px - 360px) / 2);
-    right: auto;
-    width: min(560px, calc(100vw - 232px - 360px - 2 * var(--s-5)));
-    transform: translateX(-50%);
-    top: var(--s-4);
-  }
 }
 .toast {
   display: flex;
@@ -234,6 +225,69 @@
 }
 .toast__close:hover {
   color: var(--ink);
+}
+
+/* 700px 부터: 오른쪽 위 말풍선(O-83). 탭 줄(44) 아래에서 시작하고 새것이 위. 세션 화면은 머리(61)의 단추까지 비킨다 */
+@keyframes toast-slide {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (min-width: 700px) {
+  .toasts {
+    top: calc(env(safe-area-inset-top) + var(--s-3));
+    left: auto;
+    right: var(--s-4);
+    width: 360px;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    gap: var(--s-2);
+  }
+  :root:has(.shell[data-tabs]) .toasts {
+    top: calc(44px + var(--s-3));
+  }
+  :root:has(.shell[data-tabs][data-session]) .toasts {
+    top: calc(44px + 61px + var(--s-3));
+  }
+  .toast,
+  .toast + .toast {
+    align-items: flex-start;
+    padding: 0 0 0 var(--s-4);
+    border: 0;
+    border-radius: 14px;
+    background: var(--paper-raised);
+    box-shadow: var(--lift-desk);
+    animation-name: toast-slide;
+  }
+  .toast--leaving {
+    transform: translateX(24px);
+  }
+  .toast__mark {
+    height: var(--hit);
+    align-items: center;
+  }
+  .toast__text,
+  .toast--error .toast__text,
+  .toast--warn .toast__text {
+    padding: var(--s-3) 0;
+    white-space: normal;
+  }
+  .toast__body {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    margin-top: 2px;
+    font-size: 0.875rem;
+  }
+  .toast__body::before {
+    content: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,7 +2,7 @@
 // 꼴은 「오늘호」 영수증 줄(docs/design.md §3 Receipt): 떠 있는 종이 한 줄 「제목 · 본문 — 동작」. 아이콘·색 상자 없음.
 // 실패는 앞에 인주 눈썹 글 「확인 필요」, 됨은 OTTO 점 한 번 톡. 기본 6초 뒤 사라짐(timeout 0 이면 안 사라짐), 한꺼번에 4개까지.
 // 동작(예: 「되돌리기」)을 누르면 닫고 실행. onClick 이 있으면 글을 누를 수 있고 누르면 닫힌다.
-// 자리: 폰은 데스크 바로 위, 넓은 화면은 본문 단 아래 가운데(데스크 자리).
+// 자리(quiet.css): 폰은 화면 위 한 줄, 700px 부터는 오른쪽 위 말풍선(탭 줄 아래, 새것이 위). 마우스를 올려 둔 동안은 사라지지 않는다.
 import { t as tr } from "../i18n.ts";
 import { useSyncExternalStore } from "react";
 import { Icon } from "../design/icon.tsx";
@@ -31,6 +31,8 @@ export interface ToastItem extends ToastOptions {
 
 export const TOAST_MAX = 4;
 export const TOAST_TIMEOUT = 6000;
+/** 마우스가 떠난 뒤 */
+export const TOAST_AFTER = 2500;
 const LEAVE_MS = 250;
 
 type Listener = () => void;
@@ -81,6 +83,17 @@ export class ToastStore {
     }, LEAVE_MS);
   }
 
+  /** 읽는 동안(마우스를 올림) 멈추고, 떠나면 잠깐 뒤 사라진다. 손으로 닫는 것은 그대로 */
+  hold(id: number) {
+    this.clearTimer(id);
+  }
+  release(id: number) {
+    const t = this.items.find((x) => x.id === id && !x.leaving);
+    if (!t || t.timeout === 0) return;
+    this.clearTimer(id);
+    this.timers.set(id, setTimeout(() => this.dismiss(id), TOAST_AFTER));
+  }
+
   clear() {
     for (const id of this.timers.keys()) this.clearTimer(id);
     this.items = [];
@@ -99,7 +112,9 @@ export const toasts = new ToastStore();
 export const toast = (title: string, o?: ToastOptions) => toasts.show(title, o);
 export const dismissToast = (id: number) => toasts.dismiss(id);
 
-export function ToastView({ t, onDismiss }: { t: ToastItem; onDismiss: (id: number) => void }) {
+type Hover = { onHold?: ((id: number) => void) | undefined; onRelease?: ((id: number) => void) | undefined };
+
+export function ToastView({ t, onDismiss, onHold, onRelease }: { t: ToastItem; onDismiss: (id: number) => void } & Hover) {
   const text = (
     <>
       {(t.tone === "error" || t.tone === "warn") && <span className="toast__flag">{t.tone === "error" ? tr("common.needsCheck") : tr("common.notice")}</span>}
@@ -108,7 +123,7 @@ export function ToastView({ t, onDismiss }: { t: ToastItem; onDismiss: (id: numb
     </>
   );
   return (
-    <div className={`toast toast--${t.tone}${t.leaving ? " toast--leaving" : ""}`} role={t.tone === "error" ? "alert" : undefined}>
+    <div className={`toast toast--${t.tone}${t.leaving ? " toast--leaving" : ""}`} role={t.tone === "error" ? "alert" : undefined} onPointerEnter={(e) => e.pointerType === "mouse" && onHold?.(t.id)} onPointerLeave={(e) => e.pointerType === "mouse" && onRelease?.(t.id)}>
       <span className="toast__mark" aria-hidden="true">
         <OttoDot state={t.tone === "success" ? "done" : "idle"} size={8} label="" />
       </span>
@@ -145,11 +160,11 @@ export function ToastView({ t, onDismiss }: { t: ToastItem; onDismiss: (id: numb
   );
 }
 
-export function ToastList({ items, onDismiss }: { items: ToastItem[]; onDismiss: (id: number) => void }) {
+export function ToastList({ items, onDismiss, ...hover }: { items: ToastItem[]; onDismiss: (id: number) => void } & Hover) {
   return (
     <div className="toasts" aria-live="polite" aria-relevant="additions">
       {items.map((t) => (
-        <ToastView key={t.id} t={t} onDismiss={onDismiss} />
+        <ToastView key={t.id} t={t} onDismiss={onDismiss} {...hover} />
       ))}
     </div>
   );
@@ -158,5 +173,5 @@ export function ToastList({ items, onDismiss }: { items: ToastItem[]; onDismiss:
 /** 앱에 한 번 둔다 */
 export function ToastHost({ store = toasts }: { store?: ToastStore }) {
   const items = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
-  return <ToastList items={items} onDismiss={(id) => store.dismiss(id)} />;
+  return <ToastList items={items} onDismiss={(id) => store.dismiss(id)} onHold={(id) => store.hold(id)} onRelease={(id) => store.release(id)} />;
 }

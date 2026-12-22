@@ -103,7 +103,6 @@ export function AgentPaneScreen({ host, pane, onBack, onError, everyMs = 1500, i
       .agentText(host, pane, v)
       .then(() => {
         setText("");
-        toast(tt("workshop.agentPaneSent"), { tone: "success", timeout: 1500 });
         setTimeout(load, 400);
       })
       .catch((e: unknown) => (e instanceof AuthError ? onError(e) : toast(e instanceof Error ? e.message : String(e), { tone: "error" })))

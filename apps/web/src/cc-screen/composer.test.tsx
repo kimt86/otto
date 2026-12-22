@@ -2,7 +2,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { AttachList, sentPreview, type AttachedFile } from "./composer.tsx";
+import { AttachList, type AttachedFile } from "./composer.tsx";
 
 const file = (id: string, name: string, size: number, mime = "application/pdf"): AttachedFile => ({ id, size, file: { mime, name, data: "JVBERi0=" } });
 const files = [file("p1", "설계서.pdf", 2.3 * 1024 * 1024), file("p2", "OTTO Claude Code 화면 입력창 PDF 첨부 상세 설계서 최종본 v3.pdf", 340 * 1024), file("m1", "메모.md", 512, "text/markdown")];
@@ -49,13 +49,5 @@ describe("파일 칩(계약 6: 아무 파일)", () => {
 
   it("아무것도 없으면 그리지 않는다", () => {
     expect(renderToStaticMarkup(<AttachList images={[]} files={[]} onRemoveImage={() => {}} onRemoveFile={() => {}} />)).toBe("");
-  });
-});
-
-describe("보낸 뒤 토스트 본문", () => {
-  it("글 앞 60자(넘으면 …) · 첨부 수", () => {
-    expect(sentPreview("짧은  지시\n둘째 줄", 0)).toBe("짧은 지시 둘째 줄");
-    expect(sentPreview("가".repeat(70), 2)).toBe(`${"가".repeat(60)}…, 첨부 2개`);
-    expect(sentPreview("", 1)).toBe("첨부 1개");
   });
 });

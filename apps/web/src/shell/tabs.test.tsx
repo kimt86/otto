@@ -15,7 +15,7 @@ import { firstTab, wantsNewTab } from "./tab-nav.ts";
 import { askLines, tabState } from "./tab-state.ts";
 import { TabCard } from "./tab-mark.tsx";
 import { TabStrip } from "./tab-strip.tsx";
-import { closeTab, dropKey, goTab, moveKey, neighborTab, openTab, refreshTabs, setActiveTab, storedHash, tabStore, type TabItem } from "./tabs.ts";
+import { closeTab, dragIndex, dropKey, goTab, moveKey, neighborTab, openTab, refreshTabs, setActiveTab, storedHash, tabStore, type TabItem } from "./tabs.ts";
 import { lineToken } from "./use-line.ts";
 import { hashOfTarget, rememberName, targetKey, targetOf } from "./view-target.ts";
 
@@ -112,6 +112,11 @@ describe("탭 줄", () => {
     expect(neighborTab(["a", "b", "c"], ["a", "c"], "b")).toBe("c");
     expect(neighborTab(["a", "b", "c"], ["a", "b"], "c")).toBe("b");
     expect(neighborTab(["a"], [], "a")).toBeNull();
+  });
+  it("끄는 탭이 설 자리: 앞쪽 가장자리가 옆 탭 가운데를 넘으면", () => {
+    const at = [{ left: 0, width: 100 }, { left: 100, width: 60 }, { left: 160, width: 200 }];
+    expect([0, 29, 31, 159, 161, 260].map((dx) => dragIndex(at, 0, dx))).toEqual([0, 0, 1, 1, 2, 2]);
+    expect([0, -29, -31, -109, -111].map((dx) => dragIndex(at, 2, dx))).toEqual([2, 2, 1, 1, 0]);
   });
   it("세션 상태(O-82): 모든 세션 탭에 표시 하나, 프로젝트는 상태마다 수, 급한 것부터", () => {
     const now = Date.parse("2026-12-22T07:00:00Z");

@@ -56,6 +56,17 @@ export function dropKey(keys: readonly string[], from: string, to: string): stri
   rest.splice(j, 0, from);
   return rest;
 }
+/** 끄는 탭이 설 자리(순수). at: 끌기 전 칸들의 왼쪽·폭, i: 끄는 칸, dx: 끈 거리. 앞쪽 가장자리가 옆 탭의 가운데를 넘으면 자리를 바꾼다 */
+export function dragIndex(at: readonly { left: number; width: number }[], i: number, dx: number): number {
+  const me = at[i]!;
+  let to = i;
+  for (const [j, x] of at.entries()) {
+    const mid = x.left + x.width / 2;
+    if (j > i && me.left + me.width + dx > mid) to = Math.max(to, j);
+    if (j < i && me.left + dx < mid) to = Math.min(to, j);
+  }
+  return to;
+}
 /** 켜진 탭이 닫혔을 때 켤 탭: 오른쪽 옆, 없으면 왼쪽 옆(순수). before 는 닫히기 전 차례 */
 export function neighborTab(before: readonly string[], left: readonly string[], gone: string): string | null {
   const i = before.indexOf(gone);

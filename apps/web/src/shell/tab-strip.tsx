@@ -1,13 +1,13 @@
-// 위쪽 탭 줄(O-79) — docs/design.md §4.4. 브라우저 탭과 같다: 누르면 고르기 · × 나 가운데 단추로 닫기 · + 로 새 탭 · 끌어서 차례 바꾸기.
+// 위쪽 탭 줄(O-79) — docs/design.md §4.4. 브라우저 탭과 같다: 누르면 고르기 · × 나 가운데 단추로 닫기 · + 로 새 탭 · 끌어서 차례 바꾸기(탭이 손을 따라오고 옆 탭이 비켜선다. Esc 는 되돌리기).
 //   자판: ←→ 초점, Enter 고르기, Delete 닫기, Alt+←→ 차례 바꾸기.
 //   사용자가 시켜 OTTO 가 연 탭도 보통 탭이다 — 막 열렸을 때만 잠깐 인주 밑줄 + 화면 읽기 한 줄(보던 화면은 넘어가지 않는다).
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import { Icon } from "../design/icon.tsx";
 import { useT } from "../i18n.ts";
 import { TALK_HASH } from "../nav.ts";
 import { TabCard, TabLead, TabTail } from "./tab-mark.tsx";
 import type { TabState } from "./tab-state.ts";
-import { dropKey, moveKey, type TabItem } from "./tabs.ts";
+import { dragIndex, dropKey, moveKey, type TabItem } from "./tabs.ts";
 import "./tabs.css";
 
 /** 새 탭을 강조하는 시간 */
@@ -74,6 +74,110 @@ function useTabCard() {
   return { card, show, hold, leave, close };
 }
 
+/** 이만큼 움직여야 끌기다(그 안은 누르기) */
+const DRAG_START = 5;
+/** 줄 끝에 이만큼 다가가면 줄이 굴러간다 */
+const DRAG_EDGE = 36;
+
+interface Drag {
+  id: string;
+  from: number;
+  to: number;
+  dx: number;
+  /** 끄는 탭의 폭 — 비켜서는 거리 */
+  width: number;
+}
+/** 끌어서 차례 바꾸기: 놓을 때까지 화면만 옮기고, 놓으면 차례를 한 번 보낸다. 손가락은 줄을 굴리는 데 쓴다 */
+function useTabDrag(list: RefObject<HTMLUListElement | null>, ids: readonly string[], onOrder: (ids: string[]) => void) {
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const latest = useRef({ ids, onOrder });
+  latest.current = { ids, onOrder };
+  const stop = useRef<(() => void) | null>(null);
+  /** 끌고 난 뒤의 click 은 누르기가 아니다 */
+  const moved = useRef(false);
+  useEffect(() => () => stop.current?.(), []);
+
+  const start = useCallback(
+    (e: PointerEvent<HTMLLIElement>, id: string) => {
+      moved.current = false;
+      const ul = list.current;
+      if (e.button !== 0 || e.pointerType === "touch" || e.ctrlKey || !ul || (e.target as Element).closest("button")) return;
+      const startIds = [...latest.current.ids];
+      const from = startIds.indexOf(id);
+      const at = [...ul.children].map((el) => ({ left: (el as HTMLElement).offsetLeft, width: (el as HTMLElement).offsetWidth }));
+      if (from < 0 || at.length !== startIds.length || at.length < 2) return;
+      const { clientX: x0, pointerId } = e;
+      const scroll0 = ul.scrollLeft;
+      const me = at[from]!;
+      const low = at[0]!.left - me.left;
+      const high = at.at(-1)!.left + at.at(-1)!.width - me.left - me.width;
+      let x = x0;
+      let raf = 0;
+      let to = from;
+      const draw = () => {
+        const dx = Math.min(high, Math.max(low, x - x0 + ul.scrollLeft - scroll0));
+        to = dragIndex(at, from, dx);
+        setDrag({ id, from, to, dx, width: me.width });
+      };
+      const roll = () => {
+        const r = ul.getBoundingClientRect();
+        const by = x < r.left + DRAG_EDGE ? -8 : x > r.right - DRAG_EDGE ? 8 : 0;
+        const before = ul.scrollLeft;
+        if (by) ul.scrollLeft += by;
+        if (ul.scrollLeft !== before) draw();
+        raf = requestAnimationFrame(roll);
+      };
+      const move = (m: globalThis.PointerEvent) => {
+        if (m.pointerId !== pointerId) return;
+        x = m.clientX;
+        if (!moved.current) {
+          if (Math.abs(x - x0) < DRAG_START) return;
+          moved.current = true;
+          raf = requestAnimationFrame(roll);
+        }
+        draw();
+      };
+      const end = (keep: boolean) => {
+        stop.current?.();
+        const now = latest.current;
+        if (keep && moved.current && to !== from) now.onOrder(dropKey(now.ids, id, startIds[to]!));
+      };
+      const up = (m: globalThis.PointerEvent) => m.pointerId === pointerId && end(true);
+      const cancel = () => end(false);
+      const key = (k: globalThis.KeyboardEvent) => {
+        if (k.key !== "Escape" || !moved.current) return;
+        k.preventDefault();
+        k.stopPropagation();
+        end(false);
+      };
+      stop.current?.();
+      addEventListener("pointermove", move);
+      addEventListener("pointerup", up);
+      addEventListener("pointercancel", cancel);
+      addEventListener("blur", cancel);
+      addEventListener("keydown", key, true);
+      stop.current = () => {
+        stop.current = null;
+        cancelAnimationFrame(raf);
+        removeEventListener("pointermove", move);
+        removeEventListener("pointerup", up);
+        removeEventListener("pointercancel", cancel);
+        removeEventListener("blur", cancel);
+        removeEventListener("keydown", key, true);
+        setDrag(null);
+      };
+    },
+    [list],
+  );
+  const styleOf = (i: number): CSSProperties | undefined => {
+    if (!drag) return undefined;
+    if (i === drag.from) return { transform: `translateX(${drag.dx}px)` };
+    const by = i > drag.from && i <= drag.to ? -drag.width : i < drag.from && i >= drag.to ? drag.width : 0;
+    return by ? { transform: `translateX(${by}px)` } : undefined;
+  };
+  return { drag, start, styleOf, moved };
+}
+
 export function TabStrip({
   tabs,
   active,
@@ -96,9 +200,9 @@ export function TabStrip({
 }) {
   const t = useT();
   const list = useRef<HTMLUListElement>(null);
-  const [drag, setDrag] = useState<string | null>(null);
   const fresh = useFresh(tabs);
   const ids = tabs.map((x) => x.id);
+  const { drag, start, styleOf, moved } = useTabDrag(list, ids, onOrder);
   // 하나 남은 OTTO 탭은 닫아도 같은 탭이 새로 열릴 뿐이다
   const closable = tabs.length > 1 || tabs[0]?.hash !== TALK_HASH;
 
@@ -135,8 +239,8 @@ export function TabStrip({
 
   return (
     <nav className="tabs" aria-label={t("shell.tabsLabel")}>
-      <ul className="tabs__list" ref={list} onScroll={close}>
-        {tabs.map((x) => {
+      <ul className="tabs__list" ref={list} data-dragging={drag ? "" : undefined} onScroll={close}>
+        {tabs.map((x, i) => {
           const on = x.id === active;
           const name = nameOf(x);
           const state = states[x.id];
@@ -147,24 +251,22 @@ export function TabStrip({
               className="tabs__item"
               data-on={on ? "" : undefined}
               data-fresh={fresh.has(x.id) ? "" : undefined}
-              data-drag={drag === x.id ? "" : undefined}
-              draggable
-              onPointerEnter={(e) => e.pointerType === "mouse" && (hasCard ? show(x.id, e.currentTarget, card ? 0 : CARD_IN_MS) : close())}
+              data-drag={drag?.id === x.id ? "" : undefined}
+              style={styleOf(i)}
+              onPointerEnter={(e) => e.pointerType === "mouse" && !drag && (hasCard ? show(x.id, e.currentTarget, card ? 0 : CARD_IN_MS) : close())}
               onPointerLeave={leave}
-              onPointerDown={close}
+              onPointerDown={(e) => {
+                close();
+                start(e, x.id);
+              }}
+              onClickCapture={(e) => {
+                if (!moved.current) return;
+                moved.current = false;
+                e.preventDefault();
+                e.stopPropagation();
+              }}
               onMouseDown={(e) => e.button === 1 && e.preventDefault()}
               onAuxClick={(e) => onAux(e, x.id)}
-              onDragStart={(e) => {
-                setDrag(x.id);
-                e.dataTransfer.effectAllowed = "move";
-              }}
-              onDragOver={(e) => drag && e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (drag) onOrder(dropKey(ids, drag, x.id));
-                setDrag(null);
-              }}
-              onDragEnd={() => setDrag(null)}
             >
               {/* 주소가 아니라 탭을 고른다 — 같은 화면을 연 탭이 둘일 수 있다. data-tab-link: ⌘클릭 새 탭에서 뺀다 */}
               <a

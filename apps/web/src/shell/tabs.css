@@ -37,6 +37,9 @@
   padding: 0 var(--s-4);
 }
 .tabs__list {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
   display: flex;
   min-width: 0;
   margin: 0;
@@ -70,8 +73,24 @@
 .tabs__item[data-fresh] {
   background: var(--seal-wash);
 }
-.tabs__item[data-drag] {
-  opacity: 0.4;
+/* 끄는 동안: 끄는 탭은 종이 한 장으로 떠서 손을 따라오고, 옆 탭은 비켜선다. 놓으면 제자리(움직임 없이 — 차례가 이미 바뀌었다) */
+.tabs__list[data-dragging] .tabs__item {
+  cursor: grabbing;
+  transition: transform var(--m-quick);
+}
+.tabs__list[data-dragging] .tabs__link {
+  cursor: grabbing;
+}
+.tabs__list[data-dragging] .tabs__item[data-drag] {
+  z-index: 1;
+  background: var(--paper-raised);
+  box-shadow: var(--lift-desk);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabs__list[data-dragging] .tabs__item {
+    transition: none;
+  }
 }
 .tabs__link {
   display: flex;

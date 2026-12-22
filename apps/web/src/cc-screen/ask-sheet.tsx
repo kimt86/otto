@@ -5,7 +5,7 @@ import { api, AuthError, type AskQuestion, type CcSession } from "../api.ts";
 import { QuestionForm } from "../approvals.tsx";
 import { toast } from "../ui/index.ts";
 import { Sheet } from "../design/index.ts";
-import { sendBlock, sentPreview } from "./send-rules.ts";
+import { sendBlock } from "./send-rules.ts";
 import type { AskItem } from "./current-model.ts";
 import { t, useT } from "../i18n.ts";
 
@@ -100,7 +100,6 @@ export function AskSheet({
     try {
       await api.ccPrompt(s.host, s.sessionId, text);
       onClose();
-      toast(t("session.askSheetSent"), { tone: "success", body: sentPreview(text, 0), timeout: 3500 });
     } catch (e) {
       if (e instanceof AuthError) onError(e);
       else setProblem(e instanceof Error ? e.message : String(e));
