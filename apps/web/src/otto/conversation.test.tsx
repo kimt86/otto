@@ -442,7 +442,10 @@ describe("대화는 하나(O-69)", () => {
   });
   it("맥락 눈썹 글", () => {
     expect(contextEyebrow(ctx)).toBe("오늘을 보며");
-    expect(contextEyebrow({ tab: "settings", screen: "settings" })).toBe("나와 OTTO를 보며");
+    expect(contextEyebrow({ tab: "settings", screen: "settings" })).toBe("설정을 보며");
+    expect(contextEyebrow({ tab: "settings", screen: "inbox" })).toBe("알림함을 보며");
+    expect(contextEyebrow({ tab: "settings", screen: "tools/youtube" })).toBe("도구를 보며");
+    expect(contextEyebrow({ tab: "workshop", screen: "workshop/drafts" })).toBe("자료실을 보며");
   });
 });
 

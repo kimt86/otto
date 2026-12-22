@@ -1,7 +1,7 @@
 // 첫 실행 마법사(O-51 ②-1) — 주인 만들기 → 언어·시간대 → 두뇌 → Google → 받아쓰기 → 작업실.
-// 자체 로그인(builtin)에서 주인이 없거나 마법사를 마치지 않았으면 앱 대신 뜨고, 「나와 OTTO › 나·처음 설정」에서 다시 연다(#/setup).
+// 자체 로그인(builtin)에서 주인이 없거나 마법사를 마치지 않았으면 앱 대신 뜨고, 「설정 › 나·처음 설정」에서 다시 연다(#/setup).
 // 꼴은 문 한 장(docs/design.md §5.7)을 늘린 지면: 워드마크 + 걸음 낱말 줄 + display 한 문장 + 설명 + 그 걸음의 칸 + 주 단추 하나(「다음」) + 낱말(「뒤로」).
-// 두뇌·Google·작업실 걸음은 「나와 OTTO」의 펼친 자리(BrainPanel·GooglePanel·HostsPanel)를 그대로 쓴다 — 새 꼴을 만들지 않는다.
+// 두뇌·Google·작업실 걸음은 「설정」의 펼친 자리(BrainPanel·GooglePanel·HostsPanel)를 그대로 쓴다 — 새 꼴을 만들지 않는다.
 // 열쇠·비밀번호는 보내기만 하고 칸을 비운다. core 는 값을 돌려주지 않는다(있음/없음만).
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, AuthError, type BrainStatus, type CcHost, type Settings } from "../api.ts";

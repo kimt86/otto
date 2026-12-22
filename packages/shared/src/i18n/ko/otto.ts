@@ -4,8 +4,7 @@ export default {
   // ── 하나의 OTTO(O-77) ──
   contextTalk: "OTTO와 대화",
   contextTarget: "보는 중 · {name}",
-  keepTab: "탭에 두기",
-  inTabs: "탭에 있음",
+  newTab: "새 탭으로 열기",
   docLargeNow: "크게 보는 중",
   docLarge: "크게 보기",
   docVersion: "{n}판",
@@ -36,7 +35,7 @@ export default {
   tool_docReading: "문서 살펴보는 중",
   // 함께 쓰는 낱말
   needsCheck: "확인 필요",
-  meAndOtto: "나와 OTTO",
+  settings: "설정",
   project: "프로젝트",
   session: "세션",
   open: "열기",
@@ -195,7 +194,7 @@ export default {
   hintAt: "세션에 보내기",
 
   // 대화(otto/conversation-model.ts·conversation.tsx)
-  contextSettings: "나와 OTTO를 보며",
+  contextSettings: "설정을 보며",
   contextTab: "{name}을 보며",
   // 받침 없이 읽는 이름(ASIDE·WORK·LIVE)
   contextTabOpen: "{name}를 보며",

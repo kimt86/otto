@@ -1,6 +1,6 @@
 // 도구(#/tools — O-39, docs/design.md §5.10): OTTO 안에서 만든 작은 앱을 한 곳에.
 // 첫 화면 = 도구 줄(이름 · 무엇을 하는지 한 줄 · 살아 있는 사실 한 줄). 줄을 누르면 #/tools/<id> 그 도구 화면.
-// 도구 목록은 registry.ts(tools/<id>/tool.ts 를 모음). 자리가 아니다 — 목차 단 아래·나와 OTTO 시트·⌘K 로 들어온다.
+// 도구 목록은 registry.ts(tools/<id>/tool.ts 를 모음). 자리가 아니다 — 목차 단 아래·폰 전체 메뉴·⌘K 로 들어온다.
 import { Suspense, useEffect, useState } from "react";
 import { Page } from "../design/page.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";

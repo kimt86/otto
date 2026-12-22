@@ -8,7 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records/records-api.ts";
 import { loadRecent, PALETTE_KINDS, pushRecent, recentItems, searchPalette, talkItems, type PaletteAction, type PaletteItem } from "../palette.ts";
 import { api, type OttoSearchHit, type OttoSourceHit } from "../api.ts";
-import { TABS, TALKS_HASH, tabPathHash, toolHash, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { docHash, TABS, TALKS_HASH, tabPathHash, toolHash, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { GrainDot } from "../design/marks.tsx";
 import { fillLine } from "../shell/line-events.ts";
 import { revealAfterNav } from "../shell/frame.tsx";
@@ -16,6 +16,7 @@ import { APP_LENS } from "../records/book/base-lenses.ts";
 import { todayIso } from "../records/book/dates.ts";
 import { t, useT } from "../i18n.ts";
 import { AskMark, askHl } from "../asking.tsx";
+import { docsApi } from "./docs-api.ts";
 import { pagesApi, type PageHit } from "../pages/pages-api.ts";
 import "./otto.css";
 
@@ -157,12 +158,17 @@ export async function loadTalkItems(
   now = Date.now(),
   search: (q: string) => Promise<{ hits: OttoSearchHit[]; sources?: OttoSourceHit[] }> = api.ottoSearch,
   pages: (q: string) => Promise<{ pages: PageHit[] }> = pagesApi.search,
+  docs: () => Promise<{ docs: { id: string; title: string }[] }> = docsApi.list,
 ): Promise<PaletteItem[]> {
   const x = q.trim();
   if (!x) return [];
-  const [r, p] = await Promise.all([search(x).catch(() => null), pages(x).catch(() => null)]);
-  return [...talkItems(r?.hits ?? [], now), ...pageItems(p?.pages ?? []), ...sourceItems(r?.sources ?? [], localDay(now))];
+  const [r, p, d] = await Promise.all([search(x).catch(() => null), pages(x).catch(() => null), docs().catch(() => null)]);
+  return [...talkItems(r?.hits ?? [], now), ...docItems(d?.docs ?? [], x), ...pageItems(p?.pages ?? []), ...sourceItems(r?.sources ?? [], localDay(now))];
 }
+
+/** OTTO 가 대화에서 만든 문서 → 찾기 줄(이름으로 거른다). 누르면 크게 보기 */
+export const docItems = (docs: readonly { id: string; title: string }[], q: string): PaletteItem[] =>
+  docs.filter((d) => d.title.toLowerCase().includes(q.toLowerCase())).slice(0, 5).map((d) => ({ id: `d:${d.id}`, kind: "page", title: d.title, sub: t("shell.doc"), href: docHash(d.id) }));
 
 /** 찾은 주제 쪽 → 찾기 줄(O-72, 순수). 누르면 쪽 시트 */
 export function pageItems(pages: PageHit[]): PaletteItem[] {
@@ -187,7 +193,7 @@ export function pageItems(pages: PageHit[]): PaletteItem[] {
 
 const TAB_HASHES = new Set(TABS.map((x) => x.hash));
 
-/** 최근 줄 오른쪽 caption: 무엇인지(자리 · 렌즈 · 프로젝트 · 세션 · 대화 · 작업실 · 나와 OTTO · 하기) */
+/** 최근 줄 오른쪽 caption: 무엇인지(자리 · 렌즈 · 프로젝트 · 세션 · 대화 · 작업실 · 설정 · 하기) */
 export function kindCaption(it: Pick<PaletteItem, "kind" | "href">): string {
   const h = it.href ?? "";
   switch (it.kind) {
@@ -205,7 +211,7 @@ export function kindCaption(it: Pick<PaletteItem, "kind" | "href">): string {
       if (TAB_HASHES.has(h) || h === WORKSHOP_LIST_HASH) return t("otto.capTab");
       if (/^#\/records\/[^/]+/.test(h)) return t("otto.capLens");
       if (h === WORKSHOP_USAGE_HASH || h === WORKSHOP_DRAFTS_HASH || h.startsWith("#/workshop/")) return t("otto.capWorkshop");
-      if (h.startsWith("#/settings")) return t("otto.meAndOtto");
+      if (h.startsWith("#/settings")) return t("otto.settings");
       return t("otto.capScreen");
   }
 }

@@ -1,163 +1,162 @@
-// 위쪽 탭 줄(O-77) — docs/design.md §4.4. 맨 앞 「OTTO」는 늘 있고 닫히지 않는다. 나머지는 사용자·OTTO 가 올린 것.
-//   손: 누르기 · × · 끌어서 차례 바꾸기 · 가로로 굴리기. 자판: ←→ 초점, Enter 열기, Delete 닫기, Alt+←→ 차례 바꾸기.
-//   새로 올라온 탭은 잠깐 인주 밑줄 + 화면 읽기 한 줄 — 보고 있는 화면은 넘어가지 않는다.
-//   켜진 탭을 OTTO 가 올렸으면 오른쪽에 까닭 한 줄(그 밖의 탭은 title 과 더하기 시트에).
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+// 위쪽 탭 줄(O-79) — docs/design.md §4.4. 브라우저 탭과 같다: 누르면 고르기 · × 나 가운데 단추로 닫기 · + 로 새 탭 · 끌어서 차례 바꾸기.
+//   자판: ←→ 초점, Enter 고르기, Delete 닫기, Alt+←→ 차례 바꾸기.
+//   사용자가 시켜 OTTO 가 연 탭도 보통 탭이다 — 막 열렸을 때만 잠깐 인주 밑줄 + 화면 읽기 한 줄(보던 화면은 넘어가지 않는다).
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon } from "../design/icon.tsx";
 import { useT } from "../i18n.ts";
-import { RunRing } from "../running.tsx";
 import { TALK_HASH } from "../nav.ts";
-import { dropKey, moveKey, tabHref, tabName, tabWhy, type TabItem } from "./tabs.ts";
+import { RunRing } from "../running.tsx";
+import { dropKey, moveKey, type TabItem } from "./tabs.ts";
 import "./tabs.css";
 
 /** 새 탭을 강조하는 시간 */
 export const FRESH_MS = 8000;
 
-/** 새로 올라온 OTTO 탭(처음 읽은 것은 새것이 아니다) */
-function useFresh(tabs: TabItem[]): { fresh: ReadonlySet<string>; said: TabItem | null } {
+/** OTTO 가 막 연 탭(처음 읽은 것은 새것이 아니다) */
+function useFresh(tabs: readonly TabItem[]): ReadonlySet<string> {
   const known = useRef<Set<string> | null>(null);
-  const [state, setState] = useState<{ fresh: ReadonlySet<string>; said: TabItem | null }>({ fresh: new Set(), said: null });
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     const before = known.current;
     // 아직 못 읽은 빈 목록은 처음으로 치지 않는다
     if (!before && tabs.length === 0) return;
-    known.current = new Set(tabs.map((x) => x.key));
-    if (!before) return;
-    const born = tabs.filter((x) => x.by !== "me" && !before.has(x.key));
-    if (!born.length) return;
-    setState({ fresh: new Set(born.map((x) => x.key)), said: born.at(-1)! });
+    known.current = new Set(tabs.map((x) => x.id));
+    const born = before ? tabs.filter((x) => x.by === "otto" && !before.has(x.id)) : [];
+    if (born.length) setFresh(new Set(born.map((x) => x.id)));
   }, [tabs]);
   useEffect(() => {
-    if (!state.fresh.size) return;
-    const h = setTimeout(() => setState({ fresh: new Set(), said: null }), FRESH_MS);
+    if (!fresh.size) return;
+    const h = setTimeout(() => setFresh(new Set()), FRESH_MS);
     return () => clearTimeout(h);
-  }, [state]);
-  return state;
+  }, [fresh]);
+  return fresh;
 }
 
 export function TabStrip({
   tabs,
   active,
-  talkOn,
-  waiting,
+  nameOf,
+  waiting = {},
   running = {},
-  talkWaiting = 0,
+  onSelect,
   onAdd,
   onClose,
   onOrder,
 }: {
-  tabs: TabItem[];
-  /** 지금 보는 대상의 열쇠 */
+  tabs: readonly TabItem[];
   active: string | null;
-  talkOn: boolean;
-  /** 탭 열쇠 → 기다리는 질문·승인 수 */
-  waiting: Readonly<Record<string, number>>;
-  /** 탭 열쇠 → 도는 세션 수(O-78) */
+  nameOf: (x: TabItem) => string;
+  /** 탭 번호 → 기다리는 질문·승인 수 */
+  waiting?: Readonly<Record<string, number>>;
+  /** 탭 번호 → 도는 세션 수 */
   running?: Readonly<Record<string, number>>;
-  /** 대화에서 기다리는 승인 수 */
-  talkWaiting?: number;
+  onSelect: (id: string) => void;
   onAdd: () => void;
-  onClose: (key: string) => void;
-  onOrder: (keys: string[]) => void;
+  onClose: (id: string) => void;
+  onOrder: (ids: string[]) => void;
 }) {
   const t = useT();
   const list = useRef<HTMLUListElement>(null);
   const [drag, setDrag] = useState<string | null>(null);
-  const { fresh, said } = useFresh(tabs);
-  const keys = tabs.map((x) => x.key);
-  const cur = tabs.find((x) => x.key === active);
-  const why = cur ? tabWhy(cur) : "";
+  const fresh = useFresh(tabs);
+  const ids = tabs.map((x) => x.id);
+  // 하나 남은 OTTO 탭은 닫아도 같은 탭이 새로 열릴 뿐이다
+  const closable = tabs.length > 1 || tabs[0]?.hash !== TALK_HASH;
 
   // 켜진 탭이 굴려져 안 보이면 데려온다
   useEffect(() => {
     list.current?.querySelector?.(".tabs__item[data-on]")?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
-  }, [active, talkOn, tabs.length]);
+  }, [active, tabs.length]);
 
-  const links = () => [...(list.current?.querySelectorAll<HTMLElement>("a.tabs__link") ?? [])];
-  const onKey = (e: KeyboardEvent<HTMLAnchorElement>, key: string | null) => {
+  const onKey = (e: KeyboardEvent<HTMLAnchorElement>, id: string) => {
+    const links = [...(list.current?.querySelectorAll<HTMLElement>("a.tabs__link") ?? [])];
+    const i = links.indexOf(e.currentTarget);
     const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (by && e.altKey && key) {
+    if (by && e.altKey) {
       e.preventDefault();
-      onOrder(moveKey(keys, key, by));
-      return;
-    }
-    if (by && !e.metaKey && !e.ctrlKey) {
+      onOrder(moveKey(ids, id, by));
+    } else if (by && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
-      const l = links();
-      l[(l.indexOf(e.currentTarget) + by + l.length) % l.length]?.focus();
-      return;
-    }
-    if ((e.key === "Delete" || e.key === "Backspace") && key) {
+      links[(i + by + links.length) % links.length]?.focus();
+    } else if ((e.key === "Delete" || e.key === "Backspace") && closable) {
       e.preventDefault();
-      const l = links();
-      l[l.indexOf(e.currentTarget) - 1]?.focus();
-      onClose(key);
+      (links[i + 1] ?? links[i - 1])?.focus();
+      onClose(id);
     }
   };
-  const count = (n: number) =>
-    n > 0 && (
-      <span className="tabs__count">
-        <span aria-hidden="true">{n}</span>
-        <span className="d-sr">{t("shell.tabWaiting", { count: n })}</span>
-      </span>
-    );
+  const onAux = (e: MouseEvent, id: string) => {
+    if (e.button !== 1 || !closable) return;
+    e.preventDefault();
+    onClose(id);
+  };
+  const said = tabs.filter((x) => fresh.has(x.id)).at(-1);
 
   return (
     <nav className="tabs" aria-label={t("shell.tabsLabel")}>
       <ul className="tabs__list" ref={list}>
-        <li className="tabs__item" data-on={talkOn ? "" : undefined}>
-          <a className="tabs__link tabs__link--talk" href={TALK_HASH} aria-current={talkOn ? "page" : undefined} onKeyDown={(e) => onKey(e, null)}>
-            <span className="tabs__name">{t("shell.talk")}</span>
-            {count(talkWaiting)}
-          </a>
-        </li>
         {tabs.map((x) => {
-          const on = x.key === active;
-          const name = tabName(x);
-          const reason = tabWhy(x);
+          const on = x.id === active;
+          const name = nameOf(x);
+          const ask = waiting[x.id] ?? 0;
           return (
             <li
-              key={x.key}
+              key={x.id}
               className="tabs__item"
               data-on={on ? "" : undefined}
-              data-by={x.by}
-              data-fresh={fresh.has(x.key) ? "" : undefined}
-              data-drag={drag === x.key ? "" : undefined}
+              data-fresh={fresh.has(x.id) ? "" : undefined}
+              data-drag={drag === x.id ? "" : undefined}
               draggable
+              onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+              onAuxClick={(e) => onAux(e, x.id)}
               onDragStart={(e) => {
-                setDrag(x.key);
+                setDrag(x.id);
                 e.dataTransfer.effectAllowed = "move";
               }}
               onDragOver={(e) => drag && e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                if (drag) onOrder(dropKey(keys, drag, x.key));
+                if (drag) onOrder(dropKey(ids, drag, x.id));
                 setDrag(null);
               }}
               onDragEnd={() => setDrag(null)}
             >
-              <a className="tabs__link" href={tabHref(x)} draggable={false} aria-current={on ? "page" : undefined} title={reason ? `${name} — ${reason}` : name} onKeyDown={(e) => onKey(e, x.key)}>
-                {(running[x.key] ?? 0) > 0 && <RunRing size={13} label={t("shell.tabRunning", { count: running[x.key]! })} />}
+              {/* 주소가 아니라 탭을 고른다 — 같은 화면을 연 탭이 둘일 수 있다. data-tab-link: ⌘클릭 새 탭에서 뺀다 */}
+              <a
+                className="tabs__link"
+                href={x.hash}
+                data-tab-link=""
+                draggable={false}
+                aria-current={on ? "page" : undefined}
+                title={name}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSelect(x.id);
+                }}
+                onKeyDown={(e) => onKey(e, x.id)}
+              >
+                {(running[x.id] ?? 0) > 0 && <RunRing size={13} label={t("shell.tabRunning", { count: running[x.id]! })} />}
                 <span className="tabs__name">{name}</span>
-                {count(waiting[x.key] ?? 0)}
+                {ask > 0 && (
+                  <span className="tabs__count">
+                    <span aria-hidden="true">{ask}</span>
+                    <span className="d-sr">{t("shell.tabWaiting", { count: ask })}</span>
+                  </span>
+                )}
               </a>
-              <button type="button" className="tabs__close" aria-label={t("shell.tabCloseLabel", { name })} title={t("shell.tabClose")} onClick={() => onClose(x.key)}>
-                <Icon name="close" size={14} />
-              </button>
+              {closable && (
+                <button type="button" className="tabs__close" aria-label={t("shell.tabCloseLabel", { name })} title={t("shell.tabClose")} onClick={() => onClose(x.id)}>
+                  <Icon name="close" size={14} />
+                </button>
+              )}
             </li>
           );
         })}
       </ul>
-      <button type="button" className="tabs__add" aria-label={t("shell.tabAdd")} title={t("shell.tabAdd")} aria-haspopup="dialog" onClick={onAdd}>
+      <button type="button" className="tabs__add" aria-label={t("shell.tabAdd")} title={t("shell.tabAdd")} onClick={onAdd}>
         <Icon name="plus" size={18} />
       </button>
-      {why && (
-        <p className="tabs__why t-caption" title={why}>
-          {why}
-        </p>
-      )}
       <p className="d-sr" role="status">
-        {said ? t("shell.tabOpened", { name: tabName(said), why: tabWhy(said) }) : ""}
+        {said ? t("shell.tabOpened", { name: nameOf(said) }) : ""}
       </p>
     </nav>
   );

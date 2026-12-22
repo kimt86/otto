@@ -43,7 +43,7 @@ export function mergeById<T extends { id: string; createdAt: string }>(a: T[], b
   return [...m.values()].sort((x, y) => (x.createdAt < y.createdAt ? -1 : x.createdAt > y.createdAt ? 1 : 0));
 }
 
-/** 맥락 눈썹 글: 「오늘을 보며」·「나와 OTTO를 보며」 */
+/** 맥락 눈썹 글: 「오늘을 보며」·「설정를 보며」 */
 /** 받침 없이 읽는 메뉴 이름(ASIDE·WORK·LIVE) — 「WORK를 보며」 */
 const OPEN_NAMES: ReadonlySet<string> = new Set(["errands", "workshop", "heard"]);
 
@@ -53,6 +53,11 @@ export function contextEyebrow(c: AskContext): string {
   if (c.screen === "otto") return t("otto.contextTalk");
   if (g?.kind === "record") return t("otto.contextTarget", { name: recordName(g.id) });
   if (g?.name && g.kind !== "today" && g.kind !== "plan") return t("otto.contextTarget", { name: g.name });
+  // 자리가 아닌 화면(O-79 — 왼쪽 단의 제 줄 이름으로)
+  const at = c.screen ?? ""; // 옛 메시지의 맥락에는 화면이 없다
+  if (at === "inbox") return t("otto.contextTab", { name: t("shell.inbox") });
+  if (at.startsWith("workshop/drafts")) return t("otto.contextTab", { name: t("shell.library") });
+  if (at.startsWith("tools")) return t("otto.contextTabOpen", { name: t("shell.tools") });
   return c.tab === "settings" ? t("otto.contextSettings") : t(OPEN_NAMES.has(c.tab) ? "otto.contextTabOpen" : "otto.contextTab", { name: tabLabel(c.tab as TabId) });
 }
 

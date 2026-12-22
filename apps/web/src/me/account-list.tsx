@@ -1,4 +1,4 @@
-// Claude 계정 — 「나와 OTTO」 계정·사용량 묶음과 상태 점 시트가 같이 쓴다(docs/design.md §5.7).
+// Claude 계정 — 「설정」 계정·사용량 묶음과 상태 점 시트가 같이 쓴다(docs/design.md §5.7).
 // 계정 하나 = 줄 하나: 명조 표지 글자(A·B…) + 이메일 + caption 사용량. 지금 계정 끝에 label 「지금」.
 // 다른 계정을 누르면 그 줄 안에서 「B 로 바꿀까요? — 바꾸기 · 그대로」. 바꾸면 core 가 claude-swap 으로 세션 로그인을 바꾼다.
 // 준비(세션 로그인·OTTO 열쇠)가 빠진 계정은 줄을 펼쳐 할 명령만 보인다(값은 사용자가 넣는다).
@@ -164,7 +164,7 @@ export function AccountNotice({ state }: { state: AccountsState }) {
   );
 }
 
-/** 계정 줄 펼침 전부(나와 OTTO) */
+/** 계정 줄 펼침 전부(설정) */
 export function AccountsPanel({ onError }: { onError: (e: unknown) => void }) {
   const t = useT();
   const { state, setState, failed, load, switchTo } = useAccounts(onError);

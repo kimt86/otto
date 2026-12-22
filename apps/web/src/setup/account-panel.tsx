@@ -1,4 +1,4 @@
-// 「나와 OTTO › 나·처음 설정」 줄의 펼친 자리(O-51 ②-1): 이름·언어·시간대·로그인 길 + 처음 설정 다시 보기.
+// 「설정 › 나·처음 설정」 줄의 펼친 자리(O-51 ②-1): 이름·언어·시간대·로그인 길 + 처음 설정 다시 보기.
 // 자체 로그인(builtin)이면 패스키 더하기·비밀번호 바꾸기·로그아웃도 여기. 있는 부품(Pairs·Field·WordLinks·RowSay)만 쓴다.
 import { useState } from "react";
 import { Field } from "../design/field.tsx";

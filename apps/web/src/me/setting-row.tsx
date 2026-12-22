@@ -1,4 +1,4 @@
-// 「나와 OTTO」의 줄 — docs/design.md §5.7. 줄 = 이름(body) + 오른쪽 지금 값(ink-2). 누르면 그 자리에서 펼쳐 고친다(다른 화면으로 가지 않는다).
+// 「설정」의 줄 — docs/design.md §5.7. 줄 = 이름(body) + 오른쪽 지금 값(ink-2). 누르면 그 자리에서 펼쳐 고친다(다른 화면으로 가지 않는다).
 // 연결 상태는 색 점이 아니라 낱말: 이어짐 ink · 끊김 인주 · 값 자리에 행동 낱말(밑줄).
 import type { ReactNode } from "react";
 import type { LinkTone } from "./me-model.ts";

@@ -1,7 +1,7 @@
-// 상태 점과 「나와 OTTO」 시트 — docs/design.md §4.1·§5.7.
-// 상태 점(8px): 이어짐 ink-3 · 끊김 인주 빈 고리 · 다시 붙는 중 숨쉼. 폰은 오른쪽 위, 넓은 화면은 목차 단 맨 아래.
-// 누르면 「나와 OTTO」 시트: 알림함(O-32) · 도구(O-39) · 자료실(O-34) · 찾기 · 설정 · 계정 · 사용량 · 연결(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
-// 설정 전부(OTTO 가 아는 나·리듬·연결·모양·계정·고급)는 #/settings 의 「나와 OTTO」 한 장(me/me.tsx). 이 시트는 들어가는 길이다.
+// 상태 점과 폰 「전체 메뉴」 시트 — docs/design.md §4.1·§5.7.
+// 상태 점(8px): 이어짐 ink-3 · 끊김 인주 빈 고리 · 다시 붙는 중 숨쉼. 폰 오른쪽 위. 넓은 화면은 왼쪽 단이 메뉴를 다 보이고, 끊겼을 때만 아래에 낱말이 선다(O-79).
+// 누르면 「전체 메뉴」 시트: 알림함(O-32) · 도구(O-39) · 자료실(O-34) · 찾기 · 설정 · 계정 · 사용량 · 연결(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
+// 설정 전부(OTTO 가 아는 나·리듬·연결·모양·계정·고급)는 #/settings 의 「설정」 한 장(me/me.tsx). 이 시트는 들어가는 길이다.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccountList, AccountNotice, useAccounts } from "../me/account-list.tsx";
 import { switchNote } from "../accounts.ts";
@@ -13,7 +13,6 @@ import { Sheet } from "../design/sheet.tsx";
 import { geminiModel, useGemini, type GeminiModel } from "../gemini.tsx";
 import { higgsModel, HiggsDetail, useHiggsfield, type HiggsModel } from "../higgsfield.tsx";
 import { useUsageStatus } from "./use-usage.ts";
-import { openKeySheet } from "./keys.ts";
 import { t, useT } from "../i18n.ts";
 
 /** 연결 상태 낱말(색 점이 아니라 낱말 — §5.7) */
@@ -26,7 +25,7 @@ export function useConnState(): ConnState {
 /** 상태 점 모양만(순수 — 시험이 그대로 그린다) */
 export function StatusDotView({ state, alert = false, onClick, label }: { state: ConnState; alert?: boolean; onClick?: () => void; label?: string }) {
   useT();
-  const name = label ?? `${t("shell.meDot", { conn: CONN_WORD[state] })}${alert ? t("shell.needsCheck") : ""}`;
+  const name = label ?? `${t("shell.meDotOpen", { conn: CONN_WORD[state] })}${alert ? t("shell.needsCheck") : ""}`;
   return (
     <button type="button" className="shell-status" data-conn={state} data-alert={alert || undefined} onClick={onClick} aria-label={name} title={name} aria-haspopup="dialog">
       <span className="shell-status__dot" aria-hidden="true" />
@@ -62,14 +61,13 @@ function UsageWindows({ usage }: { usage: RingModel }) {
   );
 }
 
-/** 「나와 OTTO」 시트 속(순수에 가깝게 — 자료는 위에서 받는다) */
+/** 「전체 메뉴」 시트 속(순수에 가깝게 — 자료는 위에서 받는다) */
 export function MeRows({
   conn,
   usage,
   higgs = null,
   gemini = null,
   accounts,
-  keyLabel,
   newBuild,
   googleReconnect,
   inboxUnseen = 0,
@@ -80,7 +78,6 @@ export function MeRows({
   onSettings,
   onUpdate,
   onInbox = () => (location.hash = INBOX_HASH),
-  onKeys = openKeySheet,
   onLibrary = () => (location.hash = WORKSHOP_DRAFTS_HASH),
   onTools = () => (location.hash = TOOLS_HASH),
   onTalk = () => (location.hash = TALK_HASH),
@@ -95,7 +92,6 @@ export function MeRows({
   gemini?: GeminiModel | null;
   accounts: ReactNode | null;
   accountValue: string | null;
-  keyLabel: string | null;
   newBuild: boolean;
   googleReconnect: boolean;
   /** 알림함에서 안 본 수(O-32) */
@@ -109,11 +105,9 @@ export function MeRows({
   onInbox?: () => void;
   /** 자료실 열기(O-34) */
   onLibrary?: () => void;
-  /** 단축키 표 열기(O-38) */
-  onKeys?: () => void;
   /** 도구 열기(O-39) */
   onTools?: () => void;
-  /** 대화 한 장과 위쪽 탭(O-77 — 폰에서 탭으로 가는 길) */
+  /** 대화 한 장(O-77) */
   onTalk?: () => void;
   /** 오늘·계획·기록 열기(O-78) */
   onGo?: (hash: string) => void;
@@ -135,10 +129,8 @@ export function MeRows({
         <li>
           <button type="button" className="shell-me__row" onClick={onTalk}>
             <span className="shell-me__name t-body">{t("shell.talk")}</span>
-            <span className="shell-me__value">{t("shell.talkSub")}</span>
           </button>
         </li>
-        {/* 왼쪽 단에서 걷은 자리(O-78) — 여기와 ⌘K, 위쪽 탭의 + 로 들어간다 */}
         <li>
           <button type="button" className="shell-me__row" onClick={() => onGo(TODAY_HASH)}>
             <span className="shell-me__name t-body">{t("shell.tabToday")}</span>
@@ -178,18 +170,9 @@ export function MeRows({
         <li>
           <button type="button" className="shell-me__row" onClick={onSearch}>
             <span className="shell-me__name t-body">{t("shell.find")}</span>
-            <span className="shell-me__value">{keyLabel ?? t("shell.findSub")}</span>
+            <span className="shell-me__value">{t("shell.findSub")}</span>
           </button>
         </li>
-        {/* 단축키 표(O-38) — 키보드가 있는 넓은 화면에서만(찾기 열쇠 글이 있을 때) */}
-        {keyLabel !== null && (
-          <li>
-            <button type="button" className="shell-me__row" onClick={onKeys}>
-              <span className="shell-me__name t-body">{t("shell.shortcuts")}</span>
-              <span className="shell-me__value">?</span>
-            </button>
-          </li>
-        )}
         <li>
           <button type="button" className="shell-me__row" onClick={onSettings}>
             <span className="shell-me__name t-body">{t("shell.settings")}</span>
@@ -279,13 +262,12 @@ export function MeRows({
   );
 }
 
-/** 「나와 OTTO」 시트 — 열려 있을 때만 자료를 읽는다 */
+/** 「전체 메뉴」 시트 — 열려 있을 때만 자료를 읽는다 */
 export function MeSheet({
   open,
   onClose,
   now,
   usageKey,
-  keyLabel,
   newBuild,
   googleReconnect,
   inboxUnseen = 0,
@@ -297,7 +279,6 @@ export function MeSheet({
   onClose: () => void;
   now: number;
   usageKey: number;
-  keyLabel: string | null;
   newBuild: boolean;
   googleReconnect: boolean;
   inboxUnseen?: number;
@@ -307,13 +288,13 @@ export function MeSheet({
 }) {
   useT();
   return (
-    <Sheet open={open} onClose={onClose} eyebrow="OTTO" title={t("shell.meAndOtto")} detent="half">
-      {open && <MeBody now={now} usageKey={usageKey} keyLabel={keyLabel} newBuild={newBuild} googleReconnect={googleReconnect} inboxUnseen={inboxUnseen} onSearch={onSearch} onUpdate={onUpdate} onClose={onClose} onError={onError} />}
+    <Sheet open={open} onClose={onClose} eyebrow="OTTO" title={t("shell.allMenu")} detent="half">
+      {open && <MeBody now={now} usageKey={usageKey} newBuild={newBuild} googleReconnect={googleReconnect} inboxUnseen={inboxUnseen} onSearch={onSearch} onUpdate={onUpdate} onClose={onClose} onError={onError} />}
     </Sheet>
   );
 }
 
-function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; newBuild: boolean; googleReconnect: boolean; inboxUnseen: number; onSearch: () => void; onUpdate: () => void; onClose: () => void; onError: (e: unknown) => void }) {
+function MeBody(p: { now: number; usageKey: number; newBuild: boolean; googleReconnect: boolean; inboxUnseen: number; onSearch: () => void; onUpdate: () => void; onClose: () => void; onError: (e: unknown) => void }) {
   const conn = useConnState();
   const { status, failed } = useUsageStatus(p.usageKey);
   const { state, switchTo } = useAccounts(p.onError);
@@ -341,7 +322,6 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
       gemini={geminiModel(gemini, p.now)}
       accounts={accounts}
       accountValue={cur ? cur.email.split("@")[0]! : null}
-      keyLabel={p.keyLabel}
       newBuild={p.newBuild}
       googleReconnect={p.googleReconnect}
       inboxUnseen={p.inboxUnseen}
@@ -354,7 +334,6 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
       onTools={go(() => (location.hash = TOOLS_HASH))}
       onTalk={go(() => (location.hash = TALK_HASH))}
       onGo={(hash) => go(() => (location.hash = hash))()}
-      onKeys={go(openKeySheet)}
       onUpdate={p.onUpdate}
     />
   );

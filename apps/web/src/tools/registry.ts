@@ -1,6 +1,6 @@
 // 도구 모음(O-39, docs/design.md §5.10) — OTTO 안에서 만든 작은 앱(「유튜브 → 글」 …)을 한 곳에 꽂는다.
 // 약속: 도구 하나 = 폴더 하나 tools/<id>/tool.ts 가 ToolDef 를 default export. 여기서 import.meta.glob 로 모은다(공유 등록 파일 없음).
-// 도구 첫 화면(#/tools) 줄·목차 단·나와 OTTO 시트·⌘K 가 모두 이 목록을 읽는다. 화면(Screen)은 lazy 로 두어 첫 화면이 도구 코드를 받지 않게 한다.
+// 도구 첫 화면(#/tools) 줄·목차 단·폰 전체 메뉴·⌘K 가 모두 이 목록을 읽는다. 화면(Screen)은 lazy 로 두어 첫 화면이 도구 코드를 받지 않게 한다.
 import type { ComponentType, LazyExoticComponent } from "react";
 import type { IconName } from "../ui/icon.tsx";
 

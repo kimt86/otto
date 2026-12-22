@@ -381,7 +381,7 @@ body:has(.shell) {
   width: 20px;
   height: 48px;
 }
-/* 폰: OTTO 점 = 「나와 OTTO」 단추(O-46). 점 자리는 그대로(왼쪽 28px 가운데), 누름 칸만 44 로 — 양옆 -12px 로 입력 자리를 지킨다 */
+/* 폰: OTTO 점 = 「설정」 단추(O-46). 점 자리는 그대로(왼쪽 28px 가운데), 누름 칸만 44 로 — 양옆 -12px 로 입력 자리를 지킨다 */
 .shell-line__me {
   width: var(--hit);
   margin: 0 calc(-1 * var(--s-3));
@@ -934,7 +934,33 @@ body:has(.shell) {
   text-decoration: none;
 }
 
-/* 목차 단(O-40): 위 칸만 스크롤, 아래 묶음(도구·자료실·알림함·사용량·나와 OTTO)은 겹침 없이 제자리 */
+.shell-contents__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.shell-contents__find {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.shell-contents__find:hover {
+  color: var(--ink);
+}
+.shell-contents__key {
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+/* 목차 단(O-40): 위 칸만 스크롤, 아래 묶음(도구·자료실·알림함·사용량·설정)은 겹침 없이 제자리 */
 .shell-contents__scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -951,15 +977,11 @@ body:has(.shell) {
 .shell-contents__dock {
   flex: none;
 }
-.shell-contents__dock .shell-contents__foot {
-  margin-top: 0;
-  padding-top: 0;
-}
 /* 늘 보이는 사용량 한 줄(O-40): caption ink-3 + 1px 괘선 막대. 80% 부터 인주(높은 쪽 칸 기준). 누르면 작업실 사용량 */
 .shell-use {
   display: grid;
   gap: 5px;
-  margin: var(--s-3) 0 var(--s-2) calc(var(--hit) - 16px);
+  margin: var(--s-3) 0 0;
   padding: 6px 0;
   color: var(--ink-3);
   font-family: var(--font-sans);
@@ -1052,29 +1074,37 @@ body:has(.shell) {
 }
 
 .shell-contents__foot {
-  margin-top: 0;
-  padding-top: 0;
-}
-.shell-contents__foot {
   display: flex;
   align-items: center;
-  gap: 0;
-  margin-top: auto;
-  padding-top: var(--s-5);
-  margin-left: -16px;
 }
-.shell-contents__me {
+/* 드물게 가는 줄(O-79): 도구 · 자료실 · 설정 한 줄 + 말로 조작 점 */
+.shell-seldom {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-height: var(--hit);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink-2);
-  font-family: var(--font-serif);
-  font-size: 0.9375rem;
-  cursor: pointer;
+  margin-right: var(--s-4);
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  white-space: nowrap;
 }
-.shell-contents__me:hover {
+.shell-seldom:hover,
+.shell-seldom[aria-current] {
   color: var(--ink);
+}
+.shell-seldom[aria-current] {
+  font-weight: 600;
+}
+.shell-seldom__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.shell-contents__conn {
+  margin: 0 0 var(--s-1);
 }
 
 /* OTTO 여백 단 */
@@ -1230,7 +1260,7 @@ body:has(.shell) {
   padding-left: var(--s-1);
 }
 
-/* ── 「나와 OTTO」 시트 ─────────────────────────── */
+/* ── 「설정」 시트 ─────────────────────────── */
 .shell-me__rows {
   margin: 0;
   padding: 0;
@@ -1615,6 +1645,10 @@ div.shell-me__row {
 .shell[data-talk] .otto-margin > .shell-desk {
   padding-bottom: calc(var(--s-4) + env(safe-area-inset-bottom));
 }
+/* 폰은 위에 탭 줄이 없다(O-79) — 노치 자리는 대화 머리가 비운다 */
+.shell[data-talk]:not([data-layout="mid"]):not([data-layout="wide"]) > .shell-margin {
+  padding-top: env(safe-area-inset-top);
+}
 .shell[data-talk]:not([data-layout="mid"]):not([data-layout="wide"]) .otto-margin > .shell-desk {
   padding: 0 var(--s-3) calc(var(--s-1) + env(safe-area-inset-bottom));
 }
@@ -1683,10 +1717,42 @@ div.shell-me__row {
 .shell-big__dot--breathe {
   animation: d-breathe var(--m-breathe) infinite;
 }
+/* 자주 가는 줄(O-79): 큰 메뉴 바로 아래 작은 줄 넷, 오른쪽에 지금 값 */
+.shell-often {
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-often__in {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: 5px 0;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.shell-often__in:hover,
+.shell-often__in[aria-current] {
+  color: var(--ink);
+}
+.shell-often__in[aria-current] {
+  font-weight: 600;
+}
+.shell-often__note {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .shell-picks {
   margin-top: var(--s-4);
 }
-.shell-big + .shell-picks {
+.shell-often + .shell-picks {
   padding-top: var(--s-4);
   border-top: 1px solid var(--rule);
 }
@@ -1708,31 +1774,6 @@ div.shell-me__row {
   list-style: none;
 }
 /* 세션이 아닌 볼 화면: 한 줄씩, 도는 중 아래 */
-.shell-goes {
-  margin: var(--s-4) 0 0;
-  padding: var(--s-3) 0 var(--s-5);
-  border-top: 1px solid var(--rule);
-  list-style: none;
-}
-.shell-goes__in {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-2);
-  padding: 5px 0;
-  color: var(--ink-2);
-  font-size: 0.875rem;
-  line-height: 1.4;
-  text-decoration: none;
-}
-.shell-goes__in:hover {
-  color: var(--ink);
-}
-.shell-goes__note {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .shell-pick__in {
   display: grid;
   gap: 2px;

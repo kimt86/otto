@@ -1,0 +1,113 @@
+// 위쪽 탭과 주소를 잇는다(O-79) — 브라우저처럼:
+//   메뉴·링크를 누르면 켜진 탭의 화면이 바뀐다(주소가 바뀌면 그 탭에 적는다) · 탭을 고르면 그 탭이 보여 주던 주소로 ·
+//   ⌘클릭(윈도우는 Ctrl)·가운데 단추는 새 탭으로(보던 화면은 그대로) · 켜진 탭이 닫히면 옆 탭 · 마지막 탭이 닫히면 새 OTTO 탭 · 뒤로 가기는 그때 켜져 있던 탭으로.
+// 폰은 탭 줄이 없다(enabled=false) — 목록을 읽기만 하고 아무것도 적지 않는다. 폰에서 옮겨 다닌 것이 PC 의 탭을 바꾸지 않게.
+import { useCallback, useEffect, useRef } from "react";
+import { TALK_HASH } from "../nav.ts";
+import { closeTab, goTab, neighborTab, openTab, setActiveTab, storedHash, tabStore, useTabStore, type TabItem } from "./tabs.ts";
+
+const isMac = (): boolean => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+/** 이 누르기가 「새 탭으로」인가(순수) */
+export const wantsNewTab = (e: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">, mac: boolean): boolean =>
+  !e.shiftKey && !e.altKey && (e.button === 1 || (e.button === 0 && (e.metaKey || (e.ctrlKey && !mac))));
+
+/** 처음에 켤 탭(순수): 이 창이 보던 탭 → 같은 화면의 탭 → 없으면 null(새로 연다) */
+export const firstTab = (tabs: readonly TabItem[], stored: string | null, hash: string): string | null =>
+  tabs.find((x) => x.id === stored)?.id ?? tabs.find((x) => x.hash === hash)?.id ?? null;
+
+export function useTabNav(o: {
+  enabled: boolean;
+  /** 빈 주소로 연 앱인가 — 그러면 보던 탭의 화면으로 돌아간다 */
+  blank: boolean;
+  /** 지금 주소의 제목 */
+  title: string;
+  /** 주소가 바뀐 것을 아는 열쇠(App 의 route) */
+  route: unknown;
+  onError: (e: unknown) => void;
+  /** 탭을 골라 옮긴다(뒤로 줄이 앞 화면이 아니라 그 자리 첫 화면으로 가게) */
+  onJump: () => void;
+}): { tabs: TabItem[]; active: string | null; select: (id: string) => void; add: () => void; close: (id: string) => void } {
+  const { tabs, active } = useTabStore();
+  const ref = useRef(o);
+  ref.current = o;
+  const before = useRef<string[]>([]);
+  const fail = useCallback((e: unknown) => ref.current.onError(e), []);
+
+  const select = useCallback((id: string) => {
+    const x = tabStore().tabs?.find((y) => y.id === id);
+    if (!x) return;
+    // 주소를 먼저 바꾼다: location.hash 는 바로 바뀌므로 아래 「적기」가 새 탭에 옛 화면을 적지 않는다
+    if (storedHash(location.hash) !== x.hash) {
+      ref.current.onJump();
+      location.hash = x.hash;
+    }
+    setActiveTab(id);
+  }, []);
+  const add = useCallback(() => {
+    const { id, done } = openTab(TALK_HASH);
+    done.catch(fail);
+    select(id);
+  }, [select, fail]);
+  const close = useCallback((id: string) => void closeTab(id).catch(fail), [fail]);
+
+  // 켜진 탭이 있게 한다: 처음 읽었을 때와, 켜진 탭이 닫혔을 때(내가·다른 창이·OTTO 가)
+  useEffect(() => {
+    if (!o.enabled || !tabs) return;
+    const ids = tabs.map((x) => x.id);
+    const was = before.current;
+    before.current = ids;
+    if (was.length === 0) {
+      const id = firstTab(tabs, active, storedHash(location.hash));
+      if (!id) {
+        const made = openTab(location.hash, { title: ref.current.title });
+        made.done.catch(fail);
+        setActiveTab(made.id);
+      } else if (ref.current.blank) select(id);
+      else setActiveTab(id);
+      return;
+    }
+    if (active && ids.includes(active)) return;
+    const next = neighborTab(was, ids, active ?? "");
+    if (next) select(next);
+    else add();
+  }, [o.enabled, tabs, active, select, add, fail]);
+
+  // 주소·제목이 바뀌면 켜진 탭에 적는다. tabs 는 일부러 보지 않는다 — 같은 탭을 켠 두 창이 서로의 화면을 되돌려 쓰지 않게
+  const loaded = tabs !== null;
+  useEffect(() => {
+    if (!o.enabled || !loaded || !active) return;
+    const cur = tabStore().tabs?.find((x) => x.id === active);
+    if (!cur) return;
+    if (cur.hash !== storedHash(location.hash) || cur.title !== o.title) goTab(active, location.hash, o.title).catch(fail);
+    const was = history.state as { ottoTab?: string } | null;
+    if (was?.ottoTab !== active) history.replaceState({ ...was, ottoTab: active }, "");
+  }, [o.enabled, loaded, active, o.route, o.title, fail]);
+
+  useEffect(() => {
+    if (!o.enabled) return;
+    const onPop = (e: PopStateEvent) => {
+      const id = (e.state as { ottoTab?: string } | null)?.ottoTab;
+      if (id && tabStore().tabs?.some((x) => x.id === id)) setActiveTab(id);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!wantsNewTab(e, isMac())) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]:not([data-tab-link])");
+      const hash = a?.getAttribute("href") ?? "";
+      if (!hash.startsWith("#/")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      openTab(hash, { after: tabStore().active }).done.catch(fail);
+    };
+    window.addEventListener("popstate", onPop);
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("auxclick", onClick, true);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("auxclick", onClick, true);
+    };
+  }, [o.enabled, fail]);
+
+  return { tabs: tabs ?? [], active, select, add, close };
+}

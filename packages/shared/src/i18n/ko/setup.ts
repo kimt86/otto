@@ -49,7 +49,7 @@ export default {
   brainSub: "Claude 는 claude setup-token 으로 받은 토큰을, Grok·ChatGPT·OpenRouter 는 그 회사 열쇠를 넣어요. 이 서버에 깔린 CLI(claude·opencode)는 열쇠 없이 그 구독으로 돌아요.",
   brainReadFailed: "두뇌 설정을 읽지 못했어요.",
   claudeToken: "Claude 토큰",
-  claudeTokenNote: "claude setup-token 이 준 긴 토큰. Claude 계정이 여럿이면 「나와 OTTO › Claude 계정」에서.",
+  claudeTokenNote: "claude setup-token 이 준 긴 토큰. Claude 계정이 여럿이면 「설정 › Claude 계정」에서.",
   ready: "준비됨",
   notYet: "아직",
   readyChat: "비서 대화",
@@ -79,7 +79,7 @@ export default {
   relayCommandFallback: "pnpm relay:install <호스트 이름> --load",
   // 끝
   doneTitle: "다 됐어요.",
-  doneSub: "두뇌나 열쇠를 처음 넣었으면 OTTO 서버를 한 번 다시 켜야 작업 기억·대화 정리·받아쓰기 같은 일이 켜져요. 설정은 「나와 OTTO › 나·처음 설정」에서 다시 볼 수 있어요.",
+  doneSub: "두뇌나 열쇠를 처음 넣었으면 OTTO 서버를 한 번 다시 켜야 작업 기억·대화 정리·받아쓰기 같은 일이 켜져요. 설정은 「설정 › 나·처음 설정」에서 다시 볼 수 있어요.",
   openOtto: "OTTO 열기",
   // 로그인
   loginLabel: "OTTO 에 들어가기",

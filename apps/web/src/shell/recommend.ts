@@ -1,13 +1,11 @@
-// 왼쪽 단 「지금 볼 것」(O-78) — 네 메뉴 아래에 서는 추천. 모델 없이 사실만으로 고른다(순수 함수).
-//   차례: 질문·승인 카드가 뜬 세션 → 오류 난 세션 → 방금 끝났는데 아직 안 연 세션 → 도는 세션(따로 묶음) → 그 밖의 화면(OTTO 승인 · ASIDE 확인 · 알림함 · 돌아보기 · 오늘).
+// 왼쪽 단 「지금 볼 것」(O-78) — 메뉴 아래에 서는 추천. 모델 없이 사실만으로 고른다(순수 함수).
+//   차례: 질문·승인 카드가 뜬 세션 → 오류 난 세션 → 방금 끝났는데 아직 안 연 세션 → 도는 세션(따로 묶음). 다른 화면의 소식은 메뉴 줄 오른쪽에 있다(O-79).
 import type { CcSession } from "../api.ts";
 import { askingOf, type AskKind, type AskKinds } from "../asking-model.ts";
 import { isRunning, runFor } from "../running.tsx";
 import { ago, sessionHash, sessionKey } from "../sessions.tsx";
 import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
 import { workspaceName } from "@otto/shared/workspace";
-import { ERRANDS_HASH, INBOX_HASH, PLAN_HASH, TALK_HASH, TODAY_HASH } from "../nav.ts";
-import { t } from "../i18n.ts";
 
 export type PickKind = AskKind | "error" | "running" | "done";
 export interface SessionPick {
@@ -64,23 +62,6 @@ export function sessionPicks(sessions: readonly CcSession[], kinds: AskKinds, se
         doing: kind === "running" ? (s.taskLine ?? "").replace(/\s+/g, " ").trim() : "",
       };
     });
-}
-
-/** 세션이 아닌 볼 화면 */
-export interface PlacePick {
-  key: string;
-  href: string;
-  label: string;
-  note: string;
-}
-export function placePicks(o: { approvals: number; errandsCheck: number; inboxUnseen: number; planDue: boolean; today: string }): PlacePick[] {
-  return [
-    ...(o.approvals ? [{ key: "approvals", href: TALK_HASH, label: t("shell.pickApprovals", { count: o.approvals }), note: "" }] : []),
-    ...(o.errandsCheck ? [{ key: "errands", href: ERRANDS_HASH, label: t("shell.pickErrands", { count: o.errandsCheck }), note: "" }] : []),
-    ...(o.inboxUnseen ? [{ key: "inbox", href: INBOX_HASH, label: t("shell.pickInbox", { count: o.inboxUnseen }), note: "" }] : []),
-    ...(o.planDue ? [{ key: "review", href: PLAN_HASH, label: t("shell.pickReview"), note: "" }] : []),
-    ...(o.today ? [{ key: "today", href: TODAY_HASH, label: t("shell.pickToday"), note: o.today }] : []),
-  ];
 }
 
 // ── 연 세션 기억(이 기기) — 끝난 세션을 앱에서 열어 보면 추천에서 빠진다 ──

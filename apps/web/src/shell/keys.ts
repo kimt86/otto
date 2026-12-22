@@ -390,7 +390,7 @@ export function domKeyEnv(p: { go(to: GoTarget): void; back(): boolean; sheetOpe
   };
 }
 
-/** 단축키 표 열기(⌘K 「단축키」·나와 OTTO) — KeyLayer 가 듣는다 */
+/** 단축키 표 열기(⌘K 「단축키」·설정) — KeyLayer 가 듣는다 */
 export const KEYSHEET_EVENT = "otto:keysheet";
 export const openKeySheet = (): void => void window.dispatchEvent(new Event(KEYSHEET_EVENT));
 

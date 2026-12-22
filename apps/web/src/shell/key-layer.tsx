@@ -1,4 +1,4 @@
-// 단축키 층(O-38): window keydown 하나(keys.ts createKeymap) + 「G…」 표시 + 단축키 표(? · ⌘K 「단축키」 · 나와 OTTO).
+// 단축키 층(O-38): window keydown 하나(keys.ts createKeymap) + 「G…」 표시 + 단축키 표(? · ⌘K 「단축키」 · 설정).
 // 자리는 useRovingList(J/K 목록)·useKeyAction(N·[ ])으로 등록한다. 폰(손가락만)에서는 표시를 숨긴다(keys.css).
 import { voiceMode } from "../voice/voice-mode.ts";
 import { toggleVoiceAnywhere } from "../voice/voice-toggle.tsx";

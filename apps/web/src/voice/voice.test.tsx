@@ -97,11 +97,11 @@ describe("말로 조작 켜기 단추(O-43)", () => {
     expect(css).toMatch(/\.shell\[data-layout="phone"\] \.ccs-composer__hint \.voice-toggle \{\s*display: inline-flex/);
   });
 
-  it("쓸 수 있는 브라우저면 목차 단 맨 아래 「나와 OTTO」 다음에 단추가 있다", async () => {
+  it("쓸 수 있는 브라우저면 목차 단 맨 아래 「설정」 다음에 단추가 있다", async () => {
     const { ContentsColumn } = await import("../shell/contents-column.tsx");
-    const h = renderToStaticMarkup(<ContentsColumn current="today" alerts={{} as never} hashOf={(t) => `#/${t}`} onMe={() => {}} alert={false} />);
+    const h = renderToStaticMarkup(<ContentsColumn here="today" alerts={{} as never} hashOf={(t) => `#/${t}`} alert={false} />);
     const dock = h.slice(h.indexOf("shell-contents__dock"));
-    expect(dock.indexOf("voice-toggle")).toBeGreaterThan(dock.indexOf("나와 OTTO"));
+    expect(dock.indexOf("voice-toggle")).toBeGreaterThan(dock.indexOf("설정"));
   });
 
   it("세션 줄에는 네모가 없다 — 말로 조작을 쓸 수 있어도 줄은 첨부 클립부터, 켜기 단추는 아래 「세션에게 ⇄ OTTO 에게」 줄 끝(O-46)", async () => {

@@ -1,4 +1,4 @@
-// 나와 OTTO → 연결 → Google 캘린더 줄의 계산(순수 함수). 화면은 me/links.tsx(GooglePanel).
+// 설정 → 연결 → Google 캘린더 줄의 계산(순수 함수). 화면은 me/links.tsx(GooglePanel).
 //   - 단계 배지: 준비 안 됨 · 기다리는 중 · 연결됨 · 끊김/연결 실패 · 연결 안 됨
 //   - 권한을 사람 말로(받은 범위, 연결 전이면 OTTO가 받을 범위)
 //   - "OTTO가 할 수 없는 것": OTTO 정책 API(GET /api/settings 의 actions)에 없는 Google 일

@@ -6,8 +6,7 @@ export default {
   // ── 하나의 OTTO(O-77) ──
   contextTalk: "Chat with OTTO",
   contextTarget: "Viewing · {name}",
-  keepTab: "Keep as tab",
-  inTabs: "In your tabs",
+  newTab: "Open in new tab",
   docLargeNow: "Open large now",
   docLarge: "Open large",
   docVersion: "v{n}",
@@ -37,7 +36,7 @@ export default {
   tool_docRead: "Read a document",
   tool_docReading: "Reading a document",
   needsCheck: "Needs attention",
-  meAndOtto: "Me & OTTO",
+  settings: "Settings",
   project: "Project",
   session: "Session",
   open: "Open",
@@ -188,7 +187,7 @@ export default {
   hintNewline: "for a new line",
   hintAt: "to send to a session",
 
-  contextSettings: "Viewing Me & OTTO",
+  contextSettings: "Viewing settings",
   contextTab: "Viewing {name}",
   contextTabOpen: "Viewing {name}",
   wordTodo: "To-do",

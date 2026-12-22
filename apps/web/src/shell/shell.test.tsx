@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseHash, TABS, type Route } from "../nav.ts";
 import { lensList, mergeEntries, type LensDef } from "../records/lens-types.ts";
 import type { CcSession } from "../api.ts";
-import { ContentsColumn } from "./contents-column.tsx";
-import { placePicks, sessionPicks } from "./recommend.ts";
+import { ContentsColumn, hereOf } from "./contents-column.tsx";
+import { sessionPicks } from "./recommend.ts";
 import { deskState, deskUnder, dotState, IntentChips, meDotLabel, placeholderOf, Desk } from "./desk.tsx";
 import { Frame, layoutOf, navKey, placeTransition, placeVtMode, REVEAL_EVENT, revealAfterNav, revealSelector, VT_ATTR, watchNav } from "./frame.tsx";
 import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
@@ -388,17 +388,17 @@ describe("데스크(§4.2)", () => {
     // 보낸 뒤(글이 비고 초점은 남음, 영수증) → 사라짐
     expect(lineOf(renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "", receipt: { key: 1, what: "넣었어요" } })} tab="today" onOpen={() => {}} />))).toBe("idle");
   });
-  it("폰 OTTO 점 = 「나와 OTTO」 단추(O-46): 연결·확인할 것을 달고, 마이크 왼쪽에 말로 조작 켜기", () => {
+  it("폰 OTTO 점 = 「전체 메뉴」 단추(O-46): 연결·확인할 것을 달고, 마이크 왼쪽에 말로 조작 켜기", () => {
     let opened = 0;
     const h = renderToStaticMarkup(
       <Desk line={fakeLine()} tab="today" places={<p>자리</p>} onOpen={() => {}} me={{ onOpen: () => opened++, conn: "reconnecting", alert: true }} voice={<button className="voice-toggle voice-toggle--dot">v</button>} />,
     );
-    expect(h).toMatch(/<button type="button" class="shell-line__dot shell-line__me" data-conn="reconnecting" data-alert="true" aria-label="나와 OTTO 열기 — 끊김 · 다시 붙는 중, 확인할 것 있음"/);
+    expect(h).toMatch(/<button type="button" class="shell-line__dot shell-line__me" data-conn="reconnecting" data-alert="true" aria-label="전체 메뉴 열기 — 끊김 · 다시 붙는 중, 확인할 것 있음"/);
     expect(h).toContain('aria-haspopup="dialog"');
     // 차례: OTTO 점 단추 · 입력 · 말로 조작 · 마이크
     const order = ["shell-line__me", "shell-line__input", "voice-toggle--dot", "shell-line__mic"].map((k) => h.indexOf(k));
     expect(order.every((x, i) => x > -1 && (i === 0 || x > order[i - 1]!))).toBe(true);
-    expect(meDotLabel("open", false)).toBe("나와 OTTO 열기 — 이어짐");
+    expect(meDotLabel("open", false)).toBe("전체 메뉴 열기 — 이어짐");
     expect(opened).toBe(0);
     // 넓은 화면(여백 단·시트 안 줄)은 표식만
     const dock = renderToStaticMarkup(<Desk line={fakeLine()} tab="today" onOpen={() => {}} variant="dock" />);
@@ -528,7 +528,7 @@ describe("자리 줄(§4.2)", () => {
 
 describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", () => {
   const picks = sessionPicks([{ host: "mbp", sessionId: "s1", state: "working", stateAt: "2026-12-22T00:00:00Z", updatedAt: "2026-12-22T00:00:00Z", name: "새 화면", title: "", workspace: "otto", cwd: null } as CcSession], new Map(), {}, Date.parse("2026-12-22T00:05:00Z"));
-  const contents = <ContentsColumn current="workshop" alerts={placeAlerts(none)} picks={picks} places={placePicks({ approvals: 0, errandsCheck: 0, inboxUnseen: 2, planDue: false, today: "할 일 3 · 일정 2" })} hashOf={hashOf as never} onMe={() => {}} alert={false} />;
+  const contents = <ContentsColumn here="workshop" alerts={placeAlerts(none, { planDue: true })} picks={picks} todayNote="할 일 3 · 일정 2" inboxUnseen={2} talkWaiting={1} hashOf={hashOf as never} onFind={() => {}} findKey="⌘K" alert />;
   it("폰: 지면 + 상태 점 + 데스크, 목차 단·여백 단 없음", () => {
     const h = renderToStaticMarkup(
       <Frame route={route("#/today")} layout="phone" onBack={() => {}} contents={contents} margin={<p>여백</p>} desk={<div className="shell-desk" />} status={<StatusDotView state="open" />}>
@@ -560,22 +560,26 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(s).not.toContain("shell-margin");
     expect(s).toContain("data-session");
   });
-  it("왼쪽 단(O-78): 워드마크 · 큰 메뉴 넷 · 지금 볼 것 · 도는 중 · 나와 OTTO. 오늘·기록·도구 메뉴는 없다", () => {
+  it("왼쪽 단(O-79): 큰 메뉴 넷 → 자주 가는 줄 넷 → 지금 → 맨 아래 드물게 가는 셋", () => {
     const h = renderToStaticMarkup(contents);
-    expect(h).toContain("d-wordmark");
-    expect([...h.matchAll(/class="shell-big__in[^"]*" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/otto", ...(["errands", "workshop", "heard"] as const).map((x) => hashOf(x))]);
-    expect([...h.matchAll(/shell-big__name">([^<]+)</g)].map((m) => m[1])).toEqual(["OTTO", "ASIDE", "WORK", "LIVE"]);
-    expect(h).toMatch(/shell-big__in--on" href="[^"]*workshop/);
-    expect(h).toContain("새 알림 2");
-    expect(h).toContain("할 일 3 · 일정 2");
-    expect(h).toContain("도는 중 5분");
-    for (const gone of ["가계부", "도구", "자료실", "알림함", "날짜로 보기"]) expect(h).not.toContain(gone);
-    expect(h).toContain("나와 OTTO");
-    const empty = renderToStaticMarkup(<ContentsColumn current="heard" talkOn alerts={placeAlerts(none, { listening: true })} hashOf={hashOf as never} onMe={() => {}} alert={false} />);
-    expect(empty).toContain("답을 기다리는 세션이 없어요.");
+    const links = (cls: string) => [...h.matchAll(new RegExp(`<a class="${cls}[^"]*" href="([^"]+)"[^>]*>(?:<span[^>]*>)?([^<]+)`, "g"))].map((m) => [m[2], m[1]]);
+    expect(links("shell-big__in").map((x) => x[0])).toEqual(["OTTO", "ASIDE", "WORK", "LIVE"]);
+    expect(links("shell-often__in")).toEqual([["오늘", hashOf("today")], ["계획", hashOf("plan")], ["기록", hashOf("records")], ["알림함", "#/inbox"]]);
+    expect(links("shell-seldom")).toEqual([["도구", "#/tools"], ["자료실", "#/workshop/drafts"], ["설정", "#/settings"]]);
+    const order = ["shell-big", "shell-often", "shell-picks", "shell-contents__dock", "shell-seldom"].map((c) => h.indexOf(`class="${c}"`));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    for (const w of ["할 일 3 · 일정 2", "돌아볼 때", "새 알림 2", "도는 중 5분", "⌘K", "확인할 것 있음"]) expect(h).toContain(w);
+    expect(h).not.toContain("나와 OTTO");
+    // 켜진 줄은 하나
+    expect(h.match(/aria-current="page"/g)).toHaveLength(1);
+    // 볼 것이 없으면 묶음째 없다
+    const empty = renderToStaticMarkup(<ContentsColumn here="talk" alerts={placeAlerts(none, { listening: true })} hashOf={hashOf as never} alert={false} />);
+    expect(empty).not.toContain("shell-picks");
     expect(empty).toContain('shell-big__dot shell-big__dot--breathe" aria-label="듣는 중"');
-    // 대화 한 장이면 OTTO 만 켜진다
-    expect(empty.match(/aria-current="page"/g)).toHaveLength(1);
+  });
+  it("어느 줄이 켜지나: 자료실은 WORK 가 아니고, 주제 쪽은 기록, 문서는 아무 줄도 아니다", () => {
+    const at = (x: string) => hereOf(route(x));
+    expect(["#/otto", "#/workshop/session/m/1", "#/workshop/drafts/abcdef12", "#/pages/3", "#/records/money", "#/inbox", "#/tools/youtube", "#/settings/app", "#/doc/abcde12345"].map(at)).toEqual(["talk", "workshop", "library", "records", "records", "inbox", "tools", "settings", null]);
   });
   it("깊이 1 화면은 지면 안 「← 자리」 한 줄(세션처럼 제 머리를 그리면 없음)", () => {
     const h = renderToStaticMarkup(<Frame route={route("#/plan/review")} layout="phone" onBack={() => {}} />);
@@ -705,10 +709,10 @@ describe("주소가 바뀌면 덮개를 닫는다(J4-6)", () => {
   });
 });
 
-describe("상태 점 · 「나와 OTTO」", () => {
+describe("상태 점 · 폰 「전체 메뉴」", () => {
   it("줄 = 이름 + 오른쪽 지금 값(연결은 낱말)", () => {
     const usage = { percent: 46, stage: "ok" as never, title: "", time: "14:05 기준", windows: [{ label: "5시간", text: "46%", stage: "ok" as never, percent: 46, resetAt: "오후 4:20", short: "16:20" }] };
-    const h = renderToStaticMarkup(<MeRows conn="reconnecting" usage={usage} accounts={null} accountValue={null} keyLabel={null} newBuild googleReconnect={false} open="usage" onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />);
+    const h = renderToStaticMarkup(<MeRows conn="reconnecting" usage={usage} accounts={null} accountValue={null} newBuild googleReconnect={false} open="usage" onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />);
     for (const w of ["새 버전이 있어요", "찾기", "연결", "끊김 · 다시 붙는 중", "사용량", "5시간 46%", "오후 4:20 초기화", "설정", "자료실"]) expect(h).toContain(w);
     expect(h).not.toContain("Claude 계정");
     // 대화는 하나(O-69) — 「지난 대화」 줄 없음

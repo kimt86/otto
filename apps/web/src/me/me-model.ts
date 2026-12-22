@@ -1,4 +1,4 @@
-// 「나와 OTTO」(docs/design.md §5.7)의 계산 — 순수 함수만. 화면은 me.tsx.
+// 「설정」(docs/design.md §5.7)의 계산 — 순수 함수만. 화면은 me.tsx.
 // 줄 = 이름 + 오른쪽 지금 값. 값 글은 여기서 짓는다(시험이 그대로 본다).
 import { localDay, wallClock } from "@otto/shared/tz";
 import { language, t } from "../i18n.ts";

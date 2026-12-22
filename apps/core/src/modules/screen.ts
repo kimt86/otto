@@ -1,17 +1,14 @@
 // 화면 모듈(O-77 「하나의 OTTO」) — 위쪽 탭(kv otto.tabs)·대화 안 문서(data/otto-docs)·비서 도구 묶음 screen·/api/tabs·/api/docs.
 //   - DB 표를 더하지 않는다. 버스 tabs.updated(탭이 바뀜)·docs.updated(문서가 바뀜)로 열린 화면이 바로 따라온다.
-//   - background: 켠 뒤 AUTO_FIRST_MS, 그다음 AUTO_EVERY_MS 마다 가장 활발한 프로젝트 하나를 탭으로(모델 없이 — screen/tabs.ts auto).
-//   projects·pages 서비스로 탭 이름을 풀므로 그 뒤. 두 서비스가 없으면 그 종류의 탭만 못 연다.
+//   - 저절로 도는 일은 없다: 탭은 사용자가 열고, OTTO 는 시킬 때만 연다(O-79 — O-77 의 「활발한 프로젝트 자동 탭」을 걷음).
+//   projects·pages 서비스로 탭 이름을 풀므로 그 뒤. 두 서비스가 없으면 그 종류의 탭 이름만 모른다.
 import path from "node:path";
 import { screenRoutes } from "../api/screen.ts";
-import type { CoreCtx, OttoModule } from "../core.ts";
-import { t } from "../i18n.ts";
+import type { OttoModule } from "../core.ts";
 import { DOCS_DIR, DocStore } from "../screen/docs.ts";
 import { TabStore } from "../screen/tabs.ts";
 import { SCREEN_GROUP, SCREEN_GUIDE, screenTools } from "../screen/tools.ts";
 
-export const AUTO_FIRST_MS = 20_000;
-export const AUTO_EVERY_MS = 2 * 60_000;
 export const DOCS_EVENT = "docs.updated";
 
 export interface ScreenService {
@@ -24,15 +21,6 @@ declare module "../core.ts" {
   interface ServiceMap {
     screen: ScreenService;
   }
-}
-
-/** 한 차례: 프로젝트를 보고 활발한 하나를 올린다 */
-export async function autoTab(ctx: Pick<CoreCtx, "services">, tabs: TabStore): Promise<string | null> {
-  const projects = ctx.services.get("projects");
-  if (!projects) return null;
-  const b = await projects.list();
-  const cands = [...b.projects, ...b.quietOver30d].map((p) => ({ id: p.id, lastAt: p.lastAt, busy: p.counts.working + p.counts.needsYou + p.counts.waiting }));
-  return tabs.auto(cands, t("coreAgent.tabAutoWhy"));
 }
 
 export const screenModule: OttoModule = {
@@ -62,17 +50,5 @@ export const screenModule: OttoModule = {
     web(ctx) {
       return screenRoutes(ctx.services.get("screen")!);
     },
-  },
-  background(ctx) {
-    const { tabs } = ctx.services.get("screen")!;
-    const tick = () => void autoTab(ctx, tabs).catch((e: unknown) => ctx.log(`[screen] 저절로 탭 실패: ${e instanceof Error ? e.message : String(e)}`));
-    const first = setTimeout(tick, AUTO_FIRST_MS);
-    const every = setInterval(tick, AUTO_EVERY_MS);
-    first.unref();
-    every.unref();
-    return () => {
-      clearTimeout(first);
-      clearInterval(every);
-    };
   },
 };

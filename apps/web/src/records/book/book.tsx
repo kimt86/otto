@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { EmptyLine, GrainDot, Lead, LensRail, Receipt, SwipeRow, WordLink, type RailItem } from "../../design/index.ts";
 import { onData } from "../../live-data.ts";
-import { LENS_ALIAS, tabPathHash } from "../../nav.ts";
+import { LENS_ALIAS, PAGES_HASH, tabPathHash } from "../../nav.ts";
 import { fillLine, showDeskReceipt } from "../../shell/line-events.ts";
 import { DeleteQueue, josa } from "../delete-queue.ts";
 import { LENS_CHANGED, LENS_OPEN } from "../writing/lens-kit.ts";
@@ -699,6 +699,10 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
       <header className="book-head">
         <div className="book-head__top">
           <p className="t-label">{t("records.bookName")}</p>
+          {/* 주제로 보기(#/pages): 왼쪽 메뉴의 「기록」 하나로 모았으니 들어가는 길이 여기 있다(O-79) */}
+          <a className="book-head__topics t-caption" href={PAGES_HASH}>
+            {t("shell.recByTopic")}
+          </a>
           {zoomWords}
         </div>
       </header>

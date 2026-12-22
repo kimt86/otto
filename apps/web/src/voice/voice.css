@@ -130,7 +130,7 @@
 }
 
 
-/* 말로 조작 켜기·끄기(O-43): 어느 화면에서도 보이는 한 자리 — 넓은 화면은 목차 단 맨 아래 「나와 OTTO」 오른쪽, 폰은 오른쪽 위 상태 점 왼쪽.
+/* 말로 조작 켜기·끄기(O-43): 어느 화면에서도 보이는 한 자리 — 넓은 화면은 목차 단 맨 아래 「설정」 오른쪽, 폰은 오른쪽 위 상태 점 왼쪽.
    아이콘이 아니라 점 + 낱말(§2.6) — 받아쓰기 마이크와 다른 꼴. 꺼짐 ink-3 빈 고리 · 켜짐 인주 점(숨쉼) + 인주 「듣는 중」. */
 .voice-toggle {
   flex: none;
@@ -173,7 +173,7 @@
   box-shadow: none;
   animation: d-breathe var(--m-breathe) infinite;
 }
-/* 목차 단: 「나와 OTTO」 줄 오른쪽 끝 */
+/* 목차 단: 「설정」 줄 오른쪽 끝 */
 .shell-contents__foot .voice-toggle {
   margin-left: auto;
   margin-right: calc(-1 * var(--s-2));

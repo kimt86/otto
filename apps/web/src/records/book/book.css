@@ -16,6 +16,17 @@
 .book-head__top > .t-label {
   margin: 0;
 }
+.book-head__topics {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  margin-right: auto;
+  color: var(--ink-2);
+  text-underline-offset: 4px;
+}
+.book-head__topics:hover {
+  color: var(--ink);
+}
 .book-zoom {
   margin: 0;
 }

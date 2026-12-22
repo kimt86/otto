@@ -1,5 +1,5 @@
 // 늘 보이는 사용량(O-40, 2026-12-11 사용자 「계정 사용량을 항상 체크할 수 있었으면 … 지금 무드를 크게 해치지 않는 선에서」).
-// 넓은·중간 화면: 목차 단 아래 묶음(도구·자료실·알림함)과 「나와 OTTO」 사이 caption 한 줄 + 1px 괘선 막대.
+// 넓은·중간 화면: 목차 단 아래 묶음(도구·자료실·알림함)과 「설정」 사이 caption 한 줄 + 1px 괘선 막대.
 // 폰: 떠 있는 데스크 윗변의 괘선 막대(늘 보이는 유일한 면). 80% 부터 인주 + 오른쪽 위 한마디 「5시간 84%」.
 // 평소 ink-3, 높은 쪽(5시간·7일 중)이 80% 를 넘으면 인주. 누르면 작업실 사용량. 값은 core 가 읽어 둔 것만(usage(cached)).
 import { WORKSHOP_USAGE_HASH } from "../nav.ts";
@@ -34,7 +34,7 @@ export function DeskUsage({ m }: { m: GlanceModel }) {
   return (
     <>
       <span className="shell-deskuse__edge" data-high={high(m) || undefined} style={{ clipPath: `inset(0 ${cut}% 0 0)` }} aria-hidden="true" />
-      {/* 평소에는 보기만(O-49): 윗변 14px 띠는 엄지로 누르기에 낮고, 놓치면 그 위 본문 줄이 눌린다. 사용량은 데스크 OTTO 점 → 「나와 OTTO」 사용량 줄.
+      {/* 평소에는 보기만(O-49): 윗변 14px 띠는 엄지로 누르기에 낮고, 놓치면 그 위 본문 줄이 눌린다. 사용량은 데스크 OTTO 점 → 「설정」 사용량 줄.
           높을 때(80%↑)만 한마디 둘레 44×88 이 작업실 사용량으로 간다 */}
       {high(m) && (
         <a className="shell-deskuse" href={WORKSHOP_USAGE_HASH} data-stage={m.stage} data-high="" title={m.title} aria-label={m.title}>

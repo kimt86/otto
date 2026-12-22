@@ -65,7 +65,7 @@ export function placeTransition(change: () => void, from: string, to: string): v
 }
 
 // ── 주소가 바뀌면 덮개를 닫는다(J4-6) ─────────────────────────────
-// 찾기 지면과 「나와 OTTO」 시트는 지면 위를 덮는 한 장이다. 알림·결과 줄·뒤로 가기로 주소가 바뀌었는데 덮개만 남아
+// 찾기 지면과 「설정」 시트는 지면 위를 덮는 한 장이다. 알림·결과 줄·뒤로 가기로 주소가 바뀌었는데 덮개만 남아
 // 뒤 화면이 바뀐 것을 가리면 어디로 왔는지 모른다. 그래서 주소(자리·조각·물음)가 바뀌면 덮개를 닫는다.
 
 /** 주소 비교 열쇠(순수): 앞 「#」·「#/」과 끝 「/」를 떼고, 빈 주소는 오늘 */
@@ -89,7 +89,7 @@ export function watchNav(target: EventTarget, read: () => string, onNav: (from: 
   };
 }
 
-/** 주소가 바뀌면 close 를 부른다(찾기 지면·「나와 OTTO」 시트 닫기) */
+/** 주소가 바뀌면 close 를 부른다(찾기 지면·「설정」 시트 닫기) */
 export function useCloseOnNav(close: () => void): void {
   const ref = useRef(close);
   ref.current = close;
@@ -165,7 +165,7 @@ export function useRevealLine(): void {
 export function BackLine({ route, onBack }: { route: Route; onBack: () => void }) {
   useT();
   const t = tabOf(route);
-  const name = route.view === "doc" ? tt("shell.talk") : route.view === "pages" ? tt("shell.recByTopic") : route.view === "tools" && route.path.length > 0 ? tt("shell.tools") : t === "settings" ? tt("shell.meAndOtto") : tabLabel(t);
+  const name = route.view === "doc" ? tt("shell.talk") : route.view === "pages" ? tt("shell.recByTopic") : route.view === "tools" && route.path.length > 0 ? tt("shell.tools") : t === "settings" ? tt("shell.settings") : tabLabel(t);
   return (
     <div className="shell-back">
       <a
@@ -200,7 +200,7 @@ export interface FrameProps {
   status?: ReactNode;
   /** 화면이 제 머리를 그린다(세션 화면) — 뒤로 줄을 그리지 않는다 */
   bare?: boolean;
-  /** 위쪽 탭 줄(O-77) */
+  /** 위쪽 탭 줄(O-79 — 폰에는 없다) */
   tabs?: ReactNode;
   onBack: () => void;
   mainRef?: RefObject<HTMLDivElement | null>;
@@ -211,7 +211,8 @@ export function Frame(p: FrameProps) {
   const { route, layout } = p;
   const tab = tabOf(route);
   const session = route.view === "session";
-  const deep = isDeep(route);
+  // 넓은 화면은 알림함·도구 첫 화면이 왼쪽 단의 제 줄이라 뒤로 줄이 없다(O-79)
+  const deep = isDeep(route) && !(layout !== "phone" && (route.view === "inbox" || (route.view === "tools" && route.path.length === 0)));
   // 대화 한 장(#/otto): 같은 대화 단이 본문 자리까지 넓어진다 — 다른 탭으로 가도 같은 단이라 흘러오는 답이 끊기지 않는다(O-77)
   const talk = route.view === "talk" && !!p.margin;
   const hasMargin = talk || (layout === "wide" && !!p.margin && !session);

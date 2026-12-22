@@ -1,31 +1,29 @@
-// 위쪽 탭(O-77)의 자료와 계산 — core GET·POST·DELETE /api/tabs. 목록은 하나(모듈 저장소)라 탭 줄·더하기 시트·문서의 「탭에 두기」가 같은 것을 본다.
-// 바뀜은 SSE tabs.updated 로 온다(App → refreshTabs). 규칙(누가 닫을 수 있나 등)은 core screen/tabs.ts 가 정한다.
+// 위쪽 탭(O-79 「브라우저 탭처럼」) — 탭 하나 = 번호 + 그 탭이 지금 보여 주는 주소. 목록은 core(kv otto.tabs)에 있어 기기·창이 같이 쓰고,
+// 어느 탭이 켜졌는지는 창마다 다르다(sessionStorage, 새 창은 localStorage 의 마지막 것부터).
+//   쓰기는 화면에 먼저 그리고 차례로 보낸다. 보내는 동안 온 목록은 버리고, 다 보낸 뒤의 목록을 쓴다 — 빠르게 눌러도 탭이 되돌아가지 않게.
+//   화면과 이어 주는 일(주소가 바뀌면 켜진 탭에 적기 · 고르기 · 닫힌 뒤 옆 탭)은 tab-nav.ts.
 import { useSyncExternalStore } from "react";
 import { call } from "../api.ts";
 import { askingOf, type AskKinds, type AskTarget } from "../asking-model.ts";
 import { t } from "../i18n.ts";
-import { hashOfTarget, rememberName, type TargetKind } from "./view-target.ts";
+import { parseHash } from "../nav.ts";
+import { rememberName, targetOf, vaultView } from "./view-target.ts";
 
 export interface TabItem {
-  key: string;
-  kind: TargetKind;
-  ref: string;
-  by: "me" | "otto" | "auto";
-  why: string;
+  id: string;
+  hash: string;
+  title: string;
+  by: "me" | "otto";
   at: string;
+  /** 프로젝트·주제 쪽·문서의 지금 이름(core 가 푼 것) */
   name: string | null;
 }
+type Got = { tabs: TabItem[] };
+const post = (url: string, body: unknown) => call<Got>(url, { method: "POST", body: JSON.stringify(body) });
 
-export const tabsApi = {
-  list: () => call<{ tabs: TabItem[] }>("/api/tabs"),
-  add: (kind: TargetKind, ref: string) => call<{ key: string; tabs: TabItem[] }>("/api/tabs", { method: "POST", body: JSON.stringify({ kind, ref }) }),
-  close: (key: string) => call<{ tabs: TabItem[] }>(`/api/tabs/${encodeURIComponent(key)}`, { method: "DELETE" }),
-  order: (keys: string[]) => call<{ tabs: TabItem[] }>("/api/tabs/order", { method: "POST", body: JSON.stringify({ keys }) }),
-};
-
-/** 기록 탭·왼쪽 단 이름(화면 낱말) */
+/** 기록 렌즈 이름(대화의 「무엇을 보며」에도 쓴다) */
 const RECORD_NAME: Record<string, () => string> = {
-  all: () => t("shell.recByDate"),
+  all: () => t("shell.tabRecords"),
   topics: () => t("shell.recByTopic"),
   money: () => t("shell.recMoney"),
   body: () => t("shell.recBody"),
@@ -35,19 +33,10 @@ const RECORD_NAME: Record<string, () => string> = {
   place: () => t("shell.recPlace"),
   photo: () => t("shell.recPhoto"),
 };
-export const RECORD_REFS = Object.keys(RECORD_NAME);
 export const recordName = (ref: string): string => RECORD_NAME[ref]?.() ?? t("shell.recCustom");
 
-export function tabName(x: Pick<TabItem, "kind" | "ref" | "name">): string {
-  if (x.kind === "today") return t("shell.tabToday");
-  if (x.kind === "plan") return t("shell.tabPlan");
-  if (x.kind === "record") return recordName(x.ref);
-  return x.name ?? x.ref;
-}
-export const tabHref = (x: Pick<TabItem, "kind" | "ref">): string => hashOfTarget(x.kind, x.ref);
-
-/** 까닭 한 줄: 저절로 올린 것은 화면 언어로, OTTO 가 올린 것은 OTTO 가 쓴 말 그대로 */
-export const tabWhy = (x: Pick<TabItem, "by" | "why">): string => (x.by === "me" ? "" : x.by === "auto" ? t("shell.tabAutoWhy") : x.why);
+/** 탭에 적을 주소: 비밀 보관함은 첫 화면까지만(항목 번호를 보내지 않는다) */
+export const storedHash = (hash: string): string => (vaultView(parseHash(hash).route) ? "#/records/vault" : hash);
 
 /** 기다리는 질문·승인 수: 프로젝트의 세션마다 하나(순수) */
 export const waitingIn = (sessions: readonly AskTarget[], kinds: AskKinds): number => sessions.filter((s) => askingOf(s, kinds)).length;
@@ -69,74 +58,105 @@ export function dropKey(keys: readonly string[], from: string, to: string): stri
   rest.splice(j, 0, from);
   return rest;
 }
+/** 켜진 탭이 닫혔을 때 켤 탭: 오른쪽 옆, 없으면 왼쪽 옆(순수). before 는 닫히기 전 차례 */
+export function neighborTab(before: readonly string[], left: readonly string[], gone: string): string | null {
+  const i = before.indexOf(gone);
+  if (i < 0) return left[0] ?? null;
+  return before.slice(i + 1).find((k) => left.includes(k)) ?? before.slice(0, i).findLast((k) => left.includes(k)) ?? null;
+}
 
 // ── 저장소 ─────────────────────────────
 
-const EMPTY: TabItem[] = [];
-let tabs: TabItem[] = EMPTY;
-const subs = new Set<() => void>();
-export function setTabs(next: TabItem[]): void {
-  tabs = next;
-  for (const x of next) if (x.name) rememberName(x.kind, x.ref, x.name);
-  for (const f of subs) f();
+interface Store {
+  /** 아직 한 번도 못 읽었으면 null */
+  tabs: TabItem[] | null;
+  active: string | null;
 }
-export const refreshTabs = (): Promise<void> => tabsApi.list().then((r) => setTabs(r.tabs), () => {});
-export async function addTab(kind: TargetKind, ref: string): Promise<void> {
-  setTabs((await tabsApi.add(kind, ref)).tabs);
-}
-/** 바로 빼고 보낸다(실패하면 되읽는다) */
-export async function closeTab(key: string): Promise<void> {
-  setTabs(tabs.filter((x) => x.key !== key));
+const ACTIVE_KEY = "otto.activeTab";
+const readActive = (): string | null => {
   try {
-    setTabs((await tabsApi.close(key)).tabs);
-  } catch (e) {
-    await refreshTabs();
-    throw e;
-  }
-}
-export async function orderTabs(keys: string[]): Promise<void> {
-  const by = new Map(tabs.map((x) => [x.key, x]));
-  setTabs(keys.flatMap((k) => by.get(k) ?? []));
-  try {
-    setTabs((await tabsApi.order(keys)).tabs);
-  } catch (e) {
-    await refreshTabs();
-    throw e;
-  }
-}
-export const useTabs = (): TabItem[] =>
-  useSyncExternalStore(
-    (f) => {
-      subs.add(f);
-      return () => subs.delete(f);
-    },
-    () => tabs,
-    () => tabs,
-  );
-
-// ── 최근에 본 것(더하기 시트의 「최근」) ─────────────────────────────
-
-export const TAB_RECENT_KEY = "otto.tabRecent";
-type Store = Pick<Storage, "getItem" | "setItem">;
-const store = (): Store | null => {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
+    return sessionStorage.getItem(ACTIVE_KEY) ?? localStorage.getItem(ACTIVE_KEY);
   } catch {
     return null;
   }
 };
-export function recentTargets(s: Store | null = store()): string[] {
+let state: Store = { tabs: null, active: readActive() };
+const subs = new Set<() => void>();
+function put(next: Partial<Store>): void {
+  state = { ...state, ...next };
+  for (const x of next.tabs ?? []) {
+    const target = x.name ? targetOf(parseHash(x.hash).route) : null;
+    if (target) rememberName(target.kind, target.id, x.name!);
+  }
+  for (const f of subs) f();
+}
+export const tabStore = (): Store => state;
+export function setActiveTab(id: string): void {
   try {
-    const v = JSON.parse(s?.getItem(TAB_RECENT_KEY) ?? "[]") as unknown;
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 12) : [];
+    sessionStorage.setItem(ACTIVE_KEY, id);
+    localStorage.setItem(ACTIVE_KEY, id);
   } catch {
-    return [];
+    // 막힌 저장소 — 이번 실행 동안만
+  }
+  if (state.active !== id) put({ active: id });
+}
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => void subs.delete(f);
+};
+export const useTabStore = (): Store => useSyncExternalStore(subscribe, tabStore, tabStore);
+
+let sending = 0;
+let round = 0;
+let chain: Promise<unknown> = Promise.resolve();
+export async function refreshTabs(): Promise<void> {
+  if (sending) return;
+  const mine = ++round;
+  try {
+    const r = await call<Got>("/api/tabs");
+    if (!sending && mine === round) put({ tabs: r.tabs });
+  } catch {
+    // 끊김 — 다시 이어지면 읽는다
   }
 }
-export function pushTarget(key: string, s: Store | null = store()): void {
-  try {
-    s?.setItem(TAB_RECENT_KEY, JSON.stringify([key, ...recentTargets(s).filter((x) => x !== key)].slice(0, 12)));
-  } catch {
-    // 막힌 저장소
-  }
+/** 화면에 먼저 그리고 차례로 보낸다. 하나라도 실패하면 다 보낸 뒤 되읽고, 부른 쪽에 알린다 */
+function send(local: TabItem[], run: () => Promise<Got>): Promise<void> {
+  sending++;
+  round++;
+  put({ tabs: local });
+  const mine = chain.then(run);
+  chain = mine.then(
+    (r) => {
+      if (--sending === 0) put({ tabs: r.tabs });
+    },
+    () => {
+      if (--sending === 0) return refreshTabs();
+    },
+  );
+  return mine.then(() => {});
+}
+
+const list = () => state.tabs ?? [];
+const newId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/** 새 탭(보던 화면은 그대로). after: 그 탭 바로 오른쪽 */
+export function openTab(hash: string, o: { title?: string; after?: string | null } = {}): { id: string; done: Promise<void> } {
+  const row: TabItem = { id: newId(), hash: storedHash(hash), title: o.title ?? "", by: "me", at: "", name: null };
+  const next = [...list()];
+  const i = next.findIndex((x) => x.id === o.after);
+  next.splice(i < 0 ? next.length : i + 1, 0, row);
+  return { id: row.id, done: send(next, () => post("/api/tabs", { id: row.id, hash: row.hash, title: row.title, after: o.after ?? null })) };
+}
+/** 그 탭이 보여 주는 화면이 바뀌었다 */
+export function goTab(id: string, hash: string, title: string): Promise<void> {
+  const h = storedHash(hash);
+  return send(
+    list().map((x) => (x.id === id ? { ...x, hash: h, title, name: x.hash === h ? x.name : null } : x)),
+    () => post(`/api/tabs/${encodeURIComponent(id)}/go`, { hash: h, title }),
+  );
+}
+export const closeTab = (id: string): Promise<void> => send(list().filter((x) => x.id !== id), () => call<Got>(`/api/tabs/${encodeURIComponent(id)}`, { method: "DELETE" }));
+export function orderTabs(ids: string[]): Promise<void> {
+  const by = new Map(list().map((x) => [x.id, x]));
+  return send(ids.flatMap((k) => by.get(k) ?? []), () => post("/api/tabs/order", { ids }));
 }

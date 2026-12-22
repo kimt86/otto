@@ -4,7 +4,6 @@ import { localDay } from "@otto/shared/tz";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyLine, WordLinks } from "../design/index.ts";
 import { shortDate } from "../otto/find.tsx";
-import { useTabWord } from "../otto/doc-frame.tsx";
 import { useRovingList } from "../shell/key-layer.tsx";
 import { rememberName } from "../shell/view-target.ts";
 import { pageHash } from "../nav.ts";
@@ -84,7 +83,6 @@ function PageRead({ id }: { id: number }) {
   const [view, setView] = useState<PageView | null>(null);
   const [failed, setFailed] = useState(false);
   const [mode, setMode] = useState<"read" | "history">("read");
-  const word = useTabWord("page", String(id));
   const load = useCallback(
     () =>
       pagesApi.get(id).then(
@@ -109,7 +107,6 @@ function PageRead({ id }: { id: number }) {
     <article className="pages-read" aria-label={view.page.title}>
       <p className="t-label pages-read__kind">{pageKindWord(view.page.kind)}</p>
       <h1 className="t-display pages__title">{view.page.title}</h1>
-      <WordLinks items={[word]} />
       <PageBody
         view={view}
         mode={mode}

@@ -36,7 +36,7 @@ describe("한국어는 옮기기 전 글 그대로", () => {
     expect(receiptOfApproval(approval)!.what).toBe("일정 넣을까요");
     expect(receiptOfApproval({ ...approval, action: "x" })!.what).toBe("쓰기 넣을까요");
     expect(contextEyebrow({ tab: "today" } as never)).toBe("오늘을 보며");
-    expect(contextEyebrow({ tab: "settings" } as never)).toBe("나와 OTTO를 보며");
+    expect(contextEyebrow({ tab: "settings" } as never)).toBe("설정을 보며");
     expect(dayHead(dec7, now)).toBe("12월 7일 월");
     expect(shortDate("2026-12-08")).toBe("12월 8일");
     expect(kindCaption({ kind: "conv" })).toBe("대화");

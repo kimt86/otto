@@ -1,4 +1,4 @@
-// 구독 사용량 읽기(GET /api/usage) — 「나와 OTTO」 시트의 사용량 줄이 쓴다(옛 rail.tsx useUsageStatus 를 옮김).
+// 구독 사용량 읽기(GET /api/usage) — 「설정」 시트의 사용량 줄이 쓴다(옛 rail.tsx useUsageStatus 를 옮김).
 // 1분마다(앞에 보일 때)·앱이 다시 앞으로 나올 때·사용량 소식(signal)·계정 바꿈마다 다시 읽는다. on 이 false 면 읽지 않는다.
 import { useCallback, useEffect, useState } from "react";
 import { ACCOUNT_EVENT } from "../accounts.ts";

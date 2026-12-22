@@ -90,7 +90,7 @@ describe("상태 점(연결) — docs/design.md §4.1", () => {
     ] as const) {
       const h = renderToStaticMarkup(createElement(StatusDotView, { state: st }));
       expect(h).toContain(`data-conn="${st}"`);
-      expect(h).toContain(`aria-label="나와 OTTO — ${word}"`);
+      expect(h).toContain(`aria-label="전체 메뉴 열기 — ${word}"`);
       expect(h).toContain('aria-haspopup="dialog"');
     }
   });

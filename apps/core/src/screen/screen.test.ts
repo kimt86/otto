@@ -1,4 +1,4 @@
-// 화면(O-77): 탭 규칙(누가 올렸나·닫은 탭·상한·저절로), 문서(판·경로·크기·상태), 띄우기 응답(CSP·두 겹·새는 글자), 도구, 웹 길, 바깥 턴 봉인, 맥락 머리.
+// 화면(O-77): 탭 규칙(열기·옮기기·닫기·차례·옛 꼴 옮기기·보관함), 문서(판·경로·크기·상태), 띄우기 응답(CSP·두 겹·새는 글자), 도구, 웹 길, 바깥 턴 봉인, 맥락 머리.
 // 시험 자료는 모두 지어낸 것.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,8 +10,8 @@ import { ViewBody } from "../api/chat.ts";
 import { screenRoutes } from "../api/screen.ts";
 import { DOC_CSP, docFrame } from "./doc-frame.ts";
 import { DOC_HTML_MAX, DOC_VERSIONS_MAX, DocStore } from "./docs.ts";
-import { AUTO_QUIET_MS, OTTO_MAX, REVIVE_MS, TabError, TabStore, TABS_KEY } from "./tabs.ts";
-import { SCREEN_GROUP, SCREEN_GUIDE, screenTools } from "./tools.ts";
+import { cleanHash, TabError, TabStore, TABS_KEY, TABS_MAX } from "./tabs.ts";
+import { ASKED_MS, SCREEN_GROUP, SCREEN_GUIDE, screenTools } from "./tools.ts";
 
 const T0 = Date.parse("2030-03-01T03:00:00Z");
 let dir = "";
@@ -46,59 +46,49 @@ const code = (f: () => unknown) => {
 };
 
 describe("탭 규칙", () => {
-  it("사용자가 더한 탭은 OTTO 가 못 닫고, 사용자가 닫은 탭은 OTTO 가 스스로 되살리지 못한다", () => {
+  const see = (tabs: TabStore) => tabs.list().map((t) => [t.id, t.hash]);
+  it("열기(바로 오른쪽·맨 뒤) · 그 탭 안에서 옮기기 · 닫기 · 차례", () => {
     const { tabs, events } = world();
-    tabs.addByUser("project", "p1");
-    expect(code(() => tabs.closeByOtto("project:p1"))).toBe("not_yours");
-    expect(events.at(-1)).toEqual({ type: "tabs.updated", data: { why: "open", key: "project:p1", by: "me" } });
-    tabs.openByOtto("page", "3", "비행기를 알아보고 있어요");
-    expect(tabs.list().map((t) => [t.key, t.by, t.name, t.why])).toEqual([["project:p1", "me", "별빛앱", ""], ["page:3", "otto", "가짜섬 여행", "비행기를 알아보고 있어요"]]);
-    now += 1000;
-    expect(tabs.closeByUser("page:3")).toBe(true);
-    expect(code(() => tabs.openByOtto("page", "3", "다시"))).toBe("closed_by_user");
-    // 닫기 전의 말로는 안 되고, 닫은 뒤에 사용자가 달라고 하면 된다
-    expect(code(() => tabs.openByOtto("page", "3", "다시", { askedAt: new Date(now - 500).toISOString() }))).toBe("closed_by_user");
-    expect(code(() => tabs.openByOtto("page", "3", "다시", { askedAt: new Date(now + 500).toISOString() }))).toBe("ok");
-    tabs.closeByUser("page:3");
-    now += REVIVE_MS + 1;
-    expect(code(() => tabs.openByOtto("page", "3", "한참 뒤"))).toBe("ok");
+    tabs.open({ id: "a", hash: "#/otto" });
+    tabs.open({ id: "b", hash: "#/plan", title: " 계획 <b>\n" });
+    tabs.open({ id: "c", hash: "#/workshop/projects/p1", after: "a" });
+    expect(see(tabs)).toEqual([["a", "#/otto"], ["c", "#/workshop/projects/p1"], ["b", "#/plan"]]);
+    expect(events.at(-1)).toEqual({ type: "tabs.updated", data: { why: "open", id: "c" } });
+    expect(tabs.list().map((t) => [t.name, t.title])).toEqual([[null, ""], ["별빛앱", ""], [null, "계획 b"]]);
+    // 같은 번호를 다시 보내도 하나
+    tabs.open({ id: "c", hash: "#/today" });
+    expect(tabs.list()).toHaveLength(3);
+    tabs.go("c", "#/workshop/session/m/s1", "로그인 고치기");
+    expect(tabs.list()[1]).toMatchObject({ id: "c", hash: "#/workshop/session/m/s1", title: "로그인 고치기", name: null });
+    // 바뀐 것이 없으면 알리지 않는다
+    const n = events.length;
+    tabs.go("c", "#/workshop/session/m/s1", "로그인 고치기");
+    expect(events).toHaveLength(n);
+    tabs.order(["b", "없음", "a"]);
+    expect(see(tabs).map((x) => x[0])).toEqual(["b", "a", "c"]);
+    tabs.close("a");
+    expect(code(() => tabs.close("a"))).toBe("not_found");
+    expect(code(() => tabs.go("a", "#/otto"))).toBe("not_found");
   });
-  it("OTTO 상한·없는 대상·보관함·모르는 기록", () => {
-    const { tabs } = world();
-    for (let i = 1; i <= OTTO_MAX; i++) tabs.openByOtto("project", `p${i}`, "까닭");
-    expect(code(() => tabs.openByOtto("project", "p5", "까닭"))).toBe("otto_full");
-    expect(code(() => tabs.addByUser("project", "p5"))).toBe("ok");
-    // 사용자가 다시 더하면 사용자 것 — OTTO 자리가 하나 빈다
-    tabs.addByUser("project", "p1");
-    expect(code(() => tabs.openByOtto("project", "p6", "까닭"))).toBe("ok");
-    expect(code(() => tabs.addByUser("project", "없음"))).toBe("not_found");
-    expect(code(() => tabs.addByUser("record", "vault"))).toBe("vault");
-    expect(code(() => tabs.addByUser("record", "../x"))).toBe("bad_target");
-    expect(code(() => tabs.addByUser("record", "money"))).toBe("ok");
-    expect(code(() => tabs.addByUser("record", "custom-7"))).toBe("ok");
+  it("앱 안 주소만, 비밀 보관함은 첫 화면까지만 적는다. 탭 수 상한", () => {
+    const { tabs, kv } = world();
+    for (const bad of ["", "https://example.com", "javascript:alert(1)", "#/a b", '#/x"y', "#", `#/${"a".repeat(800)}`]) expect(cleanHash(bad)).toBeNull();
+    for (const v of ["#/records/vault/37", "#/records/%76ault/37?x=1", "#/records/VAULT/37"]) expect(cleanHash(v)).toBe("#/records/vault");
+    tabs.open({ id: "v", hash: "#/records/vault/37", title: "은행 비밀번호" });
+    expect(kv.get(TABS_KEY)).not.toMatch(/37|은행/);
+    for (let i = 1; i < TABS_MAX; i++) tabs.open({ id: `t${i}`, hash: "#/otto" });
+    expect(code(() => tabs.open({ id: "하나더", hash: "#/otto" }))).toBe("bad_target");
+    expect(code(() => tabs.open({ id: "more", hash: "#/otto" }))).toBe("full");
   });
-  it("차례 바꾸기: 모르는 열쇠는 버리고 빠진 탭은 뒤에. 없어진 대상은 보이지 않는다", () => {
-    const { tabs, names, kv } = world();
-    for (const id of ["p1", "p2", "p3"]) tabs.addByUser("project", id);
-    tabs.order(["project:p3", "없음", "project:p1"]);
-    expect(tabs.list().map((t) => t.ref)).toEqual(["p3", "p1", "p2"]);
-    delete names.p3;
-    expect(tabs.list().map((t) => t.ref)).toEqual(["p1", "p2"]);
+  it("옛 꼴(O-77)은 읽을 때 옮긴다 — 저절로 올린 탭은 버린다. 깨진 글은 빈 목록", () => {
+    const { tabs, kv } = world();
+    const old = (kind: string, ref: string, by = "me") => ({ key: `${kind}:${ref}`, kind, ref, by, why: "", at: "2030-01-01T00:00:00Z" });
+    kv.set(TABS_KEY, JSON.stringify({ tabs: [old("project", "p1", "auto"), old("project", "p2"), old("record", "all"), old("record", "topics"), old("record", "money", "otto"), old("page", "3"), old("today", "today"), old("doc", "abcde12345")], closed: [{ key: "page:9", at: "x" }] }));
+    expect(tabs.list().map((t) => t.hash)).toEqual(["#/workshop/projects/p2", "#/records", "#/pages", "#/records/money", "#/pages/3", "#/today", "#/doc/abcde12345"]);
+    tabs.close("project:p2");
+    expect(JSON.parse(kv.get(TABS_KEY)!).tabs[0]).toMatchObject({ id: "record:all", hash: "#/records" });
     kv.set(TABS_KEY, "깨진 글");
     expect(tabs.list()).toEqual([]);
-  });
-  it("저절로: 가장 활발한 하나, 닫은 것은 안 올리고, 조용해지기 전에는 바꾸지 않는다", () => {
-    const { tabs } = world();
-    const c = (id: string, agoMin: number, busy = 1) => ({ id, lastAt: now - agoMin * 60_000, busy });
-    expect(tabs.auto([c("p1", 30), c("p2", 5), c("p3", 1, 0)], "활발")).toBe("project:p2");
-    expect(tabs.auto([c("p1", 1), c("p2", 30)], "활발")).toBeNull();
-    now += AUTO_QUIET_MS;
-    const quiet = AUTO_QUIET_MS / 60_000 + 30;
-    expect(tabs.auto([c("p1", 1), c("p2", quiet)], "활발")).toBe("project:p1");
-    expect(tabs.list().map((t) => [t.ref, t.by])).toEqual([["p1", "auto"]]);
-    tabs.closeByUser("project:p1");
-    expect(tabs.auto([c("p1", 1), c("p2", 30)], "활발")).toBeNull();
-    expect(tabs.auto([c("p3", 600)], "활발")).toBeNull();
   });
 });
 
@@ -190,7 +180,7 @@ describe("도구", () => {
   function toolWorld(lastUser: string | null = null) {
     const w = world();
     const reg = new ToolRegistry();
-    reg.registerTools(SCREEN_GROUP, screenTools({ tabs: w.tabs, docs: w.docs, lastUserAt: () => lastUser, changed: () => {} }), { guide: SCREEN_GUIDE });
+    reg.registerTools(SCREEN_GROUP, screenTools({ tabs: w.tabs, docs: w.docs, lastUserAt: () => lastUser, now: () => now, changed: () => {} }), { guide: SCREEN_GUIDE });
     const shown: TurnDoc[] = [];
     const call = async (name: string, args: unknown, external = false) => {
       const r = await reg.invoke(SCREEN_GROUP, name, args, { threadId: "t", attachDoc: (d) => void shown.push(d), ...(external ? { external: () => ({ client: "가짜 앱" }) } : {}) });
@@ -211,13 +201,23 @@ describe("도구", () => {
     expect((await call("doc_update", { id })).bad).toBe(true);
     expect((await call("doc_read", { id: "../../x" })).bad).toBe(true);
   });
-  it("닫은 탭은 user_asked 라고 우겨도 닫은 뒤의 말이 없으면 안 열린다", async () => {
+  it("탭: 사용자가 방금 말한 턴에서만 열고 닫는다. 같은 화면은 두 번 열지 않는다", async () => {
+    const quiet = toolWorld(new Date(T0 - ASKED_MS - 1).toISOString());
+    expect((await quiet.call("tab_open", { kind: "record", ref: "money" })).bad).toBe(true);
+    expect((await toolWorld(null).call("tab_open", { kind: "record", ref: "money" })).bad).toBe(true);
     const { call, tabs } = toolWorld(new Date(T0 - 1000).toISOString());
-    tabs.addByUser("project", "p1");
-    tabs.closeByUser("project:p1");
-    const r = await call("tab_open", { kind: "project", ref: "p1", why: "까닭", user_asked: true });
-    expect(r.bad).toBe(true);
-    expect(tabs.list()).toEqual([]);
+    expect((await call("tab_open", { kind: "record", ref: "money" })).bad).toBe(false);
+    expect((await call("tab_open", { kind: "record", ref: "money" })).text).toMatch(/이미 열려/);
+    await call("tab_open", { kind: "session", ref: "m/s1" });
+    await call("tab_open", { kind: "place", ref: "library" });
+    await call("tab_open", { kind: "project", ref: "p1" });
+    expect(tabs.list().map((t) => [t.hash, t.by])).toEqual([["#/records/money", "otto"], ["#/workshop/session/m/s1", "otto"], ["#/workshop/drafts", "otto"], ["#/workshop/projects/p1", "otto"]]);
+    for (const [kind, ref] of [["record", "vault"], ["place", "없음"], ["project", "없음"], ["session", "../x/y"], ["page", "99"]]) expect((await call("tab_open", { kind, ref })).bad).toBe(true);
+    // 사용자가 연 탭도 시키면 닫는다(보통 탭과 같다)
+    tabs.open({ id: "mine", hash: "#/plan", title: "계획" });
+    expect((await call("tab_list", {})).text).toContain("mine · 「계획」 · #/plan");
+    expect((await call("tab_close", { id: "mine" })).bad).toBe(false);
+    expect(tabs.list().some((t) => t.id === "mine")).toBe(false);
   });
   it("바깥 에이전트 턴: 묶음 전체가 닫힌다(읽기까지)", async () => {
     const { reg, call } = toolWorld();
@@ -234,16 +234,18 @@ describe("웹 길", () => {
     return { ...w, changed, app: screenRoutes({ tabs: w.tabs, docs: w.docs, changed: (id) => void changed.push(id) }) };
   }
   const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
-  it("탭 더하기·차례·닫기", async () => {
+  it("탭 열기·옮기기·차례·닫기", async () => {
     const { app: a } = app();
-    expect((await a.request("/tabs", json("POST", { kind: "project", ref: "p1" }))).status).toBe(200);
-    expect((await a.request("/tabs", json("POST", { kind: "today" }))).status).toBe(200);
-    expect((await a.request("/tabs", json("POST", { kind: "record", ref: "vault" }))).status).toBe(400);
-    expect((await a.request("/tabs", json("POST", { kind: "없음" }))).status).toBe(400);
-    const o = (await (await a.request("/tabs/order", json("POST", { keys: ["today:today", "project:p1"] }))).json()) as { tabs: { key: string }[] };
-    expect(o.tabs.map((t) => t.key)).toEqual(["today:today", "project:p1"]);
-    expect((await a.request(`/tabs/${encodeURIComponent("project:p1")}`, { method: "DELETE" })).status).toBe(200);
-    expect((await a.request("/tabs/x", { method: "DELETE" })).status).toBe(404);
+    expect((await a.request("/tabs", json("POST", { id: "a", hash: "#/otto" }))).status).toBe(200);
+    expect((await a.request("/tabs", json("POST", { id: "b", hash: "#/today", title: "오늘", after: "a" }))).status).toBe(200);
+    expect((await a.request("/tabs", json("POST", { id: "c", hash: "https://example.com" }))).status).toBe(400);
+    expect((await a.request("/tabs", json("POST", { kind: "today" }))).status).toBe(400);
+    expect((await a.request("/tabs/b/go", json("POST", { hash: "#/plan", title: "계획" }))).status).toBe(200);
+    expect((await a.request("/tabs/x/go", json("POST", { hash: "#/plan" }))).status).toBe(404);
+    const o = (await (await a.request("/tabs/order", json("POST", { ids: ["b", "a"] }))).json()) as { tabs: { id: string; hash: string }[] };
+    expect(o.tabs.map((t) => [t.id, t.hash])).toEqual([["b", "#/plan"], ["a", "#/otto"]]);
+    expect((await a.request("/tabs/b", { method: "DELETE" })).status).toBe(200);
+    expect((await a.request("/tabs/b", { method: "DELETE" })).status).toBe(404);
   });
   it("문서 보기 머리말·경로·상태·되돌리기", async () => {
     const { app: a, docs, changed } = app();

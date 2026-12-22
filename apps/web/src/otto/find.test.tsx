@@ -119,7 +119,7 @@ describe("찾기 창", () => {
 });
 
 describe("최근 줄 caption(J2-5)", () => {
-  it("무엇인지: 자리 · 렌즈 · 프로젝트 · 작업실 · 나와 OTTO", () => {
+  it("무엇인지: 자리 · 렌즈 · 프로젝트 · 작업실 · 설정", () => {
     expect(
       [
         kindCaption({ kind: "screen", href: "#/records" }),
@@ -129,6 +129,6 @@ describe("최근 줄 caption(J2-5)", () => {
         kindCaption({ kind: "screen", href: "#/settings/account" }),
         kindCaption({ kind: "session", href: "#/s/x" }),
       ],
-    ).toEqual(["자리", "렌즈", "프로젝트", "작업실", "나와 OTTO", "세션"]);
+    ).toEqual(["자리", "렌즈", "프로젝트", "작업실", "설정", "세션"]);
   });
 });

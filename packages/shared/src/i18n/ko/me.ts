@@ -117,7 +117,7 @@ export default {
   newHostName: "새 호스트 이름",
   adding: "더하는 중…",
   addHost: "호스트 더하기",
-  // ②-2b: 나와 OTTO 화면·계정·알림함·Google 단계 낱말
+  // ②-2b: 설정 화면·계정·알림함·Google 단계 낱말
   switchNote: "바꾸면 떠 있는 세션도 재시작 없이 보통 다음 질문부터(늦어도 1분쯤), OTTO 도 그 계정으로 돕니다. 앞 thinking 은 이어지지 않습니다",
   unchecked: "확인 안 됨",
   usageUnchecked: "사용량 확인 안 됨",
@@ -342,7 +342,7 @@ export default {
   rowVersion: "버전",
   newVersion: "새 버전 있음",
   latest: "최신",
-  meTitle: "나와 OTTO",
+  meTitle: "설정",
   foot: "OTTO 는 이 맥 한 대에서 당신 한 사람을 위해 돌아요.",
   auditApprovalProposed: "물음",
   auditApprovalApproved: "허락",

@@ -342,7 +342,7 @@ export default {
   rowVersion: "Version",
   newVersion: "Update available",
   latest: "Up to date",
-  meTitle: "Me & OTTO",
+  meTitle: "Settings",
   foot: "OTTO runs on this one machine, just for you.",
   auditApprovalProposed: "Asked",
   auditApprovalApproved: "Approved",

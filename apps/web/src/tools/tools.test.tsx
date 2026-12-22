@@ -58,19 +58,19 @@ describe("주소", () => {
     // 다른 기록 렌즈는 그대로
     expect(parseHash("#/records/words").canonical).toBeNull();
   });
-  it("뒤로 줄: 도구 하나는 「‹ 도구」, 도구 첫 화면은 「‹ 나와 OTTO」", () => {
+  it("뒤로 줄: 도구 하나는 「‹ 도구」, 도구 첫 화면은 「‹ 설정」", () => {
     expect(text(renderToStaticMarkup(<BackLine route={parseHash("#/tools/youtube").route} onBack={() => {}} />))).toBe("도구");
     expect(renderToStaticMarkup(<BackLine route={parseHash("#/tools/youtube").route} onBack={() => {}} />)).toContain('href="#/tools"');
-    expect(text(renderToStaticMarkup(<BackLine route={parseHash("#/tools").route} onBack={() => {}} />))).toBe("나와 OTTO");
+    expect(text(renderToStaticMarkup(<BackLine route={parseHash("#/tools").route} onBack={() => {}} />))).toBe("설정");
   });
 });
 
 describe("들어가는 길(아래 자리 줄에는 없음)", () => {
   const lines = { today: "", plan: "", records: "", errands: "", workshop: "", heard: "" };
   const none = { pending: [], sessions: [], errands: null, listening: false } as never;
-  it("나와 OTTO 시트: 알림함 아래 「도구 · 영상 → 글」 줄", () => {
+  it("폰 전체 메뉴: 알림함 아래 「도구 · 영상 → 글」 줄", () => {
     const h = renderToStaticMarkup(
-      <MeRows conn="open" usage={usageRing(null, { now: NOW, failed: false })} accounts={null} accountValue={null} keyLabel={null} newBuild={false} googleReconnect={false} open={null} onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />,
+      <MeRows conn="open" usage={usageRing(null, { now: NOW, failed: false })} accounts={null} accountValue={null} newBuild={false} googleReconnect={false} open={null} onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />,
     );
     const t = text(h);
     expect(t).toContain("도구 영상 → 글");

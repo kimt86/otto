@@ -864,7 +864,7 @@ export function OttoConversationHost({
     <p className="t-caption otto-conv__note">
       <span className="t-label">{t("otto.needsCheck")}</span> {t("otto.noSubscription")} ·{" "}
       <a className="otto-says__fix" href="#/settings/account">
-        {t("otto.meAndOtto")}
+        {t("otto.settings")}
       </a>
     </p>
   );

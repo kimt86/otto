@@ -1,4 +1,4 @@
-/* 위쪽 탭 줄(O-77, design.md §4.4) — 상자 없음: 아래 1px 괘선, 켜진 탭만 인주 밑줄. 높이 44 */
+/* 위쪽 탭 줄(O-79, design.md §4.4) — 상자 없음: 아래 1px 괘선, 켜진 탭만 인주 밑줄. 높이 44 */
 .shell-tabs {
   grid-column: 1 / -1;
   grid-row: 1;
@@ -20,9 +20,6 @@
 .shell[data-layout="mid"] > .shell-tabs,
 .shell[data-layout="wide"] > .shell-tabs {
   grid-column: 2 / -1;
-}
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) > .shell-tabs {
-  padding-top: env(safe-area-inset-top);
 }
 .shell[data-tabs][data-layout="mid"] .shell-slip,
 .shell[data-tabs][data-layout="wide"] .shell-slip {
@@ -89,9 +86,6 @@
   text-decoration: none;
   transition: color var(--m-quick);
 }
-.tabs__link--talk {
-  padding-right: var(--s-3);
-}
 .tabs__link:hover,
 .tabs__item[data-on] .tabs__link {
   color: var(--ink);
@@ -153,16 +147,6 @@
 .tabs__add:hover {
   color: var(--ink);
 }
-.tabs__why {
-  flex: 1 1 0;
-  min-width: 0;
-  margin: 0 0 0 var(--s-3);
-  color: var(--ink-3);
-  text-align: right;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 /* 손가락만 있는 화면: × 는 켜진 탭에만, 44 칸 */
 @media (hover: none) {
   .tabs__item:not([data-on]) .tabs__close {
@@ -174,112 +158,4 @@
   .tabs__close {
     width: var(--hit);
   }
-}
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .tabs__why {
-  display: none;
-}
-
-/* 더하기 시트 */
-.tabadd {
-  display: grid;
-  gap: var(--s-5);
-  padding-bottom: var(--s-5);
-}
-.tabadd__q {
-  width: 100%;
-  min-height: var(--hit);
-  padding: var(--s-2) 0;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  border-radius: 0;
-  background: none;
-  color: var(--ink);
-  font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  appearance: none;
-}
-.tabadd__q:focus {
-  outline: none;
-  border-bottom-color: var(--ink);
-}
-.tabadd__label {
-  margin: 0 0 var(--s-1);
-  color: var(--ink-3);
-}
-.tabadd__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  column-gap: var(--s-5);
-}
-.tabadd__list--open {
-  grid-template-columns: minmax(0, 1fr);
-}
-.tabadd__list > li {
-  min-width: 0;
-}
-.tabadd__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  width: 100%;
-  min-height: var(--hit);
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  background: none;
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  text-align: left;
-  cursor: pointer;
-}
-.tabadd__row .d-icon {
-  flex: none;
-  color: var(--ink-3);
-}
-.tabadd__row:hover .d-icon {
-  color: var(--seal);
-}
-.tabadd__name {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.tabadd__open {
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--rule);
-}
-.tabadd__what {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  padding: var(--s-2) 0;
-}
-.tabadd__why {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.tabadd__act {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--hit);
-  height: var(--hit);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink-2);
-  font-size: 1rem;
-  cursor: pointer;
-}
-.tabadd__act:disabled {
-  color: var(--rule);
-  cursor: default;
 }

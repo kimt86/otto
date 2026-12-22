@@ -1,4 +1,4 @@
-/* 「나와 OTTO」 — docs/design.md §5.7. 클래스 접두 me-.
+/* 「설정」 — docs/design.md §5.7. 클래스 접두 me-.
    차례 페이지: 묶음은 label 장 머리 + 1px 괘선, 줄은 이름(왼) · 지금 값(오른), 아래 괘선. 상자·배지·색 점 없음.
    색은 tokens.css 변수만, 지속 시간은 motion.css 변수만. */
 
@@ -6,7 +6,7 @@
   margin-bottom: var(--s-5);
 }
 
-/* 「나와 OTTO」를 담는 자리(App.tsx .tabscreen)의 옛 폭 제한·안쪽 여백(16px·상태 점 44px)을 걷는다 — 지면 여백(좌우 24)은 .d-page 가 맡는다.
+/* 「설정」를 담는 자리(App.tsx .tabscreen)의 옛 폭 제한·안쪽 여백(16px·상태 점 44px)을 걷는다 — 지면 여백(좌우 24)은 .d-page 가 맡는다.
    폰 상태 점 자리(44px)는 표제 줄에만 준다(today.css 의 .tabscreen--today 와 같은 꼴). */
 .tabscreen.tabscreen--settings {
   max-width: none;

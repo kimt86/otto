@@ -2,7 +2,7 @@
 // 넓은 화면은 OTTO 여백 단 맨 아래에 OTTO 줄만(DeskDock).
 // 상태: idle · writing(뜻 칩 줄 「적기 · 할 일 · 묻기 · 시키기」, 기록 자리면 갈래 미리보기) · listening(받아쓰기) · receipt(영수증 6초) · countdown(시키기 5초 셈).
 // 폰에서 자리 줄은 스크롤로 접지 않는다(O-46 — 어느 스크롤 위치에서도 여섯 자리로 1탭). 쓰는 중·받아쓰는 중에만 그 자리에 뜻 칩 줄이 온다(deskUnder).
-// 폰 OTTO 줄의 왼쪽 OTTO 점은 「나와 OTTO」 시트를 여는 44×44 단추(연결 끊김·확인할 것 표시를 단다), 마이크 왼쪽에 말로 조작 켜기(O-46).
+// 폰 OTTO 줄의 왼쪽 OTTO 점은 「설정」 시트를 여는 44×44 단추(연결 끊김·확인할 것 표시를 단다), 마이크 왼쪽에 말로 조작 켜기(O-46).
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { applySaid, dictation, startSpot, type Spot } from "../dictate.ts";
 import { setFieldValue } from "../dictate-button.tsx";
@@ -38,12 +38,12 @@ export function deskUnder(s: DeskState): "chips" | "places" {
 /** 연결 낱말(status-dot.tsx CONN_WORD 와 같은 말 — 무거운 시트 모듈을 데스크에 끌어오지 않으려고 여기 둔다) */
 const CONN_SAY: Record<ConnState, string> = { get open() { return t("shell.connOpen"); }, get connecting() { return t("shell.connConnecting"); }, get reconnecting() { return t("shell.connReconnecting"); } };
 
-/** OTTO 점 단추 이름(순수): 「나와 OTTO 열기 — 이어짐, 확인할 것 있음」 */
+/** OTTO 점 단추 이름(순수): 「설정 열기 — 이어짐, 확인할 것 있음」 */
 export function meDotLabel(conn: ConnState, alert: boolean): string {
   return `${t("shell.meDotOpen", { conn: CONN_SAY[conn] })}${alert ? t("shell.needsCheck") : ""}`;
 }
 
-/** 폰 OTTO 점이 여는 「나와 OTTO」(O-46) */
+/** 폰 OTTO 점이 여는 「설정」(O-46) */
 export interface DeskMe {
   onOpen: () => void;
   conn: ConnState;
@@ -227,7 +227,7 @@ export function OttoLine({
   micId: string;
   onFail: (m: string) => void;
   label?: string;
-  /** 있으면 OTTO 점이 「나와 OTTO」를 여는 단추(폰) */
+  /** 있으면 OTTO 점이 「설정」를 여는 단추(폰) */
   me?: DeskMe;
   /** 마이크 왼쪽 말로 조작 켜기(폰) */
   voice?: ReactNode;
@@ -265,7 +265,7 @@ export function OttoLine({
   };
   return (
     <form className="shell-line" onSubmit={onSubmit} aria-label={label}>
-      {/* 폰: OTTO 점 = 「나와 OTTO」 단추(O-46). 넓은 화면(여백 단·시트 안 줄)은 표식만 */}
+      {/* 폰: OTTO 점 = 「설정」 단추(O-46). 넓은 화면(여백 단·시트 안 줄)은 표식만 */}
       {me ? (
         <button
           type="button"
@@ -503,7 +503,7 @@ export interface DeskProps {
   variant?: "float" | "dock";
   /** 데스크 윗변 사용량 괘선(폰, O-40) */
   usage?: ReactNode;
-  /** OTTO 점 단추 → 「나와 OTTO」(폰, O-46) */
+  /** OTTO 점 단추 → 「설정」(폰, O-46) */
   me?: DeskMe;
   /** 마이크 왼쪽 말로 조작 켜기(폰, O-46) */
   voice?: ReactNode;

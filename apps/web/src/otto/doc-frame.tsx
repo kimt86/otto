@@ -2,11 +2,12 @@
 //   iframe sandbox 는 allow-scripts 하나. 응답도 같은 sandbox 와 네트워크를 전부 막는 CSP 를 단다(core screen/doc-frame.ts).
 //   화면 가까이 왔을 때만 띄운다(긴 대화에 문서가 많아도 가볍게). 상태는 조금 모아 저장한다.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { WordLinks } from "../design/words.tsx";
+import { WordLinks, type WordLinkProps } from "../design/words.tsx";
 import { useT } from "../i18n.ts";
 import { docHash } from "../nav.ts";
 import { addToLine } from "../shell/line-events.ts";
-import { addTab, useTabs } from "../shell/tabs.ts";
+import { useLayout } from "../shell/frame.tsx";
+import { openTab, tabStore } from "../shell/tabs.ts";
 import { rememberName } from "../shell/view-target.ts";
 import { toast } from "../ui/toast.tsx";
 import { HEIGHT_TIMES, readDocMessage } from "./doc-bridge.ts";
@@ -104,13 +105,11 @@ export function DocFrame({ id, v, title }: { id: string; v: number; title: strin
   );
 }
 
-/** 「탭에 두기」 낱말(이미 있으면 「탭에 있음」) */
-export function useTabWord(kind: "doc" | "page", ref: string): { label: string; onClick?: () => void; disabled?: boolean } {
+/** 「새 탭으로 열기」 낱말. 탭이 없는 폰에서는 없다 */
+function useTabWord(hash: string): WordLinkProps[] {
   const t = useT();
-  const on = useTabs().some((x) => x.key === `${kind}:${ref}` && x.by === "me");
-  return on
-    ? { label: t("otto.inTabs"), disabled: true, onClick: () => {} }
-    : { label: t("otto.keepTab"), onClick: () => void addTab(kind, ref).catch(() => toast(t("shell.tabFailed"), { tone: "error", key: "tab-add" })) };
+  if (useLayout() === "phone") return [];
+  return [{ label: t("otto.newTab"), onClick: () => void openTab(hash, { after: tabStore().active }).done.catch(() => toast(t("shell.tabFailed"), { tone: "error", key: "tabs" })) }];
 }
 
 const useHash = (): string =>
@@ -126,7 +125,7 @@ const useHash = (): string =>
 /** 답 아래 문서. live 가 아니면(뒤에 새 판이 있거나 좁은 자리) 한 줄 */
 export function DocCard({ d, live, brief = false }: { d: TurnDoc; live: boolean; brief?: boolean }) {
   const t = useT();
-  const word = useTabWord("doc", d.id);
+  const word = useTabWord(docHash(d.id));
   useEffect(() => rememberName("doc", d.id, d.title), [d.id, d.title]);
   // 크게 보는 중이면 여기서는 한 줄(같은 문서 둘이 저마다 상태를 저장하지 않게)
   const large = useHash() === docHash(d.id);
@@ -143,20 +142,19 @@ export function DocCard({ d, live, brief = false }: { d: TurnDoc; live: boolean;
     <figure className="doc-card">
       <figcaption className="doc-card__head">
         <span className="t-label doc-card__title">{d.title}</span>
-        <WordLinks className="doc-card__acts" items={[{ label: t("otto.docLarge"), href: docHash(d.id) }, word]} />
+        <WordLinks className="doc-card__acts" items={[{ label: t("otto.docLarge"), href: docHash(d.id) }, ...word]} />
       </figcaption>
       <DocFrame id={d.id} v={d.v} title={d.title} />
     </figure>
   );
 }
 
-/** 문서 하나를 크게(#/doc/<id>): 판 고르기 · 되돌리기 · 탭에 두기 */
+/** 문서 하나를 크게(#/doc/<id>): 판 고르기 · 되돌리기 */
 export function DocScreen({ id, onError }: { id: string; onError: (e: unknown) => void }) {
   const t = useT();
   const [doc, setDoc] = useState<DocMeta | null>(null);
   const [gone, setGone] = useState(false);
   const [pick, setPick] = useState<number | null>(null);
-  const word = useTabWord("doc", id);
   const put = useCallback((d: DocMeta) => {
     rememberName("doc", d.id, d.title);
     setDoc(d);
@@ -196,7 +194,6 @@ export function DocScreen({ id, onError }: { id: string; onError: (e: unknown) =
           <WordLinks
             items={[
               ...(v !== last ? [{ label: t("otto.docRestore"), seal: true, onClick: () => void docsApi.restore(id, v, t("otto.docRestoredNote", { n: v })).then((r) => put(r.doc), onError) }] : []),
-              word,
             ]}
           />
         </div>

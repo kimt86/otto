@@ -1,6 +1,6 @@
-// 하나의 OTTO(O-77) 화면 쪽: 주소·대상·맥락(비밀 보관함 제외) · 탭 줄 · 더하기 시트 · 문서가 보낸 말 검사
+// 하나의 OTTO(O-77) 화면 쪽: 주소·대상·맥락(비밀 보관함 제외) · 위쪽 탭(O-79) · 문서가 보낸 말 검사
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "../api.ts";
 import { contextEyebrow } from "../otto/conversation-model.ts";
 import { sentContext } from "../otto/conversation.tsx";
@@ -10,14 +10,15 @@ import { OttoLine } from "../otto/turn.tsx";
 import { filterPages } from "../pages/pages-screen.tsx";
 import { homeHash, isBlankHash, isDeep, parentHash, parseHash } from "../nav.ts";
 import { askContext, joinLine } from "./line-events.ts";
-import { addGroups } from "./tab-add.tsx";
+import { screenTitle, tabTitle } from "./screen-title.ts";
+import { firstTab, wantsNewTab } from "./tab-nav.ts";
 import { TabStrip } from "./tab-strip.tsx";
-import { dropKey, moveKey, pushTarget, recentTargets, tabWhy, waitingIn, type TabItem } from "./tabs.ts";
+import { closeTab, dropKey, goTab, moveKey, neighborTab, openTab, refreshTabs, setActiveTab, storedHash, tabStore, waitingIn, type TabItem } from "./tabs.ts";
 import { lineToken } from "./use-line.ts";
 import { hashOfTarget, rememberName, targetKey, targetOf } from "./view-target.ts";
 
 const route = (h: string) => parseHash(h).route;
-const tab = (o: Partial<TabItem>): TabItem => ({ key: "project:p1", kind: "project", ref: "p1", by: "me", why: "", at: "", name: "OTTO", ...o });
+const tab = (o: Partial<TabItem>): TabItem => ({ id: "a", hash: "#/otto", title: "", by: "me", at: "", name: null, ...o });
 
 describe("주소", () => {
   it("대화 · 주제 · 문서", () => {
@@ -77,53 +78,104 @@ describe("보고 있는 것(맥락)", () => {
 });
 
 describe("탭 줄", () => {
-  const draw = (tabs: TabItem[], active: string | null, waiting = {}) => renderToStaticMarkup(<TabStrip tabs={tabs} active={active} talkOn={active === null} waiting={waiting} onAdd={() => {}} onClose={() => {}} onOrder={() => {}} />);
-  it("맨 앞 「OTTO」는 늘 있고 닫기 단추가 없다", () => {
-    const h = draw([], null);
-    expect(h).toMatch(/href="#\/otto" aria-current="page"/);
-    expect(h).not.toContain("tabs__close");
-    expect(h).toContain('aria-label="탭 더하기"');
+  const draw = (tabs: TabItem[], active: string | null, waiting = {}) => renderToStaticMarkup(<TabStrip tabs={tabs} active={active} nameOf={(x) => tabTitle(x, [])} waiting={waiting} onSelect={() => {}} onAdd={() => {}} onClose={() => {}} onOrder={() => {}} />);
+  it("어느 탭이나 닫을 수 있다 — 하나 남은 OTTO 탭만 빼고", () => {
+    expect(draw([tab({})], "a")).not.toContain("tabs__close");
+    expect(draw([tab({ hash: "#/plan" })], "a")).toContain('aria-label="계획 탭 닫기"');
+    expect(draw([tab({}), tab({ id: "b", hash: "#/plan" })], "a").match(/tabs__close/g)).toHaveLength(2);
+    expect(draw([], null)).toContain('aria-label="새 탭"');
   });
-  it("이름 · 기다리는 수(화면 읽기 글) · 닫기 이름 · OTTO 가 올린 까닭", () => {
-    const h = draw([tab({}), tab({ key: "record:money", kind: "record", ref: "money", name: null, by: "otto", why: "이번 달 지출을 이야기해서" })], "record:money", { "project:p1": 2 });
+  it("같은 화면을 연 두 탭 중 켜진 하나만 켜진다 · 기다리는 수(화면 읽기 글)", () => {
+    const h = draw([tab({ hash: "#/records/money" }), tab({ id: "b", hash: "#/records/money" })], "b", { b: 2 });
+    expect(h.match(/aria-current="page"/g)).toHaveLength(1);
     expect(h).toContain("기다리는 질문·승인 2건");
-    expect(h).toContain('aria-label="OTTO 탭 닫기"');
-    expect(h).toMatch(/href="#\/records\/money"[^>]*aria-current="page"[^>]*title="가계부 — 이번 달 지출을 이야기해서"/);
-    expect(h).toMatch(/tabs__why[^>]*>이번 달 지출을 이야기해서</);
+    expect(h).toContain(">가계부<");
   });
-  it("까닭: 내가 더한 것은 없음, 저절로 올린 것은 화면 말", () => {
-    expect(tabWhy({ by: "me", why: "x" })).toBe("");
-    expect(tabWhy({ by: "auto", why: "x" })).toBe("지금 가장 활발한 프로젝트예요");
+  it("이름: 화면마다 제 이름, 세션·프로젝트는 읽은 이름 → core 가 푼 이름 → 적어 둔 제목", () => {
+    const name = (o: Partial<TabItem>) => tabTitle(tab(o), [{ host: "m", sessionId: "s1", name: "로그인 고치기", workspace: "otto", cwd: null } as never]);
+    expect(["#/otto", "#/today", "#/workshop/projects", "#/errands", "#/workshop/drafts", "#/inbox", "#/tools", "#/settings", "#/records", "#/pages", "#/heard"].map((hash) => name({ hash }))).toEqual(["OTTO", "오늘", "WORK", "ASIDE", "자료실", "알림함", "도구", "설정", "기록", "주제로 보기", "LIVE"]);
+    expect(name({ hash: "#/workshop/session/m/s1", title: "옛 이름" })).toBe("로그인 고치기");
+    expect(name({ hash: "#/workshop/session/m/없음", title: "옛 이름" })).toBe("옛 이름");
+    expect(name({ hash: "#/workshop/projects/p77", name: "별빛앱" })).toBe("별빛앱");
+    expect(name({ hash: "#/records/vault/37", title: "은행" })).toBe("비밀 보관함");
+    expect(screenTitle(route("#/doc/abcde12345"))).toBe("문서");
   });
-  it("차례 옮기기 · 끌어 놓기", () => {
+  it("차례 옮기기 · 끌어 놓기 · 닫은 뒤 켤 탭(오른쪽, 없으면 왼쪽)", () => {
     expect(moveKey(["a", "b", "c"], "c", -1)).toEqual(["a", "c", "b"]);
     expect(moveKey(["a", "b"], "a", -1)).toEqual(["a", "b"]);
     expect(dropKey(["a", "b", "c"], "a", "c")).toEqual(["b", "c", "a"]);
     expect(dropKey(["a", "b", "c"], "c", "a")).toEqual(["c", "a", "b"]);
+    expect(neighborTab(["a", "b", "c"], ["a", "c"], "b")).toBe("c");
+    expect(neighborTab(["a", "b", "c"], ["a", "b"], "c")).toBe("b");
+    expect(neighborTab(["a"], [], "a")).toBeNull();
   });
   it("기다리는 수는 세션마다 하나(질문·승인)", () => {
     expect(waitingIn([{ host: "m", sessionId: "1", state: "needs_attention" }, { host: "m", sessionId: "2", state: "working" }] as never, new Map([["m/2", "question"]]))).toBe(2);
   });
+  it("새 탭으로 여는 누르기: ⌘클릭·가운데 단추. 맥의 Ctrl 클릭(오른쪽 단추)·Shift 는 아니다", () => {
+    const k = (o: object) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...o });
+    expect(wantsNewTab(k({}), true)).toBe(false);
+    expect(wantsNewTab(k({ metaKey: true }), true)).toBe(true);
+    expect(wantsNewTab(k({ button: 1 }), true)).toBe(true);
+    expect(wantsNewTab(k({ ctrlKey: true }), true)).toBe(false);
+    expect(wantsNewTab(k({ ctrlKey: true }), false)).toBe(true);
+    expect(wantsNewTab(k({ metaKey: true, shiftKey: true }), true)).toBe(false);
+  });
+  it("처음 켤 탭: 이 창이 보던 탭 → 같은 화면 → 없음", () => {
+    const l = [tab({}), tab({ id: "b", hash: "#/plan" })];
+    expect(firstTab(l, "a", "#/plan")).toBe("a");
+    expect(firstTab(l, "닫힘", "#/plan")).toBe("b");
+    expect(firstTab(l, null, "#/inbox")).toBeNull();
+  });
 });
 
-describe("탭 더하기", () => {
-  const base = { open: ["project:p1"], now: "record:money", recent: ["page:3", "project:p1", "vault:1"], projects: [{ id: "p1", name: "OTTO" }, { id: "p2", name: "이사 준비" }], pages: [{ id: 3, title: "제주 여행" }], docs: [{ id: "abcde12345", title: "여행 예산" }], q: "" };
-  it("지금 보는 화면 · 최근 먼저, 이미 연 것과 모르는 것은 빠진다", () => {
-    const g = addGroups(base);
-    expect(g.map((x) => x.id)).toEqual(["now", "recent", "projects", "records", "pages", "docs", "places"]);
-    expect(g[1]!.items.map((x) => x.name)).toEqual(["제주 여행"]);
-    expect(g[2]!.items.map((x) => x.name)).toEqual(["이사 준비"]);
-    // 비밀 보관함은 고를 것에 없다
-    expect(g.flatMap((x) => x.items).some((x) => x.key.includes("vault"))).toBe(false);
+describe("탭 저장(core 와 주고받기)", () => {
+  /** 가짜 core: 받은 차례대로 고치고, 답은 풀어 줄 때까지 붙든다 */
+  function core(rows: TabItem[], fail: (url: string) => boolean = () => false) {
+    const seen: string[] = [];
+    let gate: Promise<void> = Promise.resolve();
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const m = init?.method ?? "GET";
+      seen.push(`${m} ${url}`);
+      const b = init?.body ? (JSON.parse(init.body as string) as { id: string; hash: string; title: string }) : null;
+      await gate;
+      if (fail(url)) return new Response("{}", { status: 409 });
+      if (m === "DELETE") rows = rows.filter((x) => !url.endsWith(`/${x.id}`));
+      else if (url.endsWith("/go")) rows = rows.map((x) => (url.includes(`/${x.id}/`) ? { ...x, hash: b!.hash, title: b!.title } : x));
+      else if (m === "POST") rows = [...rows, tab({ id: b!.id, hash: b!.hash })];
+      return new Response(JSON.stringify({ tabs: rows }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    return { seen, hold: () => { let go = () => {}; gate = new Promise((r) => (go = r)); return () => go(); } };
+  }
+  const hashes = () => tabStore().tabs!.map((x) => x.hash);
+  it("먼저 그리고 차례로 보낸다. 보내는 동안 온 옛 목록은 화면을 되돌리지 않는다", async () => {
+    const c = core([tab({})]);
+    await refreshTabs();
+    const free = c.hold();
+    const { id, done } = openTab("#/plan");
+    const went = goTab(id, "#/today", "오늘");
+    expect(hashes()).toEqual(["#/otto", "#/today"]);
+    await refreshTabs();
+    expect(hashes()).toEqual(["#/otto", "#/today"]);
+    free();
+    await Promise.all([done, went]);
+    await vi.waitFor(() => expect(tabStore().tabs![1]).toMatchObject({ id, hash: "#/today", title: "오늘" }));
+    expect(c.seen.filter((x) => x.startsWith("POST"))).toEqual(["POST /api/tabs", `POST /api/tabs/${id}/go`]);
+    await closeTab(id);
+    expect(hashes()).toEqual(["#/otto"]);
   });
-  it("찾기는 묶음을 가로질러 이름으로", () => {
-    expect(addGroups({ ...base, q: "여행" }).flatMap((x) => x.items.map((i) => i.name))).toEqual(["여행", "제주 여행", "여행 예산"]);
+  it("실패하면 알리고 core 의 목록으로 돌아간다", async () => {
+    core([tab({})]);
+    await refreshTabs();
+    core([tab({})], (u) => u === "/api/tabs/a");
+    await expect(closeTab("a")).rejects.toBeTruthy();
+    await vi.waitFor(() => expect(hashes()).toEqual(["#/otto"]));
   });
-  it("최근은 겹치지 않게 앞에 쌓인다", () => {
-    const m = new Map<string, string>();
-    const s = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
-    pushTarget("a", s), pushTarget("b", s), pushTarget("a", s);
-    expect(recentTargets(s)).toEqual(["a", "b"]);
+  it("비밀 보관함 항목 번호는 보내지 않는다. 켜진 탭은 이 창의 것", async () => {
+    expect(storedHash("#/records/vault/37")).toBe("#/records/vault");
+    expect(storedHash("#/records/money")).toBe("#/records/money");
+    setActiveTab("a");
+    expect(tabStore().active).toBe("a");
   });
 });
 
@@ -164,11 +216,10 @@ describe("답 아래 문서", () => {
     expect(docsOf(m("1", [{ id: "../etc", v: 1, title: "x" }, ...d(1)]))).toHaveLength(1);
     expect(lastShown([m("1", d(1)), m("2", d(2))]).get("abcde12345")).toBe("2");
   });
-  it("띄울 말은 문서 칸과 크게 보기·탭에 두기, 앞의 말은 한 줄", () => {
+  it("띄울 말은 문서 칸과 크게 보기, 앞의 말은 한 줄", () => {
     const live = renderToStaticMarkup(<OttoLine m={m("2", d(2))} docs={new Set(["abcde12345"])} />);
     expect(live).toContain("doc-frame");
     expect(live).toContain('href="#/doc/abcde12345"');
-    expect(live).toContain("탭에 두기");
     const old = renderToStaticMarkup(<OttoLine m={m("1", d(1))} docs={new Set()} />);
     expect(old).not.toContain("doc-frame");
     expect(old).toContain("새 판은 아래에 있어요");

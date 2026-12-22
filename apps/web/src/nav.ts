@@ -39,9 +39,9 @@ export const ERRANDS_HASH = "#/errands";
 export const WORKSHOP_HASH = "#/workshop";
 export const HEARD_HASH = "#/heard";
 export const SETTINGS_HASH = "#/settings";
-/** 알림함(O-32): 지나간 알림을 날마다 묶어 새 것 먼저. 자리가 아니다(나와 OTTO·목차 단 아래·⌘K 로 들어온다) */
+/** 알림함(O-32): 지나간 알림을 날마다 묶어 새 것 먼저. 자리가 아니다(설정·목차 단 아래·⌘K 로 들어온다) */
 export const INBOX_HASH = "#/inbox";
-/** 도구(O-39): OTTO 안에서 만든 작은 앱 모음. 자리가 아니다(목차 단 아래·나와 OTTO·⌘K 로 들어온다). 도구 하나는 #/tools/<id>(/…) */
+/** 도구(O-39): OTTO 안에서 만든 작은 앱 모음. 자리가 아니다(목차 단 아래·설정·⌘K 로 들어온다). 도구 하나는 #/tools/<id>(/…) */
 export const TOOLS_HASH = "#/tools";
 /** 도구 안 주소 — toolHash("youtube", "p", 폴더, 파일) → #/tools/youtube/p/<폴더>/<파일>(조각마다 encodeURIComponent) */
 export const toolHash = (id: string, ...parts: string[]) => `${TOOLS_HASH}/${[id, ...parts].map(encodeURIComponent).join("/")}`;
@@ -141,7 +141,7 @@ export type Route =
   | { view: "session"; host: string; sessionId: string; file?: string; line?: number }
   /** 설정. #/settings/<묶음> 은 query 의 section 으로 */
   | { view: "settings"; query: URLSearchParams }
-  /** 알림함(O-32) — 깊이 1, 켜진 자리 없음(설정과 같이 「나와 OTTO」 쪽) */
+  /** 알림함(O-32) — 깊이 1, 켜진 자리 없음(설정과 같이 「설정」 쪽) */
   | { view: "inbox" }
   /** 도구(O-39) — path 가 비면 도구 첫 화면, [id, …] 면 그 도구. 깊이 1, 켜진 자리 없음 */
   | { view: "tools"; path: string[] }
@@ -332,7 +332,7 @@ export function screenOf(r: Route): string {
  */
 export const isDeep = (r: Route): boolean => {
   if (r.view === "session") return true;
-  // 나와 OTTO 는 한 장(옛 묶음 주소는 그 줄을 펼칠 뿐 — docs/design.md §5.7)
+  // 설정 는 한 장(옛 묶음 주소는 그 줄을 펼칠 뿐 — docs/design.md §5.7)
   if (r.view === "settings") return false;
   if (r.view === "inbox" || r.view === "tools" || r.view === "doc") return true;
   if (r.view === "talk") return false;
@@ -345,7 +345,7 @@ export const isDeep = (r: Route): boolean => {
 
 /** 깊이 1 화면의 ‹ 뒤로가 갈 곳(앞 화면 기록이 없을 때 — 알림으로 바로 열었을 때 등) */
 export const parentHash = (r: Route): string => {
-  // 도구 하나 → 도구 첫 화면, 도구 첫 화면 → 나와 OTTO(알림함과 같다)
+  // 도구 하나 → 도구 첫 화면, 도구 첫 화면 → 설정(알림함과 같다)
   if (r.view === "tools" && r.path.length > 0) return TOOLS_HASH;
   if (r.view === "doc") return TALK_HASH;
   if (r.view === "pages") return r.id !== undefined ? PAGES_HASH : RECORDS_HASH;
