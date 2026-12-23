@@ -6,10 +6,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptPage } from "../api.ts";
 import { WordLink } from "../design/index.ts";
-import { RequestBubble, ReplyBlock } from "./turn.tsx";
+import { RequestBubble, ReplyBlock, tookText } from "./turn.tsx";
 import { CardsJump, JumpPill } from "./approval-rise.tsx";
 import { reportOf, waitOf, worksOn, type Wait } from "./report.ts";
-import { stripMark, stripText, stripWord, TurnStrip, type StripItem } from "./turn-strip.tsx";
+import { stripMark, stripText, stripWhen, stripWord, TurnStrip, type StripItem } from "./turn-strip.tsx";
 import { reuseTurns, toTurns, type Turn } from "./turns.ts";
 import { useT } from "../i18n.ts";
 import "./report.css";
@@ -101,14 +101,15 @@ export function Transcript({
   const closing = useClosing(!!doing?.working);
   const wait = waitOf(lastTurn, doing?.wait);
   const live = !!lastTurn && !wait && ((!!doing?.working && worksOn(lastTurn, doing.lastPromptAt)) || (closing && lastTurn.reply.at(-1)?.kind !== "text"));
-  const whole = page?.start === 0;
   const strip = useMemo<StripItem[]>(
     () =>
       turns.map((x, i) => {
         const last = i === turns.length - 1;
-        return { id: x.id, mark: stripMark(x, i, !!whole), text: stripText(x), ...stripWord(reportOf(x, { live: last && live, last, wait: last && wait ? { kind: wait.kind, tool: wait.tool } : null })) };
+        const r = reportOf(x, { live: last && live, last, wait: last && wait ? { kind: wait.kind, tool: wait.tool } : null });
+        const w = stripWord(r);
+        return { id: x.id, mark: stripMark(x, i), when: stripWhen(x, i, Date.now()), took: w.look !== "run" && r.ms ? tookText(r.ms) : "", text: stripText(x), ...w };
       }),
-    [turns, whole, live, wait?.kind, wait?.tool, tr],
+    [turns, live, wait?.kind, wait?.tool, tr],
   );
 
   useEffect(() => {

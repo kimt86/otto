@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { TranscriptItem } from "../api.ts";
 import { joinDraft } from "./composer.tsx";
 import { beadsOf, chipNames, digestOf, editOf, errorLines, fatesOf, filesOf, firstLine, foldActs, foldSteps, isInterrupted, lineDiff, lineOfStep, reportOf, sayUnderLine, waitOf, worksOn } from "./report.ts";
-import { stripMark, stripScroll, stripText, stripWord } from "./turn-strip.tsx";
+import { stripMark, stripScroll, stripText, stripWhen, stripWord, tipLeft } from "./turn-strip.tsx";
 import { reuseTurns, toTurns, type ToolStep } from "./turns.ts";
 
 let clock = 0;
@@ -139,8 +139,10 @@ describe("실패의 끝", () => {
   it("차례의 셈과 띠 낱말", () => {
     const r = reportOf(one(call("t1", "Bash", "pnpm test"), back("t1", "x", true), say("a", "깨졌습니다")));
     expect(r.fails).toEqual({ fixed: 0, moved: 0, open: 1 });
-    expect(stripWord(r)).toEqual({ word: "실패 1", seal: true });
-    expect(stripWord({ state: "done", fails: { fixed: 1, moved: 1, open: 0 } })).toEqual({ word: "끝남", seal: false });
+    expect(stripWord(r)).toEqual({ word: "실패 1", look: "fail" });
+    expect(stripWord({ state: "done", fails: { fixed: 1, moved: 1, open: 0 } })).toEqual({ word: "끝남", look: "done" });
+    const none = { fixed: 0, moved: 0, open: 0 };
+    expect((["running", "approval", "question", "carried", "stopped", "open", "empty"] as const).map((state) => stripWord({ state, fails: none }).look)).toEqual(["run", "ask", "ask", "done", "rest", "rest", "rest"]);
   });
 });
 
@@ -209,10 +211,12 @@ describe("쪽 붙이기 · 다시 쓰기", () => {
     const now = reuseTurns(was, toTurns([user("u1", "먼저 이것"), ...tail]));
     expect([now.length, stripText(now[0]!), now[1] === was[1]]).toEqual([2, "먼저 이것", true]);
   });
-  it("띠: 처음부터 다 받았을 때만 번호, 지금 차례는 띠 안으로", () => {
+  it("띠: 시각(모르면 번호), 오늘이 아니면 날까지, 지금 차례는 띠 안으로, 쪽지는 띠 밖으로 나가지 않게", () => {
     const t = toTurns([user("u1", "## 첫 줄\n둘째")])[0]!;
-    expect([stripText(t), stripMark(t, 4, true)]).toEqual(["첫 줄", "5"]);
-    expect(stripMark(t, 4, false)).toMatch(/^오[전후] /);
+    expect([stripText(t), stripMark({ ...t, at: "" }, 4)]).toEqual(["첫 줄", "5"]);
+    expect(stripMark(t, 4)).toMatch(/^오[전후] /);
+    expect([stripWhen(t, 4, Date.parse(t.at)) === stripMark(t, 4), stripWhen(t, 4, Date.parse(t.at) + 86_400_000)]).toEqual([true, `어제 ${stripMark(t, 4)}`]);
+    expect([tipLeft(600, 200, 20), tipLeft(600, 200, 300), tipLeft(600, 200, 590)]).toEqual([0, 200, 400]);
     expect([stripScroll(0, 600, 100, 200), stripScroll(0, 600, 900, 200), stripScroll(500, 600, 100, 200)]).toEqual([0, 524, 76]);
   });
   it("「다시」는 쓰던 글을 지우지 않고 뒤에 붙인다", () => {

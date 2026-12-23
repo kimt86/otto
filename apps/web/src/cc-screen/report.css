@@ -22,73 +22,105 @@
 .ccs-strip__row {
   position: relative;
   display: flex;
-  gap: 2px;
-  padding: var(--s-1);
+  align-items: center;
+  padding: var(--s-1) 2px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  border-radius: var(--r-round);
-  background: var(--paper-sunk);
-  box-shadow: var(--in);
 }
 .ccs-strip__row::-webkit-scrollbar {
   display: none;
 }
+/* 많아지면 15 까지 좁아지고, 그래도 넘치면 옆으로 민다 */
 .ccs-strip__item {
-  flex: 1 0 168px;
+  flex: 0 1 26px;
   display: flex;
   align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
+  justify-content: center;
+  gap: 7px;
+  min-width: 15px;
   min-height: 32px;
-  padding: 0 14px;
+  padding: 0;
   border: 0;
   border-radius: var(--r-round);
   font: inherit;
   font-size: 0.875rem;
   line-height: 1.25rem;
-  color: var(--ink-2);
-  text-align: left;
+  color: var(--ink);
   background: none;
   cursor: pointer;
 }
 .ccs-strip__item:hover {
-  color: var(--ink);
+  background: var(--paper-sunk);
 }
 .ccs-strip__item:focus-visible {
   outline: 2px solid var(--seal);
   outline-offset: -2px;
 }
 .ccs-strip__item[aria-current] {
-  flex-basis: 300px;
-  color: var(--ink);
-  font-weight: 700;
+  flex: none;
+  margin: 0 var(--s-1);
+  padding: 0 14px 0 10px;
   background: var(--raised);
-  box-shadow: var(--up-in);
+  box-shadow: var(--up-1);
 }
 .ccs-strip__mark {
-  flex: none;
-  font-size: 0.75rem;
   font-weight: 700;
-  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
-}
-.ccs-strip__text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ccs-strip__word {
+.ccs-strip__bead {
   flex: none;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--ink-3);
-  white-space: nowrap;
 }
-.ccs-strip__word--seal {
-  color: var(--seal);
+/* 끝난 차례는 옅게: 인주 표시가 먼저 보이게 */
+.ccs-strip__dot {
+  fill: color-mix(in srgb, var(--ink-3) 70%, var(--paper));
+}
+.ccs-strip__hole {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.75;
+}
+.ccs-strip__full {
+  fill: var(--seal);
+}
+.ccs-strip__cut {
+  fill: none;
+  stroke: var(--on-seal);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* 쪽지: 지시 글은 여기서만 */
+.ccs-strip__tip {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% - var(--s-1));
+  left: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(420px, 100%);
+  padding: 10px 14px;
+  border-radius: var(--r-2);
+  background: var(--raised);
+  box-shadow: var(--lift-desk);
+  pointer-events: none;
+  animation: d-fade var(--m-quick-d) both;
+}
+.ccs-strip__tip span {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.ccs-strip__tip b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 /* ── 구슬: 도구 한 번 = 한 알. 꼴과 짙기로 가르고, 색은 지금·기다림·안 고쳐진 실패에만 ── */
@@ -650,17 +682,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
     margin: calc(-1 * var(--s-5)) calc(-1 * var(--s-3)) calc(-1 * var(--s-4));
     padding: var(--s-2) var(--s-3);
   }
-  /* 지금 보는 차례만 글까지, 나머지는 번호와 상태 */
-  .ccs-strip__item {
-    flex: 1 0 auto;
-    min-height: 36px;
-  }
-  .ccs-strip__item:not([aria-current]) > .ccs-strip__text {
-    display: none;
-  }
-  .ccs-strip__item[aria-current] {
-    flex: 5 0 200px;
-  }
   .ccs-step__line,
   .ccs-gap {
     grid-template-columns: 66px minmax(0, 1fr) auto;
@@ -698,7 +719,10 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 /* 손가락: 작은 단추·조각의 누름 칸을 44 로 */
 @media (pointer: coarse) {
-  .ccs-strip__item,
+  .ccs-strip__item {
+    flex-shrink: 0;
+    min-height: var(--hit);
+  }
   .ccs-act,
   .ccs-file.ccs-pathlink {
     min-height: var(--hit);

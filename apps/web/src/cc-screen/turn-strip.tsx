@@ -1,36 +1,43 @@
-// 차례 띠(O-94): 대화 맨 위에 붙는 패인 홈 한 줄. 차례마다 한 조각 = 번호 · 지시 첫 줄 · 상태 낱말. 누르면 그 차례로 간다.
-//   앞 기록이 남아 있으면(쪽이 처음부터가 아니면) 몇 번째인지 모르므로 번호 대신 지시한 시각을 쓴다.
+// 차례 띠 「구슬 줄」(O-94 · O-99): 대화 맨 위에 붙는 한 줄. 차례마다 구슬 하나 = 상태. 지금 보는 차례만 시각이 붙는다. 누르면 그 차례로 간다.
+//   지시 글은 띠에 적지 않는다(두세 글자만 보여 읽히지 않았다). 구슬에 마우스를 올리거나 키보드로 들어오면 아래 쪽지에 시각 · 걸린 시간 · 상태와 함께 나온다.
 //   수십 개면 가로로 밀고, 지금 보는 차례를 늘 띠 안에 둔다. 키보드는 한 칸(Tab)으로 들어와 ← → Home End 로 옮긴다.
-import { memo, useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 import { bubbleTime } from "../chat-parts.tsx";
 import { t, useT } from "../i18n.ts";
+import { dayHead } from "../otto/conversation-model.ts";
+import { RunRing } from "../running.tsx";
 import { firstLine, type Report } from "./report.ts";
 import { splitAttachments, type Turn } from "./turns.ts";
 
 export interface StripItem {
   id: string;
-  /** 번호나 시각 */
+  /** 시각(모르면 번호) */
   mark: string;
+  /** 쪽지의 시각: 오늘이 아니면 날까지 */
+  when: string;
+  /** 걸린 시간(모르거나 도는 중이면 "") */
+  took: string;
   text: string;
   word: string;
-  /** 인주로 적나(도는 중·기다림·안 고쳐진 실패) */
-  seal: boolean;
+  look: StripLook;
 }
+/** 구슬의 꼴: 도는 고리 · 물음표(질문·승인) · 느낌표(안 고쳐진 실패) · 찬 점(끝남·이어짐) · 빈 점(멈춤·결론이나 답 없음) */
+export type StripLook = "run" | "ask" | "fail" | "done" | "rest";
 
 /** 띠의 낱말: 상태 하나. 끝난 차례에 안 고쳐진 실패가 있으면 그것이 먼저 */
-export function stripWord(r: Pick<Report, "state" | "fails">): { word: string; seal: boolean } {
+export function stripWord(r: Pick<Report, "state" | "fails">): { word: string; look: StripLook } {
   switch (r.state) {
     case "running":
-      return { word: t("session.stripRunning"), seal: true };
+      return { word: t("session.stripRunning"), look: "run" };
     case "approval":
-      return { word: t("session.stripApproval"), seal: true };
+      return { word: t("session.stripApproval"), look: "ask" };
     case "question":
-      return { word: t("session.stripQuestion"), seal: true };
+      return { word: t("session.stripQuestion"), look: "ask" };
   }
-  if (r.fails.open) return { word: t("session.stripFailed", { count: r.fails.open }), seal: true };
+  if (r.fails.open) return { word: t("session.stripFailed", { count: r.fails.open }), look: "fail" };
   const word = { done: "session.stripDone", stopped: "session.stripStopped", carried: "session.stripCarried", open: "session.stripOpen", empty: "session.stripEmpty" } as const;
-  return { word: t(word[r.state]), seal: false };
+  return { word: t(word[r.state]), look: r.state === "done" || r.state === "carried" ? "done" : "rest" };
 }
 
 /** 지시의 첫 줄(보낸 쪽이 따로 있으면 그것부터). 앞쪽에서 잘린 차례는 그렇다고 적는다 */
@@ -42,7 +49,8 @@ export function stripText(turn: Turn): string {
   return src ? `${src} · ${text}` : text;
 }
 
-export const stripMark = (turn: Turn, index: number, whole: boolean) => (whole ? String(index + 1) : bubbleTime(turn.at));
+export const stripMark = (turn: Turn, index: number): string => bubbleTime(turn.at) || String(index + 1);
+export const stripWhen = (turn: Turn, index: number, now: number): string => [dayHead(turn.at, now), stripMark(turn, index)].filter(Boolean).join(" ");
 
 /** 띠를 얼마나 밀까(순수): 고른 조각이 양옆 24px 안에 다 들어오게. 이미 들어와 있으면 그대로 */
 export function stripScroll(left: number, width: number, itemLeft: number, itemWidth: number, pad = 24): number {
@@ -51,16 +59,51 @@ export function stripScroll(left: number, width: number, itemLeft: number, itemW
   return left;
 }
 
+/** 걸친 구슬 아래 쪽지의 왼쪽 자리(순수): 구슬 가운데에 맞추되 띠 밖으로 나가지 않게 */
+export const tipLeft = (box: number, tip: number, center: number): number => Math.max(0, Math.min(box - tip, center - tip / 2));
+
+/** 상태 표시: 모양으로 가른다(색은 보탤 뿐) */
+function Bead({ look }: { look: StripLook }) {
+  if (look === "run") return <RunRing size={14} />;
+  return (
+    <svg className="ccs-strip__bead" data-look={look} width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
+      {look === "done" && <circle className="ccs-strip__dot" cx="8" cy="8" r="4.5" />}
+      {look === "rest" && <circle className="ccs-strip__hole" cx="8" cy="8" r="4.5" />}
+      {(look === "ask" || look === "fail") && <circle className="ccs-strip__full" cx="8" cy="8" r="8" />}
+      {look === "ask" && <path className="ccs-strip__cut" d="M5.9 6.2a2.1 2.1 0 1 1 3 1.9c-.7.4-.9.7-.9 1.4M8 12v.01" />}
+      {look === "fail" && <path className="ccs-strip__cut" d="M8 4v4.6M8 11.8v.01" />}
+    </svg>
+  );
+}
+
 export const TurnStrip = memo(function TurnStrip({ items, current, onGo }: { items: StripItem[]; current: string | null; onGo: (id: string) => void }) {
   const tr = useT();
+  const nav = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  /** 쪽지를 띄운 차례(마우스를 올렸거나 키보드로 들어옴) */
+  const [over, setOver] = useState<string | null>(null);
   const at = Math.max(0, items.findIndex((x) => x.id === current));
+  const shown = over === null ? undefined : items.find((x) => x.id === over);
   useLayoutEffect(() => {
     const el = box.current;
     const b = el?.children[at] as HTMLElement | undefined;
     if (el && b) el.scrollLeft = stripScroll(el.scrollLeft, el.clientWidth, b.offsetLeft, b.offsetWidth);
   }, [at, items.length]);
+  useLayoutEffect(() => {
+    const n = nav.current;
+    const c = tip.current;
+    const b = shown && box.current?.children[items.indexOf(shown)];
+    if (!n || !c || !b) return;
+    const r = b.getBoundingClientRect();
+    c.style.left = `${tipLeft(n.clientWidth, c.offsetWidth, r.left - n.getBoundingClientRect().left + r.width / 2)}px`;
+  }, [shown, items, at]);
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && over !== null) {
+      e.stopPropagation();
+      setOver(null);
+      return;
+    }
     const step = { ArrowRight: 1, ArrowLeft: -1, Home: -items.length, End: items.length }[e.key];
     if (step === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
@@ -71,16 +114,31 @@ export const TurnStrip = memo(function TurnStrip({ items, current, onGo }: { ite
     onGo(items[to]!.id);
   };
   return (
-    <nav className="ccs-strip" aria-label={tr("session.stripAria")}>
-      <div className="ccs-strip__row" ref={box} onKeyDown={onKey}>
+    <nav className="ccs-strip" aria-label={tr("session.stripAria")} ref={nav} onPointerLeave={() => setOver(null)}>
+      <div className="ccs-strip__row" ref={box} onKeyDown={onKey} onScroll={() => setOver(null)} onBlur={() => setOver(null)}>
         {items.map((x, i) => (
-          <button key={x.id} type="button" className="ccs-strip__item" aria-current={i === at ? "true" : undefined} tabIndex={i === at ? 0 : -1} title={x.text} onClick={() => onGo(x.id)}>
-            <span className="ccs-strip__mark">{x.mark}</span>
-            <span className="ccs-strip__text">{x.text}</span>
-            <span className={`ccs-strip__word${x.seal ? " ccs-strip__word--seal" : ""}`}>{x.word}</span>
+          <button
+            key={x.id}
+            type="button"
+            className="ccs-strip__item"
+            aria-current={i === at ? "true" : undefined}
+            aria-label={[x.when, x.text, x.word].filter(Boolean).join(" · ")}
+            tabIndex={i === at ? 0 : -1}
+            onPointerEnter={(e) => e.pointerType === "mouse" && setOver(x.id)}
+            onFocus={(e) => e.currentTarget.matches(":focus-visible") && setOver(x.id)}
+            onClick={() => onGo(x.id)}
+          >
+            <Bead look={x.look} />
+            {i === at && <span className="ccs-strip__mark">{x.mark}</span>}
           </button>
         ))}
       </div>
+      {shown && (
+        <div className="ccs-strip__tip" ref={tip} aria-hidden="true">
+          <span>{[shown.when, shown.took, shown.word].filter(Boolean).join(" · ")}</span>
+          <b>{shown.text}</b>
+        </div>
+      )}
     </nav>
   );
 });
