@@ -20,7 +20,7 @@ import { switchEffort } from "./effort-switch.ts";
 import { TabNames } from "./tab-names.ts";
 import { SessionRestarter, RestartError } from "./restart-session.ts";
 import { ClaudeInstall } from "./claude-install.ts";
-import { PromptSender } from "./prompt.ts";
+import { dialogOpen, PromptSender } from "./prompt.ts";
 import { SessionStarter, startReply, trustReply } from "./new-session.ts";
 import { ExitError, SessionCloser } from "./close-session.ts";
 import { nodePtySpawn, ShellHost } from "./shell.ts";
@@ -212,6 +212,7 @@ async function sendSnapshot(): Promise<void> {
     const { claude: panes, agents } = await herdr.listAll();
     latest.clear();
     send({ t: "snapshot", at: now(), available: true, panes: panes.map(withName) });
+    for (const p of panes) hooks.paneStatus(p.sessionId, p.status);
     panes.forEach(watchName);
     agentPanes.clear();
     for (const a of agents) agentPanes.set(a.pane, a);
@@ -230,7 +231,7 @@ const hooks = new HookServer(
       // herdr 에서 옮긴 창이면 옛 pane 대신 지금 pane(currentPane)
       const pane = currentPane(latest.values(), raw.sessionId, raw.pane);
       const ev = pane === raw.pane ? raw : { ...raw, pane };
-      log(`hook ${ev.hook} ${ev.sessionId.slice(0, 8)} ${ev.pane ?? "-"}${pane === raw.pane ? "" : ` (옮김 ${raw.pane})`}`);
+      log(`hook ${ev.hook} ${ev.sessionId.slice(0, 8)} ${ev.pane ?? "-"}${pane === raw.pane ? "" : ` (옮김 ${raw.pane})`}${ev.source ? ` (${ev.source})` : ""}`);
       const at = now();
       // 세션 이름을 붙여서 보낸다. 기록을 읽는 동안에도 받은 순서대로 버퍼에 쌓이게 줄을 세운다.
       hookQueue = hookQueue.then(async () => {
@@ -251,9 +252,23 @@ const hooks = new HookServer(
       // core 와 끊겨 못 보냈으면 붙잡은 채로 둔다 — 다시 붙을 때 onReady 의 resendHeld 가 보낸다
       send(r);
     },
-    permClosed: (reqId, reason) => void send({ t: "perm.closed", reqId, reason }),
+    permClosed: (reqId, reason) => {
+      log(`권한 요청 닫힘 ${reqId.slice(0, 8)} (${reason})`);
+      send({ t: "perm.closed", reqId, reason });
+    },
   },
-  { holdMs: cfg.holdSeconds * 1000, background: (id) => sessionKinds.isBackground(id) },
+  {
+    holdMs: cfg.holdSeconds * 1000,
+    background: (id) => sessionKinds.isBackground(id),
+    asking: async (sessionId, hookPane) => {
+      const pane = currentPane(latest.values(), sessionId, hookPane);
+      if (!pane) return null;
+      const p = await herdr.paneInfo(pane);
+      if (!p) return false; // 칸이 닫힘
+      if (p.status === "blocked") return true;
+      return dialogOpen(await herdr.readVisible(pane));
+    },
+  },
 );
 
 const link: CoreLink = new CoreLink({
@@ -605,6 +620,7 @@ const stopHerdr = herdr.subscribe({
   onUpdate: (u) => {
     if (u.kind === "pane") {
       send({ t: "herdr", at: now(), pane: withName(u.pane) });
+      hooks.paneStatus(u.pane.sessionId, u.pane.status);
       watchName(u.pane);
     } else if (u.kind === "closed") {
       latest.delete(u.pane);

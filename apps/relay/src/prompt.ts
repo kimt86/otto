@@ -95,6 +95,12 @@ export function pickerOpen(screen: string): string | null {
   return null;
 }
 
+/** 화면 아래에 번호로 고르는 창(권한·질문)이 떠 있나. herdr 의 blocked 를 거드는 확인 — 보통 입력칸의 ❯ 뒤에는 번호가 없다 */
+export const dialogOpen = (screen: string): boolean => {
+  const tail = screen.trimEnd().split("\n").slice(-30).join("\n");
+  return /^\s*❯\s*\d+\.\s/m.test(tail) && /\besc to cancel\b/i.test(tail);
+};
+
 export const bracketedPaste = (s: string) => `\x1b[200~${s}\x1b[201~`;
 
 /**

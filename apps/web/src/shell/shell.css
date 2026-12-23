@@ -1563,6 +1563,55 @@ body:has(.shell) {
 .shell-pick.run-hl .shell-pick__in {
   padding: 9px var(--s-4) 10px;
 }
+/* 도는 세션은 한 줄(O-104): 고리 · 이름 · 지금 하는 일 · 얼마나 */
+.shell-picks__list:has(> .shell-pick--run) {
+  gap: 0;
+}
+.shell-pick--run .shell-pick__in {
+  grid-template-columns: 12px auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-2);
+  min-height: 34px;
+  padding: 0 var(--s-4);
+}
+.shell-pick--run .shell-pick__title {
+  max-width: 128px;
+}
+.shell-pick--run .shell-pick__more {
+  color: var(--ink-3);
+}
+.shell-pick--run .shell-pick__when {
+  color: var(--pine);
+  font-weight: 700;
+}
+/* 단이 낮아 다 안 들어가면 「지금 볼 것」도 한 줄(contents-column.tsx useFoldPicks). 강조 바탕은 그대로 */
+[data-tight] .shell-picks {
+  margin-top: var(--s-4);
+}
+[data-tight] .shell-picks__head {
+  margin-bottom: 6px;
+}
+[data-tight] .shell-picks__list:not(:has(> .shell-pick--run)) {
+  gap: var(--s-1);
+}
+[data-tight] .shell-pick--run .shell-pick__in {
+  min-height: 30px;
+}
+[data-tight] .shell-pick:not(.shell-pick--run) .shell-pick__in {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-2);
+  min-height: 34px;
+  padding-block: 0;
+}
+[data-tight] .shell-pick:not(.shell-pick--run) .shell-pick__more {
+  display: none;
+}
+@media (pointer: coarse) {
+  .shell-pick--run .shell-pick__in {
+    min-height: var(--hit);
+  }
+}
 .shell-pick__title,
 .shell-pick__more {
   min-width: 0;

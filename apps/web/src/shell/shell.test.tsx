@@ -247,7 +247,7 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(links("shell-seldom")).toEqual([["자료실", "#/workshop/drafts"], ["설정", "#/settings"]]);
     const order = ["shell-big", "shell-often", "shell-picks", "shell-contents__dock", "shell-seldom"].map((c) => h.indexOf(`class="${c}"`));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    for (const w of ["할 일 3 · 일정 2", "돌아볼 때", "새 알림 <b>2</b>", "승인 기다림 <b>1</b>", "도는 중 5분", "⌘K", "확인할 것 있음"]) expect(h).toContain(w);
+    for (const w of ["할 일 3 · 일정 2", "돌아볼 때", "새 알림 <b>2</b>", "승인 기다림 <b>1</b>", "5분</span>", "⌘K", "확인할 것 있음"]) expect(h).toContain(w);
     expect(h).not.toContain("나와 OTTO");
     // 켜진 줄은 하나
     expect(h.match(/aria-current="page"/g)).toHaveLength(1);

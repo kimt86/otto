@@ -14,7 +14,7 @@ import type { PlaceAlert } from "./place-row.tsx";
 import { t, useT } from "../i18n.ts";
 import { CONN_WORD, useConnState } from "./status-dot.tsx";
 import { AskMark, askHl } from "../asking.tsx";
-import { RunMark, RunRing, runHl } from "../running.tsx";
+import { RunRing } from "../running.tsx";
 import type { SessionPick } from "./recommend.ts";
 
 /** 큰 메뉴의 자리들 — 폰 아래 메뉴(place-row.tsx)도 이 차례 그대로 쓴다 */
@@ -77,30 +77,71 @@ function NowLine({ a, run, plain }: { a: PlaceAlert; run: number; plain: string 
 }
 
 /**
- * 「지금 볼 것」이 단 높이를 넘으면 다 들어가는 줄까지만 보이고 나머지는 묶음 이름 오른쪽 「n개 더」로 접는다(O-93 — 글 중간에서 잘린 카드는 덜 만든 화면으로 보인다).
- * 줄 높이는 글자 크기 설정과 언어에 따라 달라 그린 뒤에 잰다. 한 줄도 안 들어가는 낮은 창이나 펼친 뒤에는 접지 않고 굴린다.
+ * 묶음마다 몇 줄을 보일까(순수). head: 묶음 위 여백 + 이름 줄, rows: 줄 높이(사이 여백 포함).
+ * 묶음마다 이름과 첫 줄은 먼저 자리를 잡아 둔다(O-104) — 위 묶음이 길어도 「도는 중」이 통째로 사라지지 않는다. 남은 자리는 앞 묶음부터.
+ * 그만큼도 안 들어가는 낮은 창은 접지 않고 굴린다(null).
+ */
+export function fitPicks(room: number, groups: readonly { head: number; rows: readonly number[] }[]): number[] | null {
+  let left = room - groups.reduce((n, g) => n + g.head + (g.rows[0] ?? 0), 0);
+  if (left < 0) return null;
+  return groups.map((g) => {
+    let n = Math.min(1, g.rows.length);
+    while (n < g.rows.length && g.rows[n]! <= left) left -= g.rows[n++]!;
+    return n;
+  });
+}
+
+/**
+ * 볼 세션이 단 높이를 넘으면 다 들어가는 줄까지만 보이고 나머지는 그 묶음 이름 오른쪽 「n개 더」로 접는다(O-93 — 글 중간에서 잘린 카드는 덜 만든 화면으로 보인다).
+ * 줄 높이는 글자 크기 설정과 언어에 따라 달라 그린 뒤에 잰다.
  */
 function useFoldPicks(open: boolean, sign: string) {
   const ref = useRef<HTMLDivElement>(null);
-  const [hidden, setHidden] = useState(0);
+  const [hidden, setHidden] = useState<Readonly<Record<string, number>>>({});
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box?.querySelectorAll) return;
     const fit = () => {
-      const rows = [...box.querySelectorAll<HTMLElement>(".shell-pick")];
-      const groups = [...box.querySelectorAll<HTMLElement>(".shell-picks")];
-      for (const e of [...rows, ...groups]) e.hidden = false;
-      let keep = rows.length;
-      if (!open && rows.length) {
+      const groups = [...box.querySelectorAll<HTMLElement>(".shell-picks")].map((g) => ({ g, rows: [...g.querySelectorAll<HTMLElement>(".shell-pick")] }));
+      for (const { rows } of groups) for (const e of rows) e.hidden = false;
+      const measure = (): number[] | null => {
         const top = box.getBoundingClientRect().top - box.scrollTop;
-        const ends = rows.map((e) => e.getBoundingClientRect().bottom - top);
+        // 앞 줄의 아래에서 이 줄의 아래까지가 이 줄의 몫(여백 포함)
+        let y = groups[0]!.g.previousElementSibling?.getBoundingClientRect().bottom ?? top;
         // 그림자가 아래 묶음에 닿지 않게 8 을 남긴다
-        const n = ends.filter((y) => y + 8 <= box.clientHeight).length;
-        if (n) keep = n;
+        const room = box.clientHeight - 8 - (y - top);
+        const sizes = groups.map(({ g, rows }) => {
+          const head = (rows[0]?.getBoundingClientRect().top ?? g.getBoundingClientRect().bottom) - y;
+          y += head;
+          return {
+            head,
+            rows: rows.map((e) => {
+              const end = e.getBoundingClientRect().bottom;
+              const h = end - y;
+              y = end;
+              return h;
+            }),
+          };
+        });
+        return fitPicks(room, sizes);
+      };
+      box.removeAttribute("data-tight");
+      let keep: number[] | null = null;
+      if (!open && groups.length) {
+        keep = measure();
+        // 다 안 들어가면 「지금 볼 것」 카드도 한 줄로 줄여 다시 잰다(O-104)
+        if (!keep || keep.some((n, k) => n < groups[k]!.rows.length)) {
+          box.setAttribute("data-tight", "");
+          keep = measure();
+        }
       }
-      rows.forEach((e, i) => (e.hidden = i >= keep));
-      for (const g of groups) g.hidden = ![...g.querySelectorAll<HTMLElement>(".shell-pick")].some((e) => !e.hidden);
-      setHidden(rows.length - keep);
+      const next: Record<string, number> = {};
+      groups.forEach(({ g, rows }, k) => {
+        const n = keep?.[k] ?? rows.length;
+        rows.forEach((e, i) => (e.hidden = i >= n));
+        next[g.getAttribute("aria-labelledby") ?? ""] = rows.length - n;
+      });
+      setHidden((was) => (Object.keys({ ...was, ...next }).every((k) => (was[k] ?? 0) === (next[k] ?? 0)) ? was : next));
     };
     fit();
     if (typeof ResizeObserver === "undefined") return;
@@ -114,24 +155,35 @@ function useFoldPicks(open: boolean, sign: string) {
   return { ref, hidden };
 }
 
+/** 도는 세션은 한 줄(O-104): 고리 · 이름 · 지금 하는 일 · 얼마나. 여럿이 돌아도 다 보이게 */
+function RunRow({ p, on }: { p: SessionPick; on: boolean }) {
+  return (
+    <li className="shell-pick shell-pick--run" data-kind={p.kind}>
+      <a className="shell-pick__in" href={p.href} aria-current={on ? "page" : undefined} title={[p.title, p.project, p.doing].filter(Boolean).join(" — ")}>
+        <RunRing size={12} label={t("common.running")} />
+        <span className="shell-pick__title">{p.title}</span>
+        <span className="shell-pick__more t-caption">{p.doing || p.project}</span>
+        <span className="shell-pick__when t-caption">{p.when}</span>
+      </a>
+    </li>
+  );
+}
+
 function PickRow({ p, on }: { p: SessionPick; on: boolean }) {
   const ask = p.kind === "question" || p.kind === "approval" ? p.kind : null;
-  const running = p.kind === "running";
-  const sub = running ? p.doing || p.project : p.project;
+  if (p.kind === "running") return <RunRow p={p} on={on} />;
   return (
-    <li className={`shell-pick${askHl(ask)}${runHl(running)}`} data-kind={p.kind}>
+    <li className={`shell-pick${askHl(ask)}`} data-kind={p.kind}>
       <a className="shell-pick__in" href={p.href} aria-current={on ? "page" : undefined} title={[p.title, p.project, p.doing].filter(Boolean).join(" — ")}>
         <span className="shell-pick__title">{p.title}</span>
         <span className="shell-pick__sub t-caption">
           {ask ? (
             <AskMark kind={ask} />
-          ) : running ? (
-            <RunMark time={p.when} />
           ) : (
             <span className={`shell-pick__word t-label shell-pick__word--${p.kind}`}>{t(p.kind === "error" ? "shell.pickError" : "shell.pickDone")}</span>
           )}
-          {!running && <span className="shell-pick__when">{p.when}</span>}
-          {sub && <span className="shell-pick__more">{sub}</span>}
+          <span className="shell-pick__when">{p.when}</span>
+          {p.project && <span className="shell-pick__more">{p.project}</span>}
         </span>
       </a>
     </li>
@@ -303,9 +355,9 @@ export function ContentsColumn({
                   <h2 className="t-label shell-picks__label" id={id}>
                     {label}
                   </h2>
-                  {id === first && (fold.hidden > 0 || open) && !inSheet && (
+                  {((fold.hidden[id] ?? 0) > 0 || (open && id === first)) && !inSheet && (
                     <button type="button" className="shell-picks__more" aria-expanded={open} onClick={() => setOpen(!open)}>
-                      {open ? t("shell.picksLess") : t("shell.picksMore", { count: fold.hidden })}
+                      {open ? t("shell.picksLess") : t("shell.picksMore", { count: fold.hidden[id] ?? 0 })}
                     </button>
                   )}
                 </div>

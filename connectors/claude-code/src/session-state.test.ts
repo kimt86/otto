@@ -25,6 +25,18 @@ describe("세션 상태", () => {
     expect(s).toMatchObject({ state: "ended", endedAt: T(20), cwd: "/p" });
   });
 
+  it("맥락 압축의 SessionStart 는 상태도 도는 시간도 바꾸지 않는다(O-104 — 서브 에이전트의 압축도 본 세션 번호로 온다)", () => {
+    const start = (source: string) => ({ hook: "SessionStart" as const, sessionId: "s1", pane: "w1:p1", cwd: "/p", source });
+    let s = applyHook(undefined, "mbp", { hook: "UserPromptSubmit", sessionId: "s1", pane: "w1:p1", cwd: "/p", prompt: "일해" }, T(2));
+    s = applyHook(s, "mbp", start("compact"), T(30));
+    expect(s).toMatchObject({ state: "working", stateAt: T(2) });
+    s = applyPermissionRequest(s, "mbp", { sessionId: "s1", pane: "w1:p1", cwd: "/p" }, T(31));
+    expect(applyHook(s, "mbp", start("compact"), T(32)).state).toBe("needs_attention");
+    expect(applyHook(s, "mbp", start("clear"), T(33)).state).toBe("waiting_input");
+    // 처음 보는 세션이면 압축이라도 살아 있는 것으로
+    expect(applyHook(undefined, "mbp", start("compact"), T(1)).state).toBe("waiting_input");
+  });
+
   it("늦게 도착한 오래된 이벤트는 상태를 되돌리지 않는다(버퍼 재전송)", () => {
     let s = applyHook(undefined, "mbp", { hook: "Stop", sessionId: "s1", pane: null, cwd: null, lastMessage: "끝" }, T(10));
     s = applyHook(s, "mbp", { hook: "UserPromptSubmit", sessionId: "s1", pane: null, cwd: null, prompt: "옛 요청" }, T(5));

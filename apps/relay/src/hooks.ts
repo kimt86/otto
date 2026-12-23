@@ -5,7 +5,7 @@
 // 나머지 이벤트는 바로 빈 응답(= 결정 없음)을 주고 버퍼에 쌓는다.
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { AskQuestion, HookName, type AskAnswers, type HookEvent, type PermRequest } from "@otto/shared";
+import { AskQuestion, HookName, type AskAnswers, type HerdrStatus, type HookEvent, type PermRequest } from "@otto/shared";
 import { unwrapPasted } from "./transcript.ts";
 import { t as tr } from "./i18n.ts";
 
@@ -121,12 +121,20 @@ interface Held {
   input: Record<string, unknown>;
   /** core 에 보낸 요청(다시 붙으면 그대로 다시 보낸다) */
   req: PermRequest;
+  /** 이 요청이 온 뒤 터미널에 창이 떠 있는 것을 봤나 — 본 적이 있어야 「사라졌다」고 할 수 있다 */
+  seen: boolean;
 }
 
-/** 이 hook 이 오면 그 세션의 차례가 끝난 것 → 남아 있던 권한 요청은 터미널에서 결정된 것 */
-const TURN_OVER = new Set(["Stop", "StopFailure", "UserPromptSubmit", "SessionEnd"]);
+/**
+ * 이 hook 이 오면 남아 있던 권한 요청이 터미널에서 결정됐을 수 있다(No·Esc 는 따로 알려 주는 hook 이 없다).
+ * 확실하지는 않다(O-104): 허락 창이 떠 있는 채 새 글을 보내면 글은 대기열에 들어가고 UserPromptSubmit 만 온다.
+ * 백그라운드 서브 에이전트의 창이 떠 있어도 본 차례의 Stop 은 온다 → 창이 아직 떠 있는지 보고(asking) 없을 때만 닫는다.
+ */
+const TURN_OVER = new Set(["Stop", "StopFailure", "UserPromptSubmit"]);
 /** 도구가 실행됨(터미널에서 허용됨). relay 안에서만 쓰고 core 로는 보내지 않는다. */
 const TOOL_RAN = new Set(["PostToolUse", "PostToolUseFailure"]);
+/** 창이 안 보일 때 다시 보기까지 — 화면을 새로 그리는 사이거나 다음 창으로 넘어가는 사이일 수 있다 */
+export const GONE_RECHECK_MS = 1_500;
 const toolKey = (body: Record<string, unknown>) => `${String(body.tool_name)}\n${JSON.stringify(body.tool_input ?? null)}`;
 
 export class HookServer {
@@ -138,7 +146,18 @@ export class HookServer {
   /** 백그라운드 세션(데몬이 띄움)인가 — 그 hook 의 칸은 남의 칸이다(session-kind.ts) */
   private readonly background: (sessionId: string) => boolean;
 
-  constructor(sink: HookSink, opts: { holdMs: number; background?: (sessionId: string) => boolean }) {
+  /** 그 세션의 터미널에 답을 기다리는 창이 떠 있나. 모르면 null */
+  private readonly asking: ((sessionId: string, pane: string | null) => Promise<boolean | null>) | undefined;
+  private readonly recheckMs: number;
+  /** 창이 사라졌는지 보는 중인 세션 */
+  private readonly checking = new Set<string>();
+
+  constructor(
+    sink: HookSink,
+    opts: { holdMs: number; background?: (sessionId: string) => boolean; asking?: (sessionId: string, pane: string | null) => Promise<boolean | null>; recheckMs?: number },
+  ) {
+    this.asking = opts.asking;
+    this.recheckMs = opts.recheckMs ?? GONE_RECHECK_MS;
     this.sink = sink;
     this.holdMs = opts.holdMs;
     this.background = opts.background ?? (() => false);
@@ -179,6 +198,40 @@ export class HookServer {
     clearTimeout(h.timer);
     h.res.writeHead(200).end();
     this.sink.permClosed(reqId, "terminal");
+  }
+
+  /**
+   * 터미널에 창이 떠 있나 보고, 두 번 다 없을 때만 닫는다. 모르면(herdr 를 못 읽음) 둔다 —
+   * 카드가 잘못 사라지면 사용자는 답할 길이 없고, 잘못 남은 카드는 다음 확인이 거둔다.
+   */
+  private async closeIfGone(sessionId: string, only: (h: Held) => boolean = () => true): Promise<void> {
+    const mine = [...this.held].filter(([, h]) => h.sessionId === sessionId && only(h));
+    if (!mine.length) return;
+    if (!this.asking) {
+      for (const [id] of mine) this.closeByTerminal(id);
+      return;
+    }
+    if (this.checking.has(sessionId)) return;
+    this.checking.add(sessionId);
+    try {
+      for (let i = 0; i < 2; i++) {
+        if (i) await new Promise<void>((r) => setTimeout(r, this.recheckMs));
+        const up = await this.asking(sessionId, mine[0]![1].req.pane).catch(() => null);
+        if (up) for (const [, h] of mine) h.seen = true;
+        if (up !== false) return;
+      }
+      for (const [id] of mine) this.closeByTerminal(id);
+    } finally {
+      this.checking.delete(sessionId);
+    }
+  }
+
+  /** herdr 가 본 그 세션의 상태. 떠 있던 창이 hook 없이 사라진 것(Esc·No·Claude Code 의 자동 거절)을 여기서 안다 */
+  paneStatus(sessionId: string | null, status: HerdrStatus): void {
+    if (!this.asking || !sessionId || status === "unknown" || !this.held.size) return;
+    if (status === "blocked") {
+      for (const h of this.held.values()) if (h.sessionId === sessionId) h.seen = true;
+    } else void this.closeIfGone(sessionId, (h) => h.seen);
   }
 
   /** core 에 다시 붙음: 아직 붙잡고 있는 권한 요청을 다시 보낸다(core 는 끊길 때 카드를 거둬 두었다) */
@@ -237,7 +290,8 @@ export class HookServer {
       res.writeHead(200).end();
       return;
     }
-    if (TURN_OVER.has(hookName)) for (const [id, h] of this.held) if (h.sessionId === sessionId) this.closeByTerminal(id);
+    if (hookName === "SessionEnd") for (const [id, h] of this.held) if (h.sessionId === sessionId) this.closeByTerminal(id);
+    if (TURN_OVER.has(hookName)) void this.closeIfGone(sessionId);
     const ev = toHookEvent(body, pane);
     if (ev) this.sink.event(bg ? { ...ev, bgSession: true } : ev);
     res.writeHead(200).end();
@@ -273,7 +327,7 @@ export class HookServer {
       ...(questions ? { questions } : {}),
       deadline: new Date(now + this.holdMs).toISOString(),
     };
-    this.held.set(reqId, { res, timer, sessionId, toolKey: toolKey(body), input, req });
+    this.held.set(reqId, { res, timer, sessionId, toolKey: toolKey(body), input, req, seen: false });
     // 응답을 쓰기 전에 연결이 닫히면 터미널에서 먼저 답한 것(닫지 않을 때가 많아 뒤따르는 hook 으로도 알아챈다)
     res.on("close", () => {
       if (!this.held.delete(reqId)) return;

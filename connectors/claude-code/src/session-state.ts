@@ -255,6 +255,9 @@ export function applyHook(prev: CcSession | undefined, host: string, ev: HookEve
   switch (ev.hook) {
     case "SessionStart":
       if (ev.title && !s.title) s.title = ev.title;
+      // 맥락 압축은 새 시작이 아니다(O-104): 일하는 도중에 오고, 서브 에이전트가 압축해도 본 세션 번호로 온다(2026-12-23 실측).
+      // 쉬는 중으로 바꾸면 도는 세션이 최대 1분(다음 스냅숏까지) 쉬는 것으로 보이고 도는 시간도 0 으로 돌아간다
+      if (ev.source === "compact" && s.state !== "unknown" && s.state !== "ended") return s;
       return withState(s, "waiting_input", at);
     case "UserPromptSubmit":
       if (ev.prompt !== undefined && !isSystemPrompt(ev.prompt) && (!s.lastPromptAt || at >= s.lastPromptAt)) {

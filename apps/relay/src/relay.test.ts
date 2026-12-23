@@ -137,7 +137,7 @@ describe("hook 입력", () => {
 });
 
 describe("hook 서버", () => {
-  async function setup(holdMs = 5000, background?: (sessionId: string) => boolean) {
+  async function setup(holdMs = 5000, background?: (sessionId: string) => boolean, asking?: () => Promise<boolean | null>) {
     const got: { events: HookEvent[]; perms: PermRequest[]; closed: [string, string][] } = { events: [], perms: [], closed: [] };
     // 진짜 시계(몇 ms 기다리기) 대신, 서버가 sink 를 부를 때마다 조건을 다시 본다 — 부하가 커도 사건이 오면 바로 넘어간다
     const waiters: (() => void)[] = [];
@@ -164,7 +164,7 @@ describe("hook 서버", () => {
           changed();
         },
       },
-      { holdMs, ...(background ? { background } : {}) },
+      { holdMs, ...(background ? { background } : {}), ...(asking ? { asking, recheckMs: 5 } : {}) },
     );
     const port = await srv.listen(0);
     const post = (body: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) =>
@@ -345,6 +345,60 @@ describe("hook 서버", () => {
     expect(srv.heldCount).toBe(1);
     srv.close();
     await b;
+  });
+
+  it("권한 요청(O-104): 창이 떠 있는 채 새 글을 보내면(대기열) 카드를 거두지 않고, 그 뒤의 결정이 세션에 간다", async () => {
+    let looked = 0;
+    const { srv, got, post, perms } = await setup(5000, undefined, async () => (looked++, true));
+    const pending = post(perm);
+    await perms(1);
+    await post({ hook_event_name: "UserPromptSubmit", session_id: "s1", prompt: "이것도 해 줘" });
+    await post({ hook_event_name: "Stop", session_id: "s1", last_assistant_message: "본 차례 끝" });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(looked).toBeGreaterThan(0);
+    expect(got.closed).toEqual([]);
+    expect(srv.decide(got.perms[0]!.reqId, "allow").ok).toBe(true);
+    expect(await (await pending).json()).toMatchObject({ hookSpecificOutput: { decision: { behavior: "allow" } } });
+    srv.close();
+  });
+
+  it("권한 요청(O-104): 창이 사라진 뒤의 새 글이면 거둔다. 한 번만 안 보이거나 모르면 둔다", async () => {
+    const say: (boolean | null)[] = [false, true, null, false, false];
+    const { srv, got, post, perms, closed } = await setup(5000, undefined, async () => say.shift() ?? null);
+    const pending = post(perm);
+    await perms(1);
+    const prompt = () => post({ hook_event_name: "UserPromptSubmit", session_id: "s1", prompt: "다음" });
+    for (let i = 0; i < 2; i++) {
+      await prompt();
+      await new Promise((r) => setTimeout(r, 30));
+      expect(got.closed).toEqual([]);
+    }
+    await prompt();
+    await closed(1);
+    expect(got.closed).toEqual([[got.perms[0]!.reqId, "terminal"]]);
+    await pending;
+    srv.close();
+  });
+
+  it("권한 요청(O-104): 떠 있던 창이 hook 없이 사라지면(Esc·자동 거절) herdr 상태로 알고 거둔다. 본 적 없는 창은 두고 본다", async () => {
+    let up = false;
+    const { srv, got, post, perms, closed } = await setup(5000, undefined, async () => up);
+    const pending = post(perm);
+    await perms(1);
+    srv.paneStatus("s1", "working");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(got.closed).toEqual([]);
+    up = true;
+    srv.paneStatus("s1", "blocked");
+    srv.paneStatus("s1", "working");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(got.closed).toEqual([]);
+    up = false;
+    srv.paneStatus("s1", "working");
+    await closed(1);
+    expect(srv.heldCount).toBe(0);
+    await pending;
+    srv.close();
   });
 
   it("권한 요청: herdr 밖 세션(pane 없음)은 붙잡지 않고 바로 결정 없음 — 모모가 없을 때와 같게", async () => {

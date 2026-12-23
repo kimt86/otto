@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ATTACH_LABEL, attachedInInput, bracketedPaste, pickerOpen, PromptSender, safePdfName, withAttachments, type PaneInput } from "./prompt.ts";
+import { ATTACH_LABEL, attachedInInput, bracketedPaste, dialogOpen, pickerOpen, PromptSender, safePdfName, withAttachments, type PaneInput } from "./prompt.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -234,5 +234,13 @@ describe("PDF 첨부", () => {
     const { dir, sender } = setup();
     mkdirSync(path.join(dir, "x"), { recursive: true });
     expect(() => sender.prune()).not.toThrow();
+  });
+});
+
+describe("답을 기다리는 창(O-104)", () => {
+  it("번호로 고르는 창만 알아보고 보통 입력칸은 아니다", () => {
+    expect(dialogOpen(" Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n──────── demo ─\n\n")).toBe(true);
+    expect(dialogOpen("❯ 1. 첫째를 고쳐 줘\n\n⏺ 고쳤습니다\n────────\n❯ \n────────\n  auto mode on · esc to interrupt")).toBe(false);
+    expect(dialogOpen("")).toBe(false);
   });
 });
