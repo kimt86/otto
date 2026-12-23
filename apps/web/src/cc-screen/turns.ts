@@ -1,8 +1,7 @@
 // Claude Code 화면 대화 기록의 규칙(순수 함수). 화면은 transcript.tsx · turn.tsx.
 // relay 가 준 기록 칸(TranscriptItem)을 차례(turn)로 묶는다: 내 요청 하나 + 그 뒤 Claude 의 답(글·도구·질문·알림).
-// 리디자인 S2b(설계서 §5.4): 도구는 하나에 한 줄(아이콘·이름·요약, 펼치면 입력·결과). 대화 글은 접지 않는다(2026-11-19).
+// 차례를 「지시 → 한 일 → 결론」으로 나누는 규칙은 report.ts(O-94).
 import type { AskQuestion, TranscriptItem } from "../api.ts";
-import { toolChipLabel, toolChipNames } from "../chat-parts.tsx";
 import { t } from "../i18n.ts";
 
 export type ToolStatus = "running" | "ok" | "failed";
@@ -18,6 +17,9 @@ export interface ToolStep {
   result: string | null;
   /** 결과가 잘렸으면 원래 글자 수 */
   truncated?: number;
+  /** 부른 시각·결과가 온 시각(기록에 있는 것만 — 모르면 없음) */
+  at?: string;
+  doneAt?: string;
 }
 
 export type ReplyPart =
@@ -35,6 +37,10 @@ export interface Turn {
   /** 내 요청. 기록 쪽 맨 앞이 요청 없이 시작하면(이전 쪽에 있음) null */
   request: { text: string; images: { mime: string; data?: string }[] } | null;
   reply: ReplyPart[];
+  /** 이 차례의 마지막 칸 시각(결과까지). 모르면 "" */
+  endAt?: string;
+  /** 이 차례를 만든 기록 칸(결과까지) — 새 쪽을 받을 때 바뀌지 않은 차례를 알아본다(reuseTurns) */
+  src?: TranscriptItem[];
 }
 
 type ResultItem = Extract<TranscriptItem, { kind: "result" }>;
@@ -59,17 +65,21 @@ export function toTurns(items: TranscriptItem[]): Turn[] {
   const current = (it: TranscriptItem): Turn => {
     const last = turns.at(-1);
     if (last) return last;
-    const t: Turn = { id: `start-${it.id}`, at: it.at, request: null, reply: [] };
+    const t: Turn = { id: `start-${it.id}`, at: it.at, request: null, reply: [], endAt: it.at, src: [] };
     turns.push(t);
     return t;
   };
   for (const it of items) {
     if (it.kind === "result") continue;
     if (it.kind === "user") {
-      turns.push({ id: it.id, at: it.at, request: { text: it.text, images: it.images }, reply: [] });
+      turns.push({ id: it.id, at: it.at, request: { text: it.text, images: it.images }, reply: [], endAt: it.at, src: [it] });
       continue;
     }
-    const reply = current(it).reply;
+    const turn = current(it);
+    const reply = turn.reply;
+    const done = it.kind === "tool" ? results.get(it.toolUseId) : undefined;
+    turn.src!.push(it, ...(done ? [done] : []));
+    turn.endAt = later(later(turn.endAt ?? "", it.at), done?.at ?? "");
     if (it.kind === "assistant") {
       if (it.text.trim()) reply.push({ kind: "text", id: it.id, text: it.text });
     } else if (it.kind === "notice") reply.push({ kind: "notice", id: it.id, text: it.text });
@@ -77,10 +87,10 @@ export function toTurns(items: TranscriptItem[]): Turn[] {
       if (it.text.trim()) reply.push({ kind: "thought", id: it.id, text: it.text });
     }
     else if (it.name === "AskUserQuestion") {
-      const r = results.get(it.toolUseId);
+      const r = done;
       reply.push({ kind: "ask", id: it.id, summary: it.summary, questions: questionsOf(it.input), answers: r?.answers ?? null, done: !!r });
     } else {
-      const r = results.get(it.toolUseId);
+      const r = done;
       reply.push({
         kind: "tool",
         id: it.id,
@@ -92,11 +102,29 @@ export function toTurns(items: TranscriptItem[]): Turn[] {
           status: !r ? "running" : r.isError ? "failed" : "ok",
           result: r ? r.text : null,
           ...(r?.truncated ? { truncated: r.truncated } : {}),
+          ...(it.at ? { at: it.at } : {}),
+          ...(r?.at ? { doneAt: r.at } : {}),
         },
       });
     }
   }
   return turns;
+}
+
+/** 두 시각 가운데 늦은 것(읽을 수 없는 시각은 뺀다) */
+function later(a: string, b: string): string {
+  const x = Date.parse(a);
+  const y = Date.parse(b);
+  return Number.isNaN(y) ? a : Number.isNaN(x) || y > x ? b : a;
+}
+
+/** 바뀌지 않은 차례는 앞서 만든 것을 그대로 쓴다 — 새 칸이 붙을 때 그 차례만 다시 그리려고(긴 세션) */
+export function reuseTurns(prev: readonly Turn[], next: Turn[]): Turn[] {
+  const was = new Map(prev.map((t) => [t.id, t]));
+  return next.map((t) => {
+    const p = was.get(t.id);
+    return p?.src && t.src && p.src.length === t.src.length && p.src.every((it, i) => it === t.src![i]) ? p : t;
+  });
 }
 
 /** MCP 도구 이름은 mcp__서버__도구 → 서버 · 도구 */
@@ -194,31 +222,6 @@ export function artifactUrl(step: Pick<ToolStep, "name" | "result">): string | n
   if (step.name !== "Artifact" || !step.result) return null;
   return step.result.match(/https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/)?.[0] ?? null;
 }
-
-/* ── 대화방 구조(2026-12-03 회청방): 답 글은 말풍선, 최상위 코드 블록·표는 말풍선 밖 첨부 카드, 연달은 도구 줄은 묶음 칩 ── */
-
-/** 답 조각 묶음: 연달은 도구 줄은 한 묶음, 나머지는 그대로 */
-export type ReplyGroup = { kind: "tools"; id: string; steps: ToolStep[] } | { kind: "part"; id: string; part: Exclude<ReplyPart, { kind: "tool" }> };
-
-export function groupReply(parts: ReplyPart[]): ReplyGroup[] {
-  const out: ReplyGroup[] = [];
-  for (const p of parts) {
-    if (p.kind !== "tool") {
-      out.push({ kind: "part", id: p.id, part: p });
-      continue;
-    }
-    const last = out.at(-1);
-    if (last?.kind === "tools") last.steps.push(p.step);
-    else out.push({ kind: "tools", id: `tools-${p.id}`, steps: [p.step] });
-  }
-  return out;
-}
-
-/** 도구 묶음 칩의 글: 「도구 4개를 썼습니다」 · 아직 도는 것이 있으면 「도구 4개를 쓰는 중」 · 실패 수 */
-export const toolGroupLabel = (steps: ToolStep[]): string => toolChipLabel(steps.length, steps.some((s) => s.status === "running"), steps.filter((s) => s.status === "failed").length, steps[0] && toolName(steps[0].name));
-
-/** 묶음에 쓴 도구 이름(나온 차례, 겹치면 한 번, 셋까지 + 「외 n」) */
-export const toolGroupNames = (steps: ToolStep[]): string => toolChipNames(steps.map((s) => toolName(s.name)));
 
 // 답 글 나누기(splitBlocks)는 대화방 공통 부품(chat-parts.tsx)으로 옮겼다 — OTTO 와의 대화도 같이 쓴다(12-04)
 export { splitBlocks, type TextSeg } from "../chat-parts.tsx";

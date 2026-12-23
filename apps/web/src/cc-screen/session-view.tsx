@@ -11,14 +11,15 @@
 // 화면을 못 읽을 때 대신 보이는 띠(live.ts bandOf fallback)로 합쳤다.
 // opencode 로 이어 하기(2026-11-04)는 2026-12-10 사용자 요청으로 뺐다.
 import { ShellsCard } from "./running-shells.tsx";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useKeyAction } from "../shell/key-layer.tsx";
 import { api, type Approval, AuthError, type CcHost, type CcLive, type CcSession } from "../api.ts";
+import { CC_DECIDE_ACTION, isCcTrust } from "../approvals.tsx";
 import { sessionKey } from "../sessions.tsx";
 import { Banner, toast } from "../ui/index.ts";
 import { LensRail, WordLink } from "../design/index.ts";
 import { activityOf } from "./activity.ts";
-import { PromptComposer, sendBlock } from "./composer.tsx";
+import { fillComposer, PromptComposer, sendBlock } from "./composer.tsx";
 import { bandOf, pendingReplyOf } from "./live.ts";
 import { LiveBand } from "./live-band.tsx";
 import { useLive } from "./use-live.ts";
@@ -184,6 +185,18 @@ export function SessionView({
   const askLabel = jumpLabel(d.cards);
   const askFirst = d.cards.find((c) => c.status === "pending")?.id ?? null;
 
+  // 마지막 차례가 내 답을 기다리나(O-94): 이 세션의 카드가 먼저, 카드가 없어도 세션이 기다린다고 하면
+  // 「정해 주실 것」 카드와 폴더 신뢰 카드는 차례가 끝난 뒤(또는 시작 전)의 것이라 차례를 멈춰 세우지 않는다
+  const waitCard = d.cards.find((c) => c.status === "pending" && c.action !== CC_DECIDE_ACTION && !isCcTrust(c));
+  const waitPayload = waitCard?.payload as { questions?: unknown; toolName?: unknown } | undefined;
+  const wait = waitCard
+    ? Array.isArray(waitPayload?.questions)
+      ? { kind: "question" as const }
+      : { kind: "approval" as const, tool: typeof waitPayload?.toolName === "string" && waitPayload.toolName ? waitPayload.toolName : undefined }
+    : session?.state === "needs_attention"
+      ? { kind: "approval" as const, guess: true }
+      : null;
+
   const interrupt = async () => {
     if (!session) return;
     try {
@@ -196,6 +209,8 @@ export function SessionView({
       else toast(tr("session.sessionViewStopFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
     }
   };
+
+  const redo = useCallback((text: string) => fillComposer(`cc:${host}/${sessionId}`, text), [host, sessionId]);
 
   const steps = sessionSteps(sessions, `${host}/${sessionId}`, pendingBySession);
   const swipe = useStepSwipe(steps);
@@ -339,6 +354,8 @@ export function SessionView({
                   stickSignal={stickSignal}
                   onOlder={(keep) => void d.older(keep)}
                   onRetry={d.retry}
+                  doing={{ working, lastPromptAt: session?.lastPromptAt ?? null, wait, now }}
+                  onRedo={sendable ? redo : undefined}
                   askCard={d.cards.some((c) => Array.isArray((c.payload as { questions?: unknown } | undefined)?.questions))}
                   ask={askFirst && askLabel ? { key: askFirst, label: askLabel, node: <ApprovalInline cards={d.cards} onChange={d.updateCard} /> } : null}
                 >

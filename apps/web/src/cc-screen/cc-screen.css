@@ -62,6 +62,14 @@
   height: 100%;
   background: var(--paper);
 }
+/* 대화 단(O-94): 띠·기록·입력 줄이 한 시작선(--talk-x)에서 시작해 OTTO 대화처럼 1180 까지 선다. 남는 폭은 옆 판이 860 까지 가져간다 */
+.ccs {
+  --talk-w: 1180px;
+  --talk-x: var(--s-5);
+}
+.ccs-session--wide {
+  --talk-x: var(--page-x);
+}
 .ccs-session__body {
   flex: 1;
   display: grid;
@@ -70,7 +78,7 @@
 }
 /* 넓은 화면: 대화 | 손잡이 13px | 옆 판(손잡이로 고른 폭 --side-w, 없으면 기본 — side-width.ts) */
 .ccs-session--wide .ccs-session__body {
-  grid-template-columns: minmax(0, 1fr) 13px var(--side-w, clamp(320px, 27vw, 392px));
+  grid-template-columns: minmax(0, 1fr) 13px var(--side-w, clamp(clamp(320px, 27vw, 392px), calc(100% - var(--talk-w) - 2 * var(--talk-x) - 13px), 860px));
 }
 .ccs-main,
 .ccs-pane {
@@ -155,7 +163,7 @@ body.resizing * {
   z-index: 2;
   flex: none;
   display: grid;
-  padding: calc(env(safe-area-inset-top) + var(--s-1)) var(--s-4) var(--s-1) var(--s-5);
+  padding: calc(env(safe-area-inset-top) + var(--s-1)) var(--s-4) var(--s-1) var(--talk-x);
   border-bottom: 1px solid var(--rule);
 }
 /* 머리 괘선 아래 종이색 페이드 — 대화가 괘선 밑으로 반쯤 잘려 걸리지 않고 스며 사라진다(누름은 아래로 통과) */
@@ -486,14 +494,16 @@ button.ccs-head__set:hover {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: var(--s-6) var(--s-5) var(--s-5);
+  /* 보던 줄은 transcript.tsx 의 holdAnchor 가 붙든다 — 브라우저 것과 겹치면 두 번 민다 */
+  overflow-anchor: none;
+  padding: var(--s-6) var(--talk-x) var(--s-5);
 }
 .ccs-log__column {
   display: flex;
   flex-direction: column;
-  gap: var(--s-6);
-  max-width: 680px;
-  margin: 0 auto;
+  gap: var(--s-7);
+  max-width: var(--talk-w);
+  margin: 0;
 }
 .ccs-log__loading {
   min-height: 40vh;
@@ -525,8 +535,10 @@ button.ccs-head__set:hover {
 .ccs-turn {
   display: flex;
   flex-direction: column;
-  gap: var(--s-4);
-  animation: d-rise var(--m-rise) both;
+  gap: var(--s-5);
+}
+.ccs-turn--last {
+  animation: d-rise var(--m-rise) backwards;
 }
 
 /* 내 말: 오른쪽 칩(sans 15, 모서리 14) + 아래 시각 caption. 칩 바탕은 「덧댄 쪽지」 --paper-note(종이보다 한 단 따뜻하고 짙은 회갈색) —
@@ -540,12 +552,13 @@ button.ccs-head__set:hover {
 }
 .ccs-me__chip {
   max-width: 100%;
-  padding: 10px var(--s-4);
-  border-radius: var(--r-2);
-  font-size: 0.9375rem;
-  line-height: 1.5rem;
+  padding: 11px 18px;
+  border-radius: var(--r-2) var(--r-2) 4px var(--r-2);
+  font-size: 1rem;
+  line-height: 1.5625rem;
   color: var(--ink);
   background: var(--paper-note);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 55%, transparent), var(--ring), 0 1px 1.5px color-mix(in srgb, var(--lo) 50%, transparent), 0 6px 12px -6px color-mix(in srgb, var(--lo) 80%, transparent);
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
@@ -566,8 +579,8 @@ button.ccs-head__set:hover {
 }
 .ccs-me__time {
   padding-right: var(--s-1);
-  font-size: 0.6875rem;
-  line-height: 1rem;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -647,8 +660,8 @@ button.ccs-head__set:hover {
 .ccs-prose :is(h1, h2, h3, h4) {
   margin: var(--s-5) 0 var(--s-2);
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  font-weight: 700;
   line-height: 1.75rem;
   letter-spacing: -0.01em;
 }
@@ -658,12 +671,16 @@ button.ccs-head__set:hover {
   line-height: 1.625rem;
 }
 .ccs-prose strong {
-  font-weight: 600;
+  font-weight: 700;
 }
+/* 글 속 링크는 먹 밑줄(O-94): 이 화면의 인주는 지금·기다림·안 고쳐진 실패뿐이다 */
 .ccs-prose a {
   color: var(--ink);
-  text-decoration: underline 1px var(--seal);
+  text-decoration: underline 1.5px color-mix(in srgb, var(--ink) 38%, transparent);
   text-underline-offset: 3px;
+}
+.ccs-prose a:hover {
+  text-decoration-color: var(--ink);
 }
 .ccs-prose blockquote {
   padding-left: var(--s-4);
@@ -677,13 +694,14 @@ button.ccs-head__set:hover {
 }
 .ccs-prose code {
   padding: 1px 5px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-family: var(--font-mono);
   font-size: 0.875em;
   background: var(--paper-sunk);
 }
-.ccs-prose a.ccs-pathlink > code {
-  color: var(--seal);
+.ccs-prose a > code {
+  padding: 0;
+  background: none;
 }
 /* 코드 블록: 패인 홈 한 칸, 머리는 언어 caption + 복사 */
 .ccs-prose .cb {
@@ -698,8 +716,8 @@ button.ccs-head__set:hover {
   border: 0;
 }
 .ccs-prose .cb__lang {
-  font-size: 0.6875rem;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 .ccs-prose .cb__copy {
@@ -713,7 +731,7 @@ button.ccs-head__set:hover {
   padding: 0 0 var(--s-3);
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.375rem;
   background: none;
 }
@@ -753,7 +771,7 @@ button.ccs-head__set:hover {
   font-variant-numeric: tabular-nums lining-nums;
 }
 .ccs-prose th {
-  font-weight: 600;
+  font-weight: 700;
   text-align: left;
   border-bottom: 1px solid var(--rule);
 }
@@ -763,130 +781,6 @@ button.ccs-head__set:hover {
 }
 .ccs-prose td {
   border-bottom: 1px solid var(--rule);
-}
-
-/* 도구: caption mono 한 줄. 줄 자체가 누르는 칸이고 그 자리에서 펼친다 — 화살표·아이콘 상자 없음 */
-.ccs-tl > summary,
-.ccs-tl__line {
-  list-style: none;
-}
-.ccs-tl__line::-webkit-details-marker,
-.ccs-tl__line::marker {
-  display: none;
-  content: "";
-}
-.ccs-tl__line {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  min-width: 0;
-  min-height: 32px;
-  padding: 6px 0;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1.25rem;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: color var(--m-quick);
-}
-.ccs-tl__line:hover {
-  color: var(--ink-2);
-}
-.ccs-tl__line:focus-visible {
-  outline: 1px solid var(--seal);
-  outline-offset: 2px;
-}
-.ccs-tl__name {
-  flex: none;
-  color: var(--ink-2);
-}
-.ccs-tl__sum {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.ccs-tl__text {
-  font-family: var(--font-sans);
-}
-.ccs-tl__text + .ccs-tl__mono {
-  margin-left: var(--s-2);
-}
-a.ccs-tl__mono.ccs-pathlink {
-  color: inherit;
-  text-decoration: underline 1px var(--rule);
-  text-underline-offset: 3px;
-}
-a.ccs-tl__mono.ccs-pathlink:hover {
-  color: var(--seal);
-  text-decoration-color: var(--seal);
-}
-.ccs-tl__state {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-sans);
-  font-weight: 500;
-}
-.ccs-tl__state--run {
-  color: var(--ink-2);
-}
-.ccs-tl__state--bad,
-.ccs-tl__bad {
-  color: var(--seal);
-}
-.ccs-tl__pulse {
-  width: 5px;
-  height: 5px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-  animation: d-breathe var(--m-breathe) infinite;
-}
-.ccs-tl__open {
-  flex: none;
-  font-family: var(--font-sans);
-  color: var(--seal);
-  text-decoration: underline 1px var(--seal);
-  text-underline-offset: 3px;
-}
-.ccs-tl[open] > .ccs-tl__line {
-  color: var(--ink-2);
-}
-.ccs-tl[open] > .ccs-tl__line .ccs-tl__sum {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-/* 묶음을 펼치면 도구마다 한 줄 — 왼쪽 1px 괘선 안으로 들여 쓴다 */
-.ccs-tl__steps {
-  margin: var(--s-1) 0 var(--s-2);
-  padding-left: var(--s-4);
-  border-left: 1px solid var(--rule);
-  animation: d-fade var(--m-settle) both;
-}
-.ccs-tl__body {
-  display: grid;
-  gap: var(--s-1);
-  margin: var(--s-1) 0 var(--s-3);
-  padding-left: var(--s-4);
-  border-left: 1px solid var(--rule);
-  animation: d-fade var(--m-settle) both;
-}
-.ccs-tl__label {
-  margin: var(--s-2) 0 0;
-  color: var(--ink-3);
-}
-.ccs-tl__pre {
-  max-height: 320px;
-  margin: 0;
-  overflow: auto;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1.25rem;
-  color: var(--ink-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 /* 기록 속 Claude 의 질문: label + lead 명조 물음 + 선택지 caption */
@@ -907,7 +801,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-q__q {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
+  font-size: 1.25rem;
   line-height: 1.9375rem;
   letter-spacing: -0.005em;
   word-break: keep-all;
@@ -936,9 +830,15 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-pend__card {
   padding: var(--s-2) var(--s-5) 0;
   border-radius: var(--r-4);
-  background: var(--paper-raised);
-  box-shadow: var(--up-2);
+  background: var(--raised);
+  box-shadow: var(--lift-desk);
   margin: 0 2px var(--s-3);
+}
+/* 마지막 차례를 읽는 동안 입력 줄 바로 위에 떠 있다(O-94). 앞 차례로 올라가면 제자리로 돌아가 기록과 함께 사라진다(transcript.tsx look) */
+.ccs-log__ask--float {
+  position: sticky;
+  bottom: calc(-1 * var(--s-3));
+  z-index: 4;
 }
 .ccs-pend__card + .ccs-pend__card {
   margin-top: var(--s-2);
@@ -955,7 +855,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: 0 var(--s-5);
 }
 
-/* 기록 칸 + 카드로 가는 낱말: 칸 아래 가운데 알약 하나(44px 누름 칸) */
+/* 기록 칸 + 바닥이나 카드로 가는 낱말: 칸 아래 오른쪽(글 단 끝) 알약 하나(44px 누름 칸) */
 .ccs-logwrap {
   position: relative;
   display: flex;
@@ -965,9 +865,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-jump {
   position: absolute;
+  right: max(var(--talk-x), calc(100% - var(--talk-x) - var(--talk-w)));
   bottom: var(--s-3);
-  left: 50%;
-  z-index: 2;
+  z-index: 6;
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
@@ -975,7 +875,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: 0 var(--s-4);
   border: 0;
   border-radius: var(--r-round);
-  background: var(--paper-raised);
+  background: var(--raised);
   box-shadow: var(--lift-desk);
   color: var(--ink);
   font-family: var(--font-sans);
@@ -983,7 +883,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   font-weight: 400;
   white-space: nowrap;
   cursor: pointer;
-  transform: translateX(-50%);
   animation: d-fade var(--m-quick) both;
 }
 .ccs-jump__dot {
@@ -997,9 +896,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-dockcard {
   box-sizing: border-box;
   width: 100%;
-  max-width: calc(680px + 2 * var(--s-3));
-  margin: 0 auto;
-  padding: 0 var(--s-3);
+  max-width: calc(var(--talk-w) + 2 * var(--talk-x));
+  margin: 0;
+  padding: 0 var(--talk-x);
 }
 
 /* 접힌 한 줄: 인주 점 · 「Bash 허락을 기다려요」 · 명령 엿보기(mono, 말줄임) — 허락 · 보기.
@@ -1116,7 +1015,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
    지면이 위에 있으면 둘이 한 장으로 붙는다(위 모서리만 지면이, 아래 모서리만 줄이 둥글다). */
 .ccs-composer {
   flex: none;
-  padding: var(--s-2) var(--s-3) calc(var(--s-2) + env(safe-area-inset-bottom));
+  padding: var(--s-2) var(--talk-x) calc(var(--s-2) + env(safe-area-inset-bottom));
   background: none;
 }
 .ccs-dockcard + .ccs-composer {
@@ -1135,8 +1034,8 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-composer__box {
   position: relative;
-  max-width: 680px;
-  margin: 0 auto;
+  max-width: var(--talk-w);
+  margin: 0;
   /* 왼쪽 끝은 첨부 클립(O-43 — 네모를 걷음) · 오른쪽 끝은 보내기: 좌우 여백을 같게 */
   padding: 6px var(--s-2);
   border-radius: var(--r-4);
@@ -1311,8 +1210,8 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   display: flex;
   align-items: center;
   gap: var(--s-4);
-  max-width: 680px;
-  margin: var(--s-1) auto 0;
+  max-width: var(--talk-w);
+  margin: var(--s-1) 0 0;
   padding: 0 var(--s-4);
   font-size: 0.75rem;
   line-height: 1rem;
@@ -1352,15 +1251,15 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-composer__result,
 .ccs-composer__tips {
-  max-width: 680px;
-  margin: 0 auto var(--s-2);
+  max-width: var(--talk-w);
+  margin: 0 0 var(--s-2);
   padding: 0 var(--s-4);
   font-size: 0.75rem;
   line-height: 1.125rem;
   color: var(--ink-3);
 }
 .ccs-composer__tips {
-  margin: var(--s-1) auto 0;
+  margin: var(--s-1) 0 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1446,10 +1345,10 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  max-width: 680px;
-  margin: 0 auto var(--s-1);
+  max-width: var(--talk-w);
+  margin: 0 0 var(--s-1);
   padding: 0 var(--s-4);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.25rem;
   color: var(--ink-2);
 }
@@ -1462,7 +1361,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-live__glyph {
   flex: none;
   width: 1.1em;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--seal);
   text-align: center;
 }
@@ -1483,7 +1382,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   text-overflow: ellipsis;
 }
 .ccs-live__verb {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ink);
 }
 .ccs-live__elapsed,
@@ -2582,14 +2481,12 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 /* ═══ 움직임 줄이기: 이동 없이 짧은 페이드만, 숨쉬는 점은 멈춘다 ══════════════════ */
 
 @media (prefers-reduced-motion: reduce) {
-  .ccs-turn,
+  .ccs-turn--last,
   .ccs-log__ask,
-  .ccs-tl__steps,
   .ccs-tl__body {
     animation: d-fade var(--m-quick) both;
   }
   .ccs-fold__dot,
-  .ccs-tl__pulse,
   .ccs-live__pulse,
   .ccs-spin,
   .hr__dot--spin,
@@ -2598,8 +2495,10 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   }
 }
 
-/* 폰 누름 칸(O-49): 도구 묶음 줄 · 도구 한 줄을 펼치는 머리는 손가락으로 44. 줄 사이가 몇 px 늘어난다(겹치지 않게 음의 여백은 쓰지 않음) */
+/* 폰 누름 칸(O-49): 단계 줄 · 도구 한 줄을 펼치는 머리는 손가락으로 44. 줄 사이가 몇 px 늘어난다(겹치지 않게 음의 여백은 쓰지 않음) */
 @media (pointer: coarse), (max-width: 760px) {
+  .ccs-step__line,
+  .ccs-gap,
   .ccs-tl__line,
   .ccs-toolrow__head {
     min-height: var(--hit);
@@ -2637,7 +2536,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-style: italic;
 }
 .ccs-thought[open] .ccs-thought__first {

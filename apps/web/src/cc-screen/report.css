@@ -1,0 +1,712 @@
+/* 대화 기록의 「보고」(O-94, docs/design.md §5.4): 차례 띠 · 한 일(패인 홈) · 결론 · 끝 줄.
+   높이: 패임 = 띠와 홈, 판 = 결론, 솟음 = 켜진 조각·펼친 줄·파일·단추, 뜸 = 승인 지면과 「맨 아래로」(cc-screen.css). */
+
+/* ── 차례 띠 ── */
+.ccs-strip {
+  position: sticky;
+  /* 붙는 자리는 칸의 안쪽 여백에서 재므로 그만큼 올린다 */
+  top: calc(-1 * var(--s-6));
+  z-index: 5;
+  margin: calc(-1 * var(--s-6)) calc(-1 * var(--s-3)) calc(-1 * var(--s-5));
+  padding: var(--s-3) var(--s-3) var(--s-2);
+  background: var(--paper);
+}
+.ccs-strip::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 18px;
+  background: linear-gradient(var(--paper), transparent);
+  pointer-events: none;
+}
+.ccs-strip__row {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: var(--s-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: var(--r-round);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+}
+.ccs-strip__row::-webkit-scrollbar {
+  display: none;
+}
+.ccs-strip__item {
+  flex: 1 0 168px;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-round);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ink-2);
+  text-align: left;
+  background: none;
+  cursor: pointer;
+}
+.ccs-strip__item:hover {
+  color: var(--ink);
+}
+.ccs-strip__item:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
+}
+.ccs-strip__item[aria-current] {
+  flex-basis: 300px;
+  color: var(--ink);
+  font-weight: 700;
+  background: var(--raised);
+  box-shadow: var(--up-in);
+}
+.ccs-strip__mark {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ccs-strip__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ccs-strip__word {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.ccs-strip__word--seal {
+  color: var(--seal);
+}
+
+/* ── 구슬: 도구 한 번 = 한 알. 꼴과 짙기로 가르고, 색은 지금·기다림·안 고쳐진 실패에만 ── */
+.ccs-bead {
+  flex: none;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--r-round);
+  background: color-mix(in srgb, var(--ink) 42%, var(--paper-raised));
+  box-shadow: 0 1px 1.5px var(--lo), inset 0 1px 0 color-mix(in srgb, var(--hi) 40%, transparent);
+}
+.ccs-bead[data-look="edit"] {
+  background: var(--ink);
+}
+.ccs-bead[data-look="failed"] {
+  border-radius: 2px;
+  background: var(--ink);
+  box-shadow: none;
+  transform: rotate(45deg);
+}
+.ccs-bead[data-look="failed"][data-fate="open"] {
+  background: var(--seal);
+}
+.ccs-bead[data-look="denied"],
+.ccs-bead[data-look="none"] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+.ccs-bead[data-look="wait"] {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--seal);
+}
+.ccs-bead[data-look="running"] {
+  background: var(--seal) var(--bead);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--seal) 22%, transparent);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+
+/* ── 한 일: 패인 홈 ── */
+.ccs-cc[data-state] {
+  gap: var(--s-4);
+}
+.ccs-work {
+  min-width: 0;
+  padding: 6px;
+  border-radius: var(--r-3);
+  background: color-mix(in srgb, var(--paper-sunk) 62%, var(--paper));
+  box-shadow: var(--in);
+}
+.ccs-work__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  padding: 0 var(--s-3) 0 14px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: var(--ink-3);
+}
+.ccs-work__head > b {
+  flex: none;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.ccs-work__sum {
+  font-variant-numeric: tabular-nums;
+}
+/* 낱말 단추: 밑줄 하나, 누름 칸은 넓게 */
+.ccs-word {
+  flex: none;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  text-decoration: underline 1px color-mix(in srgb, var(--ink) 30%, transparent);
+  text-underline-offset: 3px;
+  background: none;
+  cursor: pointer;
+}
+.ccs-work__head > .ccs-word {
+  position: relative;
+  margin-left: auto;
+}
+.ccs-work__head > .ccs-word::after {
+  content: "";
+  position: absolute;
+  inset: -10px -12px;
+}
+.ccs-word:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+.ccs-flag {
+  flex: none;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.ccs-flag--soft {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.ccs-flag--answer {
+  flex: 0 1 auto;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.ccs-flag--seal {
+  color: var(--seal);
+}
+
+.ccs-step__line,
+.ccs-tl__line {
+  list-style: none;
+  cursor: pointer;
+}
+.ccs-step__line::-webkit-details-marker,
+.ccs-tl__line::-webkit-details-marker {
+  display: none;
+}
+.ccs-step__line {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 var(--s-3) 0 14px;
+  border-radius: var(--r-2);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  color: var(--ink-2);
+}
+.ccs-step__line:hover,
+.ccs-step[open] > .ccs-step__line {
+  color: var(--ink);
+  background: var(--raised);
+  box-shadow: var(--up-in);
+}
+.ccs-step__line:focus-visible,
+.ccs-tl__line:focus-visible,
+.ccs-gap:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -1px;
+}
+.ccs-beads {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.ccs-beads__more {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ccs-step__say {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ccs-step__say[data-kind="tools"] {
+  color: var(--ink-3);
+}
+.ccs-step__label {
+  margin-right: var(--s-2);
+  color: var(--ink-3);
+}
+.ccs-step__tool {
+  margin-right: var(--s-2);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.ccs-step__flags {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.ccs-step__find {
+  margin: 0;
+}
+.ccs-step--notice {
+  margin: 0;
+  padding: 7px var(--s-3) 7px 98px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ink-3);
+}
+.ccs-step__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  padding: 10px var(--s-2) var(--s-3) 14px;
+}
+.ccs-step__body > .ccs-prose {
+  margin-bottom: 6px;
+  padding-right: var(--s-2);
+  font-size: 0.875rem;
+  line-height: 1.5625rem;
+}
+.ccs-step__body > .ccs-q {
+  padding: var(--s-2) 0;
+}
+
+/* 가운데 접은 것 */
+.ccs-gap {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--s-3) 0 14px;
+  border: 0;
+  border-radius: var(--r-2);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ink-3);
+  text-align: left;
+  background: none;
+  cursor: pointer;
+}
+.ccs-gap:hover {
+  color: var(--ink);
+}
+/* 이어진 실: 점 셋 */
+.ccs-gap__dots {
+  width: 23px;
+  height: 3px;
+  background: radial-gradient(circle, var(--ink-3) 1.5px, transparent 1.6px) 0 0 / 8px 3px repeat-x;
+}
+
+/* ── 도구 한 줄: 이름은 본문 글꼴, 경로·명령만 고정폭 ── */
+.ccs-tl__line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: 30px;
+  margin-left: calc(-1 * var(--s-1));
+  padding: 0 10px 0 var(--s-2);
+  border-radius: var(--r-1);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ink-2);
+}
+.ccs-tl__line:hover,
+.ccs-tl[open] > .ccs-tl__line {
+  background: var(--raised);
+  box-shadow: var(--up-in);
+}
+.ccs-tl__name {
+  flex: none;
+  min-width: 40px;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.ccs-tl__sum {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ccs-tl__mono {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.ccs-tl__text + .ccs-tl__mono {
+  margin-left: var(--s-2);
+}
+a.ccs-tl__mono.ccs-pathlink {
+  color: inherit;
+  text-decoration: underline 1.5px color-mix(in srgb, var(--ink) 30%, transparent);
+  text-underline-offset: 3px;
+}
+a.ccs-tl__mono.ccs-pathlink:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+.ccs-tl__state,
+.ccs-tl__digest {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ccs-tl__state {
+  font-weight: 700;
+  color: var(--ink);
+}
+.ccs-tl__state--bad {
+  color: var(--seal);
+}
+.ccs-tl__open {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--ink);
+  text-decoration: underline 1.5px color-mix(in srgb, var(--ink) 38%, transparent);
+  text-underline-offset: 3px;
+}
+.ccs-tl[open] > .ccs-tl__line {
+  align-items: baseline;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.ccs-tl[open] > .ccs-tl__line .ccs-tl__sum {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ccs-tl__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-1);
+  min-width: 0;
+  margin: 6px 0 10px 30px;
+  padding: 0 0 var(--s-1) 14px;
+  border-left: 1px solid var(--rule);
+  animation: d-fade var(--m-settle) both;
+}
+.ccs-tl__label {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-3);
+}
+.ccs-tl__bad {
+  color: var(--ink);
+}
+.ccs-tl__pre {
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* 오류: 펼치지 않아도 보인다. 고쳐졌거나 넘어간 것은 먹, 안 고쳐진 것은 인주 선 */
+.ccs-err {
+  min-width: 0;
+  margin: 2px 10px var(--s-1) 64px;
+  padding: 4px 11px;
+  border-left: 3px solid var(--ink-3);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.1875rem;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ccs-err[data-fate="open"] {
+  border-left-color: var(--seal);
+}
+.ccs-err--one {
+  margin: 0 var(--s-3) 6px 98px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ccs-err--one > b {
+  margin-right: var(--s-1);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* 바꾼 줄 */
+.ccs-diff {
+  max-height: 360px;
+  overflow: auto;
+  border-radius: var(--r-1);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.3125rem;
+}
+.ccs-diff > div {
+  display: flex;
+  min-width: max-content;
+  padding-right: 10px;
+  white-space: pre;
+  color: var(--ink-2);
+}
+.ccs-diff > div::before {
+  content: attr(data-sign);
+  flex: none;
+  width: 22px;
+  text-align: center;
+  color: var(--ink-3);
+}
+.ccs-diff > [data-sign="−"] {
+  color: var(--ink-3);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.ccs-diff > [data-sign="+"] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--pine) 15%, transparent);
+}
+.ccs-diff > [data-sign="+"]::before {
+  color: var(--pine);
+}
+.ccs-counts {
+  display: inline-flex;
+  gap: var(--s-1);
+}
+.ccs-counts__add {
+  color: var(--pine);
+}
+.ccs-counts__del {
+  color: var(--ink-3);
+}
+
+/* ── 결론: 판 위에 그대로. 첫 문단이 이 화면에서 가장 크다 ── */
+.ccs-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
+  min-width: 0;
+}
+.ccs-answer > .ccs-prose {
+  line-height: 1.6875rem;
+}
+.ccs-answer:not(.ccs-answer--live) > .ccs-prose:first-child > p:first-child {
+  margin-bottom: 14px;
+  font-size: 1.25rem;
+  line-height: 2rem;
+  text-wrap: pretty;
+}
+/* 한 문단뿐이면 아래 틈은 바깥 간격에 맡긴다 */
+.ccs-answer:not(.ccs-answer--live) > .ccs-prose:first-child > p:first-child:last-child {
+  margin-bottom: 0;
+}
+.ccs-tail {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  margin: 0;
+  padding-left: 2px;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  color: var(--ink-2);
+}
+.ccs-tail[data-look="plain"] {
+  padding-left: 0;
+}
+.ccs-tail > .ccs-bead {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+.ccs-tail b {
+  font-weight: 700;
+  color: var(--ink);
+}
+.ccs-tail:not([data-look="plain"]) b {
+  color: var(--seal);
+}
+.ccs-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: 2px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.ccs-files__label {
+  margin-right: var(--s-1);
+  color: var(--ink-3);
+}
+.ccs-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 0;
+  font-family: var(--font-mono);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.ccs-file.ccs-pathlink {
+  padding: 5px var(--s-3);
+  border-radius: var(--r-round);
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--raised);
+  box-shadow: var(--up-1);
+}
+.ccs-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: calc(-1 * var(--s-1));
+}
+.ccs-foot__words {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ccs-foot__bad {
+  margin-left: var(--s-3);
+  font-weight: 700;
+  color: var(--seal);
+  white-space: nowrap;
+}
+.ccs-act {
+  flex: none;
+  padding: 5px var(--s-3);
+  border: 0;
+  border-radius: var(--r-round);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.125rem;
+  color: var(--ink-2);
+  background: var(--raised);
+  box-shadow: var(--up-1);
+  cursor: pointer;
+}
+.ccs-act:hover,
+.ccs-file.ccs-pathlink:hover {
+  color: var(--ink);
+}
+.ccs-act:active,
+.ccs-file.ccs-pathlink:active {
+  box-shadow: var(--in);
+}
+
+/* ── 폰 ── */
+@media (max-width: 760px) {
+  .ccs-strip {
+    top: calc(-1 * var(--s-5));
+    margin: calc(-1 * var(--s-5)) calc(-1 * var(--s-3)) calc(-1 * var(--s-4));
+    padding: var(--s-2) var(--s-3);
+  }
+  /* 지금 보는 차례만 글까지, 나머지는 번호와 상태 */
+  .ccs-strip__item {
+    flex: 1 0 auto;
+    min-height: 36px;
+  }
+  .ccs-strip__item:not([aria-current]) > .ccs-strip__text {
+    display: none;
+  }
+  .ccs-strip__item[aria-current] {
+    flex: 5 0 200px;
+  }
+  .ccs-step__line,
+  .ccs-gap {
+    grid-template-columns: 66px minmax(0, 1fr) auto;
+    gap: var(--s-2);
+    padding: 0 10px;
+  }
+  .ccs-beads {
+    gap: 3px;
+  }
+  /* 그림·답·페이지처럼 긴 꼬리는 글을 밀어내지 않게 다음 줄로 */
+  .ccs-step__flags:has(.ccs-flag--soft, .ccs-tl__open) {
+    grid-column: 2 / -1;
+    padding-bottom: 6px;
+  }
+  .ccs-step--notice {
+    padding-left: 84px;
+  }
+  .ccs-err--one {
+    margin-left: 84px;
+  }
+  .ccs-err {
+    margin-left: 21px;
+  }
+  .ccs-tl__body {
+    margin-left: 8px;
+    padding-left: 10px;
+  }
+  .ccs-flag--answer {
+    max-width: 8rem;
+  }
+  .ccs-answer:not(.ccs-answer--live) > .ccs-prose:first-child > p:first-child {
+    font-size: 1.25rem;
+    line-height: 1.875rem;
+  }
+}
+/* 손가락: 작은 단추·조각의 누름 칸을 44 로 */
+@media (pointer: coarse) {
+  .ccs-strip__item,
+  .ccs-act,
+  .ccs-file.ccs-pathlink {
+    min-height: var(--hit);
+  }
+  .ccs-act {
+    min-width: var(--hit);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ccs-bead[data-look="running"] {
+    animation: none;
+  }
+  .ccs-tl__body {
+    animation: d-fade var(--m-quick) both;
+  }
+}

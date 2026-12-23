@@ -45,9 +45,14 @@ export function jumpLabel(cards: Approval[]): string | null {
 /** 카드로 가는 작은 낱말(고정 지면 아님) — 누르면 기록을 카드까지 굴린다 */
 export function CardsJump({ label, onJump }: { label: string; onJump: () => void }) {
   const t = useT();
+  return <JumpPill label={label} seal ariaLabel={t("session.approvalRiseJumpAria", { label })} onJump={onJump} />;
+}
+
+/** 기록 칸 아래의 작은 알약: 낱말 + ↓. seal 이면 인주 점(기다림·도는 중) */
+export function JumpPill({ label, seal = false, ariaLabel, onJump }: { label: string; seal?: boolean; ariaLabel: string; onJump: () => void }) {
   return (
-    <button type="button" className="ccs-jump" onClick={onJump} aria-label={t("session.approvalRiseJumpAria", { label })}>
-      <span className="ccs-jump__dot" aria-hidden="true" />
+    <button type="button" className="ccs-jump" onClick={onJump} aria-label={ariaLabel}>
+      {seal && <span className="ccs-jump__dot" aria-hidden="true" />}
       {label}
       <span aria-hidden="true"> ↓</span>
     </button>

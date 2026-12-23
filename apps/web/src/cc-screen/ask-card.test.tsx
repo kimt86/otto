@@ -96,12 +96,12 @@ describe("app-w 질문 카드(2026-10-23 실제 payload)", () => {
   });
 
   it("지면이 있을 때만 기록이 「아래 지면에서 답할 수 있어요」라고 한다", () => {
-    const html = renderToStaticMarkup(<ReplyBlock turn={askTurn()} askCard />);
+    const html = renderToStaticMarkup(<ReplyBlock turn={askTurn()} last askCard />);
     expect(html).toContain("아래 지면에서 답할 수 있어요");
   });
 
   it("카드가 닫힌 뒤(30분 만료 등)에는 카드에서 답하라고 하지 않고 터미널을 가리킨다", () => {
-    const html = renderToStaticMarkup(<ReplyBlock turn={askTurn()} askCard={false} />);
+    const html = renderToStaticMarkup(<ReplyBlock turn={askTurn()} last askCard={false} />);
     expect(html).not.toContain("아래 지면에서 답할 수 있어요");
     expect(html).toContain("터미널에서 답하세요");
   });

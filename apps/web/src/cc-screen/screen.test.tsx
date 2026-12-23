@@ -260,13 +260,13 @@ describe("부품", () => {
       expect(h).not.toContain("펼치기");
     }
   });
-  it("도구 줄: 고정폭 이름 · 요약 · 줄 끝 「실패」 낱말(아이콘 없음), 펼치면 입력·결과(잘렸으면 글자 수)", () => {
+  it("도구 줄: 이름 · 요약 · 줄 끝 「실패」 낱말(아이콘 없음), 펼치면 입력·결과(잘렸으면 글자 수)", () => {
     const html = renderToStaticMarkup(
       <ToolRow step={{ id: "t", name: "Bash", summary: "시험 — pnpm test", input: "pnpm test", status: "failed", result: "1 failed", truncated: 12000 }} />,
     );
     expect(html).toContain('<details class="ccs-tl" data-status="failed"');
     expect(html).toContain('<span class="ccs-tl__state ccs-tl__state--bad">실패</span>');
-    expect(html).toContain('ccs-tl__name">Bash<');
+    expect(html).toContain('ccs-tl__name" title="Bash">Bash<');
     expect(html).toContain('ccs-tl__text">시험<');
     expect(html).toContain('ccs-tl__mono">pnpm test<');
     expect(html).not.toContain("<svg");

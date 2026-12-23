@@ -84,6 +84,13 @@ export function AttachList({
 // 보낼 수 있나(sendBlock)는 send-rules.ts 한 곳(U40 — 잎이 입력창을 import 하지 않게). 부르던 쪽을 위해 다시 내보낸다
 export { sendBlock };
 
+/** 입력칸에 글 넣기(결론 아래 「다시」 — O-94). 보내지는 않는다. 쓰던 글이 있으면 그 뒤에 붙인다. key 는 useDraft 와 같은 자리 */
+const FILL_EVENT = "otto:cc-fill";
+export function fillComposer(key: string, text: string, target: EventTarget = window): void {
+  target.dispatchEvent(new CustomEvent(FILL_EVENT, { detail: { key, text } }));
+}
+export const joinDraft = (was: string, add: string) => (was.trim() ? `${was.trimEnd()}\n\n${add}` : add);
+
 export function PromptComposer({
   s,
   live,
@@ -135,6 +142,22 @@ export function PromptComposer({
     const need = Math.max(el.scrollHeight, ghostRef.current?.scrollHeight ?? 0);
     el.style.height = `${Math.min(need, 240, Math.round(window.innerHeight * 0.4))}px`;
   }, [text, suggestion, argHint]);
+
+  const draftKey = `cc:${s.host}/${s.sessionId}`;
+  useEffect(() => {
+    const onFill = (e: Event) => {
+      const d = (e as CustomEvent<{ key: string; text: string }>).detail;
+      if (d.key !== draftKey) return;
+      setText((was) => joinDraft(was, d.text));
+      requestAnimationFrame(() => {
+        const el = ref.current;
+        el?.focus();
+        el?.setSelectionRange(el.value.length, el.value.length);
+      });
+    };
+    window.addEventListener(FILL_EVENT, onFill);
+    return () => window.removeEventListener(FILL_EVENT, onFill);
+  }, [draftKey]);
 
   const fail = (e: unknown) => {
     if (e instanceof AuthError) onError(e);

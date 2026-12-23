@@ -223,8 +223,7 @@ describe("글자 단계·움직임", () => {
   });
   // 화면 CSS 가 단계 밖 크기·굵기·모서리를 다시 들이지 못하게 모두 센다(O-93)
   const all = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".css"));
-  // cc-screen.css 의 대화 부분은 세션 대화 작업(O-94)이 옮긴다
-  const css = all(SRC).filter((f) => f !== join("cc-screen", "cc-screen.css")).map((f) => [f, readFileSync(join(SRC, f), "utf8").replace(/\/\*[^]*?\*\//g, "")] as const);
+  const css = all(SRC).map((f) => [f, readFileSync(join(SRC, f), "utf8").replace(/\/\*[^]*?\*\//g, "")] as const);
   it("글자 크기는 12 · 14 · 16 · 20 · 28 · 44 · 96 뿐, 굵기는 400 · 700 뿐", () => {
     const SIZE = /^(0\.75|0\.875|1|1\.25|1\.75|2\.75|6)rem$|^(12|14|16|18|20|28)px$|^0?\.\d+em$|^0$|^inherit$|^var\(|^min\(6rem,|^min\(2\.75rem,/;
     for (const [f, t] of css) {

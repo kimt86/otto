@@ -1,55 +1,60 @@
-// 세션 대화 얼굴(J1-2, docs/design.md §5.4): 말풍선·얼굴·알약 칩·화살표 없음. 내 말 칩 · Claude 맨 글 · 도구 mono 한 줄 · 질문 · 기록 맨 끝 카드.
+// 세션 대화 얼굴(J1-2, docs/design.md §5.4): 말풍선·얼굴·알약 칩·화살표 없음. 내 말 칩 · Claude 맨 글 · 한 일(홈) → 결론(O-94) · 질문 · 기록 맨 끝 카드.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { bubbleTime, groupNames, ReplyBlock, ReplyText, RequestBubble, ToolGroup } from "./turn.tsx";
-import { groupReply, splitBlocks, toolGroupLabel, toolGroupNames, toTurns, type ToolStep } from "./turns.ts";
+import { bubbleTime, ReplyBlock, ReplyText, RequestBubble } from "./turn.tsx";
+import { splitBlocks, toTurns } from "./turns.ts";
 
-const step = (id: string, name: string, status: ToolStep["status"] = "ok", result: string | null = "ok"): ToolStep => ({ id, name, summary: `${name} 요약`, input: "{}", status, result });
 const here = import.meta.dirname;
 const read = (f: string) => readFileSync(join(here, f), "utf8");
 
-describe("도구 묶음", () => {
-  it("연달은 도구 줄은 한 묶음, 글·질문·알림이 끼면 끊긴다", () => {
-    const [turn] = toTurns([
-      { kind: "user", id: "u", at: "", text: "해 줘", images: [] },
-      { kind: "tool", id: "t1", at: "", toolUseId: "a", name: "Read", summary: "a.ts", input: "{}" },
-      { kind: "result", id: "r1", at: "", toolUseId: "a", text: "ok", isError: false },
-      { kind: "tool", id: "t2", at: "", toolUseId: "b", name: "Bash", summary: "pnpm test", input: "{}" },
-      { kind: "assistant", id: "x", at: "", text: "끝났습니다" },
-      { kind: "tool", id: "t3", at: "", toolUseId: "c", name: "Edit", summary: "b.ts", input: "{}" },
-    ]);
-    const g = groupReply(turn!.reply);
-    expect(g.map((x) => (x.kind === "tools" ? x.steps.map((s) => s.name).join("+") : x.part.kind))).toEqual(["Read+Bash", "text", "Edit"]);
-  });
+const user = (id: string, text = "해 줘") => ({ kind: "user" as const, id, at: "", text, images: [] });
+const say = (id: string, text: string) => ({ kind: "assistant" as const, id, at: "", text });
+const tool = (id: string, name: string, summary = "ls", input = "{}") => ({ kind: "tool" as const, id, at: "", toolUseId: id, name, summary, input });
+const result = (id: string, text = "ok", isError = false) => ({ kind: "result" as const, id: `${id}-r`, at: "", toolUseId: id, text, isError });
 
-  it("도구 칩 글(공통 부품): 몇 개를 썼는지, 도는 중, 실패 수", () => {
-    expect(toolGroupLabel([step("1", "Bash"), step("2", "Read")])).toBe("도구 2개를 썼습니다");
-    expect(toolGroupLabel([step("1", "Bash", "failed")])).toBe("Bash 를 썼습니다, 실패");
-    expect(toolGroupNames(["A", "B", "C", "D", "E"].map((n, i) => step(String(i), n)))).toBe("A, B, C 외 2");
-  });
+describe("한 일(홈)과 결론", () => {
+  const items = [user("u"), say("a", "먼저 **보겠습니다**.\n\n자세한 말"), tool("t1", "Bash"), result("t1"), tool("t2", "Artifact"), result("t2", "올렸습니다 https://claude.ai/artifact/abc-123"), say("b", "끝났습니다."), user("u2")];
 
-  it("도구 하나는 그 줄 그대로 — caption mono 한 줄(이름 · 요약), 화살표·아이콘 상자 없음, 줄을 누르면 그 자리에서 입력·결과", () => {
-    const html = renderToStaticMarkup(<ToolGroup steps={[step("1", "Bash")]} />);
-    expect(html).toMatch(/^<details class="ccs-tl" data-status="ok"><summary class="ccs-tl__line"><span class="ccs-tl__name">Bash<\/span>/);
-    expect(html).not.toContain("썼습니다");
-    for (const no of ["chevron", "ccs-tools", "ui-icon", "<svg", "⌄"]) expect(html).not.toContain(no);
-    expect(html).toContain('class="ccs-tl__body"');
-  });
-
-  it("여럿은 묶음 한 줄 「도구 N  이름 · 이름」 — 펼치면 도구마다 한 줄, 도는 중·실패는 줄 끝 낱말, 아티팩트 주소는 접혀 있어도", () => {
-    const html = renderToStaticMarkup(
-      <ToolGroup steps={[step("1", "Bash"), { ...step("2", "Artifact"), result: "올렸습니다 https://claude.ai/artifact/abc-123" }, step("3", "Read", "running", null), step("4", "Bash", "failed")]} />,
-    );
-    expect(html).toMatch(/^<details class="ccs-tl ccs-tl--group" data-status="running">/);
-    expect(html).toContain('<span class="ccs-tl__name">도구 4</span>');
-    expect(html).toContain("도는 중");
-    expect(html).toContain("실패");
-    expect(html.match(/<details class="ccs-tl" data-status=/g)).toHaveLength(4);
+  it("접힌 단계: 구슬(글로도) · 말의 첫 줄 · 페이지 열기. 속은 글로만 두고(찾기용) 도구 줄은 펼칠 때 그린다", () => {
+    const html = renderToStaticMarkup(<ReplyBlock turn={toTurns(items)[0]!} />);
+    expect(html).toContain('<section class="ccs-work"');
+    expect(html).toContain('aria-label="도구 2개"');
+    expect(html).toContain('data-kind="say">먼저 보겠습니다.</span>');
     expect(html).toContain('<a class="ccs-tl__open" href="https://claude.ai/artifact/abc-123"');
-    expect(groupNames([step("1", "Bash"), step("2", "Bash"), step("3", "Read")])).toBe("Bash · Read");
-    expect(groupNames(["A", "B", "C", "D", "E"].map((n, i) => step(String(i), n)))).toBe("A · B · C 외 2");
+    expect(html).toContain('<pre class="ccs-step__find">');
+    expect(html).not.toContain('<details class="ccs-tl"');
+    expect(html.indexOf("ccs-answer")).toBeGreaterThan(html.indexOf("ccs-work"));
+    expect(html).toContain("끝남");
+  });
+
+  it("도는 차례: 마지막 단계는 펼쳐지고 결론 자리엔 까닭 한 줄, 끝 줄·복사는 없다", () => {
+    const html = renderToStaticMarkup(<ReplyBlock turn={toTurns([user("u"), say("a", "보겠습니다"), tool("t1", "Bash")])[0]!} live last />);
+    expect(html).toContain('data-state="running"');
+    expect(html).toContain('<details class="ccs-step" open="">');
+    expect(html).toContain("아직 결론이 없어요");
+    expect(html).not.toContain("ccs-foot");
+  });
+
+  it("허락 기다림: 카드가 있으면 아래 지면을, 없으면 터미널을 가리킨다", () => {
+    const turn = toTurns([user("u"), tool("t1", "Bash")])[0]!;
+    expect(renderToStaticMarkup(<ReplyBlock turn={turn} last waitKind="approval" card />)).toContain("아래 지면에서 허락하면");
+    expect(renderToStaticMarkup(<ReplyBlock turn={turn} last waitKind="approval" />)).toContain("터미널에서 답해 주세요");
+  });
+
+  it("안 고쳐진 실패는 접혀 있어도 오류 한 줄이 보이고 끝 줄에 남는다", () => {
+    const turn = toTurns([user("u"), say("a", "돌립니다"), tool("t1", "Bash", "pnpm test", "pnpm test"), result("t1", "Exit code 1\nFAIL a.test.ts", true), say("b", "깨졌습니다."), user("u2")])[0]!;
+    const html = renderToStaticMarkup(<ReplyBlock turn={turn} />);
+    expect(html).toContain('<p class="ccs-err ccs-err--one" data-fate="open"><b>Bash</b> <span>FAIL a.test.ts</span></p>');
+    expect(html).toContain("안 고쳐진 실패 1");
+  });
+
+  it("다시는 내가 쓴 지시에만, 보낼 수 있을 때만", () => {
+    const mine = toTurns([user("u"), say("a", "네")])[0]!;
+    const other = toTurns([user("u", '<cross-session-message from="x" from-name="crew">\n끝\n</cross-session-message>'), say("a", "네")])[0]!;
+    const has = (t: typeof mine, redo = true) => renderToStaticMarkup(<ReplyBlock turn={t} last onRedo={redo ? () => {} : undefined} />).includes(">다시<");
+    expect([has(mine), has(mine, false), has(other)]).toEqual([true, false, false]);
   });
 });
 
@@ -79,10 +84,11 @@ describe("Claude 의 말 · 내 말", () => {
       { kind: "assistant", id: "b", at: "", text: "둘" },
     ]);
     const html = renderToStaticMarkup(<ReplyBlock turn={turn!} />);
-    expect(html).toMatch(/^<div class="ccs-cc">/);
+    expect(html).toMatch(/^<div class="ccs-cc" data-state="done">/);
     expect(html).not.toContain("ccs-avatar");
-    expect(html.match(/class="ccs-prose"/g)).toHaveLength(2);
-    expect(html).toContain("ccs-tl");
+    // 결론은 맨 글, 앞의 말은 홈의 한 줄
+    expect(html.match(/class="ccs-prose"/g)).toHaveLength(1);
+    expect(html).toContain('data-kind="say">하나</span>');
   });
 
   it("내 말: 오른쪽 칩 + 아래 시각(모르면 없음), 첨부 파일은 아이콘 없이 이름", () => {
@@ -105,10 +111,10 @@ describe("Claude 의 말 · 내 말", () => {
       { kind: "user", id: "u", at: "", text: "해 줘", images: [] },
       { kind: "tool", id: "t", at: "", toolUseId: "x", name: "AskUserQuestion", summary: "어느 쪽?", input: JSON.stringify({ questions: [{ question: "어느 쪽으로 할까요?", header: "방향", options: [{ label: "가", description: "" }, { label: "나", description: "" }], multiSelect: false }] }) },
     ]);
-    const withCard = renderToStaticMarkup(<ReplyBlock turn={turn!} askCard />);
+    const withCard = renderToStaticMarkup(<ReplyBlock turn={turn!} last waitKind="question" askCard />);
     expect(withCard).toContain("아래 지면에서 답할 수 있어요");
     expect(withCard).not.toContain("어느 쪽으로 할까요?");
-    const noCard = renderToStaticMarkup(<ReplyBlock turn={turn!} />);
+    const noCard = renderToStaticMarkup(<ReplyBlock turn={turn!} last />);
     expect(noCard).toContain("어느 쪽으로 할까요?");
     expect(noCard).toContain("가 · 나");
     expect(noCard).toContain("터미널에서 답하세요");
@@ -140,7 +146,7 @@ describe("지면 자리", () => {
     expect(src.slice(dock, src.indexOf("/>", dock))).toContain('onOpen={() => setTab("chat")}');
     // 기록 안: 카드는 children(작업 중 · 알림) 뒤 맨 끝
     const tr = read("transcript.tsx");
-    expect(tr.indexOf('className="ccs-log__ask"')).toBeGreaterThan(tr.indexOf("{children}"));
+    expect(tr.indexOf('className={`ccs-log__ask')).toBeGreaterThan(tr.indexOf("{children}"));
   });
 
   it("세션 화면 마크업에는 공통 말풍선 부품을 쓰지 않는다(OTTO 대화는 그대로 씀)", () => {

@@ -1,14 +1,16 @@
 // 대화 한 차례 — docs/design.md §5.4 「세션 화면」(J1-2 새 얼굴). 말풍선·얼굴·알약 칩·아이콘 상자 없음.
 //   내 말: 오른쪽 --paper-sunk 칩(sans 15, 모서리 14) + 아래 caption 시각. 사진은 칩 위 작은 네모, 첨부 파일은 mono caption 「a.pdf · b.png」.
-//   Claude 의 말: 왼쪽 맨 글(body 16/26). 코드·표는 본문 폭 안에서 위아래 괘선만(넘치면 그 안에서 가로로).
-//   도구: caption mono 한 줄 「Bash  pnpm test」. 누르면 그 자리에서 입력·결과가 펼쳐진다(화살표 없음 — 줄 자체가 누르는 칸).
-//     연달은 도구는 한 줄 「도구 4  Read · Edit · Bash」로 묶고, 펼치면 도구마다 한 줄. 도는 중이면 줄 끝 「도는 중」 + 숨쉬는 점, 실패는 인주 「실패」.
-//   질문: label 「질문」 + lead 명조 물음 + 선택지 caption. 답을 기다리는 지면이 줄 위에 있으면 기록에는 한 줄만.
+//   Claude 의 답은 「한 일 → 결론」(O-94, 규칙은 report.ts):
+//     한 일: 패인 홈 하나. 단계마다 한 줄 = 구슬(도구 한 번에 한 알) + 그때 한 말의 첫 줄 + 상태 낱말. 누르면 그 자리에서 말 전체와 도구 줄이 펼쳐진다.
+//     결론: 차례가 끝난 뒤 남은 글. 첫 문단이 이 화면에서 가장 크다. 그 아래 바꾼 파일 · 끝난 시각 · 걸린 시간 · 다시 · 복사.
+//     결론이 없으면 까닭 한 줄(도는 중 · 승인 기다림 · 이어짐 · 멈춤 · 결론 없음).
+//   도구: 구슬 · 이름 · 경로나 명령(mono) · 끝 한마디. 누르면 바꾼 줄이나 입력, 그리고 결과.
+//   질문: label 「질문」 + lead 물음 + 선택지 caption. 답을 기다리는 지면이 아래에 있으면 기록에는 한 줄만.
 // 글·파일 도구 줄 속 세션 폴더 안 경로는 이 세션 문서 보기 링크(path-links.tsx).
-import { useContext, useMemo, useState, type ComponentPropsWithoutRef } from "react";
+import { memo, useContext, useEffect, useMemo, useState, type ComponentPropsWithoutRef, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { MD_PLUGINS } from "../markdown-links.ts";
-import { CodeBlock } from "../code-block.tsx";
+import { CodeBlock, copyText } from "../code-block.tsx";
 import { LinkText } from "../link-text.tsx";
 import { PathLink, pathLinkClick, pathTarget, remarkSessionPaths, scratchTarget, SessionPathContext, type PathCtx } from "./path-links.tsx";
 import { filesRawUrl } from "./files-api.ts";
@@ -16,7 +18,9 @@ import { extOf } from "@otto/shared/files";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 import { bubbleTime } from "../chat-parts.tsx";
 import { t, useT } from "../i18n.ts";
-import { artifactUrl, baseName, groupReply, inputText, noAskCard, splitAttachments, toolName, toolSummary, type ReplyPart, type ToolStep, type Turn } from "./turns.ts";
+import { durationText } from "./activity.ts";
+import { artifactUrl, baseName, inputText, noAskCard, splitAttachments, toolName, toolSummary, type ToolStep, type Turn } from "./turns.ts";
+import { beadsOf, chipNames, digestOf, editOf, errorLines, foldActs, foldSteps, lineOfStep, picturesIn, reportOf, searchText, type Act, type AskPart as AskPartOf, type ChangedFile, type Fate, type Look, type Report, type SayPart, type ToolAct, type WorkStep } from "./report.ts";
 
 export { bubbleTime };
 
@@ -70,17 +74,385 @@ export function RequestBubble({ request, at = "", onPhoto }: { request: NonNulla
   );
 }
 
+/** 걸린 시간: 5분부터는 분까지만 */
+export function tookText(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  return m >= 5 && m < 60 ? t("session.reportMin", { m }) : durationText(ms);
+}
+
 /**
- * Claude 의 답 — 길어도 다 보인다(접지 않음).
+ * Claude 의 답 — 한 일(홈) → 결론. 결론은 길어도 다 보인다(접지 않음).
  * askCard: 이 세션에 기다리는 질문 지면이 있는지 — 없으면(30분이 지나 만료·연결 끊김) 답 없는 질문에 터미널을 가리킨다.
+ * card: 허락·질문 지면이 하나라도 있는지. now: 도는 차례의 경과 시간을 셀 시각(도는 차례에만 준다 — 나머지는 다시 그리지 않게)
  */
-export function ReplyBlock({ turn, askCard = false }: { turn: Turn; askCard?: boolean }) {
-  if (turn.reply.length === 0) return null;
+export const ReplyBlock = memo(function ReplyBlock({
+  turn,
+  askCard = false,
+  card = askCard,
+  live = false,
+  waitKind,
+  waitTool,
+  last = false,
+  now = 0,
+  onRedo,
+}: {
+  turn: Turn;
+  askCard?: boolean;
+  card?: boolean;
+  live?: boolean;
+  waitKind?: "approval" | "question" | undefined;
+  waitTool?: string | undefined;
+  last?: boolean;
+  now?: number;
+  /** 이 지시를 입력칸에 다시 넣기. 보낼 수 없는 세션이면 없음 */
+  onRedo?: ((text: string) => void) | undefined;
+}) {
+  const tr = useT();
+  const r = reportOf(turn, { live, last, wait: waitKind ? { kind: waitKind, tool: waitTool } : null });
+  if (r.state === "empty") return null;
+  const began = turn.request ? Date.parse(turn.at) : NaN;
+  const active = r.state === "running" || r.state === "approval" || r.state === "question";
+  const time = active ? (now > began ? tr("session.reportSoFar", { time: tookText(now - began) }) : null) : r.ms !== null && r.conclusion.length === 0 ? tookText(r.ms) : null;
   return (
-    <div className="ccs-cc">
-      {groupReply(turn.reply).map((g) => (g.kind === "tools" ? <ToolGroup key={g.id} steps={g.steps} /> : <Part key={g.id} p={g.part} askCard={askCard} />))}
+    <div className="ccs-cc" data-state={r.state}>
+      {r.steps.length > 0 && <Groove report={r} last={last} askCard={askCard} time={time} now={now} />}
+      {r.conclusion.length > 0 && (
+        <div className={`ccs-answer${active ? " ccs-answer--live" : ""}`}>
+          {r.conclusion.map((p) => (
+            <ReplyText key={p.id} text={p.text} />
+          ))}
+        </div>
+      )}
+      {r.after.map((p) => (
+        <p key={p.id} className="ccs-cc__notice t-caption">
+          {p.text}
+        </p>
+      ))}
+      <TailNote state={r.state} written={r.conclusion.length > 0} card={card} />
+      {!active && r.files.length > 0 && <FileChips files={r.files} />}
+      {!active && (r.conclusion.length > 0 || r.tools > 0) && <Foot turn={turn} report={r} onRedo={onRedo} />}
     </div>
   );
+});
+
+/** 결론 자리의 까닭 한 줄: 도는 중 · 기다림 · 이어짐 · 멈춤 · 결론 없음. 결론으로 끝난 차례에는 없다 */
+function TailNote({ state, written, card }: { state: Report["state"]; written: boolean; card: boolean }) {
+  const tr = useT();
+  const say = (look: Look | null, lead: string, rest: string | null) => (
+    <p className="ccs-tail" data-look={look ?? "plain"}>
+      {look && <Bead look={look} />}
+      <span>
+        <b>{lead}</b>
+        {rest && ` · ${rest}`}
+      </span>
+    </p>
+  );
+  switch (state) {
+    case "running":
+      return say("running", tr("session.reportRunLead"), written ? tr("session.reportWriteRest") : tr("session.reportRunRest"));
+    case "approval":
+      return say("wait", tr("session.reportApprovalLead"), card ? tr("session.reportApprovalRest") : tr("session.reportApprovalNoCard"));
+    case "question":
+      return say("wait", tr("session.reportQuestionLead"), card ? tr("session.reportQuestionRest") : tr("session.reportQuestionNoCard"));
+    case "open":
+      return say(null, tr("session.reportOpenLead"), tr("session.reportOpenRest"));
+    case "carried":
+      return say(null, tr("session.reportCarriedLead"), tr("session.reportCarriedRest"));
+    case "stopped":
+      return written ? null : say(null, tr("session.reportStoppedLead"), tr("session.reportStoppedRest"));
+    default:
+      return null;
+  }
+}
+
+/** 바꾼 파일 조각. 세션 폴더 안이면 솟은 링크(파일 창 — O-90), 밖이면 납작한 글. 여덟을 넘으면 접는다 */
+function FileChips({ files }: { files: ChangedFile[] }) {
+  const tr = useT();
+  const [all, setAll] = useState(false);
+  const names = useMemo(() => chipNames(files), [files]);
+  const shown = all || files.length <= 8 ? files : files.slice(0, 6);
+  return (
+    <div className="ccs-files">
+      <span className="ccs-files__label">{tr("session.reportFiles")}</span>
+      {shown.map((f, i) => (
+        <PathLink key={f.path} path={f.path} className="ccs-file">
+          {names[i]}
+          <Counts add={f.add} del={f.del} />
+        </PathLink>
+      ))}
+      {shown.length < files.length && (
+        <button type="button" className="ccs-word" onClick={() => setAll(true)}>
+          {tr("session.reportFilesMore", { count: files.length - shown.length })}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** +더한 줄 −뺀 줄. 하나라도 모르면 그리지 않는다 */
+function Counts({ add, del }: { add: number | null; del: number | null }) {
+  const tr = useT();
+  if (add === null || del === null || add + del === 0) return null;
+  return (
+    <span className="ccs-counts" role="img" aria-label={tr("session.reportDiffAria", { add, del })}>
+      {add > 0 && <span className="ccs-counts__add">+{add.toLocaleString()}</span>}
+      {del > 0 && <span className="ccs-counts__del">−{del.toLocaleString()}</span>}
+    </span>
+  );
+}
+
+/** 끝 줄: 끝남 · 시각 · 걸린 시간 · (안 고쳐진 실패) — 다시 · 복사 */
+function Foot({ turn, report: r, onRedo }: { turn: Turn; report: Report; onRedo?: ((text: string) => void) | undefined }) {
+  const tr = useT();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (copied === null) return;
+    const timer = setTimeout(() => setCopied(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const done = r.conclusion.length > 0;
+  const words = done ? [r.state === "stopped" ? tr("session.reportStopped") : tr("session.reportDone"), bubbleTime(r.endAt), r.ms !== null ? tr("session.reportTook", { time: tookText(r.ms) }) : ""] : [bubbleTime(r.endAt)];
+  // 다시: 내가 직접 쓴 지시만(다른 세션이 보낸 글·서브 에이전트 보고는 내 말이 아니다)
+  const view = turn.request ? promptView(turn.request.text) : null;
+  const mine = view && !promptSourceLabel(view) ? splitAttachments(view.text).text.trim() : "";
+  return (
+    <div className="ccs-foot">
+      <span className="ccs-foot__words">
+        {words.filter(Boolean).join(" · ")}
+        {r.fails.open > 0 && <b className="ccs-foot__bad">{tr("session.reportLeft", { count: r.fails.open })}</b>}
+      </span>
+      {onRedo && mine && (
+        <button type="button" className="ccs-act" title={tr("session.reportRedoTitle")} onClick={() => onRedo(mine)}>
+          {tr("session.reportRedo")}
+        </button>
+      )}
+      {done && (
+        <button type="button" className="ccs-act" title={tr("session.reportCopyTitle")} onClick={() => void copyText(r.conclusion.map((p) => p.text).join("\n\n")).then(setCopied)}>
+          <span aria-live="polite">{copied === null ? tr("session.reportCopy") : copied ? tr("session.reportCopied") : tr("session.reportCopyFailed")}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** 구슬 한 알. 꼴로도 가른다: 둥근 것(됨) · 짙은 것(고침) · 마름모(실패) · 빈 고리(기다림·거절·결과 없음) · 숨쉬는 인주(도는 중) */
+function Bead({ look, fate = null }: { look: Look; fate?: Fate | null }) {
+  return <i className="ccs-bead" data-look={look} data-fate={fate ?? undefined} aria-hidden="true" />;
+}
+
+function Beads({ acts }: { acts: Act[] }) {
+  const tr = useT();
+  if (!acts.length) return <span className="ccs-beads" />;
+  const { shown, more } = beadsOf(acts);
+  const n = (look: Look) => acts.filter((a) => a.look === look).length;
+  const label = [
+    tr("session.reportBeadsAria", { count: acts.length }),
+    n("failed") ? tr("session.reportBeadsFailed", { count: n("failed") }) : "",
+    n("running") ? tr("session.reportBeadsRunning", { count: n("running") }) : "",
+    n("wait") ? tr("session.reportBeadsWaiting", { count: n("wait") }) : "",
+  ].join("");
+  return (
+    <span className="ccs-beads" role="img" aria-label={label}>
+      {shown.map((a) => (
+        <Bead key={a.id} look={a.look} fate={a.fate} />
+      ))}
+      {more > 0 && <span className="ccs-beads__more">{tr("session.reportBeadsMore", { count: more })}</span>}
+    </span>
+  );
+}
+
+/** 실패 낱말: 하나라도 안 고쳐졌으면 인주, 넘어갔거나 고쳐졌으면 먹 */
+function FailWord({ fails }: { fails: Report["fails"] }) {
+  const tr = useT();
+  const count = fails.fixed + fails.moved + fails.open;
+  if (!count) return null;
+  if (fails.open)
+    return (
+      <span className="ccs-flag ccs-flag--seal" title={tr("session.reportUnfixedWhy")}>
+        {fails.open === count ? tr("session.reportUnfixed", { count }) : tr("session.reportUnfixedOf", { count, open: fails.open })}
+      </span>
+    );
+  return fails.moved ? (
+    <span className="ccs-flag" title={tr("session.reportMovedWhy")}>
+      {tr("session.reportMoved", { count })}
+    </span>
+  ) : (
+    <span className="ccs-flag" title={tr("session.reportFixedWhy")}>
+      {tr("session.reportFixed", { count })}
+    </span>
+  );
+}
+
+const failsIn = (acts: Act[]): Report["fails"] => {
+  const f = { fixed: 0, moved: 0, open: 0 };
+  for (const a of acts) if (a.fate && a.fate !== "denied") f[a.fate]++;
+  return f;
+};
+
+/** 한 일: 패인 홈 하나. 단계가 아홉을 넘으면 가운데를 접는다(기다림·도는 중·안 고쳐진 실패는 접지 않음) */
+function Groove({ report: r, last, askCard, time, now }: { report: Report; last: boolean; askCard: boolean; time: string | null; now: number }) {
+  const tr = useT();
+  // 손으로 여닫은 것만 적는다. 없으면 저절로(autoOpen)
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [whole, setWhole] = useState(false);
+  const lastId = r.steps.at(-1)?.id;
+  const autoOpen = (s: WorkStep) => last && s.id === lastId && r.state !== "done" && r.state !== "stopped" ? true : last && s.id === lastId && s.acts.some((a) => a.fate === "open");
+  const isOpen = (s: WorkStep) => picked[s.id] ?? autoOpen(s);
+  const openable = r.steps.filter((s) => !plainNotice(s));
+  const allOpen = openable.every(isOpen);
+  const rows = whole ? r.steps.map((item) => ({ gap: false as const, item })) : foldSteps(r.steps);
+  const toggleAll = () => {
+    setPicked(Object.fromEntries(openable.map((s) => [s.id, !allOpen])));
+    if (!allOpen) setWhole(true);
+  };
+  return (
+    <section className="ccs-work" aria-label={tr("session.reportWorkAria")}>
+      <div className="ccs-work__head">
+        <b>{tr("session.reportWork")}</b>
+        <span className="ccs-work__sum">{[r.tools ? tr("session.reportTools", { count: r.tools }) : "", time ?? ""].filter(Boolean).join(" · ")}</span>
+        <FailWord fails={r.fails} />
+        {openable.length > 0 && (
+          <button type="button" className="ccs-word" aria-expanded={allOpen} onClick={toggleAll}>
+            {allOpen ? tr("session.reportCloseAll") : tr("session.reportOpenAll")}
+          </button>
+        )}
+      </div>
+      {rows.map((row) =>
+        row.gap ? (
+          <GapRow key={`gap-${row.items[0]!.id}`} onShow={() => setWhole(true)}>
+            {gapText(row.items)}
+          </GapRow>
+        ) : plainNotice(row.item) ? (
+          <p key={row.item.id} className="ccs-step ccs-step--notice">
+            {row.item.say.map((p) => p.text).join(" ")}
+          </p>
+        ) : (
+          <StepLine key={row.item.id} step={row.item} open={isOpen(row.item)} onOpen={(open) => setPicked((was) => ({ ...was, [row.item.id]: open }))} askCard={askCard} now={now} />
+        ),
+      )}
+    </section>
+  );
+}
+
+const plainNotice = (s: WorkStep) => s.acts.length === 0 && s.say.every((p) => p.kind === "notice");
+
+const gapText = (steps: WorkStep[]) => {
+  const acts = steps.flatMap((s) => s.acts);
+  const failed = acts.filter((a) => a.look === "failed").length;
+  return `${t("session.reportGapSteps", { steps: steps.length, count: acts.length })}${failed ? t("session.reportGapFailed", { count: failed }) : ""}`;
+};
+
+function GapRow({ onShow, children }: { onShow: () => void; children: ReactNode }) {
+  const tr = useT();
+  return (
+    <button type="button" className="ccs-gap" onClick={onShow}>
+      <span className="ccs-gap__dots" aria-hidden="true" />
+      <span>{children}</span>
+      <span className="ccs-word">{tr("session.reportGapShow")}</span>
+    </button>
+  );
+}
+
+/** <details> 를 화면 상태로 여닫는다: 누름은 우리가 받고, 브라우저가 스스로 연 것(찾기)도 따라간다 */
+const detailsProps = (open: boolean, onOpen: (open: boolean) => void) => ({
+  open,
+  onToggle: (e: SyntheticEvent<HTMLDetailsElement>) => {
+    if (e.target === e.currentTarget && e.currentTarget.open !== open) onOpen(e.currentTarget.open);
+  },
+});
+const summaryClick = (open: boolean, onOpen: (open: boolean) => void) => (e: ReactMouseEvent) => {
+  if (e.defaultPrevented) return;
+  e.preventDefault();
+  onOpen(!open);
+};
+
+/** 단계 한 줄 */
+function StepLine({ step, open, onOpen, askCard, now }: { step: WorkStep; open: boolean; onOpen: (open: boolean) => void; askCard: boolean; now: number }) {
+  const tr = useT();
+  const line = useMemo(() => lineOfStep(step), [step]);
+  const only = step.acts.length === 1 && step.acts[0]!.kind === "tool" ? (step.acts[0] as ToolAct) : null;
+  const fails = failsIn(step.acts);
+  const pages = step.acts.flatMap((a) => (a.kind === "tool" ? [artifactUrl(a.step)] : [])).filter((u): u is string => !!u);
+  const pictures = picturesIn(step);
+  const waiting = step.acts.find((a) => a.look === "wait");
+  const running = step.acts.some((a) => a.look === "running");
+  const answers = step.acts.flatMap((a) => (a.kind === "ask" && a.part.answers ? Object.values(a.part.answers) : []));
+  const asked = step.acts.some((a) => a.kind === "ask");
+  // 접혀 있어도 안 고쳐진 실패의 오류 첫 줄은 보인다
+  const bad = open ? [] : step.acts.filter((a): a is ToolAct => a.kind === "tool" && a.fate === "open");
+  return (
+    <>
+      <details className="ccs-step" {...detailsProps(open, onOpen)}>
+        <summary className="ccs-step__line" onClick={summaryClick(open, onOpen)}>
+          <Beads acts={step.acts} />
+          <span className="ccs-step__say" data-kind={line.kind}>
+            {line.kind === "thought" && <span className="ccs-step__label t-label">{tr("session.acpThought")}</span>}
+            {line.kind === "tools" && only ? <ToolWords step={only.step} plain /> : line.kind === "tools" && asked ? tr("session.turnAskDone") : line.text}
+          </span>
+          <span className="ccs-step__flags">
+            {!open && pictures > 0 && <span className="ccs-flag ccs-flag--soft">{tr("session.reportPictures", { count: pictures })}</span>}
+            {!open && answers.length > 0 && <span className="ccs-flag ccs-flag--soft ccs-flag--answer">{tr("session.reportAnswer", { text: answers.join(", ") })}</span>}
+            {fails.fixed + fails.moved + fails.open > 0 && (
+              <span className={`ccs-flag${fails.open ? " ccs-flag--seal" : ""}`}>{tr("session.turnFailedN", { count: fails.fixed + fails.moved + fails.open })}</span>
+            )}
+            {!open && waiting && <span className="ccs-flag ccs-flag--seal">{waiting.kind === "ask" ? tr("session.reportAnswerWait") : tr("session.reportWaiting")}</span>}
+            {!open && running && !waiting && <span className="ccs-flag ccs-flag--seal">{tr("session.turnRunning")}</span>}
+            {pages.map((u) => (
+              <a key={u} className="ccs-tl__open" href={u} target="_blank" rel="noreferrer" title={u} onClick={(e) => e.stopPropagation()}>
+                {tr("session.turnOpenPage")}
+              </a>
+            ))}
+          </span>
+        </summary>
+        {open ? <StepBody step={step} askCard={askCard} now={now} solo={!!only} /> : <pre className="ccs-step__find">{searchText(step)}</pre>}
+      </details>
+      {bad.slice(0, 3).map((a) => (
+        <ErrorLine key={`err-${a.id}`} act={a} />
+      ))}
+    </>
+  );
+}
+
+/** 접힌 단계 아래의 오류 한 줄: 무엇이 · 오류 첫 줄 */
+function ErrorLine({ act }: { act: ToolAct }) {
+  const [first] = errorLines(act.step.result);
+  if (!first) return null;
+  return (
+    <p className="ccs-err ccs-err--one" data-fate={act.fate}>
+      <b>{toolName(act.step.name)}</b> <span>{first}</span>
+    </p>
+  );
+}
+
+/** 펼친 단계: 그때 한 말 전체 + 도구마다 한 줄(열넷을 넘으면 가운데를 접는다) */
+function StepBody({ step, askCard, now, solo }: { step: WorkStep; askCard: boolean; now: number; solo: boolean }) {
+  const tr = useT();
+  const [whole, setWhole] = useState(false);
+  const rows = whole ? step.acts.map((item) => ({ gap: false as const, item })) : foldActs(step.acts);
+  return (
+    <div className="ccs-step__body">
+      {step.say.map((p) => (
+        <Say key={p.id} p={p} />
+      ))}
+      {rows.map((row) =>
+        row.gap ? (
+          <GapRow key={`gap-${row.items[0]!.id}`} onShow={() => setWhole(true)}>
+            {tr("session.reportGapTools", { count: row.items.length })}
+          </GapRow>
+        ) : row.item.kind === "ask" ? (
+          <AskPart key={row.item.id} p={row.item.part} askCard={askCard} />
+        ) : (
+          <ToolRow key={row.item.id} step={row.item.step} look={row.item.look} fate={row.item.fate} now={row.item.look === "running" ? now : 0} startOpen={solo && step.say.length === 0} />
+        ),
+      )}
+    </div>
+  );
+}
+
+function Say({ p }: { p: SayPart }) {
+  if (p.kind === "text") return <ReplyText text={p.text} />;
+  if (p.kind === "notice") return <p className="ccs-cc__notice t-caption">{p.text}</p>;
+  return <ThoughtPart text={p.text} />;
 }
 
 /** 표는 본문 폭 안에서 가로로 굴린다 */
@@ -153,7 +525,7 @@ const REPLY_MD: Components = {
 };
 
 /** 답 글(마크다운) 한 덩어리 */
-export function ReplyText({ text }: { text: string }) {
+export const ReplyText = memo(function ReplyText({ text }: { text: string }) {
   const ctx = useContext(SessionPathContext);
   const plugins = useMemo(() => (ctx ? [...MD_PLUGINS, remarkSessionPaths(ctx)] : MD_PLUGINS), [ctx]);
   return (
@@ -163,55 +535,7 @@ export function ReplyText({ text }: { text: string }) {
       </Markdown>
     </div>
   );
-}
-
-/** 줄 끝 상태 낱말: 도는 중(숨쉬는 점) · 실패(인주). 끝난 줄은 아무것도 없다 */
-function StepState({ running, failed }: { running: boolean; failed: number }) {
-  const tr = useT();
-  if (running)
-    return (
-      <span className="ccs-tl__state ccs-tl__state--run">
-        <span className="ccs-tl__pulse" aria-hidden="true" />
-        {tr("session.turnRunning")}
-      </span>
-    );
-  if (failed) return <span className="ccs-tl__state ccs-tl__state--bad">{failed > 1 ? tr("session.turnFailedN", { count: failed }) : tr("session.turnFailed")}</span>;
-  return null;
-}
-
-/** 묶음 줄의 도구 이름(나온 차례, 겹치면 한 번, 넷부터 「외 n」) */
-export function groupNames(steps: ToolStep[]): string {
-  const names = [...new Set(steps.map((s) => toolName(s.name)))];
-  return names.length > 3 ? t("session.turnMoreNames", { names: names.slice(0, 3).join(" · "), count: names.length - 3 }) : names.join(" · ");
-}
-
-/** 연달은 도구: 하나면 그 줄 그대로, 여럿이면 묶음 한 줄(누르면 도구마다 한 줄). 아티팩트 페이지 주소는 접혀 있어도 줄 끝에 */
-export function ToolGroup({ steps }: { steps: ToolStep[] }) {
-  const tr = useT();
-  if (steps.length === 1) return <ToolRow step={steps[0]!} />;
-  const pages = steps.map(artifactUrl).filter((u): u is string => !!u);
-  const running = steps.some((s) => s.status === "running");
-  const failed = steps.filter((s) => s.status === "failed").length;
-  return (
-    <details className="ccs-tl ccs-tl--group" data-status={running ? "running" : failed ? "failed" : "ok"}>
-      <summary className="ccs-tl__line" aria-label={`${tr("session.turnToolsAria", { count: steps.length, names: groupNames(steps) })}${running ? tr("session.turnToolsRunning") : ""}${failed ? tr("session.turnToolsFailed", { count: failed }) : ""}`}>
-        <span className="ccs-tl__name">{tr("session.turnTools", { count: steps.length })}</span>
-        <span className="ccs-tl__sum">{groupNames(steps)}</span>
-        <StepState running={running} failed={failed} />
-        {pages.map((u) => (
-          <a key={u} className="ccs-tl__open" href={u} target="_blank" rel="noreferrer" title={u} onClick={(e) => e.stopPropagation()}>
-            {tr("session.turnOpenPage")}
-          </a>
-        ))}
-      </summary>
-      <div className="ccs-tl__steps">
-        {steps.map((s) => (
-          <ToolRow key={s.id} step={s} />
-        ))}
-      </div>
-    </details>
-  );
-}
+});
 
 /**
  * 기록에 아직 안 쓰인 답 글(질문·권한 창 위 — 화면에서 읽음, live.ts pendingReplyOf). 답 모양 그대로에 출처 caption 한 줄.
@@ -229,58 +553,114 @@ export function PendingReply({ text }: { text: string }) {
   );
 }
 
-function Part({ p, askCard }: { p: Exclude<ReplyPart, { kind: "tool" }>; askCard: boolean }) {
-  if (p.kind === "text") return <ReplyText text={p.text} />;
-  if (p.kind === "notice") return <p className="ccs-cc__notice t-caption">{p.text}</p>;
-  if (p.kind === "thought") return <ThoughtPart text={p.text} />;
-  return <AskPart p={p} askCard={askCard} />;
-}
-
 /** 요약이 파일 경로인 도구(relay transcript.ts toolSummary — ~/ 로 줄인 경로) */
 const FILE_TOOLS = new Set(["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
-/** 도구 한 줄(details — 줄을 누르면 그 자리에서 입력과 결과) */
-export function ToolRow({ step }: { step: ToolStep }) {
-  const tr = useT();
+/** 도구가 한 일: 설명(본문 글꼴) · 경로나 명령(고정폭). plain 이면 접힌 단계 줄이라 링크 없이 이름을 앞에 */
+function ToolWords({ step, plain = false }: { step: ToolStep; plain?: boolean }) {
   const sum = toolSummary(step);
-  const page = artifactUrl(step);
-  const input = inputText(step);
   return (
-    <details className="ccs-tl" data-status={step.status}>
-      <summary className="ccs-tl__line">
-        <span className="ccs-tl__name">{toolName(step.name)}</span>
-        <span className="ccs-tl__sum">
-          {sum.text && <span className="ccs-tl__text">{sum.text}</span>}
-          {sum.mono && (FILE_TOOLS.has(step.name) ? <PathLink path={sum.mono} className="ccs-tl__mono" /> : <span className="ccs-tl__mono">{sum.mono}</span>)}
-        </span>
-        <StepState running={step.status === "running"} failed={step.status === "failed" ? 1 : 0} />
-        {page && (
-          <a className="ccs-tl__open" href={page} target="_blank" rel="noreferrer" title={page} onClick={(e) => e.stopPropagation()}>
-            {tr("session.turnOpenPage")}
-          </a>
-        )}
-      </summary>
-      <div className="ccs-tl__body">
-        {input && (
-          <>
-            <p className="ccs-tl__label t-label">{tr("session.turnInput")}</p>
-            <pre className="ccs-tl__pre">{input}</pre>
-          </>
-        )}
-        <p className="ccs-tl__label t-label">
-          {tr("session.turnResult")}
-          {step.status === "failed" && <span className="ccs-tl__bad">{tr("session.turnResultError")}</span>}
-        </p>
-        <pre className="ccs-tl__pre">
-          {step.result === null ? tr("session.turnNoResult") : step.result || tr("session.turnEmptyResult")}
-          {step.truncated ? tr("session.turnTruncated", { count: step.truncated.toLocaleString() }) : ""}
-        </pre>
-      </div>
-    </details>
+    <>
+      {plain && <b className="ccs-step__tool">{toolName(step.name)}</b>}
+      {sum.text && <span className="ccs-tl__text">{sum.text}</span>}
+      {sum.mono && (!plain && FILE_TOOLS.has(step.name) ? <PathLink path={sum.mono} className="ccs-tl__mono" /> : <span className="ccs-tl__mono">{sum.mono}</span>)}
+    </>
   );
 }
 
-function AskPart({ p, askCard }: { p: Extract<ReplyPart, { kind: "ask" }>; askCard: boolean }) {
+const lookOfStatus = (s: ToolStep["status"]): Look => (s === "failed" ? "failed" : s === "running" ? "running" : "ok");
+
+/** 도구 한 줄(details — 줄을 누르면 그 자리에서 바꾼 줄이나 입력, 결과). 실패는 펼치지 않아도 오류가 세 줄까지 보인다 */
+export function ToolRow({ step, look = lookOfStatus(step.status), fate = null, now = 0, startOpen = false }: { step: ToolStep; look?: Look; fate?: Fate | null; now?: number; startOpen?: boolean }) {
+  const tr = useT();
+  const [open, setOpen] = useState(startOpen);
+  const page = artifactUrl(step);
+  const input = inputText(step);
+  const edit = useMemo(() => editOf(step), [step]);
+  const digest = useMemo(() => digestOf(step), [step]);
+  const errors = look === "failed" && !open ? errorLines(step.result, 3) : [];
+  const began = Date.parse(step.at ?? "");
+  const seal = look === "running" || look === "wait" || (look === "failed" && fate !== "fixed" && fate !== "moved");
+  const word =
+    look === "failed"
+      ? tr("session.turnFailed")
+      : look === "denied"
+        ? tr("session.reportDenied")
+        : look === "wait"
+          ? tr("session.reportWaiting")
+          : look === "none"
+            ? tr("session.reportNoResult")
+            : look === "running"
+              ? now > began
+                ? tr("session.reportRunningFor", { time: durationText(now - began) })
+                : tr("session.turnRunning")
+              : null;
+  return (
+    <>
+      <details className="ccs-tl" data-status={step.status} {...detailsProps(open, setOpen)}>
+        <summary className="ccs-tl__line" onClick={summaryClick(open, setOpen)}>
+          <Bead look={look} fate={fate} />
+          <span className="ccs-tl__name" title={toolName(step.name)}>
+            {toolName(step.name)}
+          </span>
+          <span className="ccs-tl__sum">
+            <ToolWords step={step} />
+          </span>
+          {word && <span className={`ccs-tl__state${seal ? " ccs-tl__state--bad" : ""}`}>{word}</span>}
+          {digest && (
+            <span className="ccs-tl__digest">
+              {digest.kind === "edit" ? <Counts add={digest.add} del={digest.del} /> : digest.kind === "lines" ? tr("session.reportLines", { count: digest.n }) : tr("session.reportPassed", { count: digest.n.toLocaleString() })}
+            </span>
+          )}
+          {page && (
+            <a className="ccs-tl__open" href={page} target="_blank" rel="noreferrer" title={page} onClick={(e) => e.stopPropagation()}>
+              {tr("session.turnOpenPage")}
+            </a>
+          )}
+        </summary>
+        <div className="ccs-tl__body">
+          {edit ? (
+            <>
+              <p className="ccs-tl__label t-label">
+                {tr("session.reportDiff")}
+                {edit.all && tr("session.reportDiffAll")}
+              </p>
+              <div className="ccs-diff">
+                {edit.lines.map((l, i) => (
+                  <div key={i} data-sign={l.sign === "-" ? "−" : l.sign}>
+                    {l.text || " "}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            input && (
+              <>
+                <p className="ccs-tl__label t-label">{tr("session.turnInput")}</p>
+                <pre className="ccs-tl__pre">{input}</pre>
+              </>
+            )
+          )}
+          <p className="ccs-tl__label t-label">
+            {tr("session.turnResult")}
+            {step.status === "failed" && <span className="ccs-tl__bad">{tr("session.turnResultError")}</span>}
+          </p>
+          <pre className="ccs-tl__pre">
+            {step.result === null ? tr("session.turnNoResult") : step.result || tr("session.turnEmptyResult")}
+            {step.truncated ? tr("session.turnTruncated", { count: step.truncated.toLocaleString() }) : ""}
+          </pre>
+        </div>
+      </details>
+      {errors.length > 0 && (
+        <pre className="ccs-err" data-fate={fate ?? "open"}>
+          {errors.join("\n")}
+        </pre>
+      )}
+    </>
+  );
+}
+
+function AskPart({ p, askCard }: { p: AskPartOf; askCard: boolean }) {
   const tr = useT();
   // 답을 기다리는 지면이 줄 위에 떠 있으면 물음·선택지를 여기 또 그리지 않는다(같은 것이 두 번 보임) — 한 줄만
   if (!p.done && askCard) return <p className="ccs-q ccs-q--waiting t-caption">{tr("session.turnAskedBelow")}</p>;
