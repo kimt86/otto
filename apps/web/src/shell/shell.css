@@ -1485,7 +1485,10 @@ div.shell-me__row {
   padding: 0 12px;
 }
 
-/* 대화 한 장(#/otto): 여백 단이 본문 자리까지 넓어진다. 말과 입력 칸이 같은 선에서 같은 폭(720)으로 선다(O-93). 두 단 답만 1180 까지(O-81, otto.css 끝) */
+/* 대화 한 장(#/otto): 여백 단이 본문 자리까지 넓어진다. 말과 입력 칸이 같은 선에서 같은 폭(1180 까지 — O-81)으로 선다(O-93) */
+.shell[data-talk] {
+  --talk: 1180px;
+}
 .shell[data-talk] > .shell-main {
   display: none;
 }
@@ -1512,10 +1515,10 @@ div.shell-me__row {
   padding-inline: var(--gutter);
 }
 .shell[data-talk] .otto-margin > .shell-desk {
-  padding-inline: var(--gutter) max(var(--gutter), calc(100% - var(--gutter) - var(--measure)));
+  padding-inline: var(--gutter) max(var(--gutter), calc(100% - var(--gutter) - var(--talk)));
 }
 .shell[data-talk] .otto-margin__body > * {
-  max-width: var(--measure);
+  max-width: var(--talk);
 }
 .shell[data-talk] .otto-margin__body {
   padding-top: var(--s-6);
