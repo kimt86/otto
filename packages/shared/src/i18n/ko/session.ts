@@ -576,9 +576,8 @@ export default {
   shellViewCopied: "복사함",
   shellViewCommandAria: "셸에 보낼 명령",
   // terminal-tab.tsx
-  terminalTabTitle: "터미널",
   terminalTabBlocked: "터미널을 열 수 없어요. {reason}",
-  terminalTabIntro: "세션 폴더에서 새 셸을 열어요. Claude 화면과는 따로예요. 연 셸은 맥에 남아서 탭을 오가도 이어져요.",
+  terminalTabIntro: "이 세션 폴더에서 열려요. 탭을 옮겨도 꺼지지 않아요.",
   terminalTabOpen: "터미널 열기",
   terminalTabPopOut: "창으로",
   terminalTabPopOutAria: "떠 있는 창으로 띄우기",

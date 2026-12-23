@@ -2,7 +2,7 @@
 // 처음엔 「터미널 열기」를 눌러야 연다(셸을 맥에 띄우는 일이라). 연 셸은 세션마다 기억해 탭을 오가도 이어 붙는다(셸은 맥에 남음).
 // 「창으로 띄우기」는 같은 셸을 떠 있는 터미널 창(shell-dock.tsx)으로 연다 — 떠 있는 창도 그대로 쓸 수 있다.
 import { lazy, Suspense, useState } from "react";
-import { Button as DButton, Chapter, WordLink } from "../design/index.ts";
+import { Button as DButton, WordLink } from "../design/index.ts";
 import { useT } from "../i18n.ts";
 
 const ShellView = lazy(() => import("../shell-view.tsx").then((m) => ({ default: m.ShellView })));
@@ -34,20 +34,14 @@ export function TerminalTab({
   if (blocked)
     return (
       <div className="ccs-term ccs-term--empty">
-        <Chapter small title={t("session.terminalTabTitle")}>
-          <p className="t-body ccs-term__note">{t("session.terminalTabBlocked", { reason: blocked })}</p>
-        </Chapter>
+        <p className="t-body ccs-term__note">{t("session.terminalTabBlocked", { reason: blocked })}</p>
       </div>
     );
   if (shellId === null)
     return (
       <div className="ccs-term ccs-term--empty">
-        <Chapter small title={t("session.terminalTabTitle")}>
-          <p className="t-body ccs-term__note">{t("session.terminalTabIntro")}</p>
-          <div className="ccs-term__act">
-            <DButton onClick={() => setShellId("new")}>{t("session.terminalTabOpen")}</DButton>
-          </div>
-        </Chapter>
+        <DButton onClick={() => setShellId("new")}>{t("session.terminalTabOpen")}</DButton>
+        <p className="t-caption ccs-term__note">{t("session.terminalTabIntro")}</p>
       </div>
     );
   return (

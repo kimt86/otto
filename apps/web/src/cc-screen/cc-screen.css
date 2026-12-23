@@ -1890,21 +1890,25 @@ button.ccs-head__set:hover {
   border-top: 1px solid var(--rule);
   background: var(--paper);
 }
-/* 아직 안 열었으면: 정보 렌즈와 같은 안 여백(24)에서 위부터 시작하는 작은 장 하나 */
+/* 아직 안 열었으면: 판이 곧 터미널 자리다. 카드를 또 얹지 않고 단추와 한 줄만 가운데(조금 위)에 둔다(O-103) */
 .ccs-term--empty {
-  display: block;
-  padding: 10px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: var(--s-4);
+  padding: var(--s-5) var(--s-5) 18%;
   overflow-y: auto;
   border-top: 0;
   background: none;
+  text-align: center;
 }
 .ccs-term__note {
-  max-width: 34em;
+  max-width: 26em;
   margin: 0;
   color: var(--ink-2);
-}
-.ccs-term__act {
-  margin-top: var(--s-5);
+  word-break: keep-all;
+  text-wrap: balance;
 }
 .ccs-term .topbar.topbar--session {
   min-height: var(--hit);

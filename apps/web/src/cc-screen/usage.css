@@ -393,7 +393,7 @@
 
 /* 세션 옆 칸 「사용량」 탭(session-usage-tab.tsx) */
 .ccu-tab {
-  padding: var(--s-4) 0;
+  padding: var(--s-2) var(--gutter) var(--s-8);
 }
 .ccu-tab__rows {
   margin: 0;

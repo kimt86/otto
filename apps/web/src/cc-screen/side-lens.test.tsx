@@ -8,11 +8,11 @@ import { ses } from "./test-fixtures.ts";
 describe("터미널 렌즈 빈 상태", () => {
   const draw = (blocked: string | null) =>
     renderToStaticMarkup(<TerminalTab host="h" sessionId={`s-${blocked ?? "open"}`} blocked={blocked} onBackToChat={() => {}} onPopOut={() => {}} onError={() => {}} />);
-  it("작은 장(Chapter) 하나 — 아이콘 없이 해요체 글 + 낱말만 든 「터미널 열기」", () => {
+  it("판 위에 카드를 또 얹지 않는다(O-103) — 단추가 먼저, 그 아래 해요체 한 줄", () => {
     const h = draw(null);
     expect(h).toContain("ccs-term ccs-term--empty");
-    expect(h).toContain("d-chapter d-chapter--small");
-    expect(h).toContain("새 셸을 열어요");
+    expect(h).not.toContain("d-chapter");
+    expect(h.indexOf("이 세션 폴더에서 열려요")).toBeGreaterThan(h.indexOf("터미널 열기"));
     expect(h).not.toContain("엽니다");
     expect(h).not.toContain("<svg");
     expect(h).toMatch(/class="d-button"[^>]*><span>터미널 열기<\/span>/);

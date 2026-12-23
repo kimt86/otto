@@ -578,9 +578,8 @@ export default {
   shellViewCopied: "Copied",
   shellViewCommandAria: "Command to send to the shell",
   // terminal-tab.tsx
-  terminalTabTitle: "Terminal",
   terminalTabBlocked: "Can't open a terminal. {reason}",
-  terminalTabIntro: "Opens a new shell in the session folder, separate from Claude. The shell stays on the Mac, so it survives switching tabs.",
+  terminalTabIntro: "Opens in this session’s folder and keeps running when you switch tabs.",
   terminalTabOpen: "Open terminal",
   terminalTabPopOut: "Pop out",
   terminalTabPopOutAria: "Open in a floating window",
