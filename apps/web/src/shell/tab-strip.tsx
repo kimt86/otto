@@ -1,4 +1,4 @@
-// 위쪽 탭 줄(O-79) — docs/design.md §4.4. 브라우저 탭과 같다: 누르면 고르기 · × 나 가운데 단추로 닫기 · + 로 새 탭 · 끌어서 차례 바꾸기(탭이 손을 따라오고 옆 탭이 비켜선다. Esc 는 되돌리기).
+// 위쪽 탭 줄(O-79) — docs/design.md §4.4. 브라우저 탭과 같다: 누르면 고르기 · × 나 가운데 단추로 닫기 · + 로 새 탭 · 끌어서 차례 바꾸기(묶음 밖으로 끌면 묶음이 통째로 간다, 탭이 손을 따라오고 옆 탭이 비켜선다. Esc 는 되돌리기).
 //   자판: ←→ 초점, Enter 고르기, Delete 닫기, Alt+←→ 차례 바꾸기.
 //   사용자가 시켜 OTTO 가 연 탭도 보통 탭이다 — 막 열렸을 때만 잠깐 인주 밑줄 + 화면 읽기 한 줄(보던 화면은 넘어가지 않는다).
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
@@ -7,7 +7,8 @@ import { useT } from "../i18n.ts";
 import { TALK_HASH } from "../nav.ts";
 import { TabCard, TabLead, TabTail } from "./tab-mark.tsx";
 import type { TabState } from "./tab-state.ts";
-import { dragIndex, dropKey, moveKey, type TabItem } from "./tabs.ts";
+import { groupHeads, placeTab, type TabGroup } from "./tab-group.ts";
+import { dragIndex, type TabItem } from "./tabs.ts";
 import "./tabs.css";
 
 /** 새 탭을 강조하는 시간 */
@@ -88,10 +89,10 @@ interface Drag {
   width: number;
 }
 /** 끌어서 차례 바꾸기: 놓을 때까지 화면만 옮기고, 놓으면 차례를 한 번 보낸다. 손가락은 줄을 굴리는 데 쓴다 */
-function useTabDrag(list: RefObject<HTMLUListElement | null>, ids: readonly string[], onOrder: (ids: string[]) => void) {
+function useTabDrag(list: RefObject<HTMLUListElement | null>, ids: readonly string[], onDrop: (id: string, to: number) => void) {
   const [drag, setDrag] = useState<Drag | null>(null);
-  const latest = useRef({ ids, onOrder });
-  latest.current = { ids, onOrder };
+  const latest = useRef({ ids, onDrop });
+  latest.current = { ids, onDrop };
   const stop = useRef<(() => void) | null>(null);
   /** 끌고 난 뒤의 click 은 누르기가 아니다 */
   const moved = useRef(false);
@@ -140,7 +141,7 @@ function useTabDrag(list: RefObject<HTMLUListElement | null>, ids: readonly stri
       const end = (keep: boolean) => {
         stop.current?.();
         const now = latest.current;
-        if (keep && moved.current && to !== from) now.onOrder(dropKey(now.ids, id, startIds[to]!));
+        if (keep && moved.current && to !== from) now.onDrop(id, now.ids.indexOf(startIds[to]!));
       };
       const up = (m: globalThis.PointerEvent) => m.pointerId === pointerId && end(true);
       const cancel = () => end(false);
@@ -183,6 +184,7 @@ export function TabStrip({
   active,
   nameOf,
   states = {},
+  groupOf,
   onSelect,
   onAdd,
   onClose,
@@ -193,6 +195,8 @@ export function TabStrip({
   nameOf: (x: TabItem) => string;
   /** 탭 번호 → 그 탭의 세션 상태(tab-state.ts) */
   states?: Readonly<Record<string, TabState | null>>;
+  /** 탭의 묶음(tab-group.ts). tabs 는 이미 묶어 세운 차례다 */
+  groupOf: (x: TabItem) => TabGroup;
   onSelect: (id: string) => void;
   onAdd: () => void;
   onClose: (id: string) => void;
@@ -202,14 +206,21 @@ export function TabStrip({
   const list = useRef<HTMLUListElement>(null);
   const fresh = useFresh(tabs);
   const ids = tabs.map((x) => x.id);
-  const { drag, start, styleOf, moved } = useTabDrag(list, ids, onOrder);
+  const groups = tabs.map(groupOf);
+  const heads = groupHeads(groups);
+  const place = (id: string, to: number) => {
+    const next = placeTab(ids, groups.map((g) => g.key), id, to);
+    if (next.some((x, i) => x !== ids[i])) onOrder(next);
+  };
+  const { drag, start, styleOf, moved } = useTabDrag(list, ids, place);
+  const activeAt = ids.indexOf(active ?? "");
   // 하나 남은 OTTO 탭은 닫아도 같은 탭이 새로 열릴 뿐이다
   const closable = tabs.length > 1 || tabs[0]?.hash !== TALK_HASH;
 
   // 켜진 탭이 굴려져 안 보이면 데려온다
   useEffect(() => {
     list.current?.querySelector?.(".tabs__item[data-on]")?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
-  }, [active, tabs.length]);
+  }, [active, activeAt, tabs.length]);
 
   const onKey = (e: KeyboardEvent<HTMLAnchorElement>, id: string) => {
     const links = [...(list.current?.querySelectorAll<HTMLElement>("a.tabs__link") ?? [])];
@@ -217,7 +228,7 @@ export function TabStrip({
     const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (by && e.altKey) {
       e.preventDefault();
-      onOrder(moveKey(ids, id, by));
+      place(id, i + by);
     } else if (by && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       links[(i + by + links.length) % links.length]?.focus();
@@ -252,6 +263,7 @@ export function TabStrip({
               data-on={on ? "" : undefined}
               data-fresh={fresh.has(x.id) ? "" : undefined}
               data-drag={drag?.id === x.id ? "" : undefined}
+              data-rule={heads[i]!.rule ? "" : undefined}
               style={styleOf(i)}
               onPointerEnter={(e) => e.pointerType === "mouse" && !drag && (hasCard ? show(x.id, e.currentTarget, card ? 0 : CARD_IN_MS) : close())}
               onPointerLeave={leave}
@@ -268,6 +280,7 @@ export function TabStrip({
               onMouseDown={(e) => e.button === 1 && e.preventDefault()}
               onAuxClick={(e) => onAux(e, x.id)}
             >
+              {heads[i]!.label && <span className="tabs__group">{heads[i]!.label}</span>}
               {/* 주소가 아니라 탭을 고른다 — 같은 화면을 연 탭이 둘일 수 있다. data-tab-link: ⌘클릭 새 탭에서 뺀다 */}
               <a
                 className="tabs__link"

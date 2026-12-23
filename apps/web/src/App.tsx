@@ -92,8 +92,9 @@ import { Shelf } from "./boards/shelf.tsx";
 import { relayDoc } from "./otto/docs-api.ts";
 import { askLines, tabState } from "./shell/tab-state.ts";
 import { TabStrip } from "./shell/tab-strip.tsx";
-import { orderTabs, refreshTabs, useTabStore } from "./shell/tabs.ts";
+import { orderTabs, refreshTabs, useTabStore, type TabItem } from "./shell/tabs.ts";
 import { useTabNav } from "./shell/tab-nav.ts";
+import { arrangeTabs, groupOf } from "./shell/tab-group.ts";
 import { screenTitle, tabTitle } from "./shell/screen-title.ts";
 import { markSeen, readSeen, sessionPicks } from "./shell/recommend.ts";
 import { isRunning } from "./running.tsx";
@@ -432,6 +433,7 @@ export function App() {
         .catch(() => {}),
     [],
   );
+  const showTab = useRef<(id: string) => void>(() => {});
   useEffect(() => {
     loadPending();
     loadSessions();
@@ -487,7 +489,12 @@ export function App() {
           "cc.shells_changed": loadShells,
           "drafts.updated": () => setDraftsKey((k) => k + 1),
           // 위쪽 탭·대화 안 문서(O-77)
-          "tabs.updated": () => void refreshTabs(),
+          "tabs.updated": (ev, info) => {
+            void refreshTabs();
+            // OTTO 에게 열어 달라고 한 화면이 이미 탭에 있다 — 보이는 창만 그 탭으로 간다(O-85)
+            const d = JSON.parse(ev.data as string) as { id?: string | null; why?: string };
+            if (!info.replay && d.why === "show" && d.id && document.visibilityState === "visible") showTab.current(d.id);
+          },
           "docs.updated": (ev, info) => {
             if (!info.replay) relayDoc((JSON.parse(ev.data as string) as { id?: string }).id ?? "");
             void refreshTabs();
@@ -791,14 +798,18 @@ export function App() {
   const shownTab = store.tabs?.find((x) => x.id === store.active);
   // 켜진 탭의 이름은 이 창의 주소에서 — 같은 탭을 켠 다른 창이 옮겨 다녀도 따라가지 않는다
   const tabName = tabTitle(shownTab?.hash === location.hash ? shownTab : { hash: location.hash }, sessions);
+  const groupData = useMemo(() => ({ sessions, projects: projectList }), [sessions, projectList]);
+  const arrange = useCallback((xs: TabItem[]) => arrangeTabs(xs, groupData), [groupData]);
   const nav = useTabNav({
     enabled: layout !== "phone",
+    arrange,
     blank,
     route,
     title: tabName,
     onError: tabFail,
     onJump: onTab,
   });
+  showTab.current = layout !== "phone" ? nav.select : () => {};
   const onOrderTabs = useCallback((ids: string[]) => void orderTabs(ids).catch(tabFail), [tabFail]);
   // 왼쪽 단 추천(O-78): 볼 세션 + 볼 화면. 연 세션은 적어 두어 「끝남」 추천에서 빠진다
   const openSession = route.view === "session" ? `${route.host}/${route.sessionId}` : null;
@@ -814,7 +825,7 @@ export function App() {
   }, [nav.tabs, projectList, sessions, askKinds, pending, seen, now, badges.momo?.n]);
   const tabStrip =
     layout !== "phone" ? (
-      <TabStrip tabs={nav.tabs} active={nav.active} nameOf={(x) => (x.id === nav.active ? tabName : tabTitle(x, sessions))} states={tabStates} onSelect={nav.select} onAdd={nav.add} onClose={nav.close} onOrder={onOrderTabs} />
+      <TabStrip tabs={nav.tabs} active={nav.active} nameOf={(x) => (x.id === nav.active ? tabName : tabTitle(x, sessions))} states={tabStates} groupOf={(x) => groupOf(x.hash, groupData)} onSelect={nav.select} onAdd={nav.add} onClose={nav.close} onOrder={onOrderTabs} />
     ) : undefined;
   const picks = useMemo(() => sessionPicks(sessions, askKinds, seen, now), [sessions, askKinds, seen, now]);
   const places = <PlaceRow current={placeTab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;

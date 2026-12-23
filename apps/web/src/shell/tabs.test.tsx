@@ -11,7 +11,8 @@ import { filterPages } from "../pages/pages-screen.tsx";
 import { homeHash, isBlankHash, isDeep, parentHash, parseHash } from "../nav.ts";
 import { askContext, joinLine } from "./line-events.ts";
 import { screenTitle, tabTitle } from "./screen-title.ts";
-import { firstTab, wantsNewTab } from "./tab-nav.ts";
+import { arrangeTabs, groupHeads, groupOf, placeTab, screenKey } from "./tab-group.ts";
+import { firstTab, jumpTo, wantsNewTab } from "./tab-nav.ts";
 import { askLines, tabState } from "./tab-state.ts";
 import { TabCard } from "./tab-mark.tsx";
 import { TabStrip } from "./tab-strip.tsx";
@@ -73,8 +74,64 @@ describe("보고 있는 것(맥락)", () => {
   });
 });
 
+/** 가짜 묶음 자료: p1 에 s1·s2, 프로젝트 없는 w1·w2 는 같은 워크스페이스 */
+const G = {
+  sessions: ["w1", "w2"].map((sessionId) => ({ host: "m", sessionId, workspace: "실험" })) as never[],
+  projects: [{ id: "p1", name: "별빛앱", sessions: ["s1", "s2"].map((sessionId) => ({ host: "m", sessionId })) }],
+};
+const S = (id: string) => `#/workshop/session/m/${id}`;
+
+describe("같은 화면은 있는 탭으로(O-85)", () => {
+  it("같은 화면: 세션의 파일, 가계부의 달, 설정의 묶음은 한 화면이다", () => {
+    const same = (a: string, b: string) => screenKey(a) === screenKey(b);
+    expect(same(S("s1"), `${S("s1")}/files/a.ts?l=3`)).toBe(true);
+    expect(same("#/records/money", "#/records/money/month/2026-11")).toBe(true);
+    expect(same("#/settings", "#/settings/account")).toBe(true);
+    expect(same("#/workshop", "#/workshop/projects")).toBe(true);
+    const all = [S("s1"), S("s2"), "#/otto", "#/today", "#/plan", "#/errands", "#/heard", "#/inbox", "#/settings", "#/tools", "#/workshop", "#/workshop/drafts", "#/workshop/projects/p1", "#/workshop/projects/p2", "#/records", "#/records/money", "#/records/all/day", "#/records/vault", "#/pages", "#/pages/3", "#/doc/abcde12345", "#/board/abcde12345"];
+    expect(new Set(all.map(screenKey)).size).toBe(all.length);
+  });
+  it("다른 탭에 열려 있으면 그 탭, 켜진 탭 안에서 옮긴 것과 처음 여는 화면은 그대로", () => {
+    const l = [tab({ hash: "#/plan" }), tab({ id: "b", hash: `${S("s1")}/files` }), tab({ id: "c", hash: "#/records/money" })];
+    expect(jumpTo(l, "a", S("s1"))).toEqual({ id: "b", drop: null });
+    expect(jumpTo(l, "c", "#/records/money/month/2026-11")).toBeNull();
+    expect(jumpTo(l, "a", "#/inbox")).toBeNull();
+    expect(jumpTo(l, "없음", "#/plan")).toBeNull();
+  });
+  it("`+` 로 연 겹친 OTTO 탭에서 있는 화면으로 가면 빈 탭은 남기지 않는다", () => {
+    const l = [tab({}), tab({ id: "b", hash: "#/plan" }), tab({ id: "c" })];
+    expect(jumpTo(l, "c", "#/plan")).toEqual({ id: "b", drop: "c" });
+    expect(jumpTo([l[0]!, l[1]!], "a", "#/plan")).toEqual({ id: "b", drop: null });
+    // 이미 같은 화면을 켜 두었으면 겹친 탭이 있어도 옮기지 않는다
+    expect(jumpTo(l, "c", "#/otto")).toBeNull();
+  });
+});
+
+describe("탭 묶음(O-85)", () => {
+  const hs = (l: string[]) => arrangeTabs(l.map((hash) => ({ hash })), G).map((x) => x.hash);
+  it("같은 프로젝트의 세션·프로젝트 화면, 보통 화면, 대시보드끼리 붙는다. 묶음은 처음 나온 차례", () => {
+    expect(hs([S("s2"), "#/otto", "#/records/money", S("w1"), "#/plan", S("s1"), "#/board/abcde12345", "#/workshop/projects/p1", S("w2"), S("모름")])).toEqual(["#/workshop/projects/p1", S("s2"), S("s1"), "#/otto", "#/plan", "#/records/money", "#/board/abcde12345", S("w1"), S("w2"), S("모름")]);
+    expect(hs([])).toEqual([]);
+  });
+  it("끌기: 묶음 안이면 그 탭만, 밖이면 묶음이 통째로 — 다른 묶음을 가르지 않는다", () => {
+    const ids = ["a", "b", "c", "d", "e"], keys = ["x", "x", "y", "y", "z"];
+    expect(placeTab(ids, keys, "a", 1)).toEqual(["b", "a", "c", "d", "e"]);
+    expect(placeTab(ids, keys, "a", 2)).toEqual(["c", "d", "a", "b", "e"]);
+    expect(placeTab(ids, keys, "e", 3)).toEqual(["a", "b", "e", "c", "d"]);
+    expect(placeTab(ids, keys, "d", 0)).toEqual(["c", "d", "a", "b", "e"]);
+    expect(placeTab(ids, keys, "a", -1)).toEqual(ids);
+    expect(placeTab(ids, keys, "e", 5)).toEqual(ids);
+  });
+  it("머리: 둘 이상인 묶음 앞뒤에만 선, 이름은 프로젝트 탭이 없을 때만", () => {
+    const heads = (l: string[]) => groupHeads(l.map((h) => groupOf(h, G))).map((h) => `${h.rule ? "|" : ""}${h.label}`);
+    expect(heads(["#/otto", "#/records", S("s1"), S("s2"), S("w1")])).toEqual(["", "", "|별빛앱", "", "|"]);
+    expect(heads(["#/otto", "#/workshop/projects/p1", S("s1")])).toEqual(["", "|", ""]);
+    expect(heads([S("s1")])).toEqual([""]);
+  });
+});
+
 describe("탭 줄", () => {
-  const draw = (tabs: TabItem[], active: string | null, states = {}) => renderToStaticMarkup(<TabStrip tabs={tabs} active={active} nameOf={(x) => tabTitle(x, [])} states={states} onSelect={() => {}} onAdd={() => {}} onClose={() => {}} onOrder={() => {}} />);
+  const draw = (tabs: TabItem[], active: string | null, states = {}) => renderToStaticMarkup(<TabStrip tabs={tabs} active={active} nameOf={(x) => tabTitle(x, [])} states={states} groupOf={(x) => groupOf(x.hash, G)} onSelect={() => {}} onAdd={() => {}} onClose={() => {}} onOrder={() => {}} />);
   it("어느 탭이나 닫을 수 있다 — 하나 남은 OTTO 탭만 빼고", () => {
     expect(draw([tab({})], "a")).not.toContain("tabs__close");
     expect(draw([tab({ hash: "#/plan" })], "a")).toContain('aria-label="계획 탭 닫기"');

@@ -187,6 +187,11 @@ export class TabStore {
     this.write(tabs.map((x) => (x === had ? { ...next, at: had.at } : x)), "go", id);
   }
 
+  /** 이미 열린 탭을 보여 달라고 알린다 — 목록은 그대로, 열려 있는 웹 창이 그 탭으로 간다(O-85) */
+  show(id: string): void {
+    this.d.bus.publish(TABS_EVENT, { why: "show", id });
+  }
+
   close(id: string): void {
     const tabs = this.read();
     if (!tabs.some((x) => x.id === id)) throw new TabError("not_found");

@@ -60,6 +60,29 @@
   display: flex;
   align-items: center;
 }
+/* 묶음 사이의 선 · 묶음 이름(O-85) */
+.tabs__item[data-rule] {
+  margin-left: var(--s-3);
+}
+.tabs__item[data-rule]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 13px;
+  bottom: 13px;
+  width: 1px;
+  background: var(--rule);
+}
+.tabs__group {
+  flex: none;
+  max-width: 140px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-left: var(--s-3);
+  color: var(--ink-3);
+  font-size: 0.75rem;
+}
 .tabs__item[data-on]::after,
 .tabs__item[data-fresh]::after {
   content: "";
