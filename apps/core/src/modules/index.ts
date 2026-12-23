@@ -48,6 +48,7 @@ import { sourcesModule } from "./sources.ts";
 import { pagesModule } from "./pages.ts";
 import { boardsModule } from "./boards.ts";
 import { screenModule } from "./screen.ts";
+import { facesModule } from "./faces.ts";
 import { liveModule } from "./live.ts";
 
 export const MODULES: OttoModule[] = [
@@ -154,4 +155,6 @@ export const MODULES: OttoModule[] = [
   setupModule,
   // LIVE 「흐름」(O-92) — 다른 모듈이 모아 둔 것을 읽기만 한다. 맨 뒤
   liveModule,
+  // OTTO 말의 그림 재료(O-98) — 대화 길(agent routes)이 부를 때 찾는다
+  facesModule,
 ];

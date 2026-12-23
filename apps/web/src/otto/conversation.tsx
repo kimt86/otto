@@ -17,10 +17,15 @@ import { fillLine, onChatClose, onChatSheet, type AskContext, type ChatSheetOpen
 import { Sheet, sheetHeights, type Detent } from "../design/sheet.tsx";
 import { WordLinks } from "../design/words.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";
+import { prefersReducedMotion } from "../design/spring.ts";
 import { buildTurns, contextEyebrow, dayHead, dayKey, mergeById, originMark, originOf, receiptOfRun, routeWake, viewOfOpen, type ConvView, type ReceiptView, type Turn } from "./conversation-model.ts";
 import { Receipts, type ReceiptActs, type ReceiptFail } from "./receipt-line.tsx";
 import { DraftLine, MeBrief, MeLine, OttoLine } from "./turn.tsx";
 import { MarginQuiet, Suggestions } from "./suggestions.tsx";
+import { BundlePanel, JumpStrip, type PageData } from "./bundle.tsx";
+import { answerOf, jumpsOf, pageRows, type PageRow } from "./say-model.ts";
+import type { SayFace } from "@otto/shared/say-page";
+import { useLayout } from "../shell/frame.tsx";
 import { t, useT } from "../i18n.ts";
 import { docsOf, lastShown } from "./docs-api.ts";
 import "./otto.css";
@@ -152,8 +157,11 @@ export function TurnList({
   onStop,
   onRetry,
   onMore,
+  page,
 }: {
   turns: Turn[];
+  /** PC 대화 한 장(O-98): OTTO 말은 지면, 같은 세션의 하루치 보고는 판 하나 */
+  page?: PageData | undefined;
   draft: Draft | null;
   remoteBusy?: boolean;
   compact?: boolean;
@@ -203,12 +211,20 @@ export function TurnList({
   // 같은 문서가 여러 답에 있으면 마지막 답에만 띄운다(O-77)
   const lastDoc = lastShown(turns.flatMap((x) => (x.kind === "otto" ? [x.m] : [])));
   const docsAt = (m: Message) => new Set(docsOf(m).filter((d) => lastDoc.get(d.id) === m.id).map((d) => d.id));
+  // OTTO 자신의 말: 답은 하나의 대화로 간다. 그 뒤에 내가 한 말이 있으면 지난 물음이다
+  const pageOf = (m: Message, p: PageData) => {
+    const face = p.faces[m.id];
+    const answer = face?.asks ? answerOf(m, face.asks, p.messages) : null;
+    return { face, answer, way: face?.asks && p.toOtto ? { to: "OTTO", send: p.toOtto } : null };
+  };
   const out: ReactNode[] = [];
   let peekReceipts: ReceiptView[] = [];
   let day = "";
   /** 바로 앞 말의 출처(옮겨 온 대화 번호 · null = 하나의 대화 · undefined = 날 머리 뒤 처음) */
   let origin: string | null | undefined;
-  shown.forEach((x, i) => {
+  const rows: PageRow[] = page && !compact ? pageRows(shown) : shown.map((turn) => ({ kind: "turn", turn }));
+  rows.forEach((row) => {
+    const x: Turn = row.kind === "bundle" ? row.b.items.at(-1)! : row.turn;
     const k = dayKey(x.at);
     if (!compact && k && k !== day) {
       day = k;
@@ -231,16 +247,17 @@ export function TurnList({
           </p>,
         );
     }
-    if (x.kind === "me") out.push(<MeLine key={x.id} m={x.m} found={x.id === foundId} />);
+    if (row.kind === "bundle") out.push(<BundlePanel key={row.b.key} b={row.b} page={page!} googleBroken={googleBroken} foundId={foundId} freshId={freshId} docsAt={docsAt} {...(acts ? { acts } : {})} />);
+    else if (x.kind === "me") out.push(<MeLine key={x.id} m={x.m} found={x.id === foundId} />);
     else if (x.kind === "otto") {
       // peek: 영수증은 답 글과 떼어 시트 아래(OTTO 줄 바로 위)에 늘 보이게 — 답 글만 그 위에서 잘린다
       if (compact) peekReceipts = x.receipts;
-      out.push(<OttoLine key={x.id} m={x.m} receipts={compact ? [] : x.receipts} googleBroken={googleBroken} fresh={x.id === freshId} found={x.id === foundId} onRetry={retryOf(i)} docs={compact ? "brief" : docsAt(x.m)} {...(acts ? { acts } : {})} />);
+      out.push(<OttoLine key={x.id} m={x.m} receipts={compact ? [] : x.receipts} googleBroken={googleBroken} fresh={x.id === freshId} found={x.id === foundId} onRetry={retryOf(shown.indexOf(x))} docs={compact ? "brief" : docsAt(x.m)} page={page && !compact ? pageOf(x.m, page) : undefined} {...(acts ? { acts } : {})} />);
     }
     else out.push(<Receipts key={x.id} items={x.receipts} {...(acts ? { acts } : {})} />);
   });
   return (
-    <div className="otto-turns" data-compact={compact ? "" : undefined}>
+    <div className="otto-turns" data-compact={compact ? "" : undefined} data-page={page && !compact ? "" : undefined}>
       {briefMe && <MeBrief text={briefMe} pending={!!draft} />}
       {out}
       {draft && showMine && (
@@ -320,13 +337,13 @@ export const OLDER_EDGE = 160;
 export const FOCUS_PAGES = 40;
 
 /** 대화 한 쪽(읽은 것) */
-export type TalkPage = { threadId: string; busy: boolean; messages: Message[]; approvals: Approval[]; hasMore: boolean };
+export type TalkPage = { threadId: string; busy: boolean; messages: Message[]; approvals: Approval[]; hasMore: boolean; faces?: Record<string, SayFace> };
 
 /** 읽기: 하나의 대화(side null)는 마지막 한 쪽(GET /api/otto), 따로 연 대화는 전부(GET /api/threads/:id) */
 export async function loadTalkPage(side: string | null, a: Pick<typeof api, "otto" | "thread"> = api): Promise<TalkPage> {
   if (side === null) {
     const r = await a.otto();
-    return { threadId: r.thread.id, busy: r.thread.busy, messages: r.messages, approvals: r.approvals, hasMore: r.hasMore };
+    return { threadId: r.thread.id, busy: r.thread.busy, messages: r.messages, approvals: r.approvals, hasMore: r.hasMore, ...(r.faces ? { faces: r.faces } : {}) };
   }
   const r = await a.thread(side);
   return { threadId: r.thread.id, busy: !!r.thread.busy, messages: r.messages, approvals: r.approvals, hasMore: false };
@@ -359,7 +376,10 @@ function TalkView({
   onGone,
   onError,
   onMore,
+  paged,
 }: {
+  /** PC 대화 한 장(O-98) */
+  paged: boolean;
   /** null = 하나의 대화, 아니면 따로 연 대화 번호(읽기만) */
   side: string | null;
   asks: AskBox;
@@ -387,6 +407,7 @@ function TalkView({
   const [messages, setMessages] = useState<Message[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [runs, setRuns] = useState<RunRow[]>([]);
+  const [faces, setFaces] = useState<Record<string, SayFace>>({});
   const [loaded, setLoaded] = useState(false);
   const [missing, setMissing] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -422,6 +443,7 @@ function TalkView({
       const first = msgs.current.length === 0;
       putMessages(mergeById(msgs.current, p.messages));
       setApprovals((xs) => mergeById(xs, p.approvals));
+      if (p.faces) setFaces((f) => ({ ...f, ...p.faces }));
       if (first) {
         more.current = p.hasMore;
         setHasMore(p.hasMore);
@@ -456,6 +478,7 @@ function TalkView({
       anchor.current = sc ? sc.scrollHeight - sc.scrollTop : null;
       putMessages(mergeById(r.messages, msgs.current));
       setApprovals((xs) => mergeById(r.approvals, xs));
+      if (r.faces) setFaces((f) => ({ ...r.faces, ...f }));
       more.current = r.hasMore;
       setHasMore(r.hasMore);
       return r.messages.length > 0;
@@ -602,6 +625,23 @@ function TalkView({
   );
 
   const turns = useMemo(() => buildTurns(messages, runs, approvals, threadId ?? undefined), [messages, runs, approvals, threadId]);
+  const page: PageData | undefined =
+    paged && side === null
+      ? {
+          faces,
+          messages,
+          toSession: async (host, sessionId, text) => {
+            await api.ottoSendToSession(host, sessionId, text);
+            await load();
+          },
+          toOtto: draft || remoteBusy ? null : (text) => void send(text),
+        }
+      : undefined;
+  const jumps = useMemo(() => (paged && side === null ? jumpsOf(pageRows(turns)) : []), [paged, side, turns]);
+  const jump = (id: string) => {
+    const x = id.replace(/["\\]/g, "");
+    top.current?.parentElement?.querySelector?.(`[data-last="${x}"], [data-msg="${x}"]`)?.scrollIntoView?.({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  };
   const lastId = turns.at(-1)?.id;
   const focusAnswer = useRef(false);
   // 「더 보기」: 답+영수증이 half 에 다 들어가는지 재서 half 또는 full 로, 펼친 뒤 그 답 첫 줄로
@@ -657,8 +697,10 @@ function TalkView({
       {!compact && hasMore && (
         <WordLinks className="otto-conv__older" items={[{ label: olderBusy ? t("otto.olderLoading") : t("otto.older"), onClick: () => void older(), disabled: olderBusy }]} />
       )}
+      {page && <JumpStrip jumps={jumps} page={page} go={jump} />}
       <TurnList
         turns={turns}
+        page={page}
         draft={draft}
         remoteBusy={remoteBusy && !draft}
         compact={compact}
@@ -840,6 +882,7 @@ export function OttoConversationHost({
   const ctx = nowContext ?? view?.context;
   const sendContext: ChatContext | undefined = detached || !ctx ? undefined : sentContext(ctx);
   const talkPlace = ctx?.screen === TALK_SCREEN;
+  const layout = useLayout();
   const backToTalk = useCallback(() => setView((v) => ({ kind: "talk", context: v?.context ?? nowContext ?? { tab, screen: tab } })), [nowContext, tab]);
   // 따로 연 대화가 없어짐(O-70 — 하나의 대화로 합쳐 지운 것으로 둠): 같은 말(focus)을 하나의 대화에서 찾아 간다. 말 번호는 옮겨도 그대로다
   const sideGone = useCallback(
@@ -897,6 +940,7 @@ export function OttoConversationHost({
       onGone={sideGone}
       onError={onError}
       onMore={setDetent}
+      paged={variant === "margin" && talkPlace && layout !== "phone"}
     />
   );
 

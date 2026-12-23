@@ -22,6 +22,7 @@ export function useLayout(): Layout {
   const read = () => (typeof window === "undefined" ? "phone" : layoutOf(window.innerWidth));
   const [l, setL] = useState<Layout>(read);
   useEffect(() => {
+    if (typeof matchMedia === "undefined") return;
     const qs = [matchMedia(`(min-width: ${MID_MIN}px)`), matchMedia(`(min-width: ${WIDE_MIN}px)`)];
     const on = () => setL(read());
     for (const q of qs) q.addEventListener("change", on);

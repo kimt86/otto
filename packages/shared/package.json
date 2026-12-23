@@ -10,6 +10,7 @@
     "./g2-draw": "./src/g2-draw.ts",
     "./mulaw": "./src/mulaw.ts",
     "./workspace": "./src/workspace.ts",
+    "./say-page": "./src/say-page.ts",
     "./report-summary": "./src/report-summary.ts",
     "./cc-prompt": "./src/cc-prompt.ts",
     "./cc-live": "./src/cc-live.ts",

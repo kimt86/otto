@@ -8,7 +8,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AgentRuntime } from "../agent/runtime.ts";
 import { MAX_PROMPT_CHARS } from "@otto/shared";
-import type { Approval, Repo } from "../db/repo.ts";
+import type { SayFace } from "@otto/shared/say-page";
+import type { Approval, Message, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { CcSentMeta, OttoLine } from "../otto/line.ts";
 import { t } from "../i18n.ts";
@@ -62,6 +63,8 @@ export interface OttoRouteExtras {
   briefing?: BriefingPort;
   /** 자료 찾기(O-71) — 있으면 /otto/search 가 자료(sources)도 찾는다 */
   sources?: Pick<SourceSearch, "search">;
+  /** 말마다 그림 재료(O-98). 없는 말은 빠진다 */
+  faces?: (messages: Message[]) => Record<string, SayFace>;
 }
 
 /** 찾기 창 자료 줄 수 */
@@ -84,6 +87,7 @@ export function ottoRoutes(repo: Repo, runtime: AgentRuntime, line: OttoLine, ex
     return c.json({
       thread: { id: line.threadId, busy: runtime.isBusy(line.threadId) },
       messages: page.messages,
+      faces: extra.faces?.(page.messages) ?? {},
       hasMore: page.hasMore,
       approvals: approvalsFor(from, null),
       pendingApprovals: repo.listApprovals({ threadId: line.threadId, status: "pending", limit: 100 }),
@@ -98,7 +102,7 @@ export function ottoRoutes(repo: Repo, runtime: AgentRuntime, line: OttoLine, ex
     if (!before || Number.isNaN(Date.parse(before))) return c.json({ error: "bad_request" }, 400);
     const page = repo.listMessagesPage(line.threadId, { before, limit: PAGE });
     const from = page.hasMore ? (page.messages[0]?.createdAt ?? null) : null;
-    return c.json({ messages: page.messages, hasMore: page.hasMore, approvals: approvalsFor(from, before) });
+    return c.json({ messages: page.messages, faces: extra.faces?.(page.messages) ?? {}, hasMore: page.hasMore, approvals: approvalsFor(from, before) });
   });
 
   /**

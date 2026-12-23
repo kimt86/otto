@@ -1,4 +1,5 @@
 // core API 클라이언트. 같은 오리진이라 Cloudflare Access 쿠키(CF_Authorization)가 자동으로 실린다.
+import type { SayFace } from "@otto/shared/say-page";
 import type { LiveState } from "@otto/shared/cc-live";
 import type { CmdItem } from "@otto/shared/cc-commands";
 import type { DirEntry, DocItem } from "@otto/shared/cc-docs";
@@ -1367,12 +1368,14 @@ export const api = {
     call<{
       thread: { id: string; busy: boolean };
       messages: Message[];
+      /** 말마다 그림 재료(O-98). 옛 core 는 없다 */
+      faces?: Record<string, SayFace>;
       hasMore: boolean;
       approvals: Approval[];
       shift: { id: number; startedAt: string; startReason: string; lastTokens: number | null } | null;
     }>("/api/otto"),
   /** 더 예전 쪽 */
-  ottoOlder: (before: string) => call<{ messages: Message[]; hasMore: boolean; approvals: Approval[] }>(`/api/otto/messages?before=${encodeURIComponent(before)}`),
+  ottoOlder: (before: string) => call<{ messages: Message[]; faces?: Record<string, SayFace>; hasMore: boolean; approvals: Approval[] }>(`/api/otto/messages?before=${encodeURIComponent(before)}`),
   /** 말 찾기(O-69): 하나의 OTTO 대화(main)와 예전에 따로 연 대화의 말 중 q 가 든 것, 최근 것부터 */
   ottoSearch: (q: string) => call<{ hits: OttoSearchHit[]; sources?: OttoSourceHit[]; keywordOnly?: boolean }>(`/api/otto/search?q=${encodeURIComponent(q)}`),
   memory: () => call<MemoryData>("/api/memory"),

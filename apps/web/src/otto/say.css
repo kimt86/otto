@@ -1,0 +1,511 @@
+/* PC 대화 한 장(O-98): 답이 지면 + 세션 묶음 + 건너뛰기 띠. 폰·여백 단은 이 부품을 쓰지 않는다 */
+.say {
+  display: grid;
+  gap: var(--s-4) var(--s-6);
+  align-items: start;
+  container-type: normal;
+}
+.otto-turns[data-page] {
+  container-type: inline-size;
+}
+.say-bundle__cur {
+  container-type: inline-size;
+}
+@container (min-width: 720px) {
+  .say[data-cols] {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  }
+}
+.say-lead {
+  min-width: 0;
+  max-width: 46rem;
+}
+.say-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-1);
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.say-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 2.25rem;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.say-title[data-size="mid"] {
+  font-size: 1.25rem;
+  line-height: 1.875rem;
+  letter-spacing: -0.01em;
+}
+.say :is(.say-title, .say-rest, .say-tail) code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+.say[data-quiet] .say-title {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.375rem;
+  letter-spacing: 0;
+}
+.say-rest,
+.say-tail {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-2);
+  font-size: 1rem;
+  line-height: 1.625rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.say-tail {
+  color: var(--ink);
+  font-weight: 700;
+}
+.say-tail p {
+  margin: 0;
+}
+.say-side > :first-child {
+  margin-top: var(--s-5);
+}
+.say-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-4);
+  margin-top: var(--s-2);
+}
+.say-foot .otto-says__aside {
+  margin: 0 !important;
+}
+.say-plain {
+  --says-size: 1rem;
+  --says-line: 1.625rem;
+}
+.say-plain > * + * {
+  margin-top: var(--s-3);
+}
+.say-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.say-suggest button {
+  min-height: 36px;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-round);
+  background: var(--raised);
+  box-shadow: var(--up-1);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* ── 근거 칸 ── */
+.say-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 232px), 1fr));
+  gap: var(--s-3);
+  min-width: 0;
+}
+.say-tile {
+  min-width: 0;
+  padding: var(--s-4);
+  border-radius: var(--r-3);
+  background: var(--raised);
+  box-shadow: var(--up-1);
+}
+.say-tile[data-wide],
+.say-asks {
+  grid-column: 1 / -1;
+}
+/* 판 안의 칸은 납작하게(칸 안의 칸) */
+.say-bundle .say-tile {
+  background: var(--paper);
+  box-shadow: none;
+}
+.say-tile__label {
+  display: block;
+  margin: 0 0 var(--s-1);
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.125rem;
+}
+.say-group {
+  margin: 0 0 var(--s-2);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.375rem;
+}
+.say-tile__body {
+  --says-size: 0.875rem;
+  --says-line: 1.375rem;
+  overflow-x: auto;
+}
+.say-tile__body > * + * {
+  margin-top: var(--s-2);
+}
+.say-num {
+  margin: 0 0 var(--s-1);
+  font-size: 2.75rem;
+  font-weight: 700;
+  line-height: 3.25rem;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.say-num__was {
+  color: var(--ink-3);
+  font-size: 1.25rem;
+}
+.say-bars {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-2) var(--s-3);
+  align-items: center;
+  margin: var(--s-2) 0 var(--s-3);
+  color: var(--ink-3);
+  font-size: 0.75rem;
+}
+.say-bars dd {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+}
+.say-bars i {
+  flex: 0 1 auto;
+  min-width: 3px;
+  height: 20px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink-3) 45%, transparent);
+}
+.say-bars [data-now] i {
+  background: var(--ink);
+}
+.say-bars :is(b, span) {
+  flex: none;
+  font-size: 0.875rem;
+}
+.say-bars b {
+  color: var(--ink);
+  font-size: 1.25rem;
+}
+.say-day {
+  display: grid;
+  gap: var(--s-1);
+  margin: var(--s-2) 0 0;
+  padding: var(--s-2) 0;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+  list-style: none;
+}
+.say-day li {
+  grid-column: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-1);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.say-day time,
+.say-day b {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.say-day b {
+  font-size: 0.875rem;
+}
+.say-hours {
+  position: relative;
+  height: 18px;
+  margin-top: var(--s-1);
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.say-hours span {
+  position: absolute;
+  white-space: nowrap;
+}
+.say-hours span:last-child {
+  transform: translateX(-100%);
+}
+
+/* ── 고를 것 ── */
+.say-asks {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.say-asks > p {
+  margin: 0;
+}
+.say-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--s-3);
+}
+.say-opt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: var(--hit);
+  padding: var(--s-4);
+  border: 0;
+  border-radius: var(--r-3);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+button.say-opt {
+  background: var(--seal-wash);
+  box-shadow: var(--up-ask);
+  cursor: pointer;
+}
+.say-opt[aria-pressed="true"],
+.say-opt[data-on] {
+  background: var(--raised);
+  box-shadow: var(--up-1), 0 0 0 2px var(--ink);
+}
+.say-opt__name b {
+  font-size: 1rem;
+  line-height: 1.625rem;
+}
+.say-opt__name small {
+  margin-left: var(--s-2);
+  color: var(--seal);
+  font-size: 0.75rem;
+}
+.say-opt[aria-pressed="true"] small,
+.say-opt[data-on] small {
+  color: var(--ink-2);
+}
+.say-opt__fact {
+  display: grid;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.say-opt__fact > :first-child {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.say-asks__send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+.say-asks__send > .t-caption,
+.say-asks > .t-caption {
+  color: var(--ink-3);
+}
+.say-asks__fail b {
+  color: var(--seal);
+}
+
+/* ── 세션 묶음 판 ── */
+.say-bundle {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--s-2);
+  border-radius: var(--r-4);
+  background: var(--raised);
+  box-shadow: var(--up-2);
+}
+.say-bundle__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
+  padding: var(--s-1) var(--s-4) var(--s-1);
+}
+.say-bundle__head h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+  overflow-wrap: anywhere;
+}
+.say-bundle__right {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+}
+.say-waits {
+  color: var(--seal);
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.125rem;
+}
+.say-waits::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: var(--r-round);
+  background: currentColor;
+  vertical-align: 1px;
+}
+.say-bundle__in {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: var(--s-2);
+  align-items: start;
+}
+.say-bundle__in[data-one] {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (max-width: 860px) {
+  .say-bundle__in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.say-steps {
+  padding: 6px;
+  border-radius: var(--r-3);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+}
+.say-steps ol {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.say-steps button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--hit);
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: left;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.say-steps time,
+.say-steps .say-steps__more {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.say-steps li button > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.say-steps [aria-current] {
+  background: var(--raised);
+  box-shadow: var(--up-in);
+  color: var(--ink);
+}
+.say-steps [aria-current] > span {
+  font-weight: 700;
+}
+.say-bundle__cur {
+  min-width: 0;
+  padding: var(--s-2) var(--s-4) var(--s-4);
+}
+
+/* ── 오늘 건너뛰기 ── */
+.say-strip {
+  position: sticky;
+  z-index: 3;
+  /* 대화 본문의 위 여백(--s-6)까지 올려 붙인다 — 그 틈으로 글이 비치지 않게 */
+  top: calc(-1 * var(--s-6));
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin: calc(-1 * var(--s-4)) 0 var(--s-2);
+  padding: 6px 0;
+  overflow-x: auto;
+  background: var(--paper);
+  scrollbar-width: none;
+}
+.say-strip button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-round);
+  background: var(--raised);
+  box-shadow: var(--up-1);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.say-strip button[data-kind="me"] {
+  flex: 0 1 auto;
+  min-width: 88px;
+  max-width: 200px;
+  background: var(--paper-note);
+  box-shadow: none;
+  color: var(--ink);
+}
+.say-strip button:not([data-kind="me"]) + button[data-kind="me"] {
+  margin-left: auto;
+}
+.say-strip button[data-kind="me"] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.say-strip time {
+  color: var(--ink-2);
+}
+
+/* 말과 입력 칸이 함께 넓어진다: 근거 칸이 오른쪽 빈자리를 쓴다 */
+.shell[data-talk]:is([data-layout="mid"], [data-layout="wide"]) {
+  --talk: 1480px;
+}
+.otto-turns[data-page] {
+  gap: var(--s-6);
+}
+.otto-turns[data-page] > * {
+  scroll-margin-top: 56px;
+}
+.say[data-fresh] {
+  animation: d-fade var(--m-settle-d) both;
+}

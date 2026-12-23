@@ -470,6 +470,8 @@ export function App() {
             setCcKey((k) => k + 1);
           },
           "chat.turn_started": bumpChat,
+          // 말의 그림 재료가 골라짐(O-98)
+          "otto.faces": bumpChat,
           "chat.turn_completed": () => {
             bumpChat();
             heardEvent("live");

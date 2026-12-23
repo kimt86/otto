@@ -6,7 +6,7 @@
 import { PageChips } from "../pages/page-sheet.tsx";
 import { pageNoteOf } from "../pages/pages-api.ts";
 import { useContext, type ReactNode } from "react";
-import Markdown, { type Components } from "react-markdown";
+import Markdown from "react-markdown";
 import type { Message } from "../api.ts";
 import { MD_PLUGINS } from "../markdown-links.ts";
 import { artifactsOf, ARTIFACT, ccSentOf, needsGoogle, safeUrl, toolInfo, toolsOf, type Draft } from "../otto-chat.ts";
@@ -17,37 +17,13 @@ import { OttoDot } from "../design/otto-dot.tsx";
 import { failureOf, hhmm, isRawFailureText, sentencesOf, type Failure, type ReceiptView } from "./conversation-model.ts";
 import { Receipts, ReceiptWhat, type ReceiptActs } from "./receipt-line.tsx";
 import { t, useT } from "../i18n.ts";
+import { MD } from "./md.tsx";
+import { SayPageView, type AnswerWay } from "./say-page.tsx";
+import type { SayFace } from "@otto/shared/say-page";
+import type { Answer } from "./say-model.ts";
 import { DocCard } from "./doc-frame.tsx";
 import { docsOf } from "./docs-api.ts";
 import { BoardCard } from "../boards/board-card.tsx";
-
-/** 비서가 답에 넣는 카카오톡 사진 주소(core modules/kakaotalk.ts 가 중계) */
-const KAKAO_PHOTO = /^\/api\/kakaotalk\/media\/[0-9a-f]{40}$/;
-
-/** OTTO 말 마크다운 → 지면 조판(상자 없음). 링크는 https 만 새 창 */
-const MD: Components = {
-  a: ({ href, children }) => {
-    const url = safeUrl(href) ?? (href?.startsWith("#/") ? href : null);
-    return url ? (
-      <a className="otto-says__link" href={url} {...(url.startsWith("https") ? { target: "_blank", rel: "noreferrer" } : {})}>
-        {children}
-      </a>
-    ) : (
-      <>{children}</>
-    );
-  },
-  h1: ({ children }) => <p className="otto-says__head">{children}</p>,
-  h2: ({ children }) => <p className="otto-says__head">{children}</p>,
-  h3: ({ children }) => <p className="otto-says__head">{children}</p>,
-  pre: ({ children }) => <pre className="otto-says__code">{children}</pre>,
-  // 그림은 숨긴다. 카카오톡 사진(O-76)만 보인다 — core 가 열쇠 모양을 보고 중계하는 같은 주소
-  img: ({ src, alt }) =>
-    typeof src === "string" && KAKAO_PHOTO.test(src) ? (
-      <a className="otto-says__photo" href={src} target="_blank" rel="noreferrer">
-        <img src={src} alt={alt ?? ""} loading="lazy" decoding="async" />
-      </a>
-    ) : null,
-};
 
 /** 도구 이름들 → 「일정 살펴봄 · 기억 찾아봄」(같은 것은 한 번) */
 export function toolsLine(m: Pick<Message, "tools">): string {
@@ -189,6 +165,15 @@ function OttoFrame({
   );
 }
 
+/** 지면으로 그릴 때 필요한 것 */
+export interface SayPageOf {
+  face?: SayFace | undefined;
+  /** 첫 줄에서 뗄 세션 이름(묶음 판 안) */
+  names?: string[];
+  answer?: Answer | null;
+  way?: AnswerWay | null;
+}
+
 /** OTTO 말(저장된 답) + 그 아래 쓴 도구·만든 것·영수증 */
 export function OttoLine({
   m,
@@ -199,8 +184,11 @@ export function OttoLine({
   found = false,
   onRetry,
   docs = "brief",
+  page,
 }: {
   m: Message;
+  /** PC 대화 한 장: 글을 지면으로 그린다(O-98) */
+  page?: SayPageOf | undefined;
   /** 붙은 문서: 이 말에 띄울 문서 번호들(나머지는 한 줄), 「brief」 면 모두 한 줄(좁은 자리) */
   docs?: ReadonlySet<string> | "brief";
   /** 찾기에서 고른 말 */
@@ -222,7 +210,9 @@ export function OttoLine({
   const eyebrow = m.meta?.briefing ? t("otto.briefingAt", { time: hhmm(m.createdAt) }) : m.meta?.report ? t("otto.reportAt", { time: hhmm(m.createdAt) }) : undefined;
   return (
     <>
-      {text ? (
+      {page && text && !fail && m.status === "complete" ? (
+        <SayPageView m={m} {...page} eyebrow={eyebrow ?? t("otto.sayAt", { time: hhmm(m.createdAt) })} found={found} fresh={fresh} after={tools ? <span className="otto-says__aside">{tools}</span> : undefined} />
+      ) : text ? (
         <OttoFrame eyebrow={eyebrow} fresh={fresh} msg={m.id} found={found} size={fail ? undefined : saysSize(text)}>
           <div className="otto-says__body">
             <Markdown remarkPlugins={MD_PLUGINS} components={MD}>
