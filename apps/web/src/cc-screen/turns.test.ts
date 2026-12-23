@@ -57,6 +57,11 @@ describe("대화 기록 → 차례", () => {
     expect(ask.kind === "ask" && ask.answers).toEqual({ "어느 쪽?": "A" });
     expect(ask.kind === "ask" && ask.done).toBe(true);
   });
+
+  it("지시가 아직 안 보이는 긴 차례는 이전 쪽을 붙여도 이름표가 같다 — 통째로 다시 그려 반짝이지 않게(O-109)", () => {
+    const now = [said("c", "셋"), tool("t", "Bash")];
+    expect(toTurns([said("a", "하나"), said("b", "둘"), ...now])[0]!.id).toBe(toTurns(now)[0]!.id);
+  });
 });
 
 describe("도구 줄 요약 글꼴(설계서 §5.4)", () => {

@@ -959,6 +959,7 @@ export default {
   transcriptEmpty: "No conversation yet.",
   transcriptEmptyHint: "Send a first instruction from the line below.",
   transcriptOlderLoading: "Loading earlier messages",
+  transcriptOlderPull: "Scroll up for earlier messages",
   transcriptOlderFail: "Couldn't load earlier messages.",
   transcriptStart: "Start of session",
   transcriptPhoto: "Photo, enlarged",

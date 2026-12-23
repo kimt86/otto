@@ -36,6 +36,10 @@ const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-
 
 /** 이전 기록을 미리 받을 때인가(순수): 위쪽에 남은 높이가 화면 두 장보다 적다 */
 export const nearTop = (scrollTop: number, clientHeight: number): boolean => scrollTop < clientHeight * 2;
+/** 이전 쪽을 붙여도 이만큼은 길어져야 「보탬이 됐다」로 친다(px) */
+const GREW_PX = 40;
+/** 보탬 없는 쪽이 잇따라 이만큼이면 저절로 받기를 쉰다 — 접힌 단계 속으로만 들어가는 긴 차례에서 끝없이 받지 않게(O-109) */
+export const IDLE_PAGES = 2;
 /** 굴림이 이만큼 조용하면 멎은 것으로 본다 */
 const SETTLE_MS = 120;
 const SETTLE_MAX_MS = 3000;
@@ -95,6 +99,10 @@ export function Transcript({
   const stick = useRef(true);
   const keepFromBottom = useRef<number | null>(null);
   const lastTop = useRef(0);
+  /** 이전 쪽을 붙이기 직전의 높이 · 보탬 없이 받은 쪽 수(IDLE_PAGES 에 닿으면 쉰다) */
+  const heightWas = useRef(0);
+  const idle = useRef(0);
+  const [resting, setResting] = useState(false);
   const scrolledAt = useRef(0);
   const askRef = useRef<HTMLDivElement>(null);
   const [askHidden, setAskHidden] = useState(false);
@@ -184,6 +192,8 @@ export function Transcript({
     if (keepFromBottom.current !== null) {
       el.scrollTop = el.scrollHeight - keepFromBottom.current;
       keepFromBottom.current = null;
+      idle.current = el.scrollHeight - heightWas.current >= GREW_PX ? 0 : idle.current + 1;
+      setResting(idle.current >= IDLE_PAGES);
     } else if (stick.current) el.scrollTop = el.scrollHeight;
     else holdAnchor();
     look();
@@ -248,6 +258,7 @@ export function Transcript({
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) stick.current = true;
     else if (el.scrollTop < lastTop.current - 2) stick.current = false;
     scrolledAt.current = performance.now();
+    if (el.scrollTop < lastTop.current - 2) wake();
     fill();
     lastTop.current = el.scrollTop;
     dropAnchor();
@@ -264,15 +275,29 @@ export function Transcript({
       keep: () => {
         const el = scroller.current;
         keepFromBottom.current = el ? el.scrollHeight - el.scrollTop : null;
+        heightWas.current = el?.scrollHeight ?? 0;
       },
     });
   /** 위쪽이 모자라면 이전 기록을 이어 받는다 */
   const fill = () => {
     const el = scroller.current;
-    if (el && el.clientHeight > 0 && page && page.start > 0 && !loadingOlder && !olderFailed && nearTop(el.scrollTop, el.clientHeight)) older();
+    if (el && el.clientHeight > 0 && page && page.start > 0 && !loadingOlder && !olderFailed && idle.current < IDLE_PAGES && nearTop(el.scrollTop, el.clientHeight)) older();
   };
   // 처음 열었을 때와 한 쪽을 붙인 뒤에도 모자라면 이어서
   useEffect(fill, [page?.start, loadingOlder, olderFailed]);
+
+  /** 쉬는 동안 손으로 위로 올리면 한 쪽 더 받는다. 칸이 다 보이면 scroll 이 없어 바퀴·손가락·자판으로 안다 */
+  const wake = () => {
+    if (idle.current < IDLE_PAGES) return;
+    idle.current = IDLE_PAGES - 1;
+    setResting(false);
+  };
+  const pullUp = () => {
+    if (idle.current < IDLE_PAGES || loadingOlder) return;
+    wake();
+    fill();
+  };
+  const touchY = useRef(0);
 
   const unaim = () => {
     aimed.current = null;
@@ -301,7 +326,29 @@ export function Transcript({
 
   return (
     <div className="ccs-logwrap">
-      <div className="ccs-log" ref={scroller} onScroll={onScroll} onWheel={unaim} onTouchMove={unaim} onPointerDown={unaim} onKeyDownCapture={unaim} role="log" aria-label={tr("session.transcriptAria")}>
+      <div
+        className="ccs-log"
+        ref={scroller}
+        onScroll={onScroll}
+        onWheel={(e) => {
+          unaim();
+          if (e.deltaY < 0) pullUp();
+        }}
+        onTouchStart={(e) => {
+          touchY.current = e.touches[0]?.clientY ?? 0;
+        }}
+        onTouchMove={(e) => {
+          unaim();
+          if ((e.touches[0]?.clientY ?? 0) > touchY.current + 24) pullUp();
+        }}
+        onPointerDown={unaim}
+        onKeyDownCapture={(e) => {
+          unaim();
+          if (e.key === "ArrowUp" || e.key === "PageUp" || e.key === "Home") pullUp();
+        }}
+        role="log"
+        aria-label={tr("session.transcriptAria")}
+      >
         <div className="ccs-log__column" ref={column}>
           {missing ? null : problem ? (
             <div className="ccs-log__fail">
@@ -335,7 +382,7 @@ export function Transcript({
                       <WordLink label={tr("session.transcriptRetry")} onClick={older} />
                     </>
                   ) : (
-                    tr("session.transcriptOlderLoading")
+                    tr(resting ? "session.transcriptOlderPull" : "session.transcriptOlderLoading")
                   )}
                 </p>
               ) : (

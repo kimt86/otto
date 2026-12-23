@@ -65,7 +65,8 @@ export function toTurns(items: TranscriptItem[]): Turn[] {
   const current = (it: TranscriptItem): Turn => {
     const last = turns.at(-1);
     if (last) return last;
-    const t: Turn = { id: `start-${it.id}`, at: it.at, request: null, reply: [], endAt: it.at, src: [] };
+    // 이름표는 늘 같다: 이전 쪽을 붙일 때마다 바뀌면 차례를 통째로 다시 그려 화면이 반짝인다(O-109)
+    const t: Turn = { id: "start", at: it.at, request: null, reply: [], endAt: it.at, src: [] };
     turns.push(t);
     return t;
   };
