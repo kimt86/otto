@@ -17,7 +17,7 @@ import type { DispatchReply, DispatchResult, ProjectBoard, ProjectBrief, Project
 import { editOf, leavingSessions } from "./edit-project.tsx";
 import { BriefBlock, bandEmpty, ProjectRoomView, roomActions, type RoomActions } from "./room.tsx";
 import { askRowFace } from "./ask-row.tsx";
-import { groupProjects, plates, ProjectListView, projectLine } from "./workshop-list.tsx";
+import { cardSessions, groupProjects, plates, ProjectListView, projectLine } from "./workshop-list.tsx";
 import { BANDS, projectHash, roomBands } from "./room-model.ts";
 
 const NOW = Date.parse("2026-12-08T03:00:00.000Z");
@@ -381,7 +381,7 @@ describe("프로젝트 목록과 보관", () => {
     // 카드가 아닌 줄은 한 판에 모인다
     expect(h).toMatch(/<ul class="ws-group__list"><li class="ws-proj ws-proj--ask[^]*<\/ul><ul class="ws-group__list d-plate"><li class="ws-proj"/);
     // 조용한 것은 이름만(요약·메타 없음)
-    expect(h).toMatch(/<li class="ws-quiet__item"><a class="ws-quiet__name t-ui" href="#\/workshop\/projects\/p3">옛 일<\/a><\/li>/);
+    expect(h).toMatch(/<li class="ws-quiet__item"><a class="ws-quiet__name t-ui" href="#\/workshop\/projects\/p3"><span class="ws-quiet__word">옛 일<\/span>/);
     expect(h).not.toContain("보관한 일");
     expect(h).not.toContain("⌘K");
     expect(h).toContain(">모든 세션<");
@@ -600,5 +600,13 @@ describe("프로젝트 수정", () => {
   it("방 이름 아래에 「수정」이 있고, 보관한 방에는 없다", () => {
     expect(roomHtml({ room })).toContain('aria-label="프로젝트 수정"');
     expect(roomHtml({ room: { ...room, archivedAt: "2026-12-01T00:00:00.000Z" } })).not.toContain("프로젝트 수정");
+  });
+});
+
+describe("넓은 화면의 프로젝트 카드(O-107)", () => {
+  it("카드의 세션은 기다리는 것 → 도는 것 → 나머지, 끝난 것은 뺀다", () => {
+    const s = (id: string, state: string) => ({ id, state });
+    const all = [s("a", "idle"), s("b", "working"), s("c", "ended"), s("d", "needs_attention"), s("e", "idle")];
+    expect(cardSessions(all, (x) => x.state === "needs_attention", (x) => x.state === "working").map((x) => x.id)).toEqual(["d", "b", "a", "e"]);
   });
 });

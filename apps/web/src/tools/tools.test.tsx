@@ -88,6 +88,12 @@ describe("도구 첫 화면", () => {
     expect(text(renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{}} />))).toContain("읽는 중…");
     expect(text(renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{ youtube: null }} />))).toContain("지금은 못 읽었어요");
   });
+  it("최근에 만든 것이 있으면 도구 옆에 선다(O-107). 없으면 도구 줄만", () => {
+    const h = renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{}} recents={{ youtube: [{ id: "a", title: "여행 짐을 반으로", meta: "12월 10일", href: "#/tools/youtube/p/a/b.md", img: null }] }} />);
+    expect(text(h)).toContain("최근 글 여행 짐을 반으로 12월 10일");
+    expect(h).toContain('href="#/tools/youtube/p/a/b.md"');
+    expect(renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{}} recents={{ youtube: [] }} />)).not.toContain("tools-recent");
+  });
   it("모르는 도구는 「없는 도구예요」", () => {
     expect(text(renderToStaticMarkup(<ToolsScreen path={["nope"]} now={NOW} onError={() => {}} />))).toContain("없는 도구예요");
   });

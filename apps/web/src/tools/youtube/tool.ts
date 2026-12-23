@@ -3,7 +3,7 @@
 import { lazy } from "react";
 import { api } from "../../api.ts";
 import type { ToolDef } from "../registry.ts";
-import { factLine, YOUTUBE_ID } from "./model.ts";
+import { dayText, factLine, postDate, thumbSrc, videoPostHash, YOUTUBE_ID } from "./model.ts";
 import { t } from "../../i18n.ts";
 
 const youtube: ToolDef = {
@@ -21,6 +21,17 @@ const youtube: ToolDef = {
   async fact(now) {
     const [data, posts] = await Promise.all([api.videos().catch(() => null), api.videoPosts().then((r) => r.posts).catch(() => null)]);
     return factLine(data, posts, now);
+  },
+  recent: {
+    get label() {
+      return t("tools.recentPosts");
+    },
+    async load() {
+      const { posts } = await api.videoPosts();
+      return [...posts]
+        .sort((a, b) => postDate(b).localeCompare(postDate(a)))
+        .map((p) => ({ id: `${p.folder}/${p.file}`, title: p.title, meta: [p.group, dayText(postDate(p))].filter(Boolean).join(" · "), href: videoPostHash(p.folder, p.file), img: thumbSrc(p.videoId) }));
+    },
   },
   Screen: lazy(() => import("./screen.tsx")),
 };

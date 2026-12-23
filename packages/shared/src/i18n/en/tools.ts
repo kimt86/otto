@@ -37,6 +37,7 @@ export default {
   factActive: "{n} in progress",
   factChannels: { one: "{count} channel", other: "{count} channels" },
   factPaused: { one: "{count} channel (paused)", other: "{count} channels (paused)" },
+  recentPosts: "Recent posts",
   factWeek: { one: "{count} post this week", other: "{count} posts this week" },
   every30m: "30 min",
   every1h: "1 hour",

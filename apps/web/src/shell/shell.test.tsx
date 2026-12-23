@@ -9,7 +9,7 @@ import type { CcSession } from "../api.ts";
 import { ContentsColumn, hereOf } from "./contents-column.tsx";
 import { sessionPicks } from "./recommend.ts";
 import { deskState, dotState, Desk, DeskNews } from "./desk.tsx";
-import { Frame, layoutOf, navKey, placeTransition, placeVtMode, REVEAL_EVENT, revealAfterNav, revealSelector, VT_ATTR, watchNav } from "./frame.tsx";
+import { Frame, layoutOf, navKey, ownsWidth, placeTransition, placeVtMode, REVEAL_EVENT, revealAfterNav, revealSelector, VT_ATTR, watchNav } from "./frame.tsx";
 import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
 import { askContext, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
@@ -219,6 +219,11 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(h).not.toContain("shell-contents");
     expect(h).not.toContain("여백");
     for (const old of ["topbar", "tabbar", "rail", "snav", "askbar"]) expect(h).not.toContain(`class="${old}`);
+  });
+  it("ASIDE · WORK · LIVE · TOOL 은 제 내용이 폭을 다 쓴다(O-107). 오늘·계획·대화·세션·알림함은 아니다", () => {
+    for (const h of ["#/errands", "#/workshop", "#/workshop/projects/p1", "#/workshop/sessions", "#/workshop/usage", "#/heard", "#/tools", "#/tools/youtube"]) expect(ownsWidth(route(h)), h).toBe(true);
+    for (const h of ["#/today", "#/plan", "#/otto", "#/workshop/session/mbp/a1", "#/inbox", "#/settings"]) expect(ownsWidth(route(h)), h).toBe(false);
+    expect(renderToStaticMarkup(<Frame route={route("#/errands")} layout="wide" onBack={() => {}} contents={contents}><p>지면</p></Frame>)).toContain("data-own");
   });
   it("넓은 화면: 목차 단 · 본문 단 · OTTO 여백 단, 떠 있는 입력 없음. 세션 화면은 여백 단 없이", () => {
     const h = renderToStaticMarkup(

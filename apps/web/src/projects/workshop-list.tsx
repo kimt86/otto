@@ -9,9 +9,10 @@ import { Fragment, useCallback, useEffect, useState, type FormEvent } from "reac
 import { useRovingList } from "../shell/key-layer.tsx";
 import type { CcHost } from "../api.ts";
 import { baseName, FolderPick, fullPath } from "./folder-pick.tsx";
-import { AskRow, askRowFace, useSessionTitle } from "./ask-row.tsx";
+import { AskRow, askRowFace, ownName, useSessionTitle } from "./ask-row.tsx";
 import { RunMark, runHl, useRunning } from "../running.tsx";
 import { AskMark, askHl, useAsking } from "../asking.tsx";
+import { sessionHash } from "../nav.ts";
 import { Button, EmptyLine, Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
 import { fillLine } from "../shell/line-events.ts";
 import { projectsApi, type GoalBrief, type ProjectBoard, type ProjectView } from "./projects-api.ts";
@@ -81,6 +82,41 @@ export function plates<T>(items: T[], alone: (x: T) => boolean): T[][] {
   return out;
 }
 
+/** 카드에 세우는 세션 수(넓은 화면) */
+export const CARD_SESSIONS = 4;
+
+/** 카드에 세울 세션: 기다리는 것 → 도는 것 → 나머지. 끝난 것은 뺀다(순수) */
+export function cardSessions<T extends { state: string }>(all: readonly T[], asks: (s: T) => boolean, runs: (s: T) => boolean): T[] {
+  const rank = (s: T) => (asks(s) ? 0 : runs(s) ? 1 : 2);
+  return all.filter((s) => s.state !== "ended" || asks(s)).sort((a, b) => rank(a) - rank(b));
+}
+
+/** 넓은 화면(O-107)의 프로젝트 카드 안 세션 줄들 — 누르면 그 세션. 좁은 화면은 CSS 가 숨기고 기다림 한 줄(AskRow)만 */
+function CardSessions({ p }: { p: ProjectView }) {
+  const t = useT();
+  const titleOf = useSessionTitle();
+  const asks = useAsking();
+  const runs = useRunning();
+  const all = cardSessions(p.sessions, (s) => !!asks.of(s), runs.of);
+  if (!all.length) return null;
+  return (
+    <ul className="ws-proj__sessions">
+      {all.slice(0, CARD_SESSIONS).map((s) => {
+        const ask = asks.of(s);
+        return (
+          <li key={`${s.host}/${s.sessionId}`}>
+            <a className="ws-proj__session t-ui" href={sessionHash(s.host, s.sessionId)}>
+              <span className="ws-proj__session-name">{titleOf(s) || ownName(s.name)}</span>
+              {ask ? <AskMark kind={ask} /> : runs.of(s) ? <RunMark /> : null}
+            </a>
+          </li>
+        );
+      })}
+      {all.length > CARD_SESSIONS && <li className="ws-proj__more t-caption">{t("workshop.askRowMore", { n: all.length - CARD_SESSIONS })}</li>}
+    </ul>
+  );
+}
+
 function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; goals: GoalBrief[] | null; current: boolean }) {
   const titleOf = useSessionTitle();
   const asks = useAsking();
@@ -106,16 +142,21 @@ function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; 
         {goal && <span className="ws-proj__goal t-caption">{goal}</span>}
       </a>
       <AskRow face={ask} />
+      <CardSessions p={p} />
     </li>
   );
 }
 
-/** 조용한 것: 이름만(ink-3). 누름 칸 44px */
-function QuietLine({ p, current }: { p: ProjectView; current: boolean }) {
+/** 조용한 것: 이름만(ink-3). 누름 칸 44px. 넓은 화면은 한 문장과 언제 움직였는지도(O-107) */
+function QuietLine({ p, now, current }: { p: ProjectView; now: number; current: boolean }) {
+  const line = projectLine(p);
+  const ago = agoWord(p.lastAt, now);
   return (
     <li className="ws-quiet__item">
       <a className="ws-quiet__name t-ui" href={projectHash(p.id)} aria-current={current ? "page" : undefined}>
-        {p.name}
+        <span className="ws-quiet__word">{p.name}</span>
+        {ago && <span className="ws-quiet__more ws-quiet__ago t-caption">{ago}</span>}
+        {line && <span className="ws-quiet__more ws-quiet__line t-caption">{line}</span>}
       </a>
     </li>
   );
@@ -179,6 +220,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
                 {t("workshop.workshopListMoving")}
               </h2>
               {/* 기다리는 줄은 저마다 카드, 이어진 조용한 줄은 한 판(O-93). 차례는 최근 순 그대로 */}
+              <div className="ws-moving__grid">
               {plates(g.moving, (p) => !!asks.many(p.sessions)).map((run) => (
                 <ul key={run[0]!.id} className={`ws-group__list${asks.many(run[0]!.sessions) ? "" : " d-plate"}`}>
                   {run.map((p) => (
@@ -186,6 +228,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
                   ))}
                 </ul>
               ))}
+              </div>
             </section>
           )}
           {g.quiet.length > 0 && (
@@ -195,7 +238,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
               </h2>
               <ul className="ws-quiet__list">
                 {g.quiet.map((p) => (
-                  <QuietLine key={p.id} p={p} current={p.id === current} />
+                  <QuietLine key={p.id} p={p} now={now} current={p.id === current} />
                 ))}
               </ul>
             </section>

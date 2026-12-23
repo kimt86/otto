@@ -40,6 +40,7 @@ export default {
   factActive: "만드는 중 {n}",
   factChannels: "채널 {count}개",
   factPaused: "채널 {count}개(멈춤)",
+  recentPosts: "최근 글",
   factWeek: "이번 주 글 {count}편",
   // 얼마마다
   every30m: "30분",

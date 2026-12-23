@@ -265,6 +265,9 @@ export function ErrandsHome({
   const empty = !!data && chats.length === 0 && scripts.length === 0 && routines.length === 0;
   const mineName = mine ? profileName(shown.find((x) => x.account === mine)!, shown).name : "";
   const done = g ? (more ? g.done : g.done.slice(0, DONE_ROWS)) : [];
+  // 넓은 화면의 짜임(O-105 · O-107): 루틴이 있으면 오른쪽에 루틴, 없으면 지금 볼 것 | 지난 것, 한쪽뿐이면 줄을 둘씩
+  const hasNow = !!g && (pinned.length > 0 || g.check.length > 0 || g.running.length > 0);
+  const hasPast = !!g && (g.done.length > 0 || scripts.length > 0);
   const links: WordLinkProps[] = data?.available ? [sync] : [];
   const rows = (list: TaskChat[]) => (
     <ul className="tasks-lines">
@@ -280,7 +283,7 @@ export function ErrandsHome({
   };
   return (
     <article className="ws-page tasks errands" aria-label={t("errands.pageLabel")}>
-      <div className={`errands-cols${routines.length > 0 ? " errands-cols--two" : ""}`}>
+      <div className={`errands-cols${routines.length > 0 ? " errands-cols--two" : hasNow && hasPast ? " errands-cols--halves" : " errands-cols--one"}`}>
         <header className="errands-head">
           <p className="t-label errands-head__eyebrow">{t("errands.eyebrow")}</p>
           {rail && (
@@ -305,7 +308,7 @@ export function ErrandsHome({
           <EmptyLine sentence={mineName ? t("errands.emptyMine", { who: mineName }) : t("errands.empty")} sub={t("errands.emptySub")} examples={errandExamples()} onExample={fill} />
         ) : (
           <>
-            {(pinned.length > 0 || g.check.length > 0 || g.running.length > 0) && (
+            {hasNow && (
             <div className="tasks-chapters errands-now">
             {pinned.length > 0 && (
               <Chapter small title={t("errands.pinned")} className="tasks-ch">
@@ -335,7 +338,7 @@ export function ErrandsHome({
               </Chapter>
               </div>
             )}
-            {(g.done.length > 0 || scripts.length > 0) && (
+            {hasPast && (
             <div className="tasks-chapters errands-past">
             {g.done.length > 0 && (
               <Chapter small title={GROUP_WORD.done} className="tasks-ch">

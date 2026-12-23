@@ -547,6 +547,22 @@ body:has(.shell) {
   --desk-h: 0px;
 }
 
+/* 제 내용이 폭을 다 쓰는 자리(O-107): ASIDE · WORK · LIVE · TOOL. 아래에 뜨는 것이 없으니 아래 여백도 작다. 두 단·격자는 화면마다 정한다 */
+.shell[data-own]:is([data-layout="mid"], [data-layout="wide"]) {
+  --desk-h: 0px;
+  --fill: 1600px;
+}
+/* 뒤로 줄은 그 화면의 본문과 같은 선에서 시작한다 */
+.shell[data-own]:is([data-layout="mid"], [data-layout="wide"]) .shell-main:has(.ws-room, .yt, .lf) > .shell-back {
+  max-width: calc(var(--fill) + 2 * var(--gutter));
+}
+.shell[data-own]:is([data-layout="mid"], [data-layout="wide"]) > .shell-news {
+  left: calc(var(--contents-w) + var(--page-x));
+  right: var(--page-x);
+  bottom: var(--s-5);
+  max-width: var(--measure);
+}
+
 /* 떠 있는 데스크(중간·여백 단 접은 넓은 화면): 본문 단 가운데 아래, 자리 줄 없이 OTTO 줄만 */
 .shell[data-layout="mid"] .shell-desk--float,
 .shell[data-layout="wide"] .shell-desk--float {

@@ -241,3 +241,35 @@ a.yt-line__title:hover {
     padding-top: var(--s-3);
   }
 }
+
+/* 넓은 화면(O-107): 만들기 · 새 영상 · 쓴 글 | 올해 · 채널 */
+@media (min-width: 1280px) {
+  .shell[data-own] .d-page.yt {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: var(--s-5) var(--s-6);
+    align-items: start;
+    max-width: calc(var(--fill) + 2 * var(--gutter));
+  }
+  .shell[data-own] .yt > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+  .shell[data-own] .yt > .d-page__head {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+  }
+  .shell[data-own] .yt > .yt-year,
+  .shell[data-own] .yt > .yt-chans {
+    grid-column: 2;
+  }
+  .shell[data-own] .yt > .yt-year {
+    grid-row: 2;
+  }
+  .shell[data-own] .yt > .yt-chans {
+    grid-row: 3 / span 9;
+  }
+  .shell[data-own] .yt > .d-chapter {
+    margin-top: 0;
+  }
+}

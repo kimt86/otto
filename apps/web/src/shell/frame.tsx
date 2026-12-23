@@ -184,6 +184,12 @@ export function BackLine({ route, onBack }: { route: Route; onBack: () => void }
   );
 }
 
+/** 제 내용이 화면 폭을 다 쓰는 자리(O-107): ASIDE · WORK · LIVE · TOOL. OTTO 여백 단도 떠 있는 OTTO 줄도 없다(세션 화면은 제 틀이 있다) */
+export function ownsWidth(route: Route): boolean {
+  if (route.view === "tools") return true;
+  return route.view === "tab" && (route.tab === "errands" || route.tab === "heard" || route.tab === "workshop");
+}
+
 export interface FrameProps {
   route: Route;
   layout: Layout;
@@ -218,7 +224,7 @@ export function Frame(p: FrameProps) {
   const talk = route.view === "talk" && !!p.margin;
   const hasMargin = talk || (layout === "wide" && !!p.margin && !session);
   return (
-    <div className="shell" data-layout={layout} data-tab={tab} data-session={session ? "" : undefined} data-margin={hasMargin ? "" : undefined} data-desk={p.desk || p.bar ? "" : undefined} data-talk={talk ? "" : undefined} data-tabs={p.tabs ? "" : undefined}>
+    <div className="shell" data-layout={layout} data-tab={tab} data-session={session ? "" : undefined} data-own={ownsWidth(route) ? "" : undefined} data-margin={hasMargin ? "" : undefined} data-desk={p.desk || p.bar ? "" : undefined} data-talk={talk ? "" : undefined} data-tabs={p.tabs ? "" : undefined}>
       {layout !== "phone" && p.contents}
       {p.tabs && <div className="shell-tabs">{p.tabs}</div>}
       <div className="shell-main d-behind" ref={p.mainRef}>

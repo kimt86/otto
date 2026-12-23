@@ -201,3 +201,24 @@
     margin-top: var(--s-6);
   }
 }
+
+/* 루틴이 없을 때(O-107): 지금 볼 것 | 지난 것. 한쪽뿐이면 그 칸 안의 줄을 둘씩 세운다 */
+@container errands (min-width: 900px) {
+  .errands-cols--halves {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+    align-items: start;
+  }
+  .errands-cols--halves > :is(.errands-head, .errands-foot) {
+    grid-column: 1 / -1;
+  }
+  .errands-cols--halves > .errands-past.errands-past {
+    margin-top: var(--s-6);
+  }
+  .errands-cols--one .tasks-lines {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s-7);
+  }
+}

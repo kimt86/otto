@@ -109,33 +109,6 @@
 .ws-proj__meta--under {
   margin-top: var(--s-1);
 }
-/* 본문이 넓으면 움직이는 프로젝트는 저마다 카드로 둘씩 선다(O-105). 차례는 그대로 왼쪽→오른쪽 */
-.ws-list {
-  container: ws-list / inline-size;
-}
-@container ws-list (min-width: 860px) {
-  .ws-moving:has(.ws-proj ~ .ws-proj, .ws-group__list ~ .ws-group__list) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s-4);
-    align-items: start;
-  }
-  .ws-moving > .ws-group__label {
-    grid-column: 1 / -1;
-    margin-bottom: calc(var(--s-3) - var(--s-4));
-  }
-  .ws-moving:has(.ws-proj ~ .ws-proj, .ws-group__list ~ .ws-group__list) > .ws-group__list {
-    display: contents;
-  }
-  .ws-moving:has(.ws-proj ~ .ws-proj, .ws-group__list ~ .ws-group__list) > .d-plate.d-plate > .ws-proj:not(.ask-hl) {
-    padding: var(--s-1) var(--s-5);
-    border: 0;
-    border-radius: var(--r-3);
-    background: var(--raised);
-    box-shadow: var(--up-1);
-  }
-}
-
 /* 질문·승인 카드를 기다리는 세션이 있는 프로젝트 줄(asking.css .ask-hl — li 전체, 아래 한 줄까지): 옅은 인주 카드 한 장 */
 .ws-proj.ask-hl {
   padding: var(--s-1) var(--s-5) 0;
@@ -867,4 +840,183 @@ a.ws-line__in:hover .ws-line__title {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* ── 넓은 화면(O-107): 오른쪽 OTTO 단이 빠진 폭을 프로젝트가 쓴다 ─────────────────
+   움직이는 것 = 카드 격자(카드 안에 그 프로젝트의 세션), 조용한 것 = 한 문장과 언제까지. 방 = 띠 두 단 */
+.ws-proj__sessions,
+.ws-quiet__more {
+  display: none;
+}
+@media (min-width: 1100px) {
+  .shell[data-own] .ws-page:has(> .ws-room) {
+    max-width: calc(var(--fill) + 2 * var(--gutter));
+  }
+  .ws-moving__grid {
+    display: grid;
+    /* 1440 에서 둘씩(O-105), 더 넓으면 셋. auto-fit 이라 한둘뿐이면 그 카드가 넓어져 폭을 채운다 */
+    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+    gap: var(--s-4);
+  }
+  .ws-moving .ws-group__list {
+    display: contents;
+  }
+  .ws-moving .ws-group__list > .ws-proj.ws-proj {
+    padding: var(--s-1) var(--s-5) var(--s-3);
+    margin: 0;
+    border: 0;
+    border-radius: var(--r-3);
+  }
+  .ws-moving .ws-group__list > .ws-proj:not(.ask-hl) {
+    background: var(--raised);
+    box-shadow: var(--up-1);
+  }
+  .ws-moving .ws-proj .ws-ask-row {
+    display: none;
+  }
+  .ws-proj__sessions {
+    display: block;
+    margin: 0;
+    padding: var(--s-1) 0 0;
+    list-style: none;
+    border-top: 1px solid var(--rule);
+  }
+  .ws-proj__session {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    min-height: 36px;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .ws-proj__session:hover {
+    color: var(--ink);
+    text-decoration: underline 1px;
+    text-underline-offset: 4px;
+  }
+  .ws-proj__session-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ws-proj__more {
+    padding: var(--s-1) 0;
+  }
+
+  .ws-quiet:not(.ws-vault) .ws-quiet__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 0 var(--s-6);
+  }
+  .ws-quiet:not(.ws-vault) .ws-quiet__item {
+    border-top: 1px solid var(--rule);
+  }
+  .ws-quiet:not(.ws-vault) .ws-quiet__name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 2px var(--s-3);
+    height: 100%;
+    padding: var(--s-3) 0;
+    color: var(--ink-2);
+  }
+  .ws-quiet__more {
+    display: block;
+    color: var(--ink-3);
+  }
+  .ws-quiet__line {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (min-width: 1280px) {
+  /* 방: 머리 | 지금 상황, 그 아래 세션 | 맡긴 일 · 회의록 · 문서 · 할 일 */
+  .shell[data-own] .ws-room {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    column-gap: var(--s-7);
+  }
+  .shell[data-own] .ws-room > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .shell[data-own] .ws-room > .ws-room__head {
+    grid-column: 1;
+  }
+  .shell[data-own] .ws-room > .ws-brief {
+    grid-column: 2;
+  }
+  .shell[data-own] .ws-room:not(:has(> .ws-brief)) > .ws-room__head {
+    grid-column: 1 / -1;
+  }
+  .shell[data-own] .ws-brief .ws-quote {
+    margin-top: var(--s-5);
+  }
+  .shell[data-own] .ws-room__bands {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    column-gap: var(--s-7);
+    align-items: start;
+  }
+  .shell[data-own] .ws-room__bands > .ws-band {
+    grid-column: 2;
+    margin-top: var(--s-6);
+  }
+  .shell[data-own] .ws-room__bands > .ws-band--sessions {
+    grid-column: 1;
+    grid-row: 1 / span 9;
+  }
+}
+@media (min-width: 1280px) {
+  /* 세션: 기다리는 것 · 도는 것 | 나머지. 나머지뿐이면 그 줄을 두 줄로 세운다 */
+  .shell[data-own] .ws-sessions__chapters:has(> .ws-sessions__ch--rest):has(> :not(.ws-sessions__ch--rest)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-5) var(--s-6);
+    align-items: start;
+  }
+  .shell[data-own] .ws-sessions__chapters:has(> .ws-sessions__ch--rest) > .ws-sessions__ch {
+    grid-column: 1;
+    margin-top: 0;
+  }
+  .shell[data-own] .ws-sessions__chapters > .ws-sessions__ch--rest:not(:only-child) {
+    grid-column: 2;
+    grid-row: 1 / span 9;
+  }
+  .shell[data-own] .ws-sessions__ch--rest:only-child .ws-band__lines {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s-7);
+  }
+  /* 사용량: 한도 · 어디에 썼나 | 날마다 · 자세히 */
+  .shell[data-own] .ccu {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 0 var(--s-6);
+    align-items: start;
+  }
+  .shell[data-own] .ccu > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .shell[data-own] .ccu > .ccu-hero,
+  .shell[data-own] .ccu > .ccu-hero + .ccu-ch {
+    grid-column: 1;
+  }
+  .shell[data-own] .ccu > .ccu-ch {
+    grid-column: 2;
+    margin-top: 0;
+    margin-bottom: var(--s-5);
+  }
+  .shell[data-own] .ccu > .ccu-hero {
+    grid-row: 3;
+  }
+  .shell[data-own] .ccu > .ccu-hero + .ccu-ch {
+    grid-column: 1;
+    grid-row: 4 / span 9;
+  }
 }

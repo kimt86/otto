@@ -1,7 +1,7 @@
-/* LIVE 「흐름」(O-92). 토큰만 쓴다. 폭은 화면이 아니라 본문 단으로 잰다 — 오른쪽 OTTO 대화 단이 열리고 닫혀도 맞게. */
+/* LIVE 「흐름」(O-92). 토큰만 쓴다. 폭은 화면이 아니라 본문 단으로 잰다. */
 .d-page.lf {
   container: lf / inline-size;
-  max-width: 1180px;
+  max-width: calc(var(--fill, 1180px) + 2 * var(--gutter));
   padding-top: var(--s-5);
 }
 .lf :where(p, h1, h2, ol, ul) {
@@ -124,12 +124,14 @@ a.lf-well__body:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
+  align-items: start;
   margin-top: var(--s-5);
 }
 .lf-needs {
   order: -1;
 }
-.lf-error {
+.lf .lf-error {
+  padding: var(--s-4) 0;
   color: var(--ink-2);
 }
 .lf-hour {
@@ -303,6 +305,15 @@ a.lf-row__text:hover {
   }
   .lf-well--voice {
     grid-column: auto;
+  }
+}
+/* 아주 넓으면 「손이 필요한 것」이 더 넓게 선다(O-107) */
+@container lf (min-width: 1200px) {
+  .lf-body:not(.is-past) {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 30cqi, 460px);
+  }
+  .lf-foot {
+    max-width: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

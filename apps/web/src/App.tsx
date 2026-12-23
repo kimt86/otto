@@ -62,7 +62,7 @@ import { toast, ToastHost } from "./ui/toast.tsx";
 import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build } from "./version.ts";
 import { ContentsColumn, hereOf } from "./shell/contents-column.tsx";
 import { Desk, DeskNews } from "./shell/desk.tsx";
-import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, type Layout } from "./shell/frame.tsx";
+import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, type Layout, ownsWidth } from "./shell/frame.tsx";
 import { askContext, openChatSheet, openChatThreadFromHash, type AskContext } from "./shell/line-events.ts";
 import { MenuSheet } from "./shell/places-sheet.tsx";
 import { PhoneBar, placeAlerts } from "./shell/place-row.tsx";
@@ -585,6 +585,8 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
         e.preventDefault();
+        // 여백 단이 없는 자리에서 누르면 다른 자리의 단이 모르게 접히지 않게
+        if (ownsWidth(routeRef.current)) return;
         setMarginClosed((c) => {
           try {
             localStorage.setItem(MARGIN_KEY, c ? "0" : "1");
@@ -784,7 +786,9 @@ export function App() {
 
   const showDesk = hasDesk(route);
   const talk = route.view === "talk";
-  const marginOn = talk || (wide && !marginClosed && route.view !== "session");
+  // ASIDE · WORK · LIVE · TOOL 은 제 내용이 폭을 다 쓴다 — 여백 단도 떠 있는 OTTO 줄도 없다(O-107)
+  const own = ownsWidth(route);
+  const marginOn = talk || (wide && !marginClosed && route.view !== "session" && !own);
   const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
   useOpened(route);
   const shelfTop = useShelfTop(wide || menu);
@@ -856,6 +860,8 @@ export function App() {
   const glance = usageGlance(usageNow.status, { now, failed: usageNow.failed });
   const deskFloat = !showDesk ? null : phone ? (
     talk ? null : <DeskNews line={line} onOpen={openFrom} />
+  ) : own ? (
+    <DeskNews line={line} onOpen={openFrom} />
   ) : !marginOn && !(chatOpen && !wide) ? (
     <Desk line={line} onOpen={openFrom} voiceOn={voicePhase === "listening"} />
   ) : null;

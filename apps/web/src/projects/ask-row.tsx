@@ -25,7 +25,7 @@ export interface AskRowFace {
 }
 
 /** 세션 이름: 「otto-ui · 기록 화면 시안」의 저장소 앞머리를 뗀다(방 띠와 같은 규칙) */
-const ownName = (name: string) => name.replace(/^[^·]+ · /, "").trim() || name;
+export const ownName = (name: string) => name.replace(/^[^·]+ · /, "").trim() || name;
 
 /**
  * 질문·승인 카드를 기다리는 세션 → 한 줄의 얼굴(없으면 null). titleOf 는 세션 목록이 아는 이름(있으면 그것).

@@ -7,7 +7,7 @@ import type { DispatchOption } from "../projects/projects-api.ts";
 import { sessionHash, type Route } from "../nav.ts";
 import { t } from "../i18n.ts";
 import { taskChatHash } from "../tasks-nav.ts";
-import { joinLine, onDeskReceipt, onLineAdd, onLineFill, onLineSend } from "./line-events.ts";
+import { joinLine, onDeskReceipt, onLineAdd, onLineFill, onLineSend, raiseLine } from "./line-events.ts";
 import { routeLine } from "./route-line.ts";
 
 export type Receipt = {
@@ -66,7 +66,7 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
         setText(t);
         requestAnimationFrame(() => {
           const el = inputRef.current;
-          if (!el) return;
+          if (!el) return void raiseLine();
           el.focus();
           el.setSelectionRange(t.length, t.length);
         });
@@ -81,8 +81,9 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
         setText((cur) => joinLine(cur, add));
         requestAnimationFrame(() => {
           const el = inputRef.current;
-          el?.focus();
-          el?.setSelectionRange(el.value.length, el.value.length);
+          if (!el) return void raiseLine();
+          el.focus();
+          el.setSelectionRange(el.value.length, el.value.length);
         });
       }),
     [],

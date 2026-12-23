@@ -6,14 +6,32 @@ import { Page } from "../design/page.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";
 import { EmptyLine, WordLink } from "../design/words.tsx";
 import { TOOLS_HASH, toolHash } from "../nav.ts";
-import { TOOLS, toolById, type ToolDef } from "./registry.ts";
+import { TOOLS, toolById, type ToolDef, type ToolRecent } from "./registry.ts";
 import { useT } from "../i18n.ts";
 import "./tools.css";
 
 type Fact = { text: string; busy?: boolean } | null;
 
+/** 도구 옆에 세우는 최근 것의 수(넓은 화면) */
+export const RECENT_SHOWN = 12;
+
+function RecentItem({ r }: { r: ToolRecent }) {
+  const [bad, setBad] = useState(false);
+  return (
+    <li>
+      <a className="tools-recent__in" href={r.href}>
+        <span className="tools-recent__img" aria-hidden="true">
+          {r.img && !bad && <img src={r.img} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} />}
+        </span>
+        <span className="t-ui tools-recent__title">{r.title}</span>
+        <span className="t-caption tools-recent__meta">{r.meta}</span>
+      </a>
+    </li>
+  );
+}
+
 /** 도구 첫 화면 줄들(순수에 가깝게 — 사실은 위에서 받는다) */
-export function ToolsHome({ tools, facts }: { tools: ToolDef[]; facts: Record<string, Fact | undefined> }) {
+export function ToolsHome({ tools, facts, recents = {} }: { tools: ToolDef[]; facts: Record<string, Fact | undefined>; recents?: Record<string, ToolRecent[] | undefined> }) {
   const t = useT();
   return (
     <Page eyebrow="OTTO" title={t("tools.title")} className="tools-page">
@@ -21,9 +39,10 @@ export function ToolsHome({ tools, facts }: { tools: ToolDef[]; facts: Record<st
       {tools.length === 0 ? (
         <EmptyLine sentence={t("tools.empty")} />
       ) : (
-        <ul className="tools-list d-plate">
+        <ul className="tools-list">
           {tools.map((tool) => {
             const f = facts[tool.id];
+            const recent = recents[tool.id]?.slice(0, RECENT_SHOWN) ?? [];
             return (
               <li key={tool.id} className="tools-row">
                 <a className="tools-row__in" href={toolHash(tool.id)}>
@@ -36,6 +55,16 @@ export function ToolsHome({ tools, facts }: { tools: ToolDef[]; facts: Record<st
                     </span>
                   )}
                 </a>
+                {tool.recent && recent.length > 0 && (
+                  <section className="tools-recent" aria-label={tool.recent.label}>
+                    <h2 className="t-label tools-recent__label">{tool.recent.label}</h2>
+                    <ul className="tools-recent__list">
+                      {recent.map((r) => (
+                        <RecentItem key={r.id} r={r} />
+                      ))}
+                    </ul>
+                  </section>
+                )}
               </li>
             );
           })}
@@ -65,10 +94,31 @@ function useFacts(tools: ToolDef[], now: number): Record<string, Fact | undefine
   return facts;
 }
 
+/** 도구마다 최근에 만든 것 — 화면을 열 때 한 번. 못 읽으면 도구 줄만 선다 */
+function useRecents(tools: ToolDef[]): Record<string, ToolRecent[] | undefined> {
+  const [recents, setRecents] = useState<Record<string, ToolRecent[] | undefined>>({});
+  useEffect(() => {
+    let live = true;
+    for (const t of tools)
+      t.recent?.load().then(
+        (r) => live && setRecents((x) => ({ ...x, [t.id]: r })),
+        () => {},
+      );
+    return () => {
+      live = false;
+    };
+  }, [tools]);
+  return recents;
+}
+
+const NONE: ToolDef[] = [];
+
 /** #/tools(/<id>(/…)) 자리 */
 export function ToolsScreen({ path, now, onError, tools = TOOLS }: { path: string[]; now: number; onError: (e: unknown) => void; tools?: ToolDef[] }) {
   const tool = path.length ? (tools === TOOLS ? toolById(path[0]) : (tools.find((x) => x.id === path[0]) ?? null)) : null;
-  const facts = useFacts(tool ? [] : tools, now);
+  const home = path.length ? NONE : tools;
+  const facts = useFacts(home, now);
+  const recents = useRecents(home);
   const t = useT();
   if (path.length && !tool)
     return (
@@ -84,5 +134,5 @@ export function ToolsScreen({ path, now, onError, tools = TOOLS }: { path: strin
       </Suspense>
     );
   }
-  return <ToolsHome tools={tools} facts={facts} />;
+  return <ToolsHome tools={tools} facts={facts} recents={recents} />;
 }

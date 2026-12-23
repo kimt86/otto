@@ -7,6 +7,7 @@
 // DOM 을 직접 읽는 곳은 domKeyEnv 하나 — 나머지(열쇠 이름·차례·판단)는 순수라 시험이 DOM 없이 본다(keys.test.ts).
 import { t } from "../i18n.ts";
 import type { TabId } from "../nav.ts";
+import { raiseLine } from "./line-events.ts";
 
 // ── 열쇠 이름 ─────────────────────────────
 
@@ -384,7 +385,8 @@ export function domKeyEnv(p: { go(to: GoTarget): void; back(): boolean; sheetOpe
           return true;
         }
       }
-      return false;
+      // OTTO 줄이 없는 자리(ASIDE · WORK · LIVE · TOOL — O-107): 대화 시트를 열고 그 줄에 초점
+      return raiseLine();
     },
   };
 }

@@ -47,6 +47,23 @@ export function openChatSheet(detail: ChatSheetOpen, target: EventTarget | null 
   return detail;
 }
 
+/** OTTO 줄이 안 보이는 자리에서 대화 시트를 올리고 그 줄에 초점을 준다(O-107 — ASIDE · WORK · LIVE · TOOL). 시트가 그려질 때까지 몇 장면 기다린다.
+ *  그런 자리가 아니면 아무것도 안 하고 false. 폰도 아니다 — 폰의 대화는 한 장(#/otto)이다 */
+export function raiseLine(hash: string = typeof location === "undefined" ? "" : location.hash): boolean {
+  if (typeof document === "undefined" || !document.querySelector('.shell[data-own]:not([data-layout="phone"])')) return false;
+  openChatSheet({ context: askContext(parseHash(hash).route) });
+  let left = 20;
+  const look = () => {
+    const el = document.querySelector<HTMLTextAreaElement>("textarea.shell-line__input");
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    } else if (--left > 0) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+  return true;
+}
+
 /** 폰 「메뉴」 시트 열기(세션 화면 머리의 메뉴 단추 — 아래 메뉴가 없는 화면에서 O-73) */
 export const PLACES_OPEN_EVENT = "otto:places-open";
 export function openPlaces(target: EventTarget | null = defaultTarget()): void {
