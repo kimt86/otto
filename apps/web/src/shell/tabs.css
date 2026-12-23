@@ -141,9 +141,12 @@
   right: 6px;
   border-radius: 0 5px 5px 0;
 }
+/* 이름 하나는 굵기도 하나다(LINE Seed 는 두 굵기라 섞으면 두 낱말로 보인다). 켜진 탭은 색도 하나 */
 .tabs__head {
   color: var(--ink-3);
-  font-weight: 400;
+}
+.tabs__item[data-on] .tabs__head {
+  color: inherit;
 }
 .tabs__item[data-fresh]::before {
   background: var(--seal-wash);

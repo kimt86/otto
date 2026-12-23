@@ -344,3 +344,12 @@ describe("주제로 보기", () => {
     expect(filterPages(ps, "topic", "러닝")).toHaveLength(0);
   });
 });
+
+describe("탭 이름의 굵기", () => {
+  it("이름 앞부분에 굵기를 따로 주지 않는다 — 켜진 탭에서 이름이 반만 굵어지지 않게", async () => {
+    const css = (await import("node:fs")).readFileSync(new URL("./tabs.css", import.meta.url), "utf8");
+    const rules = [...css.matchAll(/[^{}]*\.tabs__head[^{}]*\{([^}]*)\}/g)].map((m) => m[1]!);
+    expect(rules).toHaveLength(2);
+    for (const r of rules) expect(r).not.toContain("font-weight");
+  });
+});
