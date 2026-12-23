@@ -445,7 +445,6 @@ describe("대화는 하나(O-69)", () => {
     expect(contextEyebrow({ tab: "settings", screen: "settings" })).toBe("설정을 보며");
     expect(contextEyebrow({ tab: "settings", screen: "inbox" })).toBe("알림함을 보며");
     expect(contextEyebrow({ tab: "settings", screen: "tools/youtube" })).toBe("TOOL을 보며");
-    expect(contextEyebrow({ tab: "workshop", screen: "workshop/drafts" })).toBe("자료실을 보며");
   });
 });
 

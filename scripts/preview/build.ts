@@ -26,7 +26,6 @@ import { VaultService } from "../../apps/core/src/vault/service.ts";
 import { MemorySecrets } from "../../apps/core/src/memory-secrets.ts";
 import { PREVIEW_VAULT_KEY_FILE } from "../../apps/core/src/vault/preview-key.ts";
 import { demoRelay } from "./demo-relay.ts";
-import { writePreviewDrafts } from "./drafts.ts";
 import { DEMO_ACCOUNTS_FILE, type DemoAccountsFixture } from "../../apps/core/src/demo-accounts.ts";
 import { tokenWeight } from "../../apps/core/src/cc/sub-usage.ts";
 import { SCENES, scenePng } from "./photos.ts";
@@ -1738,8 +1737,6 @@ async function build(o: BuildOptions): Promise<BuildResult> {
   // ── 22. 가짜 relay(세션 대화·문서·승인 하나) ─────────────────────────────
   log("가짜 relay");
   fs.writeFileSync(path.join(o.dataDir, "demo-relay.json"), JSON.stringify(demoRelay(base, tz), null, 1));
-  // 세션이 올린 자료(시안 그림·견본 페이지) — 자료실·세션 「자료실」 탭
-  writePreviewDrafts(o.dataDir, base, { otto1: DEMO_SESS.otto1, otto2: DEMO_SESS.otto2, crew1: DEMO_SESS.crew1 });
   // 가짜 계정 사용량(core demo-accounts.ts) — 5시간·7일 진척과 초기화 시각이 찬 얼굴로. 시각은 「지금부터 몇 분 뒤」
   const demoAccounts: DemoAccountsFixture = {
     active: "acct-a",

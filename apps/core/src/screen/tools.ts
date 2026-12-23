@@ -83,7 +83,7 @@ export function screenTools(d: ScreenToolsDeps): OttoTool[] {
     ottoTool({
       kind: "direct",
       name: "tab_open",
-      description: `사용자가 시켰을 때만: 위쪽에 탭 하나를 연다(보던 화면은 넘어가지 않는다). 그 화면이 이미 탭에 있으면 새로 열지 않고 그 탭을 띄운다. ref: place=${Object.keys(PLACE_HASH).join("·")}(errands=ASIDE, workshop=WORK, heard=LIVE, tools=TOOL, library=자료실, inbox=알림함), record=${Object.keys(RECORD_REFS).join("·")}·custom-<번호>, project=프로젝트 id, page=주제 쪽 번호, doc=문서 id, board=대시보드 id, session=<호스트>/<세션 id>.`,
+      description: `사용자가 시켰을 때만: 위쪽에 탭 하나를 연다(보던 화면은 넘어가지 않는다). 그 화면이 이미 탭에 있으면 새로 열지 않고 그 탭을 띄운다. ref: place=${Object.keys(PLACE_HASH).join("·")}(errands=ASIDE, workshop=WORK, heard=LIVE, tools=TOOL, inbox=알림함), record=${Object.keys(RECORD_REFS).join("·")}·custom-<번호>, project=프로젝트 id, page=주제 쪽 번호, doc=문서 id, board=대시보드 id, session=<호스트>/<세션 id>.`,
       input: { kind: z.enum(TARGET_KINDS), ref: z.string().trim().min(1).max(200) },
       run: async (a, ctx) =>
         guard(() => {

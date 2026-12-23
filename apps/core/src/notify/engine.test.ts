@@ -432,6 +432,6 @@ describe("Claude Code 세션 알림 줄이기(2026-12-19 사용자 「알림이 
   it("Claude Code 가 아닌 알림은 그대로", async () => {
     const s = setup();
     await s.engine.notify(done("a"));
-    expect((await s.engine.notify({ kind: "my_turn", live: true, title: "OTTO 승인 요청", url: "/#/workshop/approvals", tag: "x" })).status).toBe("sent");
+    expect((await s.engine.notify({ kind: "my_turn", live: true, title: "OTTO 승인 요청", url: "/#/otto", tag: "x" })).status).toBe("sent");
   });
 });

@@ -209,9 +209,8 @@ describe("도구", () => {
     expect((await call("tab_open", { kind: "record", ref: "money" })).bad).toBe(false);
     expect((await call("tab_open", { kind: "record", ref: "money" })).text).toMatch(/이미 열려/);
     await call("tab_open", { kind: "session", ref: "m/s1" });
-    await call("tab_open", { kind: "place", ref: "library" });
     await call("tab_open", { kind: "project", ref: "p1" });
-    expect(tabs.list().map((t) => [t.hash, t.by])).toEqual([["#/records/money", "otto"], ["#/workshop/session/m/s1", "otto"], ["#/workshop/drafts", "otto"], ["#/workshop/projects/p1", "otto"]]);
+    expect(tabs.list().map((t) => [t.hash, t.by])).toEqual([["#/records/money", "otto"], ["#/workshop/session/m/s1", "otto"], ["#/workshop/projects/p1", "otto"]]);
     for (const [kind, ref] of [["record", "vault"], ["place", "없음"], ["project", "없음"], ["session", "../x/y"], ["page", "99"]]) expect((await call("tab_open", { kind, ref })).bad).toBe(true);
     // 이미 열린 화면이면 늘리지 않고 그 탭을 띄우라고 알린다(O-85). 세션은 파일을 보던 탭도 그 세션이다
     const mine = tabs.list().find((t) => t.hash.includes("/session/"))!;
@@ -220,7 +219,7 @@ describe("도구", () => {
     tabs.show = (id) => void shown.push(id);
     expect((await call("tab_open", { kind: "session", ref: "m/s1" })).text).toMatch(/이미 열려/);
     expect(shown).toEqual([mine.id]);
-    expect(tabs.list()).toHaveLength(4);
+    expect(tabs.list()).toHaveLength(3);
     // 사용자가 연 탭도 시키면 닫는다(보통 탭과 같다)
     tabs.open({ id: "mine", hash: "#/plan", title: "계획" });
     expect((await call("tab_list", {})).text).toContain("mine · 「계획」 · #/plan");

@@ -1,12 +1,12 @@
 // 왼쪽 단(넓은 화면 264px) — docs/design.md §4.3(O-79). 위에서 아래로 「크게 다섯 → 자주 → 지금 → 드물게」.
 //   워드마크 ❛TT❛(O-36) + 찾기 → 큰 메뉴 다섯 「OTTO · ASIDE · WORK · LIVE · TOOL」 → 자주 가는 작은 줄 넷 「오늘 · 계획 · 기록 · 알림함」(오른쪽에 지금 값)
-//   → 「지금 볼 것」·「도는 중」(recommend.ts — 없으면 묶음째 없다) → 맨 아래 사용량 한 줄(O-40) · 한 줄에 「자료실 · 설정」 + 말로 조작 켜기(O-43).
+//   → 「지금 볼 것」·「도는 중」(recommend.ts — 없으면 묶음째 없다) → 맨 아래 사용량 한 줄(O-40) · 「설정」 + 말로 조작 켜기(O-43).
 //   큰 메뉴는 「돌과 한 줄」(O-91): 둥근 돌에 아이콘(OTTO 는 인주 구슬) + 이름 + 지금 상태 한 줄. 상태가 없으면 그 자리의 우리말 이름.
 //   상태는 그 한 줄이 다 말한다(O-93): 인주 점 + 「승인 기다림 2」 · 도는 고리 + 「도는 중 1」. 오른쪽 숫자 배지는 두지 않는다. 켜진 줄은 패이고 돌이 인주로 찬다.
 //   모든 줄이 링크라 ⌘클릭하면 새 탭으로 열린다(tab-nav.ts).
 import { VoiceToggle } from "../voice/voice-toggle.tsx";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { INBOX_HASH, SETTINGS_HASH, TABS, TALK_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, type Route, type TabId } from "../nav.ts";
+import { INBOX_HASH, SETTINGS_HASH, TABS, TALK_HASH, TOOLS_HASH, type Route, type TabId } from "../nav.ts";
 import { Icon, PlaceIcon, type PlaceIconId } from "../design/icon.tsx";
 import { Wordmark } from "../design/otto-dot.tsx";
 import { goKeyOf } from "./keys.ts";
@@ -23,9 +23,9 @@ export const BIG_TABS = ["errands", "workshop", "heard"] as const satisfies read
 const PLAIN = { talk: "shell.menuTalk", errands: "shell.menuErrands", workshop: "shell.menuWorkshop", heard: "shell.menuHeard", tools: "shell.menuTools" } as const;
 
 /** 왼쪽 단에서 켜지는 줄. 문서처럼 어느 줄도 아니면 null */
-export type Here = TabId | "talk" | "inbox" | "tools" | "library" | "settings" | null;
+export type Here = TabId | "talk" | "inbox" | "tools" | "settings" | null;
 export function hereOf(r: Route): Here {
-  if (r.view === "tab") return r.tab === "workshop" && r.path[0] === "drafts" ? "library" : r.tab;
+  if (r.view === "tab") return r.tab;
   if (r.view === "session") return "workshop";
   if (r.view === "pages" || r.view === "board") return "records";
   return r.view === "doc" ? null : r.view;
@@ -278,7 +278,6 @@ export function ContentsColumn({
     { id: "inbox", label: t("shell.inbox"), href: INBOX_HASH, to: INBOX_HASH, note: inboxUnseen ? <Counted text={t("shell.newInbox", { count: inboxUnseen })} n={inboxUnseen} /> : "" },
   ];
   const seldom = [
-    { id: "library", label: t("shell.library"), href: WORKSHOP_DRAFTS_HASH },
     { id: "settings", label: t("shell.settings"), href: SETTINGS_HASH },
   ];
   const lost = conn === "reconnecting";

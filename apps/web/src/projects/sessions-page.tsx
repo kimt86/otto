@@ -2,10 +2,11 @@
 // 지면 한 장: display 「세션」 → 장 「승인 기다림 · 도는 중 · 쉬는 중 · 끝남」(빈 장은 그리지 않는다).
 // 줄은 프로젝트 방 띠와 같은 부품(FaceLine): 세션 이름 + 상태 낱말 + 마지막 한 줄(caption mono 「otto-ui · 하는 일」).
 // 한 세션은 한 번만 나온다(옛 「진행 중」 상자 + 저장소 묶음의 겹침을 없앰). 「답하기」 알약 대신 인주 장 이름 「승인 기다림」(카드가 있거나 needs_attention — 사실만, O-30).
-// 맨 위 코드 칸 낱말 줄(CcNav — 세션이 켜짐, 승인함 수는 인주 숫자) → 눈썹 · 표제 · 장마다 수 한 줄 · 새 세션 · 새로 고침(J1-4).
+// 맨 위 코드 칸 낱말 줄과 승인함은 없앴다(O-106). 세션에 붙지 않은 승인 카드(새 폴더 신뢰 질문 등)는 여기 맨 위에서 바로 답한다(LooseCards).
+// 눈썹 · 표제 · 장마다 수 한 줄 · 새 세션 · 새로 고침(J1-4).
 // 맥이 없으면 한 문장 + 「설정에서 잇기」.
 import { serviceShort } from "@otto/shared/agents";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useKeyAction, useRovingList } from "../shell/key-layer.tsx";
 import type { Approval, CcHost, CcSession } from "../api.ts";
 import { Chapter, EmptyLine, WordLink, WordLinks, type WordLinkProps } from "../design/index.ts";
@@ -15,9 +16,8 @@ import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
 import { HideSheet } from "../cc-screen/ended.tsx";
 import { BroadcastSheet } from "../cc-screen/broadcast.tsx";
 import { canSend, isLive } from "../cc-screen/list-model.ts";
-import { CcNav } from "../cc-screen/toolbar.tsx";
 import { sessionHash } from "../sessions.tsx";
-import { collapsedLine } from "../approvals.tsx";
+import { ApprovalCard, collapsedLine } from "../approvals.tsx";
 import { FaceLine, type LineFace, type LineState } from "./room.tsx";
 import { askingOf, askKindOfCard, useAsking, type AskKinds } from "../asking.tsx";
 import { agoWord } from "./workshop-list.tsx";
@@ -93,11 +93,38 @@ export interface SessionsPageProps {
   onNewSession: () => void;
   onRefresh: () => Promise<void>;
   onReload: () => void;
+  /** 여기서 승인 카드에 답했을 때(기다리는 승인 다시 읽기) */
+  onApprovalChange?: () => void;
   onError: (e: unknown) => void;
 }
 
+/** 주소 #/workshop/sessions?card=<id> 의 id(없으면 null) */
+export function focusCardOf(hash: string): string | null {
+  const i = hash.indexOf("?");
+  return i < 0 ? null : new URLSearchParams(hash.slice(i + 1)).get("card") || null;
+}
+
+/** 세션에 붙지 않은 승인 카드들. 답한 것은 이 화면을 떠날 때까지 그 자리에 영수증으로 남는다. 위험 표시가 붙은 것은 두 번 눌러야 한다 */
+function LooseCards({ cards, onChange }: { cards: Approval[]; onChange: (a: Approval) => void }) {
+  const focus = typeof location === "undefined" ? null : focusCardOf(location.hash);
+  const box = useRef<HTMLUListElement>(null);
+  const shown = focus !== null && cards.some((a) => a.id === focus);
+  useEffect(() => {
+    if (shown) box.current?.querySelector(`[data-approval-id="${CSS.escape(focus!)}"]`)?.scrollIntoView({ block: "center" });
+  }, [focus, shown]);
+  return (
+    <ul className="ws-sessions__cards" ref={box}>
+      {cards.map((a) => (
+        <li key={a.id}>
+          <ApprovalCard approval={a} onChange={onChange} confirmDanger focused={a.id === focus} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** 모든 세션(그리기 — 자료는 App 이 읽어 둔 것) */
-export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending, pendingBySession, loaded, now, onNewSession, onRefresh, onReload, onError }: SessionsPageProps) {
+export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending, pendingBySession, loaded, now, onNewSession, onRefresh, onReload, onApprovalChange, onError }: SessionsPageProps) {
   const t = useT();
   const readPanes = useAgentPanes();
   const agentPanes = givenPanes ?? readPanes;
@@ -110,9 +137,17 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
   const ccPending = pending.filter((a) => a.source === "cc" && a.status === "pending");
   const rows = ccRows(sessions, ccPending, pendingBySession, now, hosts.length > 1);
   const { kinds } = useAsking();
+  const [answered, setAnswered] = useState<Approval[]>([]);
+  const looseIds = new Set(rows.waiting.filter((r) => !r.s).map((r) => r.key));
+  const waitingLoose = ccPending.filter((a) => looseIds.has(`a:${a.id}`) && !answered.some((d) => d.id === a.id));
+  const loose = [...waitingLoose, ...answered];
+  const onAnswer = (a: Approval) => {
+    if (a.status !== "pending") setAnswered((d) => [...d.filter((x) => x.id !== a.id), a]);
+    onApprovalChange?.();
+  };
   const connected = hosts.some((h) => h.connected);
   const chapters: { key: string; title: string; faces: LineFace[]; link?: WordLinkProps }[] = [
-    { key: "ask", title: t("workshop.sessionsPageAsk"), faces: rows.waiting.map((r) => sessionFace(r, now, ccPending, kinds)) },
+    { key: "ask", title: t("workshop.sessionsPageAsk"), faces: rows.waiting.filter((r) => r.s).map((r) => sessionFace(r, now, ccPending, kinds)) },
     { key: "running", title: t("workshop.sessionsPageRunning"), faces: rows.working.map((r) => sessionFace(r, now)) },
     { key: "agents", title: t("workshop.sessionsPageAgents"), faces: agentPanes.map((p) => agentFace(p, hosts.length > 1)) },
     { key: "rest", title: t("workshop.sessionsPageIdle"), faces: rows.idle.map((r) => sessionFace(r, now)) },
@@ -122,7 +157,7 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
       faces: rows.ended.slice(0, 12).map((s) => endedFace(s, now)),
       ...(rows.ended.length ? { link: { label: t("workshop.sessionsPageClear"), onClick: () => setHide(rows.ended) } } : {}),
     },
-  ].filter((c) => c.faces.length > 0);
+  ].filter((c) => c.faces.length > 0 || (c.key === "ask" && loose.length > 0));
   const sendable = sessions.filter(isLive).filter(canSend);
   const refresh = async () => {
     setRefreshing(true);
@@ -134,11 +169,10 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
   };
   return (
     <article className="ws-sessions" aria-label={t("workshop.sessionsPageAria")}>
-      <CcNav pane="sessions" approvals={ccPending.length} />
       <header className="ws-sessions__head">
         <p className="t-label ws-sessions__eyebrow">{t("session.acpSessionsEyebrow")}</p>
         <h1 className="t-display ws-sessions__title">{t("workshop.sessionsPageTitle")}</h1>
-        {chapters.length > 0 && <p className="t-caption ws-sessions__sum">{chapters.map((c) => `${c.title} ${c.faces.length}`).join(" · ")}</p>}
+        {chapters.length > 0 && <p className="t-caption ws-sessions__sum">{chapters.map((c) => `${c.title} ${c.faces.length + (c.key === "ask" ? waitingLoose.length : 0)}`).join(" · ")}</p>}
         <WordLinks
           className="ws-sessions__tools"
           items={[
@@ -150,7 +184,7 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
       </header>
       {!loaded ? (
         <div className="ws-sessions__wait" aria-busy="true" aria-label={t("workshop.sessionsPageLoading")} />
-      ) : !hosts.length ? (
+      ) : !hosts.length && !loose.length ? (
         <EmptyLine sentence={t("workshop.sessionsPageNoMac")} sub={t("workshop.sessionsPageNoMacSub")} action={<WordLink label={t("workshop.sessionsPageConnect")} href="#/settings/connect" />} />
       ) : !chapters.length ? (
         <EmptyLine sentence={t("workshop.sessionsPageNone")} sub={t("workshop.sessionsPageNoneSub")} action={connected ? <WordLink label={t("workshop.sessionsPageNew")} onClick={onNewSession} /> : undefined} />
@@ -158,6 +192,7 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
         <div className="ws-sessions__chapters">
           {chapters.map((c) => (
             <Chapter key={c.key} id={`ws-sessions-${c.key}`} title={c.key === "ask" ? <span className="t-seal">{c.title}</span> : c.title} {...(c.link ? { link: c.link } : {})} className={`ws-sessions__ch ws-sessions__ch--${c.key}`}>
+              {c.key === "ask" && loose.length > 0 && <LooseCards cards={loose} onChange={onAnswer} />}
               <ul className="ws-band__lines">
                 {/* 장 이름이 이미 「승인 기다림」「도는 중」이면 줄 끝 낱말은 빼고 줄만(같은 말 반복 없음) */}
                 {c.faces.map((f) => (

@@ -43,12 +43,10 @@ describe("말 읽기(규칙)", () => {
     expect(go("작업실로 가자")).toBe("WORK");
     expect(go("들은 거 보여 줘")).toBe("LIVE");
     expect(go("들은 것 탭")).toBe("LIVE");
-    expect(go("자료실 열어 주세요")).toBe("자료실");
     expect(go("알림함으로")).toBe("알림함");
     expect(go("도구")).toBe("TOOL");
     expect(go("툴 열어 줘")).toBe("TOOL");
     expect(parseVoice("오늘 탭")).toEqual({ kind: "go", label: "오늘", to: { tab: "today" } });
-    expect(parseVoice("자료실")).toEqual({ kind: "go", label: "자료실", to: { hash: "#/workshop/drafts" } });
   });
 
   it("누르기: <이름> 눌러·클릭·선택·열어", () => {

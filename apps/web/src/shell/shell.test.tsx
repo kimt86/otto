@@ -200,7 +200,7 @@ describe("폰 아래 메뉴(§4.2)", () => {
   });
   it("켜지는 칸: 큰 메뉴 넷이 아닌 화면은 모두 「메뉴」", () => {
     expect((["talk", "errands", "workshop", "heard"] as const).map(barSpot)).toEqual(["talk", "errands", "workshop", "heard"]);
-    for (const x of ["today", "plan", "records", "inbox", "tools", "library", "settings", null] as const) expect(barSpot(x)).toBe("menu");
+    for (const x of ["today", "plan", "records", "inbox", "tools", "settings", null] as const) expect(barSpot(x)).toBe("menu");
   });
 });
 
@@ -238,13 +238,13 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(s).not.toContain("shell-margin");
     expect(s).toContain("data-session");
   });
-  it("왼쪽 단(O-79): 큰 메뉴 다섯 → 자주 가는 줄 넷 → 지금 → 맨 아래 드물게 가는 둘", () => {
+  it("왼쪽 단(O-79): 큰 메뉴 다섯 → 자주 가는 줄 넷 → 지금 → 맨 아래 드물게 가는 설정", () => {
     const h = renderToStaticMarkup(contents);
     const links = (cls: string) => [...h.matchAll(new RegExp(`<a class="${cls}[^"]*" href="([^"]+)"[^>]*>(?:<span[^>]*>)?([^<]+)`, "g"))].map((m) => [m[2], m[1]]);
     const texts = (html: string, cls: string) => [...html.matchAll(new RegExp(`class="${cls}">([^<]+)`, "g"))].map((m) => m[1]);
     expect(texts(h, "shell-big__name")).toEqual(["OTTO", "ASIDE", "WORK", "LIVE", "TOOL"]);
     expect(links("shell-often__in")).toEqual([["오늘", hashOf("today")], ["계획", hashOf("plan")], ["대시보드", hashOf("records")], ["알림함", "#/inbox"]]);
-    expect(links("shell-seldom")).toEqual([["자료실", "#/workshop/drafts"], ["설정", "#/settings"]]);
+    expect(links("shell-seldom")).toEqual([["설정", "#/settings"]]);
     const order = ["shell-big", "shell-often", "shell-picks", "shell-contents__dock", "shell-seldom"].map((c) => h.indexOf(`class="${c}"`));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     for (const w of ["할 일 3 · 일정 2", "돌아볼 때", "새 알림 <b>2</b>", "승인 기다림 <b>1</b>", "5분</span>", "⌘K", "확인할 것 있음"]) expect(h).toContain(w);
@@ -260,9 +260,9 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     // 숫자 배지는 없다(O-93): 수는 상태 줄 안에만
     expect(h.match(/승인 기다림/g)).toHaveLength(1);
   });
-  it("어느 줄이 켜지나: 자료실은 WORK 가 아니고, 주제 쪽은 기록, 문서는 아무 줄도 아니다", () => {
+  it("어느 줄이 켜지나: 주제 쪽은 기록, 문서는 아무 줄도 아니다", () => {
     const at = (x: string) => hereOf(route(x));
-    expect(["#/otto", "#/workshop/session/m/1", "#/workshop/drafts/abcdef12", "#/pages/3", "#/records/money", "#/inbox", "#/tools/youtube", "#/settings/app", "#/doc/abcde12345"].map(at)).toEqual(["talk", "workshop", "library", "records", "records", "inbox", "tools", "settings", null]);
+    expect(["#/otto", "#/workshop/session/m/1", "#/pages/3", "#/records/money", "#/inbox", "#/tools/youtube", "#/settings/app", "#/doc/abcde12345"].map(at)).toEqual(["talk", "workshop", "records", "records", "inbox", "tools", "settings", null]);
   });
   it("깊이 1 화면은 지면 안 「← 자리」 한 줄(세션처럼 제 머리를 그리면 없음)", () => {
     const h = renderToStaticMarkup(<Frame route={route("#/plan/review")} layout="phone" onBack={() => {}} />);

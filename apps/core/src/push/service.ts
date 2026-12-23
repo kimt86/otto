@@ -136,20 +136,20 @@ export class PushService {
       const a = this.repo.getApproval(d.approvalId);
       if (!a || this.muteApproval(a)) return null;
       if (a.source === "cc" && a.action === "claude_code.trust") {
-        // 새 세션 폴더 신뢰 질문(cc/service.ts ACTION_TRUST): 사용자만 답한다 — 승인함으로
+        // 새 세션 폴더 신뢰 질문(cc/service.ts ACTION_TRUST): 사용자만 답한다 — 세션 목록 맨 위의 카드로
         const p = a.payload as { cwd?: string; risky?: boolean };
-        return { title: `${p.risky ? "⚠ " : ""}${t("coreNotify.pushTrustTitle")}`, body: cut(t("coreNotify.pushTrustBody", { cwd: p.cwd ?? "" }), 180), url: "/#/workshop/approvals", tag: a.id };
+        return { title: `${p.risky ? "⚠ " : ""}${t("coreNotify.pushTrustTitle")}`, body: cut(t("coreNotify.pushTrustBody", { cwd: p.cwd ?? "" }), 180), url: `/#/workshop/sessions?card=${encodeURIComponent(a.id)}`, tag: a.id };
       }
       if (a.source === "cc") {
         const p = a.payload as { danger?: boolean; questions?: unknown[]; host?: string; sessionId?: string };
-        // 권한 요청·질문 모두 그 세션 화면에서 바로 답하게(세션을 모르면 승인 목록). summary 머리(「Claude Code 질문 · 」)는 cc 쪽이 붙인 글이라 그대로 떼어 낸다
-        const url = p.host && p.sessionId ? sessionUrl(p.host, p.sessionId) : "/#/workshop/approvals";
+        // 권한 요청·질문 모두 그 세션 화면에서 바로 답하게(세션을 모르면 세션 목록 맨 위의 카드로). summary 머리(「Claude Code 질문 · 」)는 cc 쪽이 붙인 글이라 그대로 떼어 낸다
+        const url = p.host && p.sessionId ? sessionUrl(p.host, p.sessionId) : `/#/workshop/sessions?card=${encodeURIComponent(a.id)}`;
         // i18n-ignore — summary 머리 떼기(cc 쪽 글과 맞춤)
         if (p.questions) return { title: t("coreNotify.pushCcQuestion"), body: cut(a.summary.replace(/^Claude Code 질문 · /, ""), 180), url, tag: a.id };
         // i18n-ignore — summary 머리 떼기(cc 쪽 글과 맞춤)
         return { title: `${p.danger ? "⚠ " : ""}${t("coreNotify.pushCcPermission")}`, body: cut(a.summary.replace(/^Claude Code 권한 · /, ""), 180), url, tag: a.id };
       }
-      return { title: t("coreNotify.pushApproval"), body: cut(a.summary, 180), url: a.threadId ? `/#/today?thread=${encodeURIComponent(a.threadId)}` : "/#/workshop/approvals", tag: a.id };
+      return { title: t("coreNotify.pushApproval"), body: cut(a.summary, 180), url: a.threadId ? `/#/today?thread=${encodeURIComponent(a.threadId)}` : "/#/otto", tag: a.id };
     }
     // OTTO 보고(otto.report)는 여기서 다루지 않는다 — 알림 엔진(notify/engine.ts inputFor)이 정책(조용 시간)대로 받는다(U30)
     if (e.type === "g2.stream_lost") {

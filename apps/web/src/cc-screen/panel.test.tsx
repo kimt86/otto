@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ConflictError, type Approval, type CcSubagent, type TranscriptItem } from "../api.ts";
 import { ApprovalCard, collapsedLine, decidedWord, isCcPermission, parseCcDetail, whyAsk } from "../approvals.tsx";
 import { activityOf, durationText, isEmptyActivity } from "./activity.ts";
-import { autoRows, mineLine, mineRows } from "./approvals-pane.tsx";
 import { broadcast } from "./broadcast.tsx";
 import { approvalsCollapsed, layoutOf, sideAlwaysOpen } from "./layout.ts";
 import { orderSubagents } from "./side-panel.tsx";
@@ -229,20 +228,6 @@ describe("승인 카드(설계서 §5.5)", () => {
     expect(html).toContain("일정 추가: 치과");
     expect(html).toContain("허락하고 실행");
     expect(html).not.toContain("apv--danger");
-  });
-});
-
-describe("승인함 「OTTO 가 대신 한 판단」", () => {
-  it("감사 로그에서 자동 허용·전달 실패만", () => {
-    const row = (id: number, action: string) => ({ id, ts: at, actor: "policy", action, target: "mbp/s", detail: {} });
-    expect(autoRows([row(1, "cc.permission.auto_allowed"), row(2, "approval.approved"), row(3, "cc.permission.delivery_failed")]).map((r) => r.id)).toEqual([1, 3]);
-  });
-  it("내가 정한 것: approval.approved·denied 만, 권한은 도구와 명령을 가른다", () => {
-    const row = (id: number, action: string, summary: string) => ({ id, ts: at, actor: "me", action, target: "claude_code.permission", detail: { summary } });
-    const log = [row(1, "approval.denied", "Claude Code 권한 · otto-ui · 기록 화면 시안: Bash rm -rf apps/web/dist"), row(2, "cc.permission.auto_allowed", ""), row(3, "approval.approved", "일정 넣기: 치과")];
-    expect(mineRows(log).map((r) => r.id)).toEqual([1, 3]);
-    expect(mineLine(log[0]!)).toEqual({ who: "otto-ui / 기록 화면 시안", tool: "Bash", what: "rm -rf apps/web/dist", word: "거절함" });
-    expect(mineLine(log[2]!)).toMatchObject({ who: "OTTO", tool: null, what: "일정 넣기: 치과", word: "허락함" });
   });
 });
 

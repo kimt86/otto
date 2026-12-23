@@ -67,7 +67,7 @@ export default {
   ccRepoNoFile: "No file path given (use cc_list_files to list folders)",
   ccNameInvalid: "That name isn't valid",
   // service.ts — 새 세션·신뢰 카드
-  ccTrustNote: "This folder is new to Claude Code, so it's asking whether to trust it — answer on the trust card in Approvals",
+  ccTrustNote: "This folder is new to Claude Code, so it's asking whether to trust it — answer on the trust card at the top of the session list",
   ccTrustNoteAgent: "{note} (OTTO can't answer this; the user answers on the card — card {id})",
   ccTrustSummary: "Trust Claude Code folder · {host}: {cwd}",
   ccLineHost: "Host: {host}",

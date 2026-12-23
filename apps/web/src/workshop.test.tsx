@@ -61,12 +61,14 @@ const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) =
 const tabNames = (html: string) => [...html.matchAll(/role="tab"[^>]*>(?:<svg[^]*?<\/svg>)?([^<]+)</g)].map((m) => m[1]);
 
 describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
-  it("세션 화면을 열고 옆 칸 낱말 줄에 파일·메모·자료실·사용량이 보인다(넓은 화면 — J1-2)", () => {
+  it("세션 화면을 열고 옆 칸 낱말 줄에 파일·메모·사용량이 보인다(넓은 화면 — J1-2)", () => {
     const h = frame("#/workshop/session/mbp/a1");
     expect(h).toContain('class="ccs-session ccs-session--');
     expect(h).toContain('<aside class="ccs-side ccs-side--info" aria-label="세션 패널"');
     const side = h.slice(h.indexOf('aria-label="세션 패널"'));
-    for (const t of ["파일", "메모", "자료실", "사용량"]) expect(tabNames(side), t).toContain(t);
+    for (const t of ["파일", "메모", "사용량"]) expect(tabNames(side), t).toContain(t);
+    // 자료실은 없앴다(O-106)
+    expect(tabNames(side)).not.toContain("자료실");
     // 앱 머리줄(「세션」 ‹ 뒤로)은 그리지 않는다 — 세션 머리가 맨 위
     expect(h).not.toContain('class="topbar');
     // 옛 옆 목록 칸은 없다(docs/design.md §4.3 — 넓은 화면 왼쪽은 목차 단)
@@ -91,10 +93,11 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
     expect(pane("#/workshop/session/mbp/a1/files/a.md?l=3")).toEqual({ kind: "session", host: "mbp", sessionId: "a1", file: "a.md", line: 3 });
     expect(pane("#/workshop/projects")).toEqual({ kind: "projects" });
     expect(pane("#/workshop/sessions")).toEqual({ kind: "sessions" });
-    expect(pane("#/workshop/approvals")).toEqual({ kind: "approvals" });
+    // 없앤 두 칸의 옛 주소: 승인함은 세션 목록, 자료실은 작업실 첫 화면(O-106)
+    expect(pane("#/workshop/approvals")).toEqual({ kind: "sessions" });
     expect(pane("#/workshop/usage")).toEqual({ kind: "usage" });
-    expect(pane("#/workshop/drafts")).toEqual({ kind: "drafts", draft: null });
-    expect(pane("#/workshop/drafts/abcdef12")).toEqual({ kind: "drafts", draft: "abcdef12" });
+    expect(pane("#/workshop/drafts")).toEqual({ kind: "projects" });
+    expect(pane("#/workshop/drafts/abcdef12")).toEqual({ kind: "projects" });
     // 맡긴 일은 O-31 부터 아래 자리 「심부름」 — 옛 주소는 심부름 탭으로 옮겨 적혀 작업실 칸이 아니다
     expect(pane("#/workshop/aside/new")).toBeNull();
     expect(pane("#/workshop/zzz")).toEqual({ kind: "unknown" });
@@ -104,13 +107,13 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
     expect(parseHash("#/sessions/mbp/a1").canonical).toBe("#/workshop/session/mbp/a1");
   });
   it("머리 이름: 작업실 안 칸은 그 이름", () => {
-    expect(screenTitle(parseHash("#/workshop/approvals").route)).toBe("승인함");
+    expect(screenTitle(parseHash("#/workshop/sessions").route)).toBe("세션");
     expect(screenTitle(parseHash("#/workshop/aside/new").route)).toBe("ASIDE");
-    expect(screenTitle(parseHash("#/workshop/drafts/abcdef12").route)).toBe("자료실");
   });
-  it("앱 머리줄을 빼는 칸: 세션과 코드 칸(세션 첫 자리·승인함·사용량·자료실) — 폭과 상관없이(O-100)", () => {
+  it("앱 머리줄을 빼는 칸은 제 머리가 있는 세션 화면뿐 — 세션 목록·사용량은 「‹ WORK」로 돌아간다(O-106)", () => {
     expect(workshopBare(pane("#/workshop/session/mbp/a1"))).toBe(true);
-    expect(workshopBare(pane("#/workshop/approvals"))).toBe(true);
+    expect(workshopBare(pane("#/workshop/sessions"))).toBe(false);
+    expect(workshopBare(pane("#/workshop/usage"))).toBe(false);
     expect(workshopBare(pane("#/workshop/projects"))).toBe(false);
     expect(workshopBare(pane("#/workshop/aside"))).toBe(false);
   });
@@ -127,11 +130,24 @@ describe("작업실 칸 화면", () => {
       const hrefs = [...html.matchAll(/<a class="ws-line__in" href="([^"]+)"/g)].map((m) => m[1]);
       expect(hrefs.length).toBeGreaterThan(0);
       expect(new Set(hrefs).size).toBe(hrefs.length);
-      // 맨 위 코드 칸 낱말 줄(J1-4): 켜진 낱말은 「세션」 하나, 승인함·사용량·자료실·맡긴 일은 꺼진 낱말
-      expect(html).toMatch(/<nav class="ccn" aria-label="코드 칸">[^]*승인함[^]*사용량[^]*자료실[^]*ASIDE/);
-      expect(html).toMatch(/<a class="ccn__item t-ui ccn__item--on" href="#\/workshop\/sessions" aria-current="page">세션<\/a>/);
+      // 맨 위 코드 칸 낱말 줄은 없앴다(O-106) — 돌아가는 길은 「‹ WORK」
+      expect(html).not.toMatch(/class="ccn"|승인함|자료실/);
+      expect(html).toContain("shell-back");
       expect(html).not.toContain("ws-sessions__foot");
     }
+  });
+  it("세션에 붙지 않은 승인 카드(새 폴더 신뢰 질문)는 세션 목록 맨 위에서 바로 답한다(O-106)", () => {
+    const trust = { id: "tr1", source: "cc", threadId: null, action: "claude_code.trust", summary: "Claude Code 폴더 신뢰 · mbp: /p/new", detail: "", status: "pending", decidedBy: null, payload: { host: "mbp", cwd: "/p/new", spots: [], risky: false }, createdAt: new Date(now).toISOString(), expiresAt: "2099-01-01T00:00:00Z", decidedAt: null, execStatus: null, execResult: null, executedAt: null } as never;
+    const draw = (o: Partial<WorkshopData>) => renderToStaticMarkup(<WorkshopScreen pane={{ kind: "sessions" }} wide data={data(o)} now={now} refreshKey={0} onBack={() => {}} act={act} />);
+    const html = draw({ pending: [trust] });
+    expect(html).toContain('data-approval-id="tr1"');
+    expect(html).toContain("신뢰하고 열기");
+    expect(html.indexOf('data-approval-id="tr1"')).toBeLessThan(html.indexOf('class="ws-line__in"'));
+    // 같은 것이 줄로 또 나오지 않는다
+    expect(html).not.toContain("?card=tr1");
+    // 세션이 하나도 없어도 보인다
+    expect(draw({ sessions: [], pending: [trust] })).toContain('data-approval-id="tr1"');
+    expect(draw({})).not.toContain("ws-sessions__cards");
   });
   it("작업실 첫 화면(#/workshop/projects)은 작업실 목록 지면(display 「작업실」 — 세션 목록 아님)", () => {
     for (const wide of [true, false]) {
@@ -147,8 +163,7 @@ describe("작업실 칸 화면", () => {
     expect(screenTitle(parseHash("#/workshop/projects/p1").route)).toBe("프로젝트");
     expect(isDeep(parseHash("#/workshop/projects/p1").route)).toBe(true);
   });
-  it("승인함·사용량은 작업실 종이 지면(ws-page, 좌우 24) 안의 세션 화면 틀(CcScreen)", () => {
-    expect(frame("#/workshop/approvals")).toMatch(/class="ws-page"[^]*class="apx"/);
+  it("사용량은 작업실 종이 지면(ws-page, 좌우 24) 안의 세션 화면 틀(CcScreen)", () => {
     expect(frame("#/workshop/usage")).toMatch(/class="ws-page"><div class="ccs ccs--wide"/);
   });
 });
@@ -171,8 +186,8 @@ describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 �
     // 진행 중이 없으면 묶음도 없다
     expect(list({ data: { sessions: [sessions[2]!], pendingBySession: new Map() } })).not.toContain("snav__grp--active");
   });
-  it("머리 「코드」 · 새로고침 · 새 세션 + 아래 작은 링크(승인함 · 사용량 · 자료실 · 심부름)", () => {
-    expect([...html.slice(html.indexOf('class="snav__links"')).matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/workshop/approvals", "#/workshop/usage", "#/workshop/drafts", "#/errands"]);
+  it("머리 「코드」 · 새로고침 · 새 세션 + 아래 작은 링크(사용량 · 심부름)", () => {
+    expect([...html.slice(html.indexOf('class="snav__links"')).matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/workshop/usage", "#/errands"]);
     expect(list({ hash: "#/workshop/usage" })).toContain('<a href="#/workshop/usage" aria-current="page">사용량</a>');
     expect(html).toContain('title="세션 상황 새로 받기');
     expect(html).toContain('title="새 Claude Code 세션"');
@@ -206,11 +221,8 @@ describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 �
     expect(loading).not.toContain("연결된 호스트가 없습니다");
     expect(list({ data: { sessions: [], hosts: [] } })).toContain("연결된 호스트가 없습니다");
   });
-  it("기다리는 승인 수는 링크 점으로(숫자 배지는 아이콘 줄·아래 탭만 — 모모 NOTES 23행)", () => {
-    const ap = { id: "p1", source: "cc", status: "pending", summary: "Claude Code 권한 · 리뷰: Bash ls", payload: { host: "mbp", sessionId: "a2" } } as unknown as Approval;
-    const h = list({ data: { pending: [ap] } });
-    expect(h).toContain('aria-label="승인 대기 1건"');
-    expect(h).not.toMatch(/snav__grph">[^<]*<span class="ui-count/);
+  it("묶음 머리에 숫자 배지를 두지 않는다(모모 NOTES 23행)", () => {
+    expect(html).not.toMatch(/snav__grph">[^<]*<span class="ui-count/);
   });
 });
 

@@ -15,7 +15,6 @@ import { customAppsModule } from "./custom-apps.ts";
 import { dailyModule } from "./daily.ts";
 import { situationDaysModule } from "./situation-days.ts";
 import { dispatchModule } from "./dispatch.ts";
-import { draftsModule } from "./drafts.ts";
 import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
 import { kakaotalkModule } from "./kakaotalk.ts";
@@ -66,8 +65,6 @@ export const MODULES: OttoModule[] = [
   projectsModule,
   // Claude 계정·사용량(U10) — cc 서비스·토큰 기록을 쓰므로 cc 뒤. 계정 자동 전환은 background(OTTO_BACKGROUND=off 면 안 돎)
   accountsModule,
-  // 자료실(시안 게시판, U40) — data/drafts 읽기만·/api/drafts. 미리보기(ffmpeg)·폴더 감시는 background(OTTO_BACKGROUND=off 면 안 돎)
-  draftsModule,
   // 들은 것 받아쓰기(U11) — 입력창 받아쓰기·로컬 whisper/qwen·소리 분류. 자식 프로세스·빌드는 background(OTTO_BACKGROUND=off 면 안 부름)
   asrModule,
   // 들은 것 보관(U12) — 소리·자막·log.jsonl·DB 자막 보관 기한 정리. 타이머는 background(OTTO_BACKGROUND=off 면 안 돎), 기본 dry-run

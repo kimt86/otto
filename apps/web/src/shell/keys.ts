@@ -1,5 +1,5 @@
 // 단축키(O-38) — 마우스 없이 쓰기. 한 곳(이 파일)에서 열쇠를 읽고, 자리마다 목록(J/K)·「새로」(N)·옆 세션([ ])을 등록한다.
-//   가기: G 다음 글자(1.2초 안) — C 대화 · O 오늘 · P 계획 · R 기록 · E 심부름 · W 작업실 · L 들은 것 · T 도구 · D 자료실 · I 알림함.
+//   가기: G 다음 글자(1.2초 안) — C 대화 · O 오늘 · P 계획 · R 기록 · E 심부름 · W 작업실 · L 들은 것 · T 도구 · I 알림함.
 //   어디서나: ? 단축키 표 · J/K 목록 아래·위 · Enter 고른 줄 열기 · Esc 덮개 닫기 → 글칸 벗어나기 → 한 단계 뒤로 · / OTTO 줄 · N 새로 · [ ] 옆 세션 · V 말로 조작 켜기·끄기(O-43). ⌘K 는 찾기(otto/find.tsx) 그대로.
 // 열쇠는 물리 자리(KeyboardEvent.code)로 읽는다 — 한글 입력기가 켜져 있으면 e.key 가 「ㅎ」라서.
 // 글칸(input·textarea·select·contenteditable)과 터미널(.xterm) 안, ⌘·Ctrl·Alt 와 함께, 한글 조합 중에는 받지 않는다(Esc 만 글칸을 벗어나게 한다).
@@ -24,7 +24,6 @@ export const GO_KEYS: { key: string; label: string; to: GoTarget }[] = [
   { key: "w", get label() { return t("shell.tabWorkshop"); }, to: { tab: "workshop" } },
   { key: "l", get label() { return t("shell.tabHeard"); }, to: { tab: "heard" } },
   { key: "t", get label() { return t("shell.tools"); }, to: { hash: "#/tools" } },
-  { key: "d", get label() { return t("shell.library"); }, to: { hash: "#/workshop/drafts" } },
   { key: "i", get label() { return t("shell.inbox"); }, to: { hash: "#/inbox" } },
 ];
 const GO_OF = new Map(GO_KEYS.map((g) => [g.key, g.to]));

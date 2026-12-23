@@ -9,7 +9,7 @@ import { localDay, localHm, wallClock } from "@otto/shared/tz";
 import type { CcSession, OttoSearchHit, TaskChat } from "./api.ts";
 import { taskChatHash } from "./tasks-nav.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
-import { DAY_BOOK_HASH, INBOX_HASH, PAGES_HASH, TALK_HASH, TOOLS_HASH, toolHash, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
+import { DAY_BOOK_HASH, INBOX_HASH, PAGES_HASH, TALK_HASH, TOOLS_HASH, toolHash, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
 import { sessionKey } from "./sessions.tsx";
 import { askingOf, askingOfMany, type AskKind, type AskKinds } from "./asking-model.ts";
 import type { ProjectView } from "./projects/projects-api.ts";
@@ -191,7 +191,6 @@ export function screenItems(): PaletteItem[] {
     v(PAGES_HASH, tr("shell.recByTopic"), "file", tr("shell.kindRecord"), "topics pages 주제 쪽 사람 곳"), // i18n-ignore — 숨은 낱말
     ...TABS.map((t) => v(t.tab === "workshop" ? WORKSHOP_LIST_HASH : t.hash, t.label, TAB_ICON[t.tab], undefined, KEYWORDS[t.tab])),
     v(WORKSHOP_USAGE_HASH, tr("shell.usage"), "chart", tr("shell.tabWorkshop"), "토큰 usage 구독"), // i18n-ignore — 숨은 낱말
-    v(WORKSHOP_DRAFTS_HASH, tr("shell.library"), "image", tr("shell.tabWorkshop"), "아티팩트 artifact library 시안 draft 자료 게시판"), // i18n-ignore — 숨은 낱말
     v(INBOX_HASH, tr("shell.inbox"), "clock", undefined, "inbox 알림 지난 알림 푸시 notifications 소식 승인 심부름"), // i18n-ignore — 숨은 낱말
     // 도구(O-39): 도구 첫 화면 + 도구마다 한 줄(tools/registry.ts)
     v(TOOLS_HASH, tr("shell.tools"), "sparkle", undefined, `tools 도구 앱 미니앱 작은 앱 ${TOOLS.map((t) => t.name).join(" ")}`), // i18n-ignore — 숨은 낱말
@@ -306,7 +305,7 @@ export function paletteIdOf(r: Route): string | null {
   if (r.tab === "workshop") {
     const p = r.path[0];
     if (p === "projects" && r.path.length === 2) return `p:${r.path[1]}`;
-    return p === "projects" ? `v:${WORKSHOP_LIST_HASH}` : p === "usage" ? `v:${WORKSHOP_USAGE_HASH}` : p === "drafts" && r.path.length === 1 ? `v:${WORKSHOP_DRAFTS_HASH}` : null;
+    return p === "projects" ? `v:${WORKSHOP_LIST_HASH}` : p === "usage" ? `v:${WORKSHOP_USAGE_HASH}` : null;
   }
   return r.path.length === 0 ? `v:${TABS.find((t) => t.tab === r.tab)!.hash}` : null;
 }

@@ -63,7 +63,7 @@ export function kindWord(n: Pick<InboxItem, "kind" | "tag" | "url" | "title">): 
   if (tag.startsWith("g2-")) return { word: t("me.kindMic"), seal: false };
   if (tag === "account-auto" || tag === "usage-limit" || tag === "model-limit") return { word: t("me.kindAccount"), seal: false };
   // i18n-ignore — core 가 보낸 한국어 제목을 가른다
-  if (/권한 요청|승인 요청|신뢰 질문|Claude Code 질문/.test(n.title) || url.includes("/workshop/approvals")) return { word: t("me.kindApproval"), seal: true };
+  if (/권한 요청|승인 요청|신뢰 질문|Claude Code 질문/.test(n.title) || url.includes("/workshop/approvals") || url.includes("/workshop/sessions?card=")) return { word: t("me.kindApproval"), seal: true };
   if (tag.startsWith("cc-") || url.includes("/workshop/session/")) return { word: t("me.kindSession"), seal: false };
   return { word: "OTTO", seal: false };
 }

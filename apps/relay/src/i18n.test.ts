@@ -24,7 +24,7 @@ describe("relay 글 묶음", () => {
     expect(tIn("ko", "relay.shellMax", { max: 8 })).toBe("셸은 한 번에 8개까지 열 수 있습니다. 안 쓰는 셸을 끝내 주세요.");
     expect(tIn("ko", "relay.cliTokenPrompt")).toBe("웹앱 설정 화면에서 받은 호스트 토큰을 붙여 넣고 Enter (화면에 보이지 않음): ");
     expect(trustWaitMessage()).toBe(
-      "처음 여는 폴더라 Claude Code 신뢰 질문이 떴습니다. OTTO 승인함의 신뢰 카드에서 답해 주세요(카드가 안 보이면 core 가 옛 버전입니다 — 맥의 herdr 탭에서 직접 답할 수 있고, 10분 안에 답이 없으면 탭을 닫습니다).",
+      "처음 여는 폴더라 Claude Code 신뢰 질문이 떴습니다. OTTO 세션 목록 맨 위의 신뢰 카드에서 답해 주세요(카드가 안 보이면 core 가 옛 버전입니다 — 맥의 herdr 탭에서 직접 답할 수 있고, 10분 안에 답이 없으면 탭을 닫습니다).",
     );
   });
 

@@ -4,7 +4,6 @@ import { z } from "zod";
 import { setLanguage, t } from "../i18n.ts";
 import { PROVIDERS } from "../brain/presets.ts";
 import { promptIssueMessage } from "./cc.ts";
-import { draftRoutes } from "./drafts.ts";
 
 afterEach(() => {
   setLanguage("ko");
@@ -26,13 +25,8 @@ describe("coreApi 글 묶음", () => {
     expect(PROVIDERS.find((p) => p.id === "cli")?.label).toBe("Installed CLI agent");
   });
 
-  it("모듈 머리 표·오류 몸은 부를 때의 언어를 따른다", async () => {
-    const app = draftRoutes({} as never);
-    const ko = await (await app.request("/drafts/..%2Fx")).json();
-    expect(ko).toEqual({ error: "bad_path", message: "자료 경로 모양이 틀렸어요" });
+  it("모듈 머리 표는 부를 때의 언어를 따른다", () => {
     setLanguage("en");
-    const en = await (await app.request("/drafts/..%2Fx")).json();
-    expect(en).toEqual({ error: "bad_path", message: "Invalid library path" });
     expect(PROVIDERS[0]!.supports.streaming).toBe("Character by character");
   });
 

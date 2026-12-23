@@ -12,7 +12,6 @@ const SRC = path.resolve(import.meta.dirname, "..");
  */
 export const U40_FILES = [
   "cc-screen/activity.ts",
-  "cc-screen/artifacts-tab.tsx",
   "cc-screen/ask-sheet.tsx",
   "cc-screen/current-model.ts",
   "cc-screen/files-api.ts",

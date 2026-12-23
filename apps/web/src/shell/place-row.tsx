@@ -1,5 +1,5 @@
 // 폰 아래 메뉴 — docs/design.md §4.2(O-100). PC 왼쪽 단의 큰 메뉴(contents-column.tsx)와 같은 돌·같은 차례 넷 「OTTO · ASIDE · WORK · LIVE」에 「메뉴」 하나.
-// 「메뉴」는 PC 왼쪽 단을 그대로 연다(places-sheet.tsx) — TOOL·오늘·계획·대시보드·알림함·자료실·설정이 거기 있고, 그 화면에 있으면 「메뉴」가 켜진다.
+// 「메뉴」는 PC 왼쪽 단을 그대로 연다(places-sheet.tsx) — TOOL·오늘·계획·대시보드·알림함·설정이 거기 있고, 그 화면에 있으면 「메뉴」가 켜진다.
 // 알림은 돌 오른쪽 위: 답을 기다리는 수는 인주 숫자, 나머지는 인주 점(LIVE 는 듣는 중이면 숨쉼). 켜진 돌은 인주로 찬다.
 import type { SpaceBadges } from "../badges.ts";
 import { t, useT } from "../i18n.ts";

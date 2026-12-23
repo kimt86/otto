@@ -9,13 +9,13 @@ import { recordName, type TabItem } from "./tabs.ts";
 import { nameOf, targetKey, targetOf, vaultView } from "./view-target.ts";
 
 /** 작업실 안 칸 이름 */
-const WORKSHOP_TITLES = { sessions: "shell.sessions", approvals: "shell.approvals", usage: "shell.usage", drafts: "shell.library" } as const;
+const WORKSHOP_TITLES = { sessions: "shell.sessions", usage: "shell.usage" } as const;
 
 export function screenTitle(r: Route): string {
   if (r.view === "session") return t("shell.session");
   if (r.view === "tab" && r.tab === "workshop") {
     if (r.path[0] === "projects" && r.path.length === 2) return t("shell.project");
-    const k = r.path.length === 1 ? r.path[0] : r.path[0] === "drafts" ? r.path[0] : null;
+    const k = r.path.length === 1 ? r.path[0] : null;
     const name = k && Object.hasOwn(WORKSHOP_TITLES, k) ? t(WORKSHOP_TITLES[k as keyof typeof WORKSHOP_TITLES]) : undefined;
     if (name) return name;
   }

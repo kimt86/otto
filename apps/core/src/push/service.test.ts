@@ -56,7 +56,7 @@ describe("웹 푸시", () => {
     expect(p.messageFor(ev("approval.created", { approvalId: a.id, status: "pending" }))).toMatchObject({
       title: "⚠ Claude Code 권한 요청",
       body: "proj: Bash pnpm install",
-      url: "/#/workshop/approvals",
+      url: `/#/workshop/sessions?card=${a.id}`,
     });
     expect(p.messageFor(ev("approval.created", { approvalId: a.id, status: "auto_approved" }))).toBeNull();
     const b = repo.createApproval({ source: "cc", threadId: null, action: "claude_code.permission", summary: "Claude Code 권한 · proj: Bash ls", detail: "", payload: { host: "mbp", sessionId: "s1" }, ttlMs: 60_000, auto: false });
@@ -76,7 +76,7 @@ describe("웹 푸시", () => {
     expect(p.messageFor(ev("otto.report", { preview: "작업 #5 끝냈어요" }))).toBeNull();
     // 일반 승인 요청은 「OTTO 승인 요청」
     const g = repo.createApproval({ source: "agent", threadId: null, action: "google.gmail_send", summary: "메일 보내기", detail: "", payload: {}, ttlMs: 60_000, auto: false });
-    expect(p.messageFor(ev("approval.created", { approvalId: g.id, status: "pending" }))).toMatchObject({ title: "OTTO 승인 요청", url: "/#/workshop/approvals" });
+    expect(p.messageFor(ev("approval.created", { approvalId: g.id, status: "pending" }))).toMatchObject({ title: "OTTO 승인 요청", url: "/#/otto" });
     // 대화에서 난 승인은 그 대화가 시트로 열리는 주소
     const th = repo.createThread("대화");
     const t = repo.createApproval({ source: "agent", threadId: th.id, action: "google.gmail_send", summary: "메일 보내기", detail: "", payload: {}, ttlMs: 60_000, auto: false });

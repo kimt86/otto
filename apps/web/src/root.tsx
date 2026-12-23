@@ -1,5 +1,5 @@
-// 맨 위(모모 root.tsx 그대로, docs/migration.md U17): 주소가 #/draft-view/<id> 면 시안 전용 보기(앱 틀 없음), #/file-window/… 면 파일 하나 창(O-24), 아니면 앱 틀(App.tsx).
-// 앱을 띄운 동안은 문서 전체의 링크 누름을 먼저 보고(capture) OTTO 시안 링크면 전용 보기로 연다(draft-view.ts).
+// 맨 위(모모 root.tsx 그대로, docs/migration.md U17): 주소가 #/file-window/… 면 파일 하나 창(O-24), 아니면 앱 틀(App.tsx).
+// 앱을 띄운 동안은 문서 전체의 링크 누름을 먼저 보고(capture) 파일 링크면 그 파일만 보이는 창으로 연다(O-90).
 // 자체 로그인(O-51 ②-1): /api/auth/state 를 보고 주인이 없거나 마법사를 마치지 않았으면 마법사, 로그인 전이면 로그인 화면(setup/).
 // Access 운영은 지난번에 본 길이 access 면 상태를 묻지 않고 앱을 바로 띄운다(첫 화면이 기다리지 않게 — 처음 한 번만 묻는다).
 // 주인 언어·시간대(O-51 ②-2a): 상태의 language·timeZone 을 넣고 localStorage 에 둔다(다음에 열 때 기다리지 않게).
@@ -7,12 +7,10 @@
 //   Access 운영(상태를 기다리지 않는 길)도 뒤에서 한 번 물어 바뀐 언어·시간대를 넣는다.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { App } from "./App.tsx";
-import { DraftWindow } from "./cc-screen/draft-window.tsx";
 import { FileWindow } from "./cc-screen/files-tab.tsx";
 import { fileWindowHash, fileWindowOf } from "./cc-screen/files-model.ts";
-import { fileLinkOf, openFileWindow, separateWindow } from "./cc-screen/file-window.ts";
+import { fileLinkOf, openFileWindow, plainClick, separateWindow } from "./cc-screen/file-window.ts";
 import { galleryAllowed } from "./design/gallery-gate.ts";
-import { draftLinkId, draftViewId, openDraftView, plainClick } from "./draft-view.ts";
 import { doorFor, type Door } from "./setup/door.ts";
 import { AUTH_MODE_KEY, isSetupHash, setupApi, type AuthState } from "./setup/setup-api.ts";
 import { browserLang, cachedLang, switchLanguage } from "./i18n.ts";
@@ -94,7 +92,6 @@ function useDoor(onLang: (ok: boolean) => void): [Door, () => void] {
   return [door, check];
 }
 
-const VIEW_EVENT = "otto:draft-view";
 // 부품 견본 지면(#/design): 시험 모드(127.0.0.1)에서만. 따로 떼어 받아 운영 첫 화면 묶음에는 들어가지 않는다.
 const DesignGallery = lazy(() => import("./design/gallery.tsx").then((m) => ({ default: m.DesignGallery })));
 const isGallery = () => location.hash.startsWith("#/design") && galleryAllowed(location.hostname);
@@ -102,7 +99,6 @@ const isGallery = () => location.hash.startsWith("#/design") && galleryAllowed(l
 const LensPreview = lazy(() => import("./records/lenses/preview.tsx").then((m) => ({ default: m.LensPreview })));
 
 export function Root() {
-  const [viewId, setViewId] = useState<string | null>(() => draftViewId(location.hash));
   const [gallery, setGallery] = useState(isGallery);
   // 파일 탭 「새 창」(O-24): #/file-window/<호스트>/<세션>/<경로> — 목록 없이 그 파일만
   const [fileWin, setFileWin] = useState(() => fileWindowOf(location.hash));
@@ -110,57 +106,35 @@ export function Root() {
   const [door, recheck] = useDoor(setLangReady);
   useEffect(() => {
     const sync = () => {
-      setViewId(draftViewId(location.hash));
       setGallery(isGallery());
       setFileWin(fileWindowOf(location.hash));
     };
     window.addEventListener("hashchange", sync);
     window.addEventListener("popstate", sync);
-    window.addEventListener(VIEW_EVENT, sync);
     return () => {
       window.removeEventListener("hashchange", sync);
       window.removeEventListener("popstate", sync);
-      window.removeEventListener(VIEW_EVENT, sync);
     };
   }, []);
-  const inApp = viewId === null;
   const inFile = fileWin !== null;
   useEffect(() => {
-    if (!inApp) return;
     const onClick = (e: MouseEvent) => {
       if (!plainClick(e)) return;
       const a = (e.target as Element | null)?.closest?.("a[href]");
-      // 위쪽 탭은 링크가 아니라 탭 고르기다. 파일이나 시안을 보던 탭의 주소도 파일·시안 주소라, 거르지 않으면 탭이 켜지지 않고 새 창만 뜬다
+      // 위쪽 탭은 링크가 아니라 탭 고르기다. 파일을 보던 탭의 주소도 파일 주소라, 거르지 않으면 탭이 켜지지 않고 새 창만 뜬다
       if (a?.closest("[data-tab-link]")) return;
       // 파일 링크는 그 파일만 보이는 창으로(O-90). 세션 글의 경로(data-otto-path)는 relay 에 물어야 해서 path-links.tsx 가 연다
       const file = a && !a.closest("[data-otto-path], [data-files-stay]") ? fileLinkOf(a.getAttribute("href"), location.origin) : null;
-      if (file && (inFile || separateWindow())) {
-        e.preventDefault();
-        // 파일 창 안의 링크는 그 창에서 넘어간다. tab-nav 등 뒤의 누름 처리로 가지 않게 여기서 끝낸다
-        e.stopPropagation();
-        if (inFile) location.hash = fileWindowHash(file.host, file.sessionId, file.path, file.line);
-        else openFileWindow(file)?.go(file);
-        return;
-      }
-      const id = draftLinkId(a?.getAttribute("href"), location.origin);
-      if (!id) return;
+      if (!file || !(inFile || separateWindow())) return;
       e.preventDefault();
-      openDraftView(id, {
-        origin: location.origin,
-        // 넓은 화면은 따로 창. iOS 홈 화면 앱은 창을 띄우면 앱 밖 Safari(로그인 따로)로 가서 같은 창으로
-        separate: separateWindow(),
-        open: (url, name, features) => window.open(url, name, features),
-        push: (hash) => {
-          history.pushState({ draftView: true }, "", hash);
-          window.dispatchEvent(new Event(VIEW_EVENT));
-        },
-        screenW: screen.availWidth,
-        screenH: screen.availHeight,
-      });
+      // 파일 창 안의 링크는 그 창에서 넘어간다. tab-nav 등 뒤의 누름 처리로 가지 않게 여기서 끝낸다
+      e.stopPropagation();
+      if (inFile) location.hash = fileWindowHash(file.host, file.sessionId, file.path, file.line);
+      else openFileWindow(file)?.go(file);
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [inApp, inFile]);
+  }, [inFile]);
   if (fileWin) return <FileWindow key={`${fileWin.host}/${fileWin.sessionId}/${fileWin.path}`} {...fileWin} />;
   if (gallery)
     return (
@@ -168,7 +142,6 @@ export function Root() {
         {location.hash.startsWith("#/design/lens") ? <LensPreview /> : <DesignGallery />}
       </Suspense>
     );
-  if (viewId) return <DraftWindow key={viewId} id={viewId} />;
   if (door.kind === "wait" || !langReady) return null;
   if (door.kind === "login")
     return (

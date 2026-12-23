@@ -1,5 +1,5 @@
 // 자리 「workshop」(web) 한국어 글 — 원본. 열쇠는 영어 camelCase, 값은 화면에 보이는 글 그대로. 규칙: packages/shared/src/i18n/index.ts·areas.ts, docs/decisions.md O-51 ②-2a.
-// 작업실: 방·세션 목록·승인함·자료실·사용량. 열쇠 앞머리 = 그 글을 쓰는 파일 이름(camelCase).
+// 작업실: 방·세션 목록·사용량. 열쇠 앞머리 = 그 글을 쓰는 파일 이름(camelCase).
 export default {
   // usage.ts — 사용량 글
   usageUntilDH: "{d}일 {h}시간",
@@ -89,7 +89,7 @@ export default {
   sessionsCtx: "컨텍스트 {pct}%{rest}",
 
   // new-session.tsx — 새 세션 시트
-  newSessionTrustToast: "신뢰 질문을 승인함에 보냈어요",
+  newSessionTrustToast: "이 폴더를 신뢰할지 답해 주세요",
   newSessionTrustBody: "{path} — 「신뢰하고 열기」를 누르면 세션이 열려요",
   newSessionStarted: "세션을 띄웠어요",
   newSessionSoon: "{path} — 목록에 곧 나타나요",
@@ -103,7 +103,7 @@ export default {
   newSessionFolder: "폴더",
   newSessionSearch: "찾기 또는 ~/Projects/…",
   newSessionFolderNoteOther: "처음 여는 폴더면 에이전트가 폴더를 믿을지 물어요. 세션 화면에서 화살표·Enter 로 답하세요.",
-  newSessionFolderNote: "처음 여는 폴더는 경로를 직접 써요. 신뢰 질문이 승인함에 오고, 「신뢰하고 열기」를 누르면 열려요.",
+  newSessionFolderNote: "처음 여는 폴더는 경로를 직접 써요. 신뢰 질문이 세션 목록 맨 위에 뜨고, 「신뢰하고 열기」를 누르면 열려요.",
   newSessionFolders: "폴더 목록",
   newSessionThisProject: "이 프로젝트",
   newSessionTyped: "직접 쓴 경로",

@@ -1,6 +1,6 @@
 // ACP 세션(O-58 — Antigravity 등 Agent Client Protocol 에이전트) core 쪽. relay 의 ACP 호스트(apps/relay/src/acp-host.ts)가 보낸 세션 값·대화 칸·승인 요청을
 // Claude Code 세션과 같은 모양으로 둔다: 세션은 cc_sessions(CcSession + agent·acp 칸), 대화 칸은 acp_items(v42), 승인은 같은 승인 카드(source cc).
-// 그래서 웹의 세션 목록·세션 화면·승인함은 같은 API·같은 컴포넌트로 그린다. 보내기·멈추기·모델·모드는 CcService 가 agent 칸을 보고 이리로 넘긴다.
+// 그래서 웹의 세션 목록·세션 화면·승인 카드는 같은 API·같은 컴포넌트로 그린다. 보내기·멈추기·모델·모드는 CcService 가 agent 칸을 보고 이리로 넘긴다.
 // Claude 세션 논리는 건드리지 않는다(이 파일은 agent 칸이 있는 세션만 다룬다).
 import type { CcSession } from "@otto/connector-claude-code";
 import { agentSpec, ccStateOfAcp, pickAcpOption, type AcpOption, type AcpPerm, type AcpSessionInfo, type CmdItem, type LiveState, type PromptImage, type RelayToCore, type TranscriptItem, type TranscriptPage } from "@otto/shared";

@@ -302,12 +302,12 @@ describe("신뢰 질문 카드(R1~R8 core 쪽)", () => {
     expect(repo.getApproval(card.id)).toMatchObject({ status: "withdrawn" });
   });
 
-  it("푸시: 신뢰 카드는 「Claude Code 신뢰 질문」으로 승인함을 연다", async () => {
+  it("푸시: 신뢰 카드는 「Claude Code 신뢰 질문」으로 세션 목록의 그 카드를 연다", async () => {
     const r = await relay();
     const { card } = await startWithTrust(r);
     const push = new PushService({ repo, secrets: new MemorySecrets(), subject: "https://x" });
     const msg = push.messageFor({ id: 1, type: "approval.created", data: { approvalId: card.id, status: "pending" }, at: new Date().toISOString() } as never);
-    expect(msg).toMatchObject({ title: "Claude Code 신뢰 질문", url: "/#/workshop/approvals" });
+    expect(msg).toMatchObject({ title: "Claude Code 신뢰 질문", url: expect.stringMatching(/^\/#\/workshop\/sessions\?card=./) });
     expect(msg!.body).toContain("/Users/a/Projects/new");
   });
 });

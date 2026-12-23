@@ -1,8 +1,8 @@
 // 세션 화면(설계서 §5.4, 대조조사 §4): 머리 / (오류 배너) / (폰: 다른 세션 칩 줄) / 대화 + 입력창 | 오른쪽 패널.
 // 오른쪽 패널 탭(2026-11-26 「터미널/파일 기능을 우측 패널로 — 정보/터미널/파일/메모 탭, 아티팩트도 전용 탭」):
-//   ≥1100px: 가운데는 대화만, 오른쪽 패널에 [정보][터미널][파일][메모][자료실](panel-tabs.ts). 정보 = 2026-11-01 패널 A 한 흐름
+//   ≥1100px: 가운데는 대화만, 오른쪽 패널에 [정보][터미널][파일][메모][사용량](panel-tabs.ts). 정보 = 2026-11-01 패널 A 한 흐름
 //   (지금 · 도는 쉘 · 서브 에이전트 · 지금까지의 흐름 · 현재 상태 · 세션 정보 — 세션 메모장은 메모 탭으로 옮김). 폭은 정보 탭과 나머지 탭을 따로 기억.
-//   <1100px(폰·900~1099px): 패널 자리가 없어 위 탭 줄이 [대화][정보][터미널][파일][메모][자료실](질문 카드 「위 탭 줄에 함께」) — ⓘ 는 없앴다.
+//   <1100px(폰·900~1099px): 패널 자리가 없어 위 탭 줄이 [대화][정보][터미널][파일][메모][사용량](질문 카드 「위 탭 줄에 함께」) — ⓘ 는 없앴다.
 //   승인·질문 카드는 패널이 아니라 대화창에 둔다(2026-11-02 「질문 카드 우측 사이드바 말고 세션 대화창에」) — 12-11 부터 대화 기록 맨 끝 한 항목
 //   (입력창 위 고정 지면은 위로 굴려도 남아 대화 칸을 좁혔다), 좁은 화면에서 대화가 아닌 보기는 맨 아래 한 줄(.ccs-dockline). 파일 탭(O-24)은 주소에 고른 파일이 남는다(filesHash) — 넓은 화면에선 패널의 파일 탭이 열린다.
 // 「여기까지」 띠(2026-12-01)는 12-04 요청으로 지웠다.
@@ -38,7 +38,6 @@ import { ApprovalDock, ApprovalInline, jumpLabel } from "./approval-rise.tsx";
 import { SideResizer, useSideWidth } from "./side-resizer.tsx";
 import { CurrentCard, FlowCard, InfoCard, NowCard, SubagentsCard, useTimeline } from "./side-panel.tsx";
 import { MemoTab } from "./memo-tab.tsx";
-import { ArtifactsTab } from "./artifacts-tab.tsx";
 import { MAIN_TABS, PANEL_TABS, type PanelTab, type SessionTab } from "./panel-tabs.ts";
 
 /** 이 세션의 패널 탭 — ACP 세션(O-58)은 터미널 탭 없음 */
@@ -322,13 +321,11 @@ export function SessionView({
         return <FilesTab key={`${host}/${sessionId}`} host={host} sessionId={sessionId} path={filePath ?? ""} line={fileLine} />;
       case "memo":
         return <MemoTab s={session} waitingCards={d.cards.length} onError={onError} onSent={afterSend} />;
-      case "art":
-        return <ArtifactsTab s={session} refreshKey={refreshKey} now={now} onError={onError} />;
       case "usage":
         return <SessionUsageTab s={session} refreshKey={refreshKey} onError={onError} />;
     }
   };
-  // 대화가 아닌 보기의 맨 아래 줄: 제 입력이 없는 보기(정보·문서·자료실·사용량)에서 보낼 수 있으면
+  // 대화가 아닌 보기의 맨 아래 줄: 제 입력이 없는 보기(정보·파일·사용량)에서 보낼 수 있으면
   const otherLine = !!session && tab !== "chat" && tab !== "memo" && tab !== "term" && blocked === null;
   return (
     <section className={`ccs-session ccs-session--${layout}${sideOpen && sidePanel ? " ccs-session--side" : ""}`} aria-label={tr("session.sessionViewAria")}>

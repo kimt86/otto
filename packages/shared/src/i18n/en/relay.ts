@@ -159,7 +159,7 @@ export default {
   lateName: "The session started, but the screen came up late, so the name wasn't sent. Send it from the session screen.",
   latePrompt: "The session started, but the screen came up late, so the first request wasn't sent. Send it from the session screen.",
   lateNameAndPrompt: "The session started, but the screen came up late, so the name and first request weren't sent. Send them from the session screen.",
-  trustWait: "This folder is opened for the first time, so Claude Code asked the trust question. Answer it on the trust card in OTTO's approvals (no card means core is outdated — you can answer in the herdr tab on the Mac; the tab closes if there's no answer within 10 minutes).",
+  trustWait: "This folder is opened for the first time, so Claude Code asked the trust question. Answer it on the trust card at the top of OTTO's session list (no card means core is outdated — you can answer in the herdr tab on the Mac; the tab closes if there's no answer within 10 minutes).",
   trustAnswerFailed: "Couldn't pass on the trust answer: {error}",
   // 보내기(프롬프트)
   promptEffortOpen: "Not sent: the effort picker is open — close it on the session screen (Esc) and send again",

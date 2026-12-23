@@ -112,10 +112,9 @@ export function legacyG2Hash(path: string): string | null {
 export const WORKSHOP_LIST_HASH = "#/workshop/projects";
 /** 세션 첫 자리(U41 — 모모 #/cc): 넓은 화면은 가장 오래 밀린 일의 세션을 바로 열고(cc-start.tsx), 폰은 세션 목록(cc-list.tsx)이 화면 전체 */
 export const WORKSHOP_SESSIONS_HASH = "#/workshop/sessions";
-export const WORKSHOP_APPROVALS_HASH = "#/workshop/approvals";
 export const WORKSHOP_USAGE_HASH = "#/workshop/usage";
-export const WORKSHOP_DRAFTS_HASH = "#/workshop/drafts";
-export const workshopDraftHash = (id: string) => `${WORKSHOP_DRAFTS_HASH}/${id}`;
+/** 세션 목록 맨 위의 그 승인 카드(세션에 붙지 않은 것 — 새 폴더 신뢰 질문 등) */
+export const looseCardHash = (id: string) => `${WORKSHOP_SESSIONS_HASH}?card=${encodeURIComponent(id)}`;
 
 export const tabLabel = (t: TabId) => TABS.find((x) => x.tab === t)!.label;
 export const tabHash = (t: Tab) => (t === "settings" ? SETTINGS_HASH : TABS.find((x) => x.tab === t)!.hash);
@@ -191,8 +190,9 @@ const withQuery = (path: string, q: URLSearchParams) => (q.toString() ? `${path}
 const LEGACY: [RegExp, string][] = [
   [/^#\/memory(\/working|\/log)?$/, "#/settings/memory"],
   [/^#\/cc\/usage$/, WORKSHOP_USAGE_HASH],
-  [/^#\/cc\/drafts$/, WORKSHOP_DRAFTS_HASH],
-  [/^#\/cc\/approvals$/, WORKSHOP_APPROVALS_HASH],
+  // 자료실은 없앴다(O-106) — 옛 링크는 작업실 첫 화면으로
+  [/^#\/cc\/drafts(\/.*)?$/, WORKSHOP_LIST_HASH],
+  [/^#\/draft-view\/.*$/, WORKSHOP_LIST_HASH],
   [/^#\/cc(\/.*)?$/, WORKSHOP_SESSIONS_HASH],
   [/^#\/dev$/, WORKSHOP_LIST_HASH],
   // 모모 맡긴 일 공간(#/tasks/…) → 심부름(O-31, tasks-nav.ts TASKS_HASH). 아래 주소는 parseHash 가 하위 주소까지 옮긴다
@@ -272,6 +272,14 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
     return keep({ view: "tools", path: parts });
   }
 
+  // 승인함은 없앴다(O-106) — 옛 알림·북마크는 세션 목록으로(카드가 있으면 그 카드)
+  if (/^#\/(cc|workshop)\/approvals$/.test(path)) {
+    const card = q.get("card");
+    const to = card ? looseCardHash(card) : WORKSHOP_SESSIONS_HASH;
+    return { route: { view: "tab", tab: "workshop", path: ["sessions"] }, canonical: to };
+  }
+  if (/^#\/workshop\/drafts(\/.*)?$/.test(path)) return { route: { view: "tab", tab: "workshop", path: ["projects"] }, canonical: WORKSHOP_LIST_HASH };
+
   // 탭: #/<탭>(/조각…)
   const head = path.match(/^#\/[a-z]+/)?.[0] ?? "";
   const tab = TAB_OF_PATH.get(head);
@@ -282,10 +290,6 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
     if (!parts) return { route: { view: "tab", tab, path: [] }, canonical: tabHash(tab) };
     return keep({ view: "tab", tab, path: parts });
   }
-
-  // 시안 전용 보기(root.tsx 가 앱 대신 그림) — 앱이 잠깐 이 주소를 봐도 주소를 바꾸지 않고 작업실 그 자료로
-  const draftView = path.match(/^#\/draft-view\/([a-z0-9]{6,32})$/);
-  if (draftView) return keep({ view: "tab", tab: "workshop", path: ["drafts", draftView[1]!] });
 
   if (path === INBOX_HASH) return { route: { view: "inbox" }, canonical: h === INBOX_HASH ? null : INBOX_HASH };
 
@@ -300,9 +304,6 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
     return { route: { view: "settings", query }, canonical: canonical === h ? null : canonical };
   }
 
-  // 옛 자료 하나(#/cc/drafts/<id>) → 작업실 그 자료
-  const oldDraft = path.match(/^#\/cc\/drafts\/([a-z0-9]{6,32})$/);
-  if (oldDraft) return { route: { view: "tab", tab: "workshop", path: ["drafts", oldDraft[1]!] }, canonical: workshopDraftHash(oldDraft[1]!) };
   const g2 = legacyG2Hash(path);
   if (g2) return { route: parseHash(g2).route, canonical: g2 };
   for (const [re, to] of LEGACY) if (re.test(path)) return { route: parseHash(to).route, canonical: to };

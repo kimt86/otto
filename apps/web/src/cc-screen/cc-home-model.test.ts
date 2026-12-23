@@ -63,10 +63,10 @@ describe("세션 줄 묶음(답을 기다림 → 일하는 중 → 쉬는 것)",
     const s = ses("x", "working", { name: "main", workspace: "momo", viaHerdr: false, hostConnected: false, subagents: [{ id: "a", state: "running", startedAt: "2026-10-21T01:00:00Z" }] });
     expect(ccRows([s], [], new Map(), now, true).working[0]!.sub).toBe("momo, mbp, 서브 에이전트 1, 보기 전용, relay 끊김");
   });
-  it("세션 목록에 없는 카드(새 세션 신뢰 질문 등)는 답을 기다림 끝에 줄로 — 누르면 승인함의 그 카드, 세션 메뉴 없음", () => {
+  it("세션 목록에 없는 카드(새 세션 신뢰 질문 등)는 답을 기다림 끝에 줄로 — 세션 목록의 그 카드, 세션 메뉴 없음", () => {
     const orphan = card("o1", { payload: { host: "mbp", sessionId: "없는-세션", toolName: "Bash" } });
     const r = ccRows(sessions, [...pending, orphan], new Map([["mbp/ask", 1]]), now, false).waiting.at(-1)!;
-    expect([r.key, r.s, r.end, r.href]).toEqual(["a:o1", null, "답하기", "#/workshop/approvals?card=o1"]);
+    expect([r.key, r.s, r.end, r.href]).toEqual(["a:o1", null, "답하기", "#/workshop/sessions?card=o1"]);
     // OTTO 승인(source agent)·이미 결정된 카드는 줄이 아니다
     expect(ccRows([], [card("m1", { source: "agent" }), card("d1", { status: "approved" })], new Map(), now, false).waiting).toEqual([]);
   });

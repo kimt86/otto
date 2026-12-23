@@ -535,8 +535,12 @@ body:has(.shell) {
   grid-column: 2;
 }
 /* 본문은 본문 단 가운데에 선다(O-105). 왼쪽에 붙이면 넓은 창에서 OTTO 대화 단까지 큰 빈 띠가 남았다.
-   읽는 화면·설정은 720, 목록 화면(ASIDE·WORK·세션·승인함·사용량·자료실·알림함)은 --fill 까지 폭을 채운다 */
+   읽는 화면·설정은 720, 목록 화면(ASIDE·WORK·세션·사용량·알림함)은 --fill 까지 폭을 채운다 */
 .shell:is([data-layout="mid"], [data-layout="wide"]) .shell-screen :is(.errands, .inbox, .ws-page:has(> .ws-list, > .ccs, > .ws-sessions)) {
+  max-width: calc(var(--fill) + 2 * var(--gutter));
+}
+/* 그 위의 「← WORK」도 같은 왼선에(O-106) */
+.shell:is([data-layout="mid"], [data-layout="wide"]) .shell-back:has(+ .shell-screen > .ws-page > :is(.ccs, .ws-sessions)) {
   max-width: calc(var(--fill) + 2 * var(--gutter));
 }
 .shell[data-session] {
@@ -609,7 +613,7 @@ body:has(.shell) {
   font-size: 0.75rem;
 }
 
-/* 목차 단(O-40): 위 칸만 스크롤, 아래 묶음(도구·자료실·알림함·사용량·설정)은 겹침 없이 제자리 */
+/* 목차 단(O-40): 위 칸만 스크롤, 아래 묶음(도구·알림함·사용량·설정)은 겹침 없이 제자리 */
 .shell-contents__scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -693,7 +697,7 @@ body:has(.shell) {
   min-height: var(--hit);
   padding-left: var(--s-4);
 }
-/* 드물게 가는 줄(O-79): 자료실 · 설정 한 줄 + 말로 조작 점 */
+/* 드물게 가는 줄(O-79): 설정 한 줄 + 말로 조작 점 */
 .shell-seldom {
   display: inline-flex;
   align-items: center;
@@ -1167,7 +1171,7 @@ body:has(.shell) {
   bottom: calc(var(--desk-h) + env(safe-area-inset-bottom) + var(--s-2));
 }
 
-/* ── 폰 「메뉴」 시트: PC 왼쪽 단 그대로(O-100). 시트가 굴리고, 사용량·자료실·설정 묶음은 아래에 붙는다. 누름 칸만 44 로 ── */
+/* ── 폰 「메뉴」 시트: PC 왼쪽 단 그대로(O-100). 시트가 굴리고, 사용량·설정 묶음은 아래에 붙는다. 누름 칸만 44 로 ── */
 .shell-menuhead {
   display: inline-flex;
   align-items: center;

@@ -35,7 +35,7 @@ export const AREAS: readonly Area[] = [
   {
     id: "workshop",
     app: "web",
-    paths: [`${W}workshop`, `${W}projects/`, `${W}sessions.tsx`, `${W}new-session.tsx`, `${W}approvals.tsx`, `${W}cc.ts`, `${W}drafts.ts`, `${W}draft-view.ts`, `${W}usage.ts`, `${W}higgsfield.tsx`, `${W}gemini.tsx`],
+    paths: [`${W}workshop`, `${W}projects/`, `${W}sessions.tsx`, `${W}new-session.tsx`, `${W}approvals.tsx`, `${W}cc.ts`, `${W}drafts.ts`, `${W}usage.ts`, `${W}higgsfield.tsx`, `${W}gemini.tsx`],
     note: "작업실 — 방·세션 목록·승인함·자료실·사용량",
   },
   {
@@ -64,7 +64,7 @@ export const AREAS: readonly Area[] = [
   {
     id: "coreWork",
     app: "core",
-    paths: [`${C}cc/`, `${C}projects/`, `${C}tasks/`, `${C}plan/`, `${C}records/`, `${C}vault/`, `${C}videos/`, `${C}photos/`, `${C}google/`, `${C}drafts.ts`, `${C}draft-previews.ts`, `${C}apps.ts`, `${C}dictate.ts`, `${C}calendar-pick.ts`],
+    paths: [`${C}cc/`, `${C}projects/`, `${C}tasks/`, `${C}plan/`, `${C}records/`, `${C}vault/`, `${C}videos/`, `${C}photos/`, `${C}google/`, `${C}apps.ts`, `${C}dictate.ts`, `${C}calendar-pick.ts`],
     note: "작업실·계획·기록·영상·Google 쪽 core 글",
   },
   { id: "coreMisc", app: "core", paths: [C], note: "위 어디에도 안 든 core 파일" },

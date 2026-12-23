@@ -648,42 +648,15 @@ a.ws-line__in:hover .ws-line__title {
   margin-top: var(--s-7);
 }
 
-/* ── 승인함(#/workshop/approvals) ── */
-.ws-inbox__sub {
-  margin: var(--s-2) 0 0;
-  color: var(--ink-2);
-}
-.ws-inbox__ch {
-  margin-top: var(--s-7);
-}
-.ws-inbox__none {
-  margin: var(--s-4) 0 0;
-  color: var(--ink-2);
-}
-.ws-inbox__none-sub,
-.ws-inbox__fail {
-  margin: var(--s-3) 0 0;
-  color: var(--ink-3);
-}
-.ws-inbox__cards {
+/* 세션에 붙지 않은 승인 카드(새 폴더 신뢰 질문 등) — 목록 맨 위에서 바로 답한다 */
+.ws-sessions__cards {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.ws-inbox__card {
-  padding: var(--s-5) 0;
+.ws-sessions__cards > li {
+  padding: var(--s-4) 0;
   border-bottom: 1px solid var(--rule);
-}
-.ws-inbox__card--focus {
-  box-shadow: 0 0 0 1.5px var(--seal);
-  border-radius: var(--r-2);
-  padding-inline: var(--s-4);
-}
-/* 작업실 코드 칸 낱말 줄(승인함·사용량·자료실 위) */
-.ccs-wnav {
-  position: static;
-  margin-top: 0;
-  margin-bottom: var(--s-2);
 }
 /* 둘째 줄이 사람 말이면 ui 글꼴 caption(경로·명령만 mono) — J1-4 다듬기 */
 .ws-line__last--words {

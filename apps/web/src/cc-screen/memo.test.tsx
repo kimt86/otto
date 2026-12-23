@@ -1,8 +1,7 @@
-// 메모 탭(11-26): 이름 짓기·고치기, 서식 넣기(감싸기·줄 머리표 켜고 끄기), 단축키, 보낼 수 있는지, 자료실 탭의 「이 세션 것」 고르기
+// 메모 탭(11-26): 이름 짓기·고치기, 서식 넣기(감싸기·줄 머리표 켜고 끄기), 단축키, 보낼 수 있는지
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { CcSession, DraftSummary } from "../api.ts";
-import { ArtifactsList, projectOfCwd, sessionArtifacts } from "./artifacts-tab.tsx";
+import type { CcSession } from "../api.ts";
 import { FORMATS, MemoSendBody } from "./memo-tab.tsx";
 import { applyFormat, checkCount, formatKey, memoSendBlock, memoTitle, newMemoName, toMemoName } from "./memo-model.ts";
 
@@ -80,41 +79,5 @@ describe("세션에 보내기", () => {
     );
     expect(html).toContain("- 다음에 할 일\n- 둘");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*보내기/);
-  });
-});
-
-describe("자료실 탭: 이 세션 것", () => {
-  const SID = "0b8f6a8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
-  const d = (id: string, o: Partial<DraftSummary>): DraftSummary => ({ id, title: id, desc: null, from: null, project: null, createdAt: "", updatedAt: `2026-11-2${id.length}`, versions: 1, cover: null, ...o });
-  const list = [
-    d("a", { sessions: [SID], project: "momo" }),
-    d("bb", { sessions: ["1b8f6a8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b"], from: "momo-panel", project: "momo" }),
-    d("ccc", { from: "momo-panel", project: "momo" }),
-    d("dddd", { project: "sample-app" }),
-  ];
-  const s = { sessionId: SID, name: "momo-panel", title: "x", cwd: "/Users/a/Projects/momo-wt-panel" };
-  it("sessions 에 이 세션 ID 가 있으면, 옛 것(sessions 없음)은 올린 이름이 세션 이름과 같으면. 같은 프로젝트 다른 것은 따로", () => {
-    const g = sessionArtifacts(list, s);
-    expect(g.mine.map((x) => x.id)).toEqual(["ccc", "a"]);
-    expect(g.project.map((x) => x.id)).toEqual(["bb"]);
-  });
-  it("worktree 폴더는 원래 프로젝트 이름으로", () => {
-    expect(projectOfCwd("/Users/a/Projects/momo-wt-panel")).toBe("momo");
-    expect(projectOfCwd("/Users/a/Projects/sample-app/")).toBe("sample-app");
-    expect(projectOfCwd(null)).toBeNull();
-  });
-  it("목록: 없으면 안내, 같은 프로젝트 것은 접힌 칸", () => {
-    const html = renderToStaticMarkup(<ArtifactsList groups={{ mine: [], project: [list[1]!] }} now={Date.parse("2026-11-26")} onOpen={() => {}} onRefresh={() => {}} />);
-    expect(html).toContain("이 세션이 올린 자료는 아직 없어요.");
-    expect(html).toContain('href="#/workshop/drafts"');
-    expect(html).toContain("같은 프로젝트의 다른 것 1");
-    expect(html).toContain('aria-expanded="false"');
-  });
-  it("줄 덮개: 견본 페이지는 격자와 같은 1/4 축소 iframe, 덮개 없는 것은 상자 없이 낱말", () => {
-    const page = { ...list[1]!, cover: { v: 1, name: "m.html", kind: "page" as const } };
-    const pdf = { ...list[1]!, id: "pdf1234567", cover: { v: 1, name: "a.pdf", kind: "pdf" as const } };
-    const html = renderToStaticMarkup(<ArtifactsList groups={{ mine: [page, pdf], project: [] }} now={Date.parse("2026-11-26")} onOpen={() => {}} onRefresh={() => {}} />);
-    expect(html).toMatch(/<span class="sart-cover sart-cover--thumb"><iframe class="sart-cover__page"/);
-    expect(html).toContain('<span class="sart-cover sart-cover--thumb sart-cover--word"><span class="t-caption sart-cover__word">PDF</span>');
   });
 });

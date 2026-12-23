@@ -90,7 +90,7 @@
   min-height: 28px;
   min-width: 28px;
 }
-/* 한 줄 항목(승인함·설정) */
+/* 한 줄 항목(설정) */
 .snav__item {
   display: flex;
   align-items: center;

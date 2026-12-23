@@ -3,7 +3,7 @@
 //   → 주 단추 「허락」 + 낱말 「거절 · 나중에 · 자세히」. 「자세히」는 얼굴을 바꾸지 않고 아래에 caption 줄(물은 때·왜 묻나·남은 시간·맥락)만 덧붙이고 「접기」로 돌아간다.
 // 답한 뒤에는 그 자리에 영수증(Receipt) 한 줄 「거절함 · otto-ui / 기록 화면 시안」이 남는다. 위험 표시가 붙은 것을 허락했으면 「되돌릴 수 없음」.
 // 질문(선택지)은 같은 얼굴 안에 고를 줄 + 직접 쓰기. 새 세션 폴더 신뢰 질문(claude_code.trust)은 경로·살펴본 것을 caption 줄로.
-// 승인함 지면은 cc-screen/approvals-pane.tsx, 세션 화면 위로 오르는 지면은 cc-screen/approval-rise.tsx 가 이 부품을 쓴다.
+// 세션에 붙지 않은 카드는 projects/sessions-page.tsx, 세션 화면 위로 오르는 지면은 cc-screen/approval-rise.tsx 가 이 부품을 쓴다.
 // 뜻·api(결정 브리프 맥락 payload.context, 추천 표시, 답 남겨 두기)는 그대로다 — 화면만 새로.
 import { useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { LinkText } from "./link-text.tsx";

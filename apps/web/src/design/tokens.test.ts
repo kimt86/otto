@@ -252,7 +252,7 @@ describe("글자 단계·움직임", () => {
 describe("design/ 밖 CSS 의 직접 색", () => {
   const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : n.endsWith(".css") ? [join(dir, n)] : []));
   it("hex·rgb 색 줄 수가 갈아타기 전보다 늘지 않는다", () => {
-    const BASE: Record<string, number> = { "cc-screen/drafts.css": 1, "records/records-space.css": 87 };
+    const BASE: Record<string, number> = { "records/records-space.css": 87 };
     const count: Record<string, number> = {};
     for (const p of files(SRC)) {
       const rel = p.slice(SRC.length + 1);

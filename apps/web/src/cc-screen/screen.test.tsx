@@ -87,7 +87,7 @@ describe("코드 첫 자리 #/workshop/sessions(2026-12-01 — 예전 첫 화면
   });
 });
 
-describe("넓은 화면(세션 화면·승인함의 세션 목록은 앱 왼쪽 목록 — side-nav.test.tsx)", () => {
+describe("넓은 화면(세션 화면의 세션 목록은 앱 왼쪽 목록 — side-nav.test.tsx)", () => {
   it("세션을 고르면 세션 화면, 뒤로 없음", () => {
     const html = screen({ wide: true, layout: "wide", selected: { host: "mbp", sessionId: "busy" } });
     expect(html).not.toContain("ccs-list");
@@ -100,28 +100,6 @@ describe("넓은 화면(세션 화면·승인함의 세션 목록은 앱 왼쪽 
     expect(screen({ wide: true, layout: "wide", loaded: false, selected: { host: "mbp", sessionId: "ask" } })).toMatch(/ccs-head__name">세션</);
     // 목록에 없으면 세션 하나를 따로 읽는 동안 「세션」(세션 바꾸기로 오래된 세션을 열 때 — 2026-12-10). 못 찾으면 그때 「세션을 찾을 수 없습니다」
     expect(screen({ wide: true, layout: "wide", selected: { host: "mbp", sessionId: "없음" } })).toMatch(/ccs-head__name">세션</);
-  });
-  it("승인함 칸(#/workshop/approvals): 대기 카드 + 「OTTO 가 대신 한 판단」", () => {
-    const html = screen({ wide: true, pane: "approvals" });
-    // 칸 고르기는 아이콘 탭 막대가 아니라 낱말 줄 「세션 · 승인함 · 사용량 · 자료실」(D2-6 — 폰·넓은 화면 같게)
-    expect(html).not.toContain("ccs-nav__opt");
-    // J1-4: 켜진 낱말은 지금 화면(승인함) 하나뿐 — 기다리는 수는 낱말을 칠하지 않고 인주 숫자로
-    const nav = screen({ pane: "approvals" });
-    expect(nav).toMatch(/<nav class="ccn"[^]*class="ccn__item t-ui ccn__item--on" href="#\/workshop\/approvals" aria-current="page"[^>]*>승인함<span class="ccn__count" aria-hidden="true">2<\/span>/);
-    expect(nav.match(/ccn__item--on/g)).toHaveLength(1);
-    const usageNav = screen({ pane: "usage" });
-    expect(usageNav.match(/ccn__item--on/g)).toHaveLength(1);
-    expect(usageNav).toMatch(/ccn__item--on" href="#\/workshop\/usage"/);
-    expect(usageNav).not.toContain("d-word--seal");
-    expect(html).toContain('<h1 class="t-display apx-head__title">승인함</h1>');
-    expect(html).toContain("기다리는 것 2");
-    expect(html).toContain("OTTO 가 대신 정한 것");
-    // 승인 한 건 = design Row(늘 펼침) + Lead 질문 + 「허락」 + 낱말. 옛 apc 카드·세그먼트 탭·색 점 없음
-    expect(html).not.toMatch(/class="apc[ -]/);
-    expect(html.match(/<li class="apx-item">/g)).toHaveLength(2);
-    expect(html.match(/class="apv apv--danger apv--pending"|class="apv apv--pending"/g)?.length).toBe(2);
-    expect(html).toContain("d-row d-row--open");
-    expect(html).toContain("내가 정한 것");
   });
 });
 
@@ -140,11 +118,11 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     expect(html).not.toContain("ccs-side");
     expect(html).not.toContain('aria-label="세션 정보');
   });
-  it("세 칸(≥1100): 가운데는 대화만, 옆 판 낱말 줄(LensRail) 정보·터미널·문서·메모·자료실·사용량, 처음은 정보", () => {
+  it("세 칸(≥1100): 가운데는 대화만, 옆 판 낱말 줄(LensRail) 정보·터미널·파일·메모·사용량, 처음은 정보", () => {
     const html = screen({ wide: true, layout: "wide", selected: sel });
     expect(html).toContain("ccs-session--wide");
     expect(html).toContain('class="ccs-side ccs-side--info"');
-    expect(tabNames(html)).toEqual(["정보", "터미널", "파일", "메모", "자료실", "사용량"]);
+    expect(tabNames(html)).toEqual(["정보", "터미널", "파일", "메모", "사용량"]);
     expect(html).toContain('<div class="ccs-sidetabs"><div class="d-rail" role="tablist" aria-label="세션 옆 판"');
     // 접힌 「ⓘ 세션 정보」 카드·아이콘 없이 장 「세션」이 늘 펼쳐져 있다
     expect(html).toContain("ccs-pn--info");

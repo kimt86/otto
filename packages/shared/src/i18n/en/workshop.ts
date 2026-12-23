@@ -85,7 +85,7 @@ export default {
   sessionsAgents: { one: "{count} agent working", other: "{count} agents working" },
   sessionsCtx: "Context {pct}%{rest}",
 
-  newSessionTrustToast: "Trust question sent to Approvals",
+  newSessionTrustToast: "Do you trust this folder?",
   newSessionTrustBody: "{path} — tap “Trust and open” to open the session",
   newSessionStarted: "Session started",
   newSessionSoon: "{path} — it'll appear in the list shortly",
@@ -99,7 +99,7 @@ export default {
   newSessionFolder: "Folder",
   newSessionSearch: "Search or ~/Projects/…",
   newSessionFolderNoteOther: "For a folder you haven't opened before, the agent asks whether to trust it. Answer with the arrow keys and Enter on the session screen.",
-  newSessionFolderNote: "For a folder you haven't opened before, type the path. A trust question goes to Approvals, and it opens when you tap “Trust and open”.",
+  newSessionFolderNote: "For a folder you haven't opened before, type the path. A trust question appears at the top of the session list, and it opens when you tap “Trust and open”.",
   newSessionFolders: "Folders",
   newSessionThisProject: "This project",
   newSessionTyped: "Typed path",

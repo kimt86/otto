@@ -1,4 +1,4 @@
-/* 승인 한 건(approvals.tsx, 접두 apv-)과 승인함 지면(cc-screen/approvals-pane.tsx, 접두 apx-).
+/* 승인 한 건(approvals.tsx, 접두 apv-).
    J1-4 다듬기(2026-12-09)에서 design 부품(Row · Lead · WordLinks · Receipt) 위에 처음부터 다시 씀.
    명령은 패인 홈, 고를 것은 솟은 칸(O-88). 줄 머리(때 · 세션) → lead 명조 질문 → 명령은 왼쪽 2px 괘선 mono → 인주 caption 경고 → 주 단추 + 낱말.
    색은 토큰만. */
@@ -387,60 +387,4 @@ a.apv-who:hover {
 }
 .apv-trust__mark {
   color: var(--ink-3);
-}
-
-/* ═══ 승인함 지면 ═══════════════════════════════════════ */
-.apx {
-  min-width: 0;
-}
-.apx-head {
-  padding-top: var(--s-7);
-  margin-bottom: var(--s-7);
-}
-.apx-head__eyebrow {
-  margin: 0 0 var(--s-2);
-  color: var(--ink-3);
-}
-.apx-head__title {
-  margin: 0;
-}
-.apx-head__sub {
-  margin: var(--s-3) 0 0;
-  color: var(--ink-2);
-}
-.apx-ch + .apx-ch {
-  margin-top: var(--s-8);
-}
-.apx-list,
-.apx-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.apx-item + .apx-item {
-  margin-top: var(--s-5);
-}
-.apx-item .apv--pending {
-  padding-bottom: var(--s-4);
-  border-bottom: 1px solid var(--rule);
-}
-.apx-quiet,
-.apx-fail {
-  margin: var(--s-3) 0 0;
-  color: var(--ink-3);
-}
-.apx-wait {
-  min-height: 96px;
-}
-.apx-tool {
-  color: var(--ink);
-}
-.apx-what {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-.apx-ch .d-empty {
-  padding: var(--s-4) 0 var(--s-5);
 }

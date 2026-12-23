@@ -49,7 +49,6 @@ export const PLACE_HASH: Readonly<Record<string, string>> = {
   workshop: "#/workshop",
   heard: "#/heard",
   tools: "#/tools",
-  library: "#/workshop/drafts",
   inbox: "#/inbox",
   settings: "#/settings",
 };

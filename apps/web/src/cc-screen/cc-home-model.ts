@@ -4,12 +4,13 @@
 import { workspaceName } from "@otto/shared/workspace";
 import type { Approval, CcSession } from "../api.ts";
 import { CC_PERMISSION_ACTIONS } from "../approvals.tsx";
-import { actParts, approvalCardHash, trustRow } from "./approval-parts.ts";
+import { actParts, trustRow } from "./approval-parts.ts";
 import { ago, sessionHash, sessionKey } from "../sessions.tsx";
 import { durationText } from "./activity.ts";
 import { isLive, leafName, runningSubagents, taskLineOf } from "./list-model.ts";
 import { situationOf } from "./todo-model.ts";
 import { t } from "../i18n.ts";
+import { looseCardHash } from "../nav.ts";
 
 // ── 세션 줄 ─────────────────────────────
 
@@ -98,7 +99,7 @@ export interface CcRows {
 /**
  * 끝나지 않은 세션을 묶음 하나씩에 넣는다.
  *   답을 기다림: 기다리는 카드가 있거나 승인 대기 상태(일하는 중이어도 — 사람 손이 먼저). 물음은 그 세션의 첫 카드, 카드가 없으면 Claude 마지막 말.
- *                세션 목록에 없는 Claude Code 카드(새 세션 신뢰 질문 등)도 이 묶음 끝에 줄로(누르면 승인함의 그 카드).
+ *                세션 목록에 없는 Claude Code 카드(새 세션 신뢰 질문 등)도 이 묶음 끝에 줄로(세션 목록에서는 그 자리에 카드로 — sessions-page.tsx).
  *   일하는 중: 작업 중. 지금 하는 일 한 줄 + 경과.
  *   쉬는 것: 나머지. 오류로 멈춘 세션이 맨 위, 그 아래는 마지막으로 움직인 것부터.
  * 답 기다림·일하는 중 안 차례는 워크스페이스 → 이름 순(상태가 그대로면 자리도 그대로).
@@ -151,7 +152,7 @@ export function ccRows(sessions: CcSession[], pending: Approval[], pendingBySess
       small: trust ? t("session.ccHomeModelTrust") : parts.kind,
       text: trust ? t("session.ccHomeModelTrustAsk", { path: trust.path || trust.folder }) : askText(a),
       end: t("session.ccHomeModelAnswer"),
-      href: approvalCardHash(a.id),
+      href: looseCardHash(a.id),
     });
   }
   // 같은 이름이 여럿이면 한 줄 목록에서 못 가른다 — 워크스페이스를 앞에 붙인다

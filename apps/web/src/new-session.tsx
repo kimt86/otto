@@ -1,6 +1,6 @@
 // 새 Claude Code 세션 띄우기 — 맥의 herdr 에 새 탭을 만들고 그 폴더에서 Claude Code 를 띄운다(relay: new-session.ts).
 // 꼴은 docs/design.md §3 Sheet(아래에서 오르는 시트, full) + Field(밑줄 입력) + 낱말 고르기 + 주 단추 하나(J1-1, 2026-12-09 새로 짬).
-// 목록에는 Claude Code 가 이미 신뢰한 폴더가 보이고, 처음 여는 폴더는 경로를 직접 쓴다. 신뢰 질문이 뜨면 승인함에 카드로 온다 —
+// 목록에는 Claude Code 가 이미 신뢰한 폴더가 보이고, 처음 여는 폴더는 경로를 직접 쓴다. 신뢰 질문이 뜨면 세션 목록 맨 위에 카드로 온다 —
 // 사용자가 「신뢰하고 열기」를 누르면 그때 세션이 열린다(OTTO 는 신뢰 질문에 답하지 않음). 사용자가 직접 누르는 것이라 승인 없이 바로 가고, 감사 로그에 남는다.
 // 에이전트 고르기(O-55): 그 맥에 설치되고 로그인 「필요」가 아닌 에이전트만 고를 수 있다(기본 Claude Code). 못 고르는 것은 흐리게 + 「설치 안내」(설정 줄).
 // Claude 가 아닌 에이전트는 띄운 뒤 화면 보기(#/workshop/agent/…)로 간다. relay 가 다른 에이전트를 모르는 판이면 고르는 줄 자체가 없다(지금과 같음).
@@ -19,6 +19,7 @@ import { Dictate } from "./dictate-button.tsx";
 import { FolderBrowser, browseStart } from "./folder-browser.tsx";
 import { t as tt, useT } from "./i18n.ts";
 import "./tasks.css";
+import { looseCardHash } from "./nav.ts";
 
 type Folder = { path: string; recent: boolean };
 
@@ -168,14 +169,14 @@ export function NewSessionSheet({
         return;
       }
       if (r.trust) {
-        // 신뢰 질문 → 승인함 카드. 세션은 사용자가 「신뢰하고 열기」를 누른 뒤에 열린다
+        // 신뢰 질문 → 세션 목록 맨 위의 카드. 세션은 사용자가 「신뢰하고 열기」를 누른 뒤에 열린다
         toast(tt("workshop.newSessionTrustToast"), {
           tone: "warn",
           body: tt("workshop.newSessionTrustBody", { path: shortPath(target) }),
           timeout: 6000,
         });
         onStarted(host, null, r.note);
-        location.hash = "#/workshop/approvals";
+        location.hash = looseCardHash(r.trust.approvalId);
         return;
       }
       toast(tt("workshop.newSessionStarted"), {

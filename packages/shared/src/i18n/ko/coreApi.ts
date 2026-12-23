@@ -152,11 +152,6 @@ export default {
   noTask: "시킬 글이 없습니다",
   dispatchNeedHash: "'#프로젝트 이름 …' 으로 시작해 주세요",
   projectNoName: "프로젝트 이름이 없습니다",
-  // 자료실(api/drafts.ts)
-  draftBadPath: "자료 경로 모양이 틀렸어요",
-  libraryItemNotFound: "그 자료가 없습니다",
-  fileNotFound: "파일이 없습니다",
-  posterNotYet: "포스터가 아직 없습니다",
   // 안경(api/g2.ts·g2-app.ts)
   g2NotFound: "없음",
   deviceCheckFailed: "기기 확인 실패",

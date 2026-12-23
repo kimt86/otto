@@ -1,8 +1,8 @@
 // 작업실 탭 조립(U41 — docs/migration.md §7): 주소 → 칸(workshopPane), 가운데 화면(WorkshopScreen), 옆 목록(WorkshopList).
 // 모모 App 의 코드 공간(#/cc·#/sessions/…)과 맡긴 일 공간(#/tasks)을 작업실 탭 한 곳에 모았다:
 //   #/workshop/session/<호스트>/<세션>(/docs/…) 세션 화면(cc-screen/screen.tsx CcScreen → session-view) · #/workshop/sessions 세션 첫 자리
-//   (넓은 화면은 가장 오래 밀린 일의 세션을 바로 연다 — cc-start, 폰은 세션 목록이 화면 전체) · #/workshop/approvals 승인함 ·
-//   #/workshop/usage 사용량 · #/workshop/drafts(/<id>) 자료실. 맡긴 일(Aside)은 O-31 부터 아래 자리 「심부름」(#/errands — errands.tsx).
+//   (넓은 화면은 가장 오래 밀린 일의 세션을 바로 연다 — cc-start, 폰은 세션 목록이 화면 전체) ·
+//   #/workshop/usage 사용량. 맡긴 일(Aside)은 O-31 부터 아래 자리 「심부름」(#/errands — errands.tsx).
 //   #/workshop/projects(작업실 첫 화면)는 작업실 목록(projects/workshop-list.tsx), #/workshop/projects/<id> 는 프로젝트 방(projects/room.tsx) — docs/design.md §5.4.
 // 세션 화면은 종이 판(design Stage tone="paper" — 테마를 따른다)에 놓는다. 넓은 화면 프로젝트 이름 목록은 목차 단(shell/contents-column.tsx)이 맡는다.
 // 자료(세션·호스트·터미널·기다리는 승인)는 App 이 읽어 둔 것을 받는다.
@@ -28,9 +28,7 @@ export type WorkshopPane =
   /** 프로젝트 방(U42b) */
   | { kind: "project"; id: string }
   | { kind: "sessions" }
-  | { kind: "approvals" }
   | { kind: "usage" }
-  | { kind: "drafts"; draft: string | null }
   | { kind: "session"; host: string; sessionId: string; file?: string; line?: number }
   /** 다른 회사 에이전트 칸의 화면 보기(O-55) — #/workshop/agent/<호스트>/<칸> */
   | { kind: "agent"; host: string; pane: string }
@@ -46,19 +44,14 @@ export function workshopPane(r: Route): WorkshopPane | null {
   if (a === "projects" && one) return { kind: "projects" };
   if (a === "projects" && r.path.length === 2 && b) return { kind: "project", id: b };
   if (a === "sessions" && one) return { kind: "sessions" };
-  if (a === "approvals" && one) return { kind: "approvals" };
   if (a === "usage" && one) return { kind: "usage" };
   if (a === "agent" && r.path.length === 3 && b && r.path[2]) return { kind: "agent", host: b, pane: r.path[2] };
-  if (a === "drafts" && (one || (r.path.length === 2 && /^[a-z0-9]{6,32}$/.test(b!)))) return { kind: "drafts", draft: one ? null : b! };
   return { kind: "unknown" };
 }
 
-/** 세션 화면이 그리는 칸(CcScreen 이 맡음). 프로젝트 목록·맡긴 일·모르는 주소는 아님 */
-const CC_PANES = new Set<WorkshopPane["kind"]>(["sessions", "approvals", "usage", "drafts", "session"]);
-
-/** 앱 머리줄(「작업실」 ‹ 뒤로)을 그리지 않는 칸: 세션 화면은 제 머리(‹ 뒤로 · 이름)가 있고, 코드 칸(세션·승인함·사용량·자료실)은 낱말 줄이 맨 위다(폰도 — O-100) */
+/** 앱 머리줄(「WORK」 ‹ 뒤로)을 그리지 않는 칸: 제 머리(‹ 뒤로 · 이름)가 있는 세션 화면과 에이전트 화면. 세션 목록·사용량은 코드 칸 낱말 줄을 뺀 뒤(O-106) 머리줄로 돌아간다 */
 export function workshopBare(p: WorkshopPane | null): boolean {
-  return !!p && (p.kind === "agent" || CC_PANES.has(p.kind));
+  return p?.kind === "session" || p?.kind === "agent";
 }
 
 /** App 이 읽어 둔 작업실 자료 */
@@ -109,7 +102,6 @@ export function WorkshopList({ pane, data, now, page = false, act }: { pane: Wor
       shells={data.shells}
       pending={ccPending}
       pendingBySession={data.pendingBySession}
-      ccApprovals={ccPending.length}
       loaded={data.loaded}
       now={now}
       current={current}
@@ -141,7 +133,6 @@ export function WorkshopScreen({
   data,
   now,
   refreshKey,
-  draftsKey = 0,
   onBack,
   act,
 }: {
@@ -150,7 +141,6 @@ export function WorkshopScreen({
   data: WorkshopData;
   now: number;
   refreshKey: number;
-  draftsKey?: number;
   onBack: () => void;
   act: WorkshopActions;
 }) {
@@ -190,6 +180,7 @@ export function WorkshopScreen({
           onNewSession={act.onNewSession}
           onRefresh={act.onRefresh}
           onReload={act.onReload}
+          onApprovalChange={act.onApprovalChange}
           onError={act.onError}
         />
       </WsPage>
@@ -212,8 +203,6 @@ export function WorkshopScreen({
       pending={data.pending}
       pendingBySession={data.pendingBySession}
       pane={ccPane}
-      draft={pane.kind === "drafts" ? pane.draft : null}
-      draftsKey={draftsKey}
       loaded={data.loaded}
       selected={pane.kind === "session" ? { host: pane.host, sessionId: pane.sessionId, ...(pane.file !== undefined ? { file: pane.file } : {}), ...(pane.line !== undefined ? { line: pane.line } : {}) } : null}
       wide={wide}
@@ -229,7 +218,7 @@ export function WorkshopScreen({
       onError={act.onError}
     />
   );
-  // 세션 화면은 종이 판(Stage tone="paper" — 테마를 따른다. 2026-12-10 「세션 화면이 다크모드로 나와」로 늘 어두운 판을 걷음). 승인함·사용량·자료실 칸은 종이 지면(좌우 24 — 목록·방과 같은 지면)
+  // 세션 화면은 종이 판(Stage tone="paper" — 테마를 따른다. 2026-12-10 「세션 화면이 다크모드로 나와」로 늘 어두운 판을 걷음). 사용량 칸은 종이 지면(좌우 24 — 목록·방과 같은 지면)
   if (pane.kind !== "session") return <WsPage>{screen}</WsPage>;
   return (
     <Stage tone="paper" className="ws-stage" label={t("workshop.workshopStageLabel")}>

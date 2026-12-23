@@ -26,8 +26,8 @@ export const recordsAppHash = (app: string) => `#/records/${encodeURIComponent(a
 /** 세션 화면 */
 export const boardSessionHash = (s: { host: string; sessionId: string }) => sessionHash(s.host, s.sessionId);
 export { projectHash };
-/** 「그 밖」 줄이 여는 곳: 확인 카드가 있으면 승인함, 아니면 맡긴 일 */
-export const othersHash = (o: BoardOthers) => (o.approvals.count ? "#/workshop/approvals" : "#/errands");
+/** 「그 밖」 줄이 여는 곳: 확인 카드가 있으면 세션 목록, 아니면 맡긴 일 */
+export const othersHash = (o: BoardOthers) => (o.approvals.count ? "#/workshop/sessions" : "#/errands");
 
 /** 후보 줄 글 — 0 이면 줄 없음(null) */
 export const candidateLine = (n: number) => (n > 0 ? t("today.candidateLine", { count: n }) : null);

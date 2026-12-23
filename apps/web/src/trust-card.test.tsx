@@ -1,12 +1,12 @@
 // 새 세션 폴더 신뢰 질문 카드(claude_code.trust, 2026-10-26 신뢰카드) — core cc/service.ts askTrust 가 만드는 모양 그대로.
 // OTTO U18: 카드 그리기 시험만 옮겼다. 소식 「바로 해야 할 것」(news-waiting — U41b) 시험은 그 파일이 오는 단위가 되살린다.
-// U41: 토스트(live-toasts)·승인 한 줄(cc-screen/approval-parts — 모모 glance 에서 뗌)·승인함 focusCardOf(cc-screen/approvals-pane) 시험을 되살렸다.
+// U41: 토스트(live-toasts)·승인 한 줄(cc-screen/approval-parts — 모모 glance 에서 뗌)·세션 목록 focusCardOf(projects/sessions-page) 시험을 되살렸다.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Approval } from "./api.ts";
 import { ApprovalCard, cardHead, collapsedLine, isCcTrust, TRUST_TITLE } from "./approvals.tsx";
-import { actParts, approvalCardHash, trustRow } from "./cc-screen/approval-parts.ts";
-import { focusCardOf } from "./cc-screen/approvals-pane.tsx";
+import { actParts, trustRow } from "./cc-screen/approval-parts.ts";
+import { focusCardOf } from "./projects/sessions-page.tsx";
 import { approvalToast } from "./live-toasts.ts";
 
 const spot = {
@@ -98,7 +98,7 @@ describe("신뢰 질문 카드", () => {
     expect(textOf(html)).toContain("답하기");
   });
 
-  it("승인함 카드: focused 면 강조 테두리, 늘 data-approval-id", () => {
+  it("세션 목록의 카드: focused 면 강조 테두리, 늘 data-approval-id", () => {
     const on = renderToStaticMarkup(<ApprovalCard approval={card()} onChange={() => {}} focused />);
     const off = renderToStaticMarkup(<ApprovalCard approval={card()} onChange={() => {}} />);
     expect(on).toContain("apv--focus");
@@ -106,12 +106,11 @@ describe("신뢰 질문 카드", () => {
     expect(off).toContain('data-approval-id="tr1"');
   });
 
-  it("토스트·승인 한 줄(U41): 신뢰 질문은 작업실 승인함으로, 줄 글은 「신뢰 질문, <폴더 이름>」", () => {
-    expect(approvalToast(card(), { session: null, momoChat: false } as never)).toMatchObject({ title: "Claude Code 신뢰 질문", href: "#/workshop/approvals", tone: "error" });
+  it("토스트·승인 한 줄(U41): 신뢰 질문은 세션 목록의 그 카드로, 줄 글은 「신뢰 질문, <폴더 이름>」", () => {
+    expect(approvalToast(card(), { session: null, momoChat: false } as never)).toMatchObject({ title: "Claude Code 신뢰 질문", href: "#/workshop/sessions?card=tr1", tone: "error" });
     expect(actParts(card())).toEqual({ kind: "승인", who: "mbp", text: "신뢰 질문, new", danger: true });
-    expect(approvalCardHash("tr1")).toBe("#/workshop/approvals?card=tr1");
-    expect(focusCardOf("#/workshop/approvals?card=tr1")).toBe("tr1");
-    expect(focusCardOf("#/workshop/approvals")).toBeNull();
+    expect(focusCardOf("#/workshop/sessions?card=tr1")).toBe("tr1");
+    expect(focusCardOf("#/workshop/sessions")).toBeNull();
   });
 
   it("trustRow: 신뢰 카드만, 폴더 이름·경고 종류", () => {

@@ -55,9 +55,8 @@ describe("알림함 자리", () => {
     expect(screenOf(route)).toBe("inbox");
     expect(screenItems().some((x) => x.title === "알림함" && x.href === "#/inbox")).toBe(true);
   });
-  it("자료실(O-34): ⌘K 화면 목록에 「자료실」(아티팩트로 찾아도), 화면 이름도 자료실", () => {
-    expect(screenItems().some((x) => x.title === "자료실" && x.href === "#/workshop/drafts")).toBe(true);
-    expect(screenItems().some((x) => x.title === "아티팩트")).toBe(false);
+  it("없앤 자료실·승인함은 ⌘K 화면 목록에 없다(O-106)", () => {
+    expect(screenItems().filter((x) => /자료실|승인함|아티팩트/.test(x.title))).toEqual([]);
   });
   it("화면: 날 장마다 줄, 안 본 줄 표시, 더 보기, 새 버전 한 줄", () => {
     // 실제 시계를 쓰면 자정 직후 1분 동안 「1분 전」이 어제가 되어 깨졌다 — 정한 시각으로

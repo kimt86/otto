@@ -1207,45 +1207,6 @@ export function reportClientCrash(where: string, message: string): void {
   void fetch("/api/client-errors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items }), keepalive: true }).catch(() => {});
 }
 
-/** 자료실(11-09 「자료」에서 이름 바꿈, 예전 「시안 게시판」 — core drafts.ts 모양 그대로) */
-export type DraftKind = "image" | "video" | "page" | "pdf" | "text";
-/** 미리보기판(core draft-previews.ts): w·h 는 원본 크기, dur 는 영상 길이(초). 불린은 그 미리보기 파일이 있는지 */
-export interface DraftPreview {
-  w: number;
-  h: number;
-  dur: number | null;
-  thumb: boolean;
-  view: boolean;
-  poster: boolean;
-  play: boolean;
-}
-export interface DraftFile {
-  name: string;
-  size: number;
-  type: string;
-  kind: DraftKind;
-  /** 11-09: null = 아직 만드는 중, 없음 = 옛 core 이거나 만들 것이 없는 파일(SVG·HTML 등) */
-  preview?: DraftPreview | null;
-}
-export interface DraftVersion {
-  n: number;
-  at: string;
-  note: string | null;
-  files: DraftFile[];
-}
-export interface Draft {
-  id: string;
-  title: string;
-  desc: string | null;
-  from: string | null;
-  /** 올린 세션의 저장소 이름(11-03 — 옛 core·옛 시안은 없음) */
-  project?: string | null;
-  /** 올리거나 새 판을 올린 Claude 세션 ID(11-26 — 옛 core·옛 자료는 없음) */
-  sessions?: string[];
-  createdAt: string;
-  updatedAt: string;
-  versions: DraftVersion[];
-}
 /** 세션 메모 파일(11-26) */
 export interface MemoItem {
   name: string;
@@ -1259,10 +1220,6 @@ export type MemoWrite =
   | { status: "exists" | "missing" }
   | { status: "denied"; reason: string };
 const sessPath = (host: string, sessionId: string) => `/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
-export type DraftSummary = Omit<Draft, "versions"> & { versions: number; cover: { v: number; name: string; kind: DraftKind; thumb?: boolean } | null };
-/** 자료 파일 주소(원본). p 를 주면 미리보기판(thumb 목록 표지·view 본문 그림·poster 영상 첫 장면·play 앞쪽 정리한 영상) */
-export const draftFileUrl = (id: string, n: number, name: string, p?: "thumb" | "view" | "poster" | "play") =>
-  `/api/drafts/${encodeURIComponent(id)}/v/${n}/${encodeURIComponent(name)}${p ? `?p=${p}` : ""}`;
 
 /** /api 부르기(재시도·로그인 만료·오류 글). 화면 단위의 작은 API 모음(records/records-api.ts 등)도 이것을 쓴다 */
 export async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -1454,7 +1411,7 @@ export const api = {
   ccFolders: (host: string) => call<{ folders: { path: string; recent: boolean }[] }>(`/api/cc/hosts/${encodeURIComponent(host)}/folders`),
   /** herdr 새 탭에 Claude Code 를 띄운다. sessionId 는 세션이 목록에 늦게 나타나면 null */
   ccStartSession: (host: string, cwd: string, prompt?: string, name?: string, agent?: string) =>
-    // trust: 처음 여는 폴더라 신뢰 질문이 떠서 승인함 카드(approvalId)로 감(세션은 아직 없음 — 옛 core 는 이 칸이 없다)
+    // trust: 처음 여는 폴더라 신뢰 질문이 떠서 승인 카드(approvalId)로 감(세션은 아직 없음 — 옛 core 는 이 칸이 없다)
     // agent(O-55): Claude 가 아니면 답의 agent 가 있고 sessionId 는 늘 null(화면 보기 #/workshop/agent/<호스트>/<칸>)
     // acp(O-58): ACP 로 띄움 — pane 없이 sessionId(세션 화면)
     call<{ ok: true; pane: string; sessionId: string | null; note?: string; agent?: string; acp?: boolean; trust?: { approvalId: string; expiresAt: string } }>(`/api/cc/hosts/${encodeURIComponent(host)}/sessions`, {
@@ -1609,9 +1566,6 @@ export const api = {
   /** 다른 세션 메모를 이 세션으로 옮기기 */
   ccNoteMove: (id: number, host: string, sessionId: string) => call<{ note: CcNote }>(`/api/cc/notes/${id}/move`, { method: "POST", body: JSON.stringify({ host, sessionId }) }),
   ccHide: (host: string, sessionId: string) => call<{ ok: true }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/hide`, { method: "POST" }),
-  /** 시안 게시판(2026-11-02) — 옛 core 는 404 */
-  drafts: () => call<{ drafts: DraftSummary[] }>("/api/drafts"),
-  draft: (id: string) => call<{ draft: Draft }>(`/api/drafts/${encodeURIComponent(id)}`),
   /** Claude Code 토큰 사용량(2026-10-31) — 옛 core 는 404 */
   ccTokens: (range: TokenRange) => call<TokenSummary>(`/api/cc/tokens?range=${range}`),
   /** 구독 사용량 집계(2026-11-18) — 옛 core 는 404 */

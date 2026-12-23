@@ -8,7 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records/records-api.ts";
 import { loadRecent, PALETTE_KINDS, pushRecent, recentItems, searchPalette, talkItems, type PaletteAction, type PaletteItem } from "../palette.ts";
 import { api, type OttoSearchHit, type OttoSourceHit } from "../api.ts";
-import { docHash, TABS, TALKS_HASH, DAY_BOOK_HASH, tabPathHash, toolHash, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { docHash, TABS, TALKS_HASH, DAY_BOOK_HASH, tabPathHash, toolHash, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { GrainDot } from "../design/marks.tsx";
 import { fillLine } from "../shell/line-events.ts";
 import { revealAfterNav } from "../shell/frame.tsx";
@@ -210,7 +210,7 @@ export function kindCaption(it: Pick<PaletteItem, "kind" | "href">): string {
     default:
       if (TAB_HASHES.has(h) || h === WORKSHOP_LIST_HASH) return t("otto.capTab");
       if (/^#\/records\/[^/]+/.test(h)) return t("otto.capLens");
-      if (h === WORKSHOP_USAGE_HASH || h === WORKSHOP_DRAFTS_HASH || h.startsWith("#/workshop/")) return t("otto.capWorkshop");
+      if (h === WORKSHOP_USAGE_HASH || h.startsWith("#/workshop/")) return t("otto.capWorkshop");
       if (h.startsWith("#/settings")) return t("otto.settings");
       return t("otto.capScreen");
   }

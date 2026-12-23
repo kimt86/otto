@@ -1,11 +1,13 @@
 // 파일 링크 → 그 파일만 보이는 창(O-90). 세션 글·답·문서 목록의 파일 링크를 누르면 #/file-window/… (메뉴·탭·세션 화면 없음)을 따로 띄운다.
-//   폰과 iOS 홈 화면 앱은 앱 안(파일 탭) 그대로 — 창을 띄우면 앱 밖 Safari 로 가 로그인이 따로다(draft-view.ts 와 같은 판단).
+//   폰과 iOS 홈 화면 앱은 앱 안(파일 탭) 그대로 — 창을 띄우면 앱 밖 Safari 로 가 로그인이 따로다.
 //   옆 판 「파일」 탭 안에서 문서끼리 잇는 링크(data-files-stay)는 그 자리에서 넘어간다.
 import { parseHash } from "../nav.ts";
-import { PUBLIC_ORIGIN } from "../draft-view.ts";
 import { toast } from "../ui/index.ts";
 import { t } from "../i18n.ts";
 import { fileWindowHash, fileWindowName } from "./files-model.ts";
+
+/** OTTO 운영 주소 — 세션이 글에 찍는 온 주소도 앱 안 링크로 본다 */
+export const PUBLIC_ORIGIN = "https://otto.akadia.app";
 
 export interface FileSpot {
   host: string;
@@ -68,3 +70,7 @@ export function openFileWindow(spot: FileSpot): { go: (to: FileSpot) => void; cl
     },
   };
 }
+
+/** 링크 누름을 가로챌지: 왼쪽 단추·조합 키 없음(⌘·Ctrl·Shift·Alt 누르면 브라우저 기본대로) */
+export const plainClick = (e: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "defaultPrevented">): boolean =>
+  !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;

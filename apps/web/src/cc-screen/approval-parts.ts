@@ -1,5 +1,5 @@
-// 승인 한 줄 나누기(순수 함수) — 모모 glance.ts 의 actParts·approvalCardHash·trustRow 를 떼어 옮겼다(U41).
-// glance 는 오늘 탭(U35a)이 다시 짜므로 작업실 목록(cc-home-model)이 쓰는 세 함수만 여기에 둔다. U35a 는 이 파일을 import 한다.
+// 승인 한 줄 나누기(순수 함수) — 모모 glance.ts 의 actParts·trustRow 를 떼어 옮겼다(U41).
+// glance 는 오늘 탭(U35a)이 다시 짜므로 작업실 목록(cc-home-model)이 쓰는 두 함수만 여기에 둔다. U35a 는 이 파일을 import 한다.
 import type { Approval } from "../api.ts";
 import { t } from "../i18n.ts";
 import { trustRisky, type TrustSpot } from "@otto/shared/cc-trust";
@@ -25,12 +25,9 @@ export function actParts(a: Pick<Approval, "source" | "summary" | "payload"> & {
   return { kind, who: m?.[1] ?? "", text: m?.[2] ?? a.summary, danger: !!p?.danger };
 }
 
-/** 승인함에서 그 카드로 가는 주소(승인함이 ?card= 의 카드로 스크롤·강조) — 작업실 승인함 #/workshop/approvals */
-export const approvalCardHash = (id: string) => `#/workshop/approvals?card=${encodeURIComponent(id)}`;
-
 /**
  * 신뢰 질문 카드(claude_code.trust)의 한 줄. 줄에는 바로 승인·거절 단추를 두지 않는다(2026-10-26 C2) —
- * 「살펴본 것」(hooks·MCP)을 보지 않고 신뢰하지 않게, 누르면 승인함의 그 카드로 간다.
+ * 「살펴본 것」(hooks·MCP)을 보지 않고 신뢰하지 않게, 세션 목록 맨 위의 그 카드에서 답한다.
  * folder: 폴더 이름(경로 끝), warn: 위험(hooks·MCP·읽지 못한 설정)이면 짧은 경고 글, 아니면 null.
  * 신뢰 카드가 아니면 null.
  */

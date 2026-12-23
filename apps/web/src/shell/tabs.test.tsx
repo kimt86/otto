@@ -88,7 +88,7 @@ describe("같은 화면은 있는 탭으로(O-85)", () => {
     expect(same("#/records/money", "#/records/money/month/2026-11")).toBe(true);
     expect(same("#/settings", "#/settings/account")).toBe(true);
     expect(same("#/workshop", "#/workshop/projects")).toBe(true);
-    const all = [S("s1"), S("s2"), "#/otto", "#/today", "#/plan", "#/errands", "#/heard", "#/inbox", "#/settings", "#/tools", "#/workshop", "#/workshop/drafts", "#/workshop/projects/p1", "#/workshop/projects/p2", "#/records", "#/records/money", "#/records/all/day", "#/records/vault", "#/pages", "#/pages/3", "#/doc/abcde12345", "#/board/abcde12345"];
+    const all = [S("s1"), S("s2"), "#/otto", "#/today", "#/plan", "#/errands", "#/heard", "#/inbox", "#/settings", "#/tools", "#/workshop", "#/workshop/projects/p1", "#/workshop/projects/p2", "#/records", "#/records/money", "#/records/all/day", "#/records/vault", "#/pages", "#/pages/3", "#/doc/abcde12345", "#/board/abcde12345"];
     expect(new Set(all.map(screenKey)).size).toBe(all.length);
   });
   it("다른 탭에 열려 있으면 그 탭, 켜진 탭 안에서 옮긴 것과 처음 여는 화면은 그대로", () => {
@@ -166,7 +166,7 @@ describe("탭 줄", () => {
   });
   it("이름: 화면마다 제 이름, 세션·프로젝트는 읽은 이름 → core 가 푼 이름 → 적어 둔 제목", () => {
     const name = (o: Partial<TabItem>) => tabTitle(tab(o), [{ host: "m", sessionId: "s1", name: "로그인 고치기", workspace: "otto", cwd: null } as never]);
-    expect(["#/otto", "#/today", "#/workshop/projects", "#/errands", "#/workshop/drafts", "#/inbox", "#/tools", "#/settings", "#/records", "#/pages", "#/heard"].map((hash) => name({ hash }))).toEqual(["OTTO", "오늘", "WORK", "ASIDE", "자료실", "알림함", "TOOL", "설정", "대시보드", "주제로 보기", "LIVE"]);
+    expect(["#/otto", "#/today", "#/workshop/projects", "#/errands", "#/inbox", "#/tools", "#/settings", "#/records", "#/pages", "#/heard"].map((hash) => name({ hash }))).toEqual(["OTTO", "오늘", "WORK", "ASIDE", "알림함", "TOOL", "설정", "대시보드", "주제로 보기", "LIVE"]);
     expect(name({ hash: "#/workshop/session/m/s1", title: "옛 이름" })).toBe("로그인 고치기");
     expect(name({ hash: "#/workshop/session/m/없음", title: "옛 이름" })).toBe("옛 이름");
     expect(name({ hash: "#/workshop/projects/p77", name: "별빛앱" })).toBe("별빛앱");
@@ -354,14 +354,13 @@ describe("탭 이름의 굵기", () => {
   });
 });
 
-describe("파일·시안을 보던 탭", () => {
-  it("맨 위 누름 처리(파일 창·시안 창)는 탭을 건너뛴다 — 탭을 누르면 새 창만 뜨던 버그", async () => {
+describe("파일을 보던 탭", () => {
+  it("맨 위 누름 처리(파일 창)는 탭을 건너뛴다 — 탭을 누르면 새 창만 뜨던 버그", async () => {
     const { readFileSync } = await import("node:fs");
     const root = readFileSync(new URL("../root.tsx", import.meta.url), "utf8");
     const skip = root.indexOf('if (a?.closest("[data-tab-link]")) return;');
     expect(skip).toBeGreaterThan(0);
     expect(skip).toBeLessThan(root.indexOf("fileLinkOf(a.getAttribute"));
-    expect(skip).toBeLessThan(root.indexOf("draftLinkId(a?.getAttribute"));
     expect(readFileSync(new URL("./tab-strip.tsx", import.meta.url), "utf8")).toMatch(/className="tabs__link"\s+href=\{x\.hash\}\s+data-tab-link=""/);
   });
 });

@@ -141,7 +141,7 @@ export function createWebApp(deps?: WebDeps): Hono {
  *    스크립트가 CSSOM(el.style.x = …, React style={{}})으로 바꾸는 것만 된다(웹이 지켜야 함).
  *  - 사진: self·data:·blob:(붙여넣은 사진 미리보기·세션 기록의 base64 사진). media 도 같다.
  *  - 다른 사이트가 틀(frame)에 넣지 못하게, 다른 사이트로 Referer 를 보내지 않게, 형식 추측(sniff) 끔.
- *  - 틀(frame-src): 자기 출처(자료실 sandbox 틀) + 유튜브 재생 틀 youtube-nocookie 하나(모모 11-10 「앱 안에서 유튜브 영상 보기」).
+ *  - 틀(frame-src): 자기 출처 + 유튜브 재생 틀 youtube-nocookie 하나(모모 11-10 「앱 안에서 유튜브 영상 보기」).
  *    그 틀만 iframe referrerpolicy 로 출처(origin)만 보낸다 — 페이지 기본 no-referrer 면 유튜브 재생기가 거절한다(웹 videos-view.tsx).
  *  - viewOrigins: 파일 탭 열쇠 보기 출처(machine 리스너, O-24) — 틀(frame-src)과 미리 확인 fetch(connect-src)에만.
  */

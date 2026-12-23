@@ -6,6 +6,7 @@ import type { Approval, CcSession } from "./api.ts";
 import { sessionDisplayName } from "@otto/shared/workspace";
 import type { NamedSession } from "./sessions.tsx";
 import type { ToastTone } from "./ui/toast.tsx";
+import { looseCardHash } from "./nav.ts";
 
 export interface LiveToast {
   title: string;
@@ -27,9 +28,8 @@ export interface Viewing {
   thread?: string | null;
 }
 
-// 주소는 작업실 안(U41) — 세션 #/workshop/session/…, 승인함 #/workshop/approvals. OTTO 대화 카드는 대화 시트가 맡으니 오늘 탭으로
+// 주소는 작업실 안(U41) — 세션 #/workshop/session/…, 세션에 붙지 않은 카드는 세션 목록 맨 위. OTTO 대화 카드는 대화 시트가 맡으니 오늘 탭으로
 const sessionHash = (host: string, sessionId: string) => `#/workshop/session/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
-const APPROVALS_HASH = "#/workshop/approvals";
 
 /** 토스트 제목: "momo · main"(워크스페이스 · 세션 이름, 같으면 한 번) — 세션을 모르면 "세션" */
 export function sessionName(s: NamedSession | undefined): string {
@@ -68,9 +68,9 @@ export function sessionToast(
 export function approvalToast(a: Approval, viewing: Viewing): LiveToast | null {
   if (a.status !== "pending") return null;
   if (a.source === "cc" && a.action === "claude_code.trust") {
-    // 새 세션 폴더 신뢰 질문 — 승인함에서 답한다
+    // 새 세션 폴더 신뢰 질문 — 세션 목록 맨 위의 카드에서 답한다
     const p = (a.payload ?? {}) as { cwd?: string; risky?: boolean };
-    return { title: t("shell.toastTrustTitle"), body: cut(t("shell.toastTrustBody", { cwd: p.cwd ?? "" }), 140), tone: p.risky ? "error" : "warn", href: APPROVALS_HASH, key: `ap:${a.id}` };
+    return { title: t("shell.toastTrustTitle"), body: cut(t("shell.toastTrustBody", { cwd: p.cwd ?? "" }), 140), tone: p.risky ? "error" : "warn", href: looseCardHash(a.id), key: `ap:${a.id}` };
   }
   if (a.source === "cc") {
     const p = (a.payload ?? {}) as { host?: string; sessionId?: string; danger?: boolean; questions?: unknown[] };
@@ -80,7 +80,7 @@ export function approvalToast(a: Approval, viewing: Viewing): LiveToast | null {
       title: ask ? t("shell.toastAsk") : p.danger ? t("shell.toastPermissionDanger") : t("shell.toastPermission"),
       body: cut(a.summary.replace(/^Claude Code (권한|질문) · /, ""), 140),
       tone: p.danger ? "error" : "warn",
-      href: p.host && p.sessionId ? sessionHash(p.host, p.sessionId) : APPROVALS_HASH,
+      href: p.host && p.sessionId ? sessionHash(p.host, p.sessionId) : looseCardHash(a.id),
       key: `ap:${a.id}`,
     };
   }

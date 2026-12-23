@@ -68,9 +68,13 @@ describe("모르는 주소는 오늘로", () => {
     }
   });
   it("core 가 아직 내는 모모 꼴 알림 주소는 새 자리로 옮겨 적는다", () => {
-    // 모모 코드 첫 자리 #/cc 는 작업실 세션 첫 자리(U41), 승인함은 작업실 승인함
+    // 모모 코드 첫 자리 #/cc 는 작업실 세션 첫 자리(U41), 없앤 승인함은 세션 목록(카드가 있으면 그 카드), 자료실은 작업실 첫 화면(O-106)
     expect(parseHash("#/cc").canonical).toBe("#/workshop/sessions");
-    expect(parseHash("#/cc/approvals").canonical).toBe("#/workshop/approvals");
+    expect(parseHash("#/cc/approvals").canonical).toBe("#/workshop/sessions");
+    expect(parseHash("#/workshop/approvals").canonical).toBe("#/workshop/sessions");
+    expect(parseHash("#/workshop/approvals?card=a%201")).toEqual({ route: tab("workshop", "sessions"), canonical: "#/workshop/sessions?card=a%201" });
+    expect(parseHash("#/workshop/sessions?card=a1").canonical).toBeNull();
+    for (const h of ["#/workshop/drafts", "#/workshop/drafts/abcdef12", "#/cc/drafts", "#/cc/drafts/abcdef12", "#/draft-view/abcdef12"]) expect(parseHash(h), h).toEqual({ route: tab("workshop", "projects"), canonical: "#/workshop/projects" });
     expect(parseHash("#/cc/usage")).toEqual({ route: tab("workshop", "usage"), canonical: "#/workshop/usage" });
     expect(parseHash("#/g2/device")).toEqual({ route: tab("heard", "device"), canonical: "#/heard/device" });
     expect(parseHash("#/g2/talks/72").canonical).toBe("#/heard/talks/72");

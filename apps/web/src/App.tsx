@@ -3,7 +3,7 @@
 // 넓은 화면은 목차 단(contents-column.tsx) · 본문 단 · OTTO 여백 단(margin-column.tsx — 대화가 늘 열림). 틀 모양은 shell/frame.tsx Frame.
 // 입력은 앱 전체에 OTTO 줄 하나(shell/use-line.ts): 늘 OTTO 와의 대화, 「#이름 …」만 시키기(shell/route-line.ts — O-84).
 // 대화(otto/conversation.tsx)는 폰에서 아래 시트(peek), 넓은 화면에서 여백 단 안. 대화는 하나(O-69) — 그 안의 말은 찾기(otto/find.tsx — 상태 점·⌘K)로도 찾는다.
-// 작업실(U41): 세션 화면·세션 목록·승인함·사용량·자료실·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
+// 작업실(U41): 세션 화면·세션 목록·사용량은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
 // 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고 작업실 목록·찾기·시키기 이름 맞추기에 같이 쓴다.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./design/icon.tsx";
@@ -271,8 +271,6 @@ export function App() {
   const [newSession, setNewSession] = useState<boolean | { host: string; path: string }>(false);
   /** 작업실 화면을 다시 읽게 하는 신호(세션·승인·메모 이벤트) */
   const [ccKey, setCcKey] = useState(0);
-  /** 새 시안·새 판(drafts.updated) */
-  const [draftsKey, setDraftsKey] = useState(0);
   /** 심부름(맡긴 일) 목록·화면·자리 숫자(tasks.*) */
   const [tasksKey, setTasksKey] = useState(0);
   /** 프로젝트 보고판·방(U42b): projects.updated 는 바로, 세션 변화는 3초에 한 번으로 묶어 다시 읽는다 */
@@ -490,7 +488,6 @@ export function App() {
           // 세션 메모(메모 탭·목록 메모 수)
           "cc.notes_updated": () => setCcKey((k) => k + 1),
           "cc.shells_changed": loadShells,
-          "drafts.updated": () => setDraftsKey((k) => k + 1),
           // 위쪽 탭·대화 안 문서(O-77)
           "tabs.updated": (ev, info) => {
             void refreshTabs();
@@ -760,7 +757,7 @@ export function App() {
     void updateAndReload(newer);
   };
   const screen = wsPane ? (
-    <WorkshopScreen pane={wsPane} wide={wideLike} data={wsData} now={now} refreshKey={ccKey} draftsKey={draftsKey} onBack={back} act={wsAct} />
+    <WorkshopScreen pane={wsPane} wide={wideLike} data={wsData} now={now} refreshKey={ccKey} onBack={back} act={wsAct} />
   ) : route.view === "tab" && route.tab === "errands" ? (
     <ErrandsSpace path={route.path} list={tasks.data} signal={tasksKey} now={now} projects={projectList} onListChanged={tasks.reload} onError={handleError} />
   ) : route.view === "tools" ? (

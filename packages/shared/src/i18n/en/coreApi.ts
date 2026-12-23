@@ -149,11 +149,6 @@ export default {
   noTask: "No instructions",
   dispatchNeedHash: "Start with '#project name …'",
   projectNoName: "Missing project name",
-  // 자료실(api/drafts.ts)
-  draftBadPath: "Invalid library path",
-  libraryItemNotFound: "That item doesn't exist",
-  fileNotFound: "File not found",
-  posterNotYet: "No poster yet",
   // 안경(api/g2.ts·g2-app.ts)
   g2NotFound: "Not found",
   deviceCheckFailed: "Device check failed",

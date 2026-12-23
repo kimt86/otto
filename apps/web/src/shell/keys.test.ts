@@ -98,7 +98,6 @@ describe("G 차례", () => {
     expect(a.cmd).toEqual({ type: "pending" });
     expect(decide("o", a.gAt, SEQ_MS).cmd).toEqual({ type: "go", to: { tab: "today" } });
     expect(decide("t", a.gAt, 10).cmd).toEqual({ type: "go", to: { hash: "#/tools" } });
-    expect(decide("d", a.gAt, 10).cmd).toEqual({ type: "go", to: { hash: "#/workshop/drafts" } });
     expect(decide("i", a.gAt, 10).cmd).toEqual({ type: "go", to: { hash: "#/inbox" } });
   });
   it("시간이 지나면 다음 글자는 홀로 — o 는 아무것도 아니고 j 는 줄 옮기기", () => {
@@ -265,7 +264,7 @@ describe("줄 옮기기 · 표", () => {
   it("표에 가기 열·목록·어디서나가 모두", () => {
     const g = sheetGroups("⌘K");
     expect(g.map((x) => x.title)).toEqual(["가기", "목록", "어디서나"]);
-    expect(g[0]!.rows.map((r) => r.keys.join(""))).toEqual(["GC", "GO", "GP", "GR", "GE", "GW", "GL", "GT", "GD", "GI"]);
+    expect(g[0]!.rows.map((r) => r.keys.join(""))).toEqual(["GC", "GO", "GP", "GR", "GE", "GW", "GL", "GT", "GI"]);
     expect(g.flatMap((x) => x.rows.flatMap((r) => r.keys))).toEqual(expect.arrayContaining(["J", "K", "Enter", "Esc", "/", "N", "[", "]", "⌘K", "?"]));
     // V(말로 조작)는 그 브라우저에서 쓸 수 있을 때만 표에(O-43)
     expect(g.flatMap((x) => x.rows.flatMap((r) => r.keys))).not.toContain("V");

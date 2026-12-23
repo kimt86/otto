@@ -64,7 +64,7 @@ export default {
   ccRepoNoFile: "파일 경로가 없다(폴더 목록은 cc_list_files)",
   ccNameInvalid: "이름이 맞지 않습니다",
   // service.ts — 새 세션·신뢰 카드
-  ccTrustNote: "처음 여는 폴더라 Claude Code 신뢰 질문이 떴습니다 — 승인함의 신뢰 카드에서 답해 주세요",
+  ccTrustNote: "처음 여는 폴더라 Claude Code 신뢰 질문이 떴습니다 — 세션 목록 맨 위의 신뢰 카드에서 답해 주세요",
   ccTrustNoteAgent: "{note}(OTTO는 답할 수 없고 사용자가 카드로 답합니다 — 카드 {id})",
   ccTrustSummary: "Claude Code 폴더 신뢰 · {host}: {cwd}",
   ccLineHost: "호스트: {host}",

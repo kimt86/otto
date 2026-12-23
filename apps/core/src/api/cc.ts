@@ -537,7 +537,7 @@ export function ccRoutes(deps: {
     return r.ok ? c.json(r.page) : c.json({ error: "unavailable", message: r.error }, 409);
   });
 
-  // ── 새 세션 ── herdr 새 탭에 Claude Code 를 띄운다. 처음 여는 폴더라 신뢰 질문이 뜨면(새 relay) 200 에 trust(승인함 카드)를 실어 준다 —
+  // ── 새 세션 ── herdr 새 탭에 Claude Code 를 띄운다. 처음 여는 폴더라 신뢰 질문이 뜨면(새 relay) 200 에 trust(승인 카드)를 실어 준다 —
   // 세션은 사용자가 카드에서 「신뢰하고 열기」를 누른 뒤에 열린다. 옛 relay 는 신뢰한 폴더에서만 띄운다(409).
   // 폴더 둘러보기·만들기(새 프로젝트 시트, 2026-12-17): 홈 아래만(relay 가 지킴). 만들기는 감사 로그에 남는다
   app.get("/cc/hosts/:host/dirs", async (c) => {
