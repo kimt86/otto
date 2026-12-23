@@ -42,7 +42,7 @@ describe("주인 언어가 en 이면 영어", () => {
     expect(TABS.map((t) => t.label)).toEqual(["Today", "Plan", "Dashboards", "ASIDE", "WORK", "LIVE"]);
     expect(waitWord(1_000)).toBe("1 second");
     expect(waitWord(125_000)).toBe("3 minutes");
-    expect(placeAlerts({ home: null, momo: null, ccWaiting: 1, ccError: false, nanalog: 0 }).workshop).toMatchObject({ label: "1 waiting for approval" });
+    expect(placeAlerts({ home: null, momo: null, ccWaiting: 1, ccError: false, nanalog: 0 }).workshop).toMatchObject({ label: "1 to approve" });
   });
   it("로그인 화면", () => {
     setLanguage("en");

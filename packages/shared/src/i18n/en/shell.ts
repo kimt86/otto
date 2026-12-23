@@ -101,7 +101,7 @@ export default {
   planDue: "Time to review",
   recordsToWrite: "{count} to log",
   errandsCheck: "{count} to check",
-  workshopAsks: "{count} waiting for approval",
+  workshopAsks: "{count} to approve",
   workshopError: "A session needs a look",
   listening: "Listening",
   sumTodos: { one: "{count} to-do", other: "{count} to-dos" },
