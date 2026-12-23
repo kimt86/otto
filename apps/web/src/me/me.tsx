@@ -466,7 +466,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
           <ChoiceRow
             label={t("me.rowTheme")}
             value={theme}
-            items={THEME_CHOICES.map((c) => ({ id: c.id, label: THEME_WORD[c.id], sample: <span className={`me-swatch me-swatch--${c.id}`} aria-hidden="true" /> }))}
+            items={THEME_CHOICES.map((c) => ({ id: c.id, label: THEME_WORD[c.id] }))}
             onPick={(c) => {
               setTheme(c as ThemeChoice);
               setThemeState(c as ThemeChoice);
