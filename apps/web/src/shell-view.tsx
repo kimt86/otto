@@ -74,18 +74,13 @@ const isTouch = () => hasWindow() && window.matchMedia("(pointer: coarse)").matc
 
 /**
  * 한글이 영문 두 칸 폭에 딱 맞는 코딩 글꼴(나눔고딕코딩). 시스템 고정폭 글꼴은 한글이 두 칸보다 좁아 "한 글"처럼 벌어져 보인다.
- * 터미널을 열 때만 불러온다(이 앱 안에 둔 글꼴 — 바깥 CDN 없음, SIL OFL 1.1). 다 받아지면 xterm 글꼴을 바꾼다(그 전엔 시스템 글꼴).
- * 굵기는 400 한 벌만 받는다(앱 굵기는 400·500·600 — 굵은 글은 브라우저가 흉내 낸다).
+ * 글꼴 표(@font-face)는 앱이 켜질 때 main.tsx 가 싣는다(O-93 — 다른 화면의 고정폭 글도 이 글꼴이다). 여기서는 글자 조각이 다 받아지기를 기다렸다가 xterm 글꼴을 바꾼다(그 전엔 시스템 글꼴).
+ * 굵기는 400 한 벌만 받는다(앱 굵기는 400·700 — 굵은 글은 브라우저가 흉내 낸다).
  */
 const CODING_FONT = "Nanum Gothic Coding";
 const FALLBACK_FONTS = 'ui-monospace, "SF Mono", Menlo, monospace';
-let fontCss: Promise<void> | undefined;
 function loadCodingFont(): Promise<boolean> {
-  fontCss ??= import("@fontsource/nanum-gothic-coding/400.css").then(
-    () => {},
-    () => {},
-  );
-  return fontCss
+  return Promise.resolve()
     .then(() => document.fonts.load(`400 14px "${CODING_FONT}"`, "가a")) // i18n-ignore 한글 글꼴을 미리 받는 표본 글
     .then((faces) => faces.length > 0)
     .catch(() => false);

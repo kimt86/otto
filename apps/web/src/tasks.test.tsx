@@ -350,16 +350,16 @@ describe("tasks.css — 새 얼굴 약속", () => {
     // 「확인 필요」 장 머리도 인주
     expect(find(tasks, ".tasks-ch--check .d-chapter__title")[0]?.decl.color).toBe("var(--seal)");
   });
-  it("굵기 700 이상 없음 · 답 속 소제목은 명조 600 · 표 머리 600", () => {
+  it("굵기는 400·700 뿐(O-93) · 답 속 소제목과 표 머리 700", () => {
     for (const r of tasks) {
       const w = r.decl["font-weight"];
-      if (w) expect(w === "bold" || Number(w) >= 700).toBe(false);
+      if (w) expect(["400", "700"]).toContain(w);
     }
     const h = find(tasks, ".tasks-md h2")[0]!;
     expect(h.decl["font-family"]).toBe("var(--font-serif)");
-    expect(h.decl["font-weight"]).toBe("600");
+    expect(h.decl["font-weight"]).toBe("700");
     const th = tasks.filter((r) => r.sel.includes(".tasks-md th") && r.decl["font-weight"]);
-    expect(th.map((r) => r.decl["font-weight"])).toEqual(["600"]);
+    expect(th.map((r) => r.decl["font-weight"])).toEqual(["700"]);
   });
   it("눈썹 글 되돌아가기 링크 누름 칸 44px(14 + 15·2), 코드 칸은 손잡이 없음", () => {
     const crumb = find(tasks, ".tasks-head__crumb")[0]!;

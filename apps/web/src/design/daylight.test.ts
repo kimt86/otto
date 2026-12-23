@@ -198,6 +198,20 @@ describe("tokens.css 의 시간 따라 블록", () => {
       expect(dawn.get(`--tw-${n}-d`), k).toBe(TWILIGHT["dawn-dark"][k]);
     }
   });
+  it("그늘·테·윗날 빛은 낮·밤 값에서 시작해 가운데(--dusk 1)에서 낮 쪽과 밤 쪽이 만난다(O-93 — 넘어가는 순간 그림자가 뛰지 않는다)", () => {
+    const light = vars(blockAfter(tokens, ":root {"));
+    const dark = vars(blockAfter(tokens, ':root[data-theme="dark"],'));
+    const at = (k: string, side: number, dusk: number) => {
+      const e = time.get(k)!.match(/calc\((.*)\)(?:, transparent)?\)$/)![1]!.replaceAll("var(--side)", String(side)).replaceAll("var(--dusk)", String(dusk)).replaceAll("%", "");
+      return new Function(`return ${e}`)() as number;
+    };
+    const flat = (v: string) => Number(v.match(/(?:\) |\/ )([\d.]+)%?/)![1]);
+    for (const k of ["--lo", "--edge", "--hi"]) {
+      expect(at(k, 1, 0), k).toBeCloseTo(flat(light.get(k)!), 5);
+      expect(at(k, 0, 0), k).toBeCloseTo(flat(dark.get(k)!), 5);
+      expect(at(k, 1, 1), k).toBeCloseTo(at(k, 0, 1), 5);
+    }
+  });
   it("PALETTE 는 tokens.css 밝은·어두운 값과 같다", () => {
     const light = vars(blockAfter(tokens, ":root {"));
     const dark = vars(blockAfter(tokens, ':root[data-theme="dark"],'));

@@ -32,16 +32,16 @@ const darkManual = vars(blockAfter(tokens, ':root[data-theme="dark"],'));
 const TABLE: Record<string, [string, string]> = {
   "--paper": ["#E6E7E2", "#212428"],
   "--paper-raised": ["#EEEFEA", "#2A2D32"],
-  "--paper-sunk": ["#DADBD5", "#191B1F"],
+  "--paper-sunk": ["#DBDCD6", "#1A1C20"],
   "--paper-note": ["#E3D0BF", "#3D342E"],
-  "--ink": ["#25272A", "#EDEDE9"],
-  "--ink-2": ["#45484C", "#BDC0C4"],
-  "--ink-3": ["#54575B", "#A6A9AE"],
-  "--rule": ["#CBCCC5", "#383C42"],
-  "--rule-strong": ["#25272A", "#EDEDE9"],
+  "--ink": ["#1F2124", "#EFEFEB"],
+  "--ink-2": ["#4A4D51", "#BDC0C4"],
+  "--ink-3": ["#5C5F63", "#9EA1A6"],
+  "--rule": ["#D2D3CE", "#363A3F"],
+  "--rule-strong": ["#1F2124", "#EFEFEB"],
   "--seal": ["#A93412", "#FF8560"],
   "--on-seal": ["#FFFFFF", "#24100A"],
-  "--seal-wash": ["#F0DAD0", "#45291F"],
+  "--seal-wash": ["#F1DDD3", "#43291F"],
   "--pine": ["#23563F", "#8ECFAB"],
   "--grain-money": ["#76540C", "#E0BC63"],
   "--grain-body": ["#17636A", "#76CCD0"],
@@ -88,6 +88,7 @@ describe("색 토큰(§2.1)", () => {
     }
   });
   it("간격·모서리·깊이·글꼴 변수가 있다", () => {
+    expect(light.get("--page-x")).toBe("32px");
     expect(["--s-1", "--s-2", "--s-3", "--s-4", "--s-5", "--s-6", "--s-7", "--s-8", "--s-9"].map((k) => light.get(k))).toEqual(["4px", "8px", "12px", "16px", "24px", "32px", "48px", "72px", "96px"]);
     // 폰은 큰 간격 셋만 한 단 내림(O-47)
     const phone = vars(blockAfter(tokens, '.shell[data-layout="phone"] {'));
@@ -97,7 +98,10 @@ describe("색 토큰(§2.1)", () => {
     // 재질(O-88): 그림자는 .d-dark 안에서도 그 자리의 빛·그늘로 다시 셈한다
     const stuff = vars(blockAfter(tokens, ":root,\n.d-dark {"));
     for (const k of ["--up-1", "--up-2", "--up-in", "--in", "--lift-desk", "--lift-sheet"]) expect(stuff.get(k), k).toMatch(/var\(--lo\)/);
-    for (const m of [light, darkSystem]) for (const k of ["--lo", "--hi"]) expect(m.get(k), k).toBeTruthy();
+    // 그늘색은 어느 테마에서도 종이색에서 나온다(O-93 — 고정 rgb 를 쓰면 「시간 따라」에서 그늘만 물들지 않는다)
+    const time = vars(blockAfter(tokens, ':root[data-theme="time"] {'));
+    for (const m of [light, darkSystem, time]) expect(m.get("--shade")).toMatch(/^color-mix\(in oklab, var\(--paper\)/);
+    for (const m of [light, darkSystem]) for (const k of ["--lo", "--hi", "--edge"]) expect(m.get(k), k).toBeTruthy();
     expect(light.get("--font-serif")).toMatch(/^"LINE Seed Sans KR", "Wanted Sans Variable"/);
     expect(light.get("--font-sans")).toMatch(/^"LINE Seed Sans KR", "Wanted Sans Variable"/);
   });
@@ -202,7 +206,7 @@ describe("글꼴(§2.2)", () => {
   });
   it("main.tsx 가 글꼴 CSS 와 design.css 를 불러온다", () => {
     const main = readFileSync(join(SRC, "main.tsx"), "utf8");
-    for (const s of ["@fontsource/line-seed-sans-kr/400.css", "@fontsource/line-seed-sans-kr/700.css", "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css", "./design/design.css"])
+    for (const s of ["@fontsource/line-seed-sans-kr/400.css", "@fontsource/line-seed-sans-kr/700.css", "@fontsource/nanum-gothic-coding/400.css", "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css", "./design/design.css"])
       expect(main, s).toContain(`import "${s}"`);
     expect(main).not.toMatch(/pretendard|gowun/i);
   });
@@ -210,16 +214,30 @@ describe("글꼴(§2.2)", () => {
 
 describe("글자 단계·움직임", () => {
   const type = readFileSync(join(import.meta.dirname, "type.css"), "utf8");
-  it("단계 아홉, 굵기는 400·450·500·600·650 만", () => {
+  it("단계 아홉, 크기는 일곱 안에서만, 굵기는 400·700 만(O-93)", () => {
     for (const t of ["numeral-xl", "display", "title", "lead", "body", "body-strong", "ui", "caption", "label"]) expect(type, t).toContain(`.t-${t} {`);
     const weights = new Set([...type.matchAll(/font-weight:\s*(\d+)/g)].map((m) => m[1]));
-    expect([...weights].sort()).toEqual(["400", "450", "500", "600", "650"]);
-    expect(blockAfter(type, ".t-numeral-xl {")).toContain("font-size: 3.875rem");
-    expect(blockAfter(type, ".t-display {")).toContain("font-size: 2.125rem");
+    expect([...weights].sort()).toEqual(["400", "700"]);
+    expect(blockAfter(type, ".t-numeral-xl {")).toContain("font-size: 2.75rem");
+    expect(blockAfter(type, ".t-display {")).toContain("font-size: 1.75rem");
   });
-  it("design/ 의 CSS 에 700 이상 굵기가 없다", () => {
-    const files = readdirSync(import.meta.dirname, { recursive: true }).map(String).filter((f) => f.endsWith(".css"));
-    for (const f of files) expect(readFileSync(join(import.meta.dirname, f), "utf8"), f).not.toMatch(/font-weight:\s*(7|8|9)00|font-weight:\s*bold/);
+  // 화면 CSS 가 단계 밖 크기·굵기·모서리를 다시 들이지 못하게 모두 센다(O-93)
+  const all = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".css"));
+  // cc-screen.css 의 대화 부분은 세션 대화 작업(O-94)이 옮긴다
+  const css = all(SRC).filter((f) => f !== join("cc-screen", "cc-screen.css")).map((f) => [f, readFileSync(join(SRC, f), "utf8").replace(/\/\*[^]*?\*\//g, "")] as const);
+  it("글자 크기는 12 · 14 · 16 · 20 · 28 · 44 · 96 뿐, 굵기는 400 · 700 뿐", () => {
+    const SIZE = /^(0\.75|0\.875|1|1\.25|1\.75|2\.75|6)rem$|^(12|14|16|18|20|28)px$|^0?\.\d+em$|^0$|^inherit$|^var\(|^min\(6rem,|^min\(2\.75rem,/;
+    for (const [f, t] of css) {
+      for (const m of t.matchAll(/(?<![-\w])font-size:\s*([^;}]+)/g)) expect(m[1]!.trim(), f).toMatch(SIZE);
+      for (const m of t.matchAll(/(?<![-\w])font:\s*([^;}]+)/g)) if (m[1]!.trim() !== "inherit") expect(m[1]!, f).toMatch(/^(400|700) (0\.75|0\.875|1|1\.25|1\.75|2\.75|6)rem\//);
+      for (const m of t.matchAll(/font-weight:\s*([^;}]+)/g)) expect(["400", "700", "inherit"], f).toContain(m[1]!.trim());
+    }
+  });
+  it("모서리는 토큰만 쓴다(2~4px 는 막대·칸 눈금 같은 작은 표시뿐)", () => {
+    for (const [f, t] of css) for (const m of t.matchAll(/border-radius:\s*([^;}]+)/g)) for (const v of m[1]!.trim().split(/\s+(?![^(]*\))/)) expect(v, f).toMatch(/^(0|inherit|[234]px|var\(--r-(0|1|2|3|4|round)(, \d+px)?\))$/);
+  });
+  it("한글에 벌린 자간을 주지 않는다", () => {
+    for (const [f, t] of css) expect(t, f).not.toMatch(/letter-spacing:\s*0?\.0*[1-9]/);
   });
   it("motion.css 의 지속·곡선이 spring.ts MOTION 과 같다", () => {
     const motion = vars(blockAfter(readFileSync(join(import.meta.dirname, "motion.css"), "utf8"), ":root {"));

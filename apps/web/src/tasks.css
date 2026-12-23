@@ -80,7 +80,7 @@
 .tasks-state.tasks-state--done,
 .tasks-state.tasks-state--stopped {
   color: var(--ink-3);
-  font-weight: 500;
+  font-weight: 400;
 }
 .tasks-state__pulse {
   width: 6px;
@@ -363,7 +363,7 @@ a.tasks-line__in:hover .tasks-line__title {
   padding-left: var(--s-5);
 }
 .tasks-md strong {
-  font-weight: 600;
+  font-weight: 700;
 }
 /* 답 속 소제목: 장 머리(title 24)보다 한 단 작은 명조 600(굵은 고딕 제목 금지, §2.2·§7) */
 .tasks-md h1,
@@ -371,7 +371,7 @@ a.tasks-line__in:hover .tasks-line__title {
 .tasks-md h3 {
   margin: var(--s-5) 0 var(--s-2);
   font-family: var(--font-serif);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
@@ -381,8 +381,8 @@ a.tasks-line__in:hover .tasks-line__title {
   line-height: 1.75rem;
 }
 .tasks-md h3 {
-  font-size: 1.1875rem;
-  line-height: 1.625rem;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
 }
 .tasks-md a {
   color: inherit;
@@ -412,10 +412,10 @@ a.tasks-line__in:hover .tasks-line__title {
 }
 /* 표 머리: label 꼴(600, 700 금지) */
 .tasks-md th {
-  font-size: 0.6875rem;
-  line-height: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-3);
   border-bottom-color: var(--rule-strong);
   white-space: nowrap;
@@ -438,7 +438,7 @@ a.tasks-line__in:hover .tasks-line__title {
   overflow-x: auto;
   padding: 0 var(--s-4) var(--s-3);
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
 }
 .tasks-shot {
@@ -527,7 +527,7 @@ a.tasks-line__in:hover .tasks-line__title {
   margin: 4px 0;
   border: 0;
   border-radius: var(--r-round);
-  background: var(--seal);
+  background: var(--bead), var(--seal);
   color: var(--on-seal);
   cursor: pointer;
   transition: transform var(--m-quick);
@@ -574,7 +574,7 @@ a.tasks-line__in:hover .tasks-line__title {
   background: var(--paper-sunk);
   color: var(--ink);
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
   /* 손잡이 없음: 글 따라 자란다(tasks-view useGrow) */
   resize: none;
@@ -681,7 +681,7 @@ a.tasks-line__in:hover .tasks-line__title {
 }
 .tasks-folder[aria-pressed="true"] {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 .tasks-folder[aria-pressed="true"]::before {
   background: var(--seal);

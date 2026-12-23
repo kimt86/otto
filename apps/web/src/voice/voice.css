@@ -102,8 +102,8 @@
   border-radius: var(--r-round);
   background: var(--seal);
   color: var(--on-seal);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   box-shadow: 0 0 0 2px var(--paper);
@@ -178,19 +178,19 @@
   margin-left: auto;
   margin-right: 0;
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 14px 0 var(--s-3);
   gap: 8px;
-  background: var(--paper-raised);
+  background: var(--raised);
   box-shadow: var(--up-1);
   color: var(--ink-2);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 .shell-contents__foot .voice-toggle:active,
 .shell-contents__foot .voice-toggle--on {
   background: var(--paper);
   box-shadow: var(--in);
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 /* 폰 데스크 OTTO 줄(O-46): 마이크 왼쪽 44×44 고리 점(낱말 없음 — 이름은 aria-label). 마이크와 8px 띄운다(O-49).
    꺼짐 ink-3 빈 고리 10px · 켜짐 인주 점 + 옅은 인주 고리 30px(숨쉼) — 받아쓰기 마이크(아이콘)와 다른 꼴. */

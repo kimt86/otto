@@ -35,13 +35,13 @@ describe("지금 볼 것(O-78)", () => {
     expect(sessionPicks([s("x", "done", 10)], no, { "mbp/x": NOW - 20 * 60_000 }, NOW)).toHaveLength(1);
     expect(sessionPicks(Array.from({ length: 9 }, (_, i) => s(`d${i}`, "done", i + 1)), no, {}, NOW)).toHaveLength(DONE_MAX);
   });
-  it("그림: 질문은 인주 강조, 도는 세션은 고리 + 「도는 중 12분」 + 소나무 강조, WORK 옆에 도는 수", () => {
+  it("그림: 질문은 인주 강조, 도는 세션은 고리 + 「도는 중 12분」 + 소나무 강조, WORK 상태 줄에 도는 수", () => {
     const kinds = new Map<string, AskKind>([["mbp/q", "question"]]);
     const picks = sessionPicks([s("a", "working", 12), s("q", "working", 3)], kinds, {}, NOW);
     const h = renderToStaticMarkup(<ContentsColumn here="workshop" alerts={placeAlerts({ momo: null } as never)} hashOf={(x) => `#/${x}`} picks={picks} currentSession="mbp/a" alert={false} />);
     expect(h).toMatch(/<li class="shell-pick ask-hl" data-kind="question">[^]*data-ask-kind="question"/);
     expect(h).toMatch(/<li class="shell-pick run-hl" data-kind="running"><a class="shell-pick__in" href="#\/workshop\/session\/mbp\/a" aria-current="page"[^]*run-ring[^]*도는 중 12분/);
-    expect(h).toMatch(/shell-big__name">WORK<\/span><span class="shell-big__now">도는 중 1<\/span><\/span><span class="shell-big__run">/);
+    expect(h).toMatch(/shell-big__name">WORK<\/span><span class="shell-big__now"><span class="shell-big__run"><svg[^]*?<\/svg>도는 중 1<\/span>/);
     expect(h).toContain("도는 중 1");
   });
 });

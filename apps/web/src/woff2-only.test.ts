@@ -1,5 +1,5 @@
 // 빌드에서 글꼴은 woff2 만 낸다(리디자인 S2c — S1 빌드는 옛 woff 376개를 같이 내 dist 가 17.4MB).
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { stripWoff, woff2Only } from "./woff2-only.ts";
@@ -23,6 +23,16 @@ describe("글꼴 woff2 만", () => {
       expect(out.match(/\.woff\)/g), spec).toBeNull();
       expect(out.match(/\.woff2\)/g)?.length, spec).toBe(woff2);
     }
+  });
+
+  it("고정폭 글꼴은 앱이 켜질 때 표만 싣고 조각으로 받는다(O-93): 라틴 조각 20KB 아래, 조각마다 unicode-range, 굵기 하나", () => {
+    const main = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
+    expect(main).toContain('import "@fontsource/nanum-gothic-coding/400.css"');
+    expect(main).not.toContain("nanum-gothic-coding/700.css");
+    const css = read("@fontsource/nanum-gothic-coding/400.css");
+    expect(css.match(/unicode-range:/g)?.length).toBe(css.match(/@font-face/g)?.length);
+    const size = statSync(require.resolve("@fontsource/nanum-gothic-coding/files/nanum-gothic-coding-latin-400-normal.woff2")).size;
+    expect(size).toBeLessThan(20_000);
   });
 
   it("플러그인은 @fontsource CSS 에만 손댄다", () => {

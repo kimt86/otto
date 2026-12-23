@@ -102,7 +102,7 @@
 }
 .today-lead__peek {
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 400;
   letter-spacing: 0;
   color: var(--ink-3);
@@ -254,8 +254,8 @@
   margin-top: var(--s-6);
 }
 .today-lead--empty .t-lead {
-  font-size: 1.3125rem;
-  line-height: 2.125rem;
+  font-size: 1.25rem;
+  line-height: 2rem;
 }
 
 /* ── 사다리 줄 ─────────────────────────────────────── */
@@ -302,8 +302,8 @@
 }
 .today-ladder__name {
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: 0.75rem;
+  font-weight: 400;
   color: var(--ink-3);
   transition: color var(--m-quick);
 }
@@ -326,11 +326,11 @@
   display: inline-flex;
   align-items: baseline;
   font-family: var(--font-serif);
-  font-weight: 650;
+  font-weight: 700;
 }
 .today-ladder__num .d-numeral {
-  font-size: 1.375rem;
-  line-height: 1.5rem;
+  font-size: 1.25rem;
+  line-height: 1.5625rem;
   font-weight: 400;
 }
 .today-ladder__of {
@@ -368,7 +368,7 @@
   flex: 1;
   min-width: 0;
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   color: var(--ink);
   overflow: hidden;
   white-space: nowrap;
@@ -392,8 +392,8 @@
 .today-goal__text {
   margin: 0 0 var(--s-3);
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.625rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
   color: var(--ink);
   word-break: keep-all;
 }
@@ -440,7 +440,7 @@
   flex: none;
   width: var(--today-time-w);
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.625rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums lining-nums;
@@ -469,11 +469,11 @@
   color: var(--ink-3);
 }
 .today-ev.is-past .today-ev__title {
-  font-weight: 500;
+  font-weight: 400;
 }
 .today-ev.is-live .today-time {
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 .today-ev.is-next .today-ev__meta {
   color: var(--ink-2);
@@ -492,7 +492,7 @@
 .today-now__label {
   flex: none;
   color: var(--seal);
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
 }
 .today-now__rule {
   position: relative;
@@ -572,7 +572,7 @@
 .today-day__late-n {
   flex: none;
   font-family: var(--font-serif);
-  font-size: 1.125rem;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums lining-nums;
 }
 .today-day__late-titles {
@@ -755,7 +755,7 @@
 }
 .today-todo__stem-goal {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   color: var(--ink);
 }
 .today-todo__ask {
@@ -767,7 +767,7 @@
 }
 .today-todo__ask-text {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   color: var(--ink);
 }
 @keyframes today-grow {
@@ -876,14 +876,14 @@ button.today-add:hover {
 }
 .today-cands__n {
   font-family: var(--font-serif);
-  font-size: 1.375rem;
-  line-height: 1.5rem;
+  font-size: 1.25rem;
+  line-height: 1.5625rem;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
-  font-weight: 650;
+  font-weight: 700;
 }
 .today-cands__head[aria-expanded="true"] .t-ui {
-  font-weight: 600;
+  font-weight: 700;
 }
 .today-cands__list {
   margin: 0;
@@ -956,9 +956,9 @@ button.today-add:hover {
   align-items: baseline;
   gap: var(--s-2);
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.625rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
@@ -1005,13 +1005,13 @@ button.today-add:hover {
 }
 .today-ws__quiet-n {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 1rem;
 }
 .today-ws__quiet-names {
   margin: 0;
   padding: var(--s-3) 0;
   color: var(--ink-3);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.75;
   animation: d-fade var(--m-settle) both;
 }
@@ -1159,7 +1159,7 @@ button.today-add:hover {
 
 /* 놓친 알림(O-65 D) */
 .today-missed__room {
-  font-weight: 600;
+  font-weight: 700;
 }
 .today-missed__lines {
   margin: var(--s-1) 0 0 !important;

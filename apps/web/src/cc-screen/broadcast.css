@@ -23,7 +23,7 @@
 }
 .bcast-num {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   color: var(--ink-2);
 }
 .bcast-num--on {
@@ -50,7 +50,7 @@
   font-family: var(--font-serif);
   font-size: 1.25rem;
   line-height: 1.625rem;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
   overflow-wrap: anywhere;
@@ -141,7 +141,7 @@
   font-family: var(--font-sans);
   font-size: 1rem;
   line-height: 1.625rem;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ink-2);
   overflow-wrap: anywhere;
   word-break: keep-all;
@@ -149,7 +149,7 @@
 }
 .bcast-row--on .bcast-row__title {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 .bcast-row__note {
   color: var(--ink-3);
@@ -163,14 +163,14 @@
 .bcast-row__mine,
 .bcast-row__fail {
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 .bcast-row__state {
   color: var(--ink-2);
 }
 .bcast-row__sent {
   color: var(--pine);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* 시트 아래 붙는 자리: 지시 + 주 단추 */

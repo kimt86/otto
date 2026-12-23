@@ -5,8 +5,8 @@
   min-width: 0;
   z-index: 5;
   background: var(--paper-sunk);
-  border-radius: 20px 0 0 0;
-  box-shadow: inset 0 8px 12px -8px var(--lo), inset 8px 0 12px -8px var(--lo), inset 0 -7px 8px -7px var(--lo);
+  border-radius: var(--r-3) 0 0 0;
+  box-shadow: inset 0 3px 6px -2px var(--lo), inset 3px 0 6px -3px var(--lo), inset 0 -4px 6px -5px var(--lo);
 }
 .shell[data-tabs] {
   grid-template-rows: auto minmax(0, 1fr);
@@ -75,7 +75,7 @@
   position: absolute;
   z-index: -1;
   inset: 13px 0 0;
-  border-radius: 15px 15px 0 0;
+  border-radius: var(--r-2) var(--r-2) 0 0;
   transition: background-color var(--m-settle), box-shadow var(--m-settle);
 }
 .tabs__item:not([data-on]):hover::before {
@@ -86,7 +86,7 @@
 }
 .tabs__item[data-on]::before {
   background: var(--paper);
-  box-shadow: 0 -2px 7px var(--lo), inset 0 1.5px 0 var(--hi);
+  box-shadow: 0 -1px 4px color-mix(in srgb, var(--lo) 60%, transparent), inset 0 1px 0 var(--hi);
   clip-path: inset(-10px -14px 0);
 }
 /* 켜진 탭의 발: 양옆으로 오목하게 퍼져 아래 화면과 한 판이 된다 */
@@ -135,11 +135,11 @@
 }
 .tabs__item[data-edge="first"]::after {
   left: 6px;
-  border-radius: 5px 0 0 5px;
+  border-radius: var(--r-round) 0 0 var(--r-round);
 }
 .tabs__item[data-edge="last"]::after {
   right: 6px;
-  border-radius: 0 5px 5px 0;
+  border-radius: 0 var(--r-round) var(--r-round) 0;
 }
 /* 이름 하나는 굵기도 하나다(LINE Seed 는 두 굵기라 섞으면 두 낱말로 보인다). 켜진 탭은 색도 하나 */
 .tabs__head {
@@ -169,7 +169,7 @@
   background: var(--paper-raised);
   box-shadow: var(--lift-desk);
   clip-path: none;
-  border-radius: 15px;
+  border-radius: var(--r-2);
 }
 .tabs__list[data-dragging] .tabs__item[data-drag] .tabs__foot {
   display: none;
@@ -198,7 +198,7 @@
   color: var(--ink);
 }
 .tabs__item[data-on] .tabs__link {
-  font-weight: 650;
+  font-weight: 700;
 }
 .tabs__link:focus-visible,
 .tabs__close:focus-visible,
@@ -225,7 +225,7 @@
   gap: 4px;
   color: var(--mark);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums lining-nums;
 }
 .tabs__close {
@@ -338,14 +338,14 @@
   gap: 6px;
   margin-left: auto;
   color: var(--ink-2);
-  font-weight: 600;
+  font-weight: 700;
 }
 .tab-card__group::before {
   content: "";
   width: 18px;
   height: 5px;
   background: var(--bead), var(--hue);
-  border-radius: 5px;
+  border-radius: var(--r-round);
 }
 .tab-card .tab-card__name {
   margin-top: var(--s-2);
@@ -357,7 +357,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   color: var(--ink);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.5;
 }
 .tab-card__foot {
@@ -392,7 +392,7 @@
   text-overflow: ellipsis;
 }
 .tab-card__title {
-  font-weight: 600;
+  font-weight: 700;
 }
 .tab-card__does {
   color: var(--ink-2);

@@ -260,12 +260,12 @@ describe("마무리 — 지운 화면·낡은 꼴이 돌아오지 않는다", ()
     const top = readdirSync(src);
     for (const f of ["settings.tsx", "settings-groups.ts", "memory-view.tsx", "account-menu.tsx", "accounts.css", "app-panel.tsx", "usage-panel.tsx", "settings-mcp.tsx", "settings-health.tsx", "settings-news.tsx"]) expect(top).not.toContain(f);
   });
-  it("me/ 는 hex 색·700 이상 굵기·옛 ui 부품을 쓰지 않는다", () => {
+  it("me/ 는 hex 색·400·700 밖 굵기·옛 ui 부품을 쓰지 않는다", () => {
     for (const f of readdirSync(join(src, "me"))) {
       if (f.endsWith(".test.tsx")) continue;
       const t = readFileSync(join(src, "me", f), "utf8");
       if (f.endsWith(".css")) expect(t, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-      expect(t, f).not.toMatch(/font-weight:\s*(7|8|9)00|font-weight:\s*bold/);
+      expect(t, f).not.toMatch(/font-weight:(?!\s*(?:400|700|inherit)\b)/);
       expect(t, f).not.toMatch(/ui\/button|ui\/icon|legacy-ui|ui\/notice/);
     }
   });

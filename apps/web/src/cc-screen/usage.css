@@ -72,7 +72,7 @@
 }
 .ccu-hero__row .d-numeral__unit {
   font-family: var(--font-serif);
-  font-size: 2rem;
+  font-size: 1.75rem;
   line-height: 1;
   font-weight: 400;
   color: var(--ink-2);
@@ -81,14 +81,14 @@
 .ccu-hero__left {
   margin: 0;
   color: var(--ink-2);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   white-space: nowrap;
 }
 .ccu-hero__left .ccu-num {
   font-family: var(--font-serif);
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   color: inherit;
-  font-weight: 650;
+  font-weight: 700;
 }
 .ccu-hero__left:not(.t-seal) .ccu-num {
   color: var(--ink);
@@ -109,7 +109,7 @@
 }
 .ccu-hero__five .ccu-num {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 .ccu-hero__five .ccu-num.t-seal {
   color: var(--seal);
@@ -126,7 +126,7 @@
   width: 100%;
   overflow: hidden;
   padding: 3px;
-  border-radius: 16px;
+  border-radius: var(--r-2);
   background: var(--paper-sunk);
   box-shadow: var(--in);
 }
@@ -231,7 +231,7 @@
 }
 .ccu-row__name--quiet {
   color: var(--ink-2);
-  font-weight: 500;
+  font-weight: 400;
 }
 .ccu-row__now {
   color: var(--seal);
@@ -240,8 +240,8 @@
 .ccu-row__num {
   flex: none;
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.75rem;
+  font-size: 1.25rem;
+  line-height: 1.875rem;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -314,7 +314,7 @@
 .ccu-days__col--today .ccu-days__wd,
 .ccu-days__col--today .ccu-days__pct {
   fill: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 .ccu-days__axis {
   display: flex;
@@ -341,7 +341,7 @@
 }
 .ccu-kv__row {
   padding: var(--s-3) 0;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   color: var(--ink-2);
 }
 .ccu-kv dt {
@@ -353,11 +353,11 @@
 }
 .ccu-kv__big {
   font-family: var(--font-serif);
-  font-size: 2.125rem;
-  line-height: 2.625rem;
+  font-size: 1.75rem;
+  line-height: 2.1875rem;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums lining-nums;
-  font-weight: 650;
+  font-weight: 700;
 }
 .ccu-note {
   margin: var(--s-6) 0 0;

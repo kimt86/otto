@@ -26,17 +26,17 @@
   max-width: min(78%, 640px);
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--seal) 22%, transparent);
-  border-radius: 14px 14px 4px 14px;
+  border-radius: var(--r-2) var(--r-2) var(--r-1) var(--r-2);
   background: var(--seal-wash);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 /* 다른 세션 메시지·서브 에이전트 보고의 보낸 쪽 한마디(2026-11-01) */
 .ccs-req__src {
   margin: 0 0 4px;
-  font-size: 0.6875rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
   opacity: 0.75;
 }
 .ccs-req__text {
@@ -108,7 +108,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--r-round);
   background: var(--seal);
   color: var(--on-seal);
 }
@@ -125,7 +125,7 @@
   overflow-wrap: anywhere;
 }
 .ccs-reply__text {
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 .ccs-req {
   align-items: flex-end;
@@ -140,7 +140,7 @@
 }
 .ccs-req__bubble {
   border: 0;
-  border-radius: 18px 18px 6px 18px;
+  border-radius: var(--r-3) var(--r-3) var(--r-1) var(--r-3);
   background: var(--paper-sunk);
   color: var(--ink);
 }
@@ -162,7 +162,7 @@
   min-width: 0;
   max-width: min(100%, 700px);
   padding: 10px 14px;
-  border-radius: 18px 18px 18px 6px;
+  border-radius: var(--r-3) var(--r-3) var(--r-3) var(--r-1);
   background: transparent;
   color: var(--ink);
 }
@@ -247,7 +247,7 @@
 }
 .ccs-tools__label {
   flex: none;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
 }
 .ccs-tools--failed .ccs-tools__label {
@@ -264,7 +264,7 @@
 .ccs-tools__open {
   flex: none;
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
   text-decoration: none;
 }
 .ccs-tools__open:hover {
@@ -292,7 +292,7 @@
   padding: 10px 14px;
   border: 0;
   border-radius: var(--r-3);
-  background: var(--paper-raised);
+  background: var(--raised);
   box-shadow: var(--up-1);
 }
 p.ccs-ask--waiting {
@@ -301,10 +301,10 @@ p.ccs-ask--waiting {
   gap: 6px;
   align-self: flex-start;
   margin: 0;
-  border-radius: 18px 18px 18px 6px;
+  border-radius: var(--r-3) var(--r-3) var(--r-3) var(--r-1);
   color: var(--seal);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 /* 입력창 바로 위 승인·질문 카드(위 칸 .ccs-top 의 높이 규칙은 그대로 쓴다 — 폰에서 펼치면 카드가 먼저, 발은 붙어 있다) */
@@ -395,7 +395,7 @@ p.ccs-ask--waiting {
   background: none;
 }
 .sd__reply {
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -426,20 +426,20 @@ p.ccs-ask--waiting {
 .sd__reply h4 {
   margin: 1.1em 0 0.45em;
   line-height: 1.35;
-  font-weight: 600;
+  font-weight: 700;
 }
 .sd__reply h1 {
-  font-size: 1.1875rem;
+  font-size: 1.25rem;
 }
 .sd__reply h2 {
-  font-size: 1.1875rem;
+  font-size: 1.25rem;
 }
 .sd__reply h3,
 .sd__reply h4 {
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 .sd__reply strong {
-  font-weight: 600;
+  font-weight: 700;
 }
 .sd__reply a {
   color: var(--seal);
@@ -468,7 +468,7 @@ p.ccs-ask--waiting {
   border-radius: var(--r-1);
   padding: 10px 12px;
   overflow-x: auto;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.55;
 }
 .sd__reply pre code {
@@ -479,7 +479,7 @@ p.ccs-ask--waiting {
 }
 .sd__reply table {
   border-collapse: collapse;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   display: block;
   overflow-x: auto;
 }
@@ -491,7 +491,7 @@ p.ccs-ask--waiting {
   vertical-align: top;
 }
 .sd__reply th {
-  font-weight: 600;
+  font-weight: 700;
   border-bottom-color: var(--ink-2);
 }
 .tools {
@@ -504,7 +504,7 @@ p.ccs-ask--waiting {
   align-items: baseline;
   gap: 8px;
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   padding: 3px 0;
   list-style: none;
 }

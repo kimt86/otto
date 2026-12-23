@@ -20,6 +20,8 @@ export default {
   recVault: "Vault",
   picksNow: "Worth a look",
   picksRunning: "Running {n}",
+  picksMore: "{count} more",
+  picksLess: "Show less",
   pickError: "Error",
   pickDone: "Finished",
   tabRunning: "{count} running sessions",

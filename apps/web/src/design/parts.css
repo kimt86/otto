@@ -56,7 +56,7 @@
 /* 장: 솟은 칸 한 장. 장 안의 장은 솟지 않고 괘선으로만 나눈다 */
 .d-chapter {
   padding: var(--s-5);
-  background: var(--paper);
+  background: var(--raised);
   border-radius: var(--r-4);
   box-shadow: var(--up-2);
 }
@@ -77,7 +77,7 @@
   .d-chapter:not(.d-chapter .d-chapter, .d-chapter--flat) {
     margin-inline: calc(-1 * var(--s-2));
     padding: 20px var(--s-4);
-    border-radius: 26px;
+    border-radius: var(--r-3);
   }
 }
 .d-chapter__head {
@@ -126,7 +126,7 @@ button.d-row__line:active {
   display: flex;
   align-items: center;
   min-height: 1.625rem;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.125rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
@@ -162,8 +162,8 @@ button.d-row__line:active {
   flex: none;
   margin-left: var(--s-4);
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.625rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -222,9 +222,9 @@ button.d-row__line:active {
   border: 0;
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.25rem;
-  font-weight: 500;
+  font-weight: 400;
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
@@ -270,7 +270,7 @@ button.d-row__line:active {
   text-decoration-color: transparent;
 }
 .d-word[aria-pressed="true"] {
-  font-weight: 600;
+  font-weight: 700;
 }
 .d-word[aria-pressed="true"] .d-word__text {
   text-decoration-color: var(--seal);
@@ -310,7 +310,7 @@ button.d-row__line:active {
 }
 .d-words__sep {
   color: var(--ink-3);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 
 /* 주 단추: 화면에 하나 */
@@ -323,12 +323,12 @@ button.d-row__line:active {
   padding: 0 var(--s-5);
   border: 0;
   border-radius: var(--r-round);
-  background: var(--seal);
+  background: var(--bead), var(--seal);
   color: var(--on-seal);
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0;
   cursor: pointer;
   transition: transform var(--m-quick), box-shadow var(--m-quick), opacity var(--m-quick);
   box-shadow: var(--main-up);
@@ -502,8 +502,8 @@ button.d-row__line:active {
   border: 0;
   background: none;
   color: var(--ink);
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
@@ -571,7 +571,7 @@ button.d-row__line:active {
   flex: 1;
   height: 9px;
   background: var(--paper-sunk);
-  border-radius: 9px;
+  border-radius: var(--r-round);
   box-shadow: var(--in);
   overflow: hidden;
 }
@@ -581,7 +581,7 @@ button.d-row__line:active {
   background: var(--rule-strong);
   transform-origin: left;
   transition: transform var(--m-settle);
-  border-radius: 5px;
+  border-radius: var(--r-round);
 }
 .d-progress--done .d-progress__fill {
   background: var(--pine);
@@ -596,12 +596,12 @@ button.d-row__line:active {
 .d-progress__count {
   flex: none;
   font-family: var(--font-serif);
-  font-size: 1.5rem;
-  line-height: 2rem;
-  font-weight: 650;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 700;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 .d-progress--done .d-progress__count {
   color: var(--pine);
@@ -632,19 +632,19 @@ button.d-row__line:active {
   width: 10px;
   height: 10px;
   border-radius: var(--r-round);
-  box-shadow: inset 1px 1px 2px var(--lo), 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
+  box-shadow: inset 0 1px 2px var(--lo), 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
   background: var(--paper-sunk);
 }
 .d-dots__dot--on {
   background: var(--ink);
-  box-shadow: 1px 1px 3px var(--lo);
+  box-shadow: 0 1px 2px var(--lo);
 }
 .d-dots__dot--soft {
   background: radial-gradient(circle, var(--ink-3) 0 2px, transparent 2.5px);
 }
 .d-dots__cell--today .d-dots__day {
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .d-spark {
@@ -823,7 +823,7 @@ button.d-row__line:active {
 }
 .d-rail__item[aria-selected="true"] {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
   background: var(--paper-raised);
   box-shadow: var(--up-in);
 }
@@ -880,7 +880,7 @@ button.d-row__line:active {
 }
 .d-scale__item[aria-selected="true"] {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 .d-scale__item[aria-selected="true"] .d-scale__tick {
   width: 6px;

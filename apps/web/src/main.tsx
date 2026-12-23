@@ -10,6 +10,8 @@ import { checkAfterReload, dropFreshParam } from "./version.ts";
 // LINE Seed 두 굵기(O-91). 한 파일에 한글 11,172자가 다 들어 있다. LINE Seed 에 없는 기호(⌘ ✓ …)만 Wanted Sans 가 맡는다 — 조각 woff2 라 그 조각만 받는다.
 import "@fontsource/line-seed-sans-kr/400.css";
 import "@fontsource/line-seed-sans-kr/700.css";
+// 고정폭(코드·명령·모델 이름, O-93): 전에는 터미널을 열 때만 받아 다른 화면의 고정폭 글이 Courier 로 나왔다. 여기서는 @font-face 표만 싣고, 파일은 화면에 나온 글자 조각만 받는다(라틴 14KB).
+import "@fontsource/nanum-gothic-coding/400.css";
 import "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css";
 // 디자인 토큰·글자 단계·움직임·바탕·부품(design/). 옛 전역 CSS(모모 styles.css 를 옮긴 것)와 옛 변수 다리는 D2-9 에서 지웠다.
 import "./design/design.css";

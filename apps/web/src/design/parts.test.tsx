@@ -132,7 +132,7 @@ describe("낱말·단추·OTTO 문장", () => {
   it("Button: 인주 면 + 높이 48 + 999 모서리, busy 면 누를 수 없음", () => {
     expect(html(<Button>인터뷰 시작</Button>)).toBe('<button type="button" class="d-button"><span>인터뷰 시작</span></button>');
     expect(html(<Button busy>x</Button>)).toMatch(/disabled="" aria-busy="true"/);
-    expect(css).toMatch(/\.d-button \{[^}]*height: 48px;[^}]*border-radius: var\(--r-round\);[^}]*background: var\(--seal\);[^}]*color: var\(--on-seal\)/);
+    expect(css).toMatch(/\.d-button \{[^}]*height: 48px;[^}]*border-radius: var\(--r-round\);[^}]*background: var\(--bead\), var\(--seal\);[^}]*color: var\(--on-seal\)/);
   });
   it("첫 문장과 나머지를 가른다", () => {
     expect(splitFirstSentence("오늘은 비어 있어요. 저녁에 다시 볼게요.")).toEqual(["오늘은 비어 있어요.", "저녁에 다시 볼게요."]);

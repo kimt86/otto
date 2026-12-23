@@ -297,7 +297,7 @@
   min-height: var(--row-min);
   padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
   border: 0;
-  background: var(--paper-raised);
+  background: var(--raised);
   color: var(--ink);
   text-align: left;
   cursor: pointer;
@@ -330,7 +330,7 @@
   padding: var(--s-2) var(--s-4);
   border: 0;
   border-radius: var(--r-round);
-  background: var(--paper-raised);
+  background: var(--raised);
   box-shadow: var(--up-1);
 }
 .plan-iv-choices--multi .plan-iv-choice--on {
@@ -367,7 +367,7 @@
 .plan-iv-recap {
   margin: 0 0 var(--s-6);
   padding: var(--s-4) var(--s-5);
-  background: var(--paper-raised);
+  background: var(--raised);
   border-radius: var(--r-3);
   box-shadow: var(--up-1);
 }
@@ -462,7 +462,7 @@
 .plan-iv-blank--held {
   color: var(--ink-3);
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 
 /* ── 아래 줄 ─────────────────────────────── */
@@ -478,7 +478,7 @@
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--r-round);
-  background: var(--paper-raised);
+  background: var(--raised);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums lining-nums;
   cursor: pointer;
@@ -557,7 +557,7 @@
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--r-round);
-  background: var(--paper-raised);
+  background: var(--raised);
   color: var(--ink);
   cursor: pointer;
   box-shadow: var(--up-1);
@@ -603,7 +603,7 @@
   margin-top: var(--s-3);
   border: 0;
   border-radius: var(--r-round);
-  background: var(--paper-raised);
+  background: var(--raised);
   color: var(--ink-2);
   cursor: pointer;
   box-shadow: var(--up-1);

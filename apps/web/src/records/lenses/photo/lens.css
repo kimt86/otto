@@ -18,14 +18,14 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 .photo-head__n {
-  font-size: 4.5rem;
+  font-size: 2.75rem;
   line-height: 1.04;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 .photo-head__unit {
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   color: var(--ink-2);
 }
 .photo-head__empty {
@@ -226,4 +226,10 @@
 }
 .photo-edit__cap {
   margin-top: var(--s-2);
+}
+
+@media (min-width: 1100px) {
+  .photo-head__n {
+    font-size: 6rem;
+  }
 }

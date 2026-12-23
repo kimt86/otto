@@ -18,6 +18,8 @@ export default {
   recVault: "비밀 보관함",
   picksNow: "지금 볼 것",
   picksRunning: "도는 중 {n}",
+  picksMore: "{count}개 더",
+  picksLess: "접기",
   pickError: "오류",
   pickDone: "끝남",
   tabRunning: "도는 세션 {count}",

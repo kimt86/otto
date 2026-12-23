@@ -144,10 +144,10 @@ describe("머리 줄 화살표와 좁은 세션 옆 판", () => {
     expect(css).toMatch(/\.shv__zoom \.d-word \{\s*min-width: 0;/);
     expect(css).toMatch(/\.shv__zoom \.d-word::after \{[^}]*position: absolute;/);
   });
-  it("shell-view.css 에 옛 앱 규칙·hex 색·700 굵기가 없다", () => {
+  it("shell-view.css 에 옛 앱 규칙·hex 색이 없고 굵기는 400·700 뿐(O-93)", () => {
     expect(css).not.toMatch(/옛 앱/);
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(css).not.toMatch(/font-weight:\s*(700|bold)/);
+    expect(css).not.toMatch(/font-weight:(?!\s*(?:400|700|inherit)\b)/);
   });
 });
 
@@ -171,9 +171,9 @@ describe("shell-view.css — 새 디자인 규칙", () => {
     expect(css).not.toContain("옛 앱에서 옮겨 온 규칙");
     for (const old of [".topbar", ".btn", ".dock ", ".dock-tab", ".sd__", ".term__", ".conversation"]) expect(css).not.toContain(old);
   });
-  it("hex 색 0, 700 이상 굵기 0, 글꼴 이름 직접 쓰기 0", () => {
+  it("hex 색 0, 400·700 밖 굵기 0, 글꼴 이름 직접 쓰기 0", () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(css).not.toMatch(/font-weight:\s*(?:[7-9]00|bold)/);
+    expect(css).not.toMatch(/font-weight:(?!\s*(?:400|700|inherit)\b)/);
     expect(css).not.toMatch(/font-family:\s*["']?[A-Z]/);
   });
   it("안내 판·xterm 은 판 안에 갇힌다(판 바깥 본문을 덮지 않게 — 1440 에서 본문 전체가 검게 덮이던 탓)", () => {

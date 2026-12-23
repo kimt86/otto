@@ -18,7 +18,7 @@
 .apv-who {
   color: var(--ink-2);
   text-decoration: none;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 /* 폰 누름 칸(O-49): 세션으로 가는 이름 링크를 위아래로 44 까지, 줄 높이는 그대로 */
 @media (pointer: coarse), (max-width: 760px) {
@@ -35,7 +35,7 @@ a.apv-who:hover {
 }
 .apv-tool {
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 .apv-open {
@@ -67,7 +67,7 @@ a.apv-who:hover {
   padding: 12px var(--s-4);
   overflow: auto;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: var(--ink-2);
   white-space: pre-wrap;
@@ -93,7 +93,7 @@ a.apv-who:hover {
 }
 .apv-mono {
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 
@@ -184,7 +184,7 @@ a.apv-who:hover {
   padding: 14px 18px;
   cursor: pointer;
   border-radius: var(--r-3);
-  background: var(--paper-raised);
+  background: var(--raised);
   box-shadow: var(--up-1);
   transition: box-shadow var(--m-settle), background-color var(--m-settle);
 }
@@ -203,12 +203,12 @@ a.apv-who:hover {
   width: 20px;
   height: 20px;
   margin-top: 0.15rem;
-  border-radius: 50%;
+  border-radius: var(--r-round);
   box-shadow: var(--in), 0 0 0 1px var(--ink-3);
   background: var(--paper-sunk);
 }
 .apv-opt__mark--multi {
-  border-radius: 7px;
+  border-radius: 4px;
 }
 .apv-opt--on .apv-opt__mark {
   background: radial-gradient(circle, var(--seal) 0 5.5px, transparent 6px), var(--paper-sunk);
@@ -229,7 +229,7 @@ a.apv-who:hover {
 }
 .apv-opt--on .apv-opt__label {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 .apv-opt__desc {
   color: var(--ink-3);
@@ -248,7 +248,7 @@ a.apv-who:hover {
   background: var(--paper-sunk);
   color: var(--ink);
   font: inherit;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   resize: vertical;
   box-shadow: var(--in);
 }
@@ -368,7 +368,7 @@ a.apv-who:hover {
 }
 .apx-what {
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }

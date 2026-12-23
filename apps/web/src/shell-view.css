@@ -88,7 +88,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-2);
 }
 .shv__session {
@@ -97,22 +97,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.5rem;
-  font-weight: 500;
+  font-size: 1rem;
+  line-height: 1.375rem;
+  font-weight: 400;
   letter-spacing: -0.005em;
   color: var(--ink);
 }
 .shv__sep {
   flex: none;
   color: var(--ink-3);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 .shv__here {
   flex: none;
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   color: var(--ink-2);
 }
 .shv__state {
@@ -162,7 +162,7 @@
 }
 .shv__words .d-word {
   color: var(--ink-2);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 /* 묶음 사이는 가운뎃점이 아니라 틈 + 세로 괘선(같은 무게 낱말이 한 줄로 늘어서지 않게).
    괘선 양쪽 틈은 같은 값(--shv-gap) — 왼쪽은 묶음의 margin-left, 오른쪽은 묶음 안 column-gap */
@@ -195,7 +195,7 @@
    누르는 자리는 ::after 로 좌우 --s-2 씩 넓힌다(이웃 낱말·괘선 너머로는 넘지 않는다) */
 .shv__zoom .d-word {
   min-width: 0;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 .shv__zoom .d-word::after {
   content: "";
@@ -421,8 +421,8 @@
   background: none;
   color: var(--ink-2);
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   font-variant-numeric: tabular-nums lining-nums;
   cursor: pointer;
   touch-action: manipulation;
@@ -449,7 +449,7 @@
 }
 .tk__key--toggle[aria-pressed="true"] {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
   text-decoration: underline;
   text-decoration-color: var(--seal);
   text-decoration-thickness: 1px;
@@ -459,7 +459,7 @@
   padding: 0 var(--s-5);
   box-shadow: inset 1px 0 0 var(--rule);
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* ── 떠 있는 터미널 창 ─────────────────────────────── */
@@ -522,8 +522,8 @@
   background: var(--paper-raised);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   box-shadow: var(--lift-desk);
   cursor: pointer;
   transition: padding var(--m-quick);

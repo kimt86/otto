@@ -9,7 +9,7 @@
   color: var(--seal);
 }
 .ctx--high {
-  font-weight: 600;
+  font-weight: 700;
 }
 .sname {
   display: inline-flex;
@@ -26,7 +26,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--ink-3);
-  font-weight: 500;
+  font-weight: 400;
 }
 .sname__ws::after {
   content: " / ";

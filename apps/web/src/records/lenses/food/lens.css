@@ -54,10 +54,10 @@
 .food-slot--empty .d-slot__label {
   flex: none;
   width: 44px;
-  font-size: 0.6875rem;
-  line-height: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 .food-slot--empty .d-slot__fill {
   transform: none;
@@ -96,7 +96,7 @@
 }
 .food-week__day--today .food-week__name {
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 .food-week .food-week__month {
   margin: var(--s-5) 0 0;

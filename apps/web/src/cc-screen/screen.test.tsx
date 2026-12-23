@@ -337,13 +337,13 @@ describe("세션 머리 위 여백(J3-3)", () => {
     // 승인 기다림이면 상태 낱말 자리에 공통 낱말 표(asking.tsx, O-68)
     expect(phone).toMatch(/<p class="ccs-head__meta"><span class="ccs-head__projm">otto-ui<\/span><span class="ask-mark t-label ccs-head__ask" data-ask-kind="approval"/);
   });
-  it("머리 줄이기(O-32): 넓은 화면은 한 줄 — 「프로젝트 / 이름 ⌄ · 상태 · 메타 … ‹ › ⋯」, 표제는 display 가 아니라 21/28", () => {
+  it("머리 줄이기(O-32): 넓은 화면은 한 줄 — 「프로젝트 / 이름 ⌄ · 상태 · 메타 … ‹ › ⋯」, 표제는 display 가 아니라 20(칸 제목)", () => {
     expect(ruleBody(".ccs-head--one")).toMatch(/display:\s*flex/);
     expect(ruleBody(".ccs-head--one")).toMatch(/padding:\s*var\(--s-2\) var\(--s-4\) var\(--s-2\) var\(--s-6\)/);
     expect(ruleBody(".ccs-head--one .ccs-head__line")).toMatch(/display:\s*contents/);
     const name = ruleBody(".ccs-head--one .ccs-head__name");
-    expect(name).toMatch(/font-size:\s*1\.3125rem/);
-    expect(name).not.toMatch(/2\.75rem|2\.125rem/);
+    expect(name).toMatch(/font-size:\s*1\.25rem/);
+    expect(name).not.toMatch(/2\.75rem|1\.75rem/);
     // 메타가 이름과 단추 사이에 선다
     expect(ruleBody(".ccs-head--one .ccs-head__meta")).toMatch(/order:\s*1/);
     expect(ruleBody(".ccs-head--one .ccs-head__tools")).toMatch(/order:\s*2/);

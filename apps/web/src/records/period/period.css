@@ -132,8 +132,8 @@
 }
 .period-day__num {
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.625rem;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
 }

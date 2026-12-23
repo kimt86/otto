@@ -24,7 +24,7 @@
   background: none;
   color: var(--ink);
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   appearance: none;
 }
 .pages__q:focus {
@@ -48,7 +48,7 @@
 }
 .pages__kind[aria-pressed="true"] {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 .pages__rows {
   margin: 0;
@@ -66,11 +66,11 @@
 }
 .pages-row__name {
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
+  font-size: 1.25rem;
   line-height: 1.5;
 }
 .pages-row[aria-current] .pages-row__name {
-  font-weight: 600;
+  font-weight: 700;
 }
 .pages-row[aria-current]::before {
   content: "";
@@ -87,7 +87,7 @@
 }
 .pages-row__sum {
   color: var(--ink-2);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.5;
   display: -webkit-box;
   -webkit-box-orient: vertical;

@@ -75,9 +75,9 @@
   background: none;
   color: var(--ink-3);
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.125rem;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   transition: color var(--m-quick);
 }
@@ -167,7 +167,7 @@
 .smemo-send__name {
   margin-left: var(--s-1);
   color: var(--ink);
-  font-weight: 500;
+  font-weight: 400;
 }
 .smemo-send__text {
   max-height: 36vh;
@@ -176,8 +176,8 @@
   padding: 2px 0 2px var(--s-4);
   border-left: 2px solid var(--rule-strong);
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.75rem;
+  font-size: 1rem;
+  line-height: 1.625rem;
   color: var(--ink);
   white-space: pre-wrap;
   word-break: keep-all;

@@ -276,7 +276,7 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(links("shell-seldom")).toEqual([["자료실", "#/workshop/drafts"], ["설정", "#/settings"]]);
     const order = ["shell-big", "shell-often", "shell-picks", "shell-contents__dock", "shell-seldom"].map((c) => h.indexOf(`class="${c}"`));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    for (const w of ["할 일 3 · 일정 2", "돌아볼 때", "새 알림 2", "도는 중 5분", "⌘K", "확인할 것 있음"]) expect(h).toContain(w);
+    for (const w of ["할 일 3 · 일정 2", "돌아볼 때", "새 알림 <b>2</b>", "승인 기다림 <b>1</b>", "도는 중 5분", "⌘K", "확인할 것 있음"]) expect(h).toContain(w);
     expect(h).not.toContain("나와 OTTO");
     // 켜진 줄은 하나
     expect(h.match(/aria-current="page"/g)).toHaveLength(1);
@@ -284,8 +284,10 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     const empty = renderToStaticMarkup(<ContentsColumn here="talk" alerts={placeAlerts(none, { listening: true })} hashOf={hashOf as never} alert={false} />);
     expect(empty).not.toContain("shell-picks");
     // 둘째 줄은 지금 상태, 없으면 그 자리의 우리말 이름(O-91)
-    expect(texts(empty, "shell-big__now")).toEqual(["대화", "맡긴 일", "작업 세션", "듣는 중", "작은 도구"]);
-    expect(empty).toContain("shell-big__dot shell-big__dot--breathe");
+    expect(texts(empty, "shell-big__now")).toEqual(["대화", "맡긴 일", "작업 세션", "작은 도구"]);
+    expect(empty).toMatch(/shell-big__ask--breathe"><span class="shell-big__asktext">듣는 중</);
+    // 숫자 배지는 없다(O-93): 수는 상태 줄 안에만
+    expect(h.match(/승인 기다림/g)).toHaveLength(1);
   });
   it("어느 줄이 켜지나: 자료실은 WORK 가 아니고, 주제 쪽은 기록, 문서는 아무 줄도 아니다", () => {
     const at = (x: string) => hereOf(route(x));
@@ -322,12 +324,12 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(css).toMatch(/\.shell-desk--dock \.shell-desk__card \{[^}]*background: var\(--paper-sunk\);[^}]*box-shadow: var\(--in\)/);
   });
 
-  it("넓은 화면 CSS: 목차 단 248 · 여백 단 360(토큰 변수, 색 값 직접 쓰기 없음)", () => {
+  it("넓은 화면 CSS: 목차 단 264 · 여백 단 360(토큰 변수, 색 값 직접 쓰기 없음)", () => {
     const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
-    expect(css).toContain("--contents-w: 248px");
+    expect(css).toContain("--contents-w: 264px");
     expect(css).toContain("--margin-w: 360px");
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(css).not.toMatch(/font-weight:\s*(700|800|900|bold)/);
+    expect(css).not.toMatch(/font-weight:(?!\s*(?:400|700|inherit)\b)/);
   });
 });
 
@@ -547,13 +549,15 @@ describe("자리 바꿈 전환(J5-2) — 본문 단 한 장이 통째로, 판 �
 });
 
 describe("늘 보이는 사용량(O-40)", () => {
-  const m = (percent: number, stage: "ok" | "warn") => ({ percent, stage, text: "5시간 42% · 7일 61%", reset: "초기화 17:20 · 목 9:00", short: "5시간 84%", title: "사용량 5시간 42%, 17:20 초기화", windows: [{ label: "5시간", text: "42%", percent: 42, stage: "ok" as const }, { label: "7일", text: `${percent}%`, percent, stage }] });
+  const m = (percent: number, stage: "ok" | "warn") => ({ percent, stage, text: "5시간 42% · 7일 61%", reset: "초기화 17:20 · 목 9:00", short: "5시간 84%", title: "사용량 5시간 42%, 17:20 초기화", windows: [{ label: "5시간", text: "42%", percent: 42, stage: "ok" as const, reset: "17:20" }, { label: "7일", text: `${percent}%`, percent, stage, reset: "목 9:00" }] });
   it("목차 단 한 줄: 작업실 사용량으로, 막대 폭 = 높은 쪽, 80% 넘으면 data-high", () => {
     const h = renderToStaticMarkup(<UsageLine m={m(61, "ok")} />);
     expect(h).toContain('href="#/workshop/usage"');
     expect(h).toContain("scaleX(0.61)");
     expect(h).toContain("17:20 초기화");
-    expect(h).toContain("초기화 17:20 · 목 9:00");
+    for (const at of ["17:20", "목 9:00"]) expect(h).toContain(`shell-use__reset">${at}<`);
+    // 모르면 빈 홈을 그리지 않는다(O-93)
+    expect(renderToStaticMarkup(<UsageLine m={{ ...m(0, "ok"), stage: "unknown", percent: null, windows: [] }} />)).toBe("");
     expect(h).not.toContain("data-high");
     expect(renderToStaticMarkup(<UsageLine m={m(84, "warn")} />)).toContain("data-high");
   });

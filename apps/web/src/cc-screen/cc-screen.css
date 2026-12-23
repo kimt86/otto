@@ -49,7 +49,7 @@
 }
 .ccs-note {
   margin: var(--s-2) 0;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
   color: var(--ink-2);
 }
@@ -94,7 +94,7 @@
 .ccs-pane--info {
   padding: var(--s-3);
   margin: var(--s-2);
-  border-radius: 26px;
+  border-radius: var(--r-3);
   background: var(--paper-sunk);
   box-shadow: var(--in);
 }
@@ -130,8 +130,8 @@
   background: var(--paper-raised);
   transition: height var(--m-settle);
   height: 52px;
-  border-radius: 5px;
-  box-shadow: 1px 1px 3px var(--lo), 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent);
+  border-radius: var(--r-round);
+  box-shadow: 0 1px 2px var(--lo), 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent);
   transform: translate(-50%, -50%);
 }
 .ccs-resizer:is(:hover, :focus-visible, .ccs-resizer--drag)::before {
@@ -203,8 +203,8 @@ body.resizing * {
   padding: 0;
 }
 .ccs-head--one .ccs-head__name {
-  font-size: 1.3125rem;
-  line-height: 1.75rem;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
 }
 .ccs-head--one .ccs-head__meta {
   order: 1;
@@ -276,9 +276,9 @@ body.resizing * {
   margin: 0;
   overflow: hidden;
   font-family: var(--font-serif);
-  font-size: 1.3125rem;
-  font-weight: 600;
-  line-height: 1.75rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.625rem;
   letter-spacing: -0.012em;
   color: var(--ink);
   white-space: nowrap;
@@ -311,10 +311,10 @@ body.resizing * {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  line-height: 0.875rem;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1rem;
+  letter-spacing: 0;
   color: var(--ink-2);
   white-space: nowrap;
 }
@@ -343,7 +343,7 @@ body.resizing * {
   width: 32px;
   height: var(--hit);
   font-family: var(--font-serif);
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   line-height: 1;
   color: var(--ink-2);
   text-decoration: none;
@@ -360,8 +360,8 @@ body.resizing * {
   padding: 0 var(--s-2);
   border: 0;
   font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   color: var(--ink-2);
   background: none;
   text-decoration: underline 1px var(--rule);
@@ -974,13 +974,13 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   min-height: var(--hit);
   padding: 0 var(--s-4);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-round);
   background: var(--paper-raised);
   box-shadow: var(--lift-desk);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   cursor: pointer;
   transform: translateX(-50%);
@@ -989,7 +989,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-jump__dot {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-round);
   background: var(--seal);
 }
 
@@ -1015,7 +1015,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: 0 var(--s-4) 0 0;
   border-radius: var(--r-3);
   background: var(--seal-wash);
-  box-shadow: var(--up-1);
+  box-shadow: var(--up-ask);
 }
 .ccs-fold__open {
   display: flex;
@@ -1041,15 +1041,15 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   width: 8px;
   height: 8px;
   margin-right: var(--s-1);
-  border-radius: 999px;
+  border-radius: var(--r-round);
   background: var(--seal);
   animation: d-breathe var(--m-breathe) infinite;
 }
 .ccs-fold__title {
   flex: none;
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   line-height: 1.25rem;
   white-space: nowrap;
 }
@@ -1090,7 +1090,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-fold__count {
   flex: none;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -1108,7 +1108,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: 0 var(--s-1);
 }
 .ccs-fold__acts .d-word--seal {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* ═══ 세션에게 말하는 줄 ═══════════════════════════════════════════════
@@ -1125,7 +1125,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-composer--off {
   padding: var(--s-4) var(--s-5) calc(var(--s-4) + env(safe-area-inset-bottom));
   border-top: 1px solid var(--rule);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
   color: var(--ink-3);
   text-align: center;
@@ -1158,8 +1158,8 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   display: grid;
   place-items: center;
   border-radius: inherit;
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   color: var(--seal);
   background: var(--seal-wash);
   pointer-events: none;
@@ -1265,7 +1265,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   border: 0;
   border-radius: var(--r-round);
   color: var(--ink-3);
-  background: var(--paper-raised);
+  background: var(--raised);
   cursor: pointer;
   transition: background-color var(--m-quick), color var(--m-quick), box-shadow var(--m-quick), transform var(--m-quick);
   box-shadow: var(--up-1);
@@ -1294,8 +1294,8 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: 0 var(--s-2);
   border: 0;
   font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   color: var(--ink-2);
   background: none;
   text-decoration: underline 1px var(--rule);
@@ -1332,7 +1332,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   color: var(--ink-3);
 }
 .ccs-composer__to-on {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
 }
 .ccs-composer__to-otto {
@@ -1393,7 +1393,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   width: 40px;
   height: 40px;
   border: 9px solid transparent;
-  border-radius: 50%;
+  border-radius: var(--r-round);
   color: var(--paper);
   background: var(--ink) padding-box;
   line-height: 22px;
@@ -1411,8 +1411,8 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-composer__chip-ext {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
+  font-size: 0.75rem;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 .ccs-composer__chip-name {
@@ -1538,7 +1538,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: var(--s-2) var(--s-5);
   border: 0;
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink);
   background: none;
   text-align: left;
@@ -1558,7 +1558,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   flex: 1 1 auto;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 .ccs-slash__hit {
@@ -1573,9 +1573,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-slash__src,
 .ccs-slash__kind {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-3);
   white-space: nowrap;
 }
@@ -1622,7 +1622,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   background: var(--paper-sunk);
   margin: 12px 14px 14px 0;
   padding: var(--s-2);
-  border-radius: 26px;
+  border-radius: var(--r-3);
   box-shadow: var(--in);
   overflow: hidden;
 }
@@ -1648,7 +1648,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   position: absolute;
   inset: 4px auto 4px 4px;
   width: calc((100% - 8px) / var(--n, 6));
-  border-radius: 16px;
+  border-radius: var(--r-2);
   background: var(--paper-raised);
   box-shadow: var(--up-in);
   transform: translateX(calc(var(--at, 0) * 100%));
@@ -1681,7 +1681,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-sidetabs .d-rail__item {
   min-width: 0;
   padding: 0;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   text-align: center;
 }
 .ccs-sidetabs .d-rail__item[aria-selected="true"] {
@@ -1702,9 +1702,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 /* 터미널·파일·메모: 서랍 안의 판 한 장 */
 .ccs-side:is(.ccs-side--memo, .ccs-side--docs, .ccs-side--term, .ccs-side--files) .ccs-side__body {
   margin: 10px 4px 4px;
-  border-radius: 20px;
+  border-radius: var(--r-3);
   background: var(--paper);
-  box-shadow: 2px 3px 7px var(--lo), inset 0 1.5px 0 var(--hi), var(--ring);
+  box-shadow: var(--up-in);
 }
 .ccs-side--info .ccs-side__body,
 .ccs-side--art .ccs-side__body,
@@ -1720,8 +1720,8 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-pn.d-chapter {
   margin-inline: 0;
   padding: var(--s-4) var(--s-4) 14px;
-  border-radius: 20px;
-  box-shadow: 2px 3px 7px var(--lo), inset 0 1.5px 0 var(--hi), var(--ring);
+  border-radius: var(--r-3);
+  box-shadow: var(--up-in);
 }
 .ccs-pn.d-chapter + .ccs-pn.d-chapter {
   margin-top: 14px;
@@ -1747,7 +1747,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-pn__prompt {
   margin-top: var(--s-3);
   padding: 10px 14px;
-  border-radius: 14px;
+  border-radius: var(--r-2);
   background: var(--paper-sunk);
   box-shadow: var(--in);
 }
@@ -1802,7 +1802,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   bottom: 16px;
   left: 50px;
   width: 6px;
-  border-radius: 6px;
+  border-radius: var(--r-1);
   background: var(--paper-sunk);
   box-shadow: var(--in);
 }
@@ -1819,7 +1819,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   height: 14px;
   border-radius: var(--r-round);
   background: var(--paper-raised);
-  box-shadow: 1px 2px 3px var(--lo), 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent);
+  box-shadow: 0 1px 3px var(--lo), 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent);
 }
 .ccs-pn--flow .ccs-pn__row--now::before {
   background: var(--bead), var(--seal);
@@ -1830,7 +1830,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   min-width: 0;
 }
 .ccs-pn__title {
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.375rem;
   color: var(--ink);
   word-break: keep-all;
@@ -1846,7 +1846,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-pn__kind {
   margin-left: var(--s-2);
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 .ccs-pn__kind--custom {
@@ -1878,7 +1878,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.5rem;
   color: var(--ink);
   word-break: keep-all;
@@ -1898,7 +1898,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   min-width: 0;
   padding: 6px 0;
   overflow: hidden;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
   color: var(--ink-2);
   white-space: nowrap;
@@ -1936,7 +1936,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   grid-template-columns: 88px minmax(0, 1fr);
   gap: var(--s-2) var(--s-3);
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
 }
 .ccs-info dt {
@@ -1967,9 +1967,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   gap: var(--s-3);
   padding: var(--s-4);
   margin: 10px 4px 6px;
-  border-radius: 20px;
+  border-radius: var(--r-3);
   background: var(--paper);
-  box-shadow: 2px 3px 7px var(--lo), inset 0 1.5px 0 var(--hi), var(--ring);
+  box-shadow: var(--up-in);
 }
 .ccs-usagetab .ccs-info {
   width: 100%;
@@ -2236,9 +2236,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   gap: var(--s-1);
 }
 .ccs-field__label {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 .ccs-field__opt {
@@ -2299,7 +2299,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   border: 0;
   border-bottom: 1px solid var(--rule);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink);
   background: none;
   text-align: left;
@@ -2352,9 +2352,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: 0;
   border: 0;
   font: inherit;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-2);
   background: none;
   text-align: left;
@@ -2386,7 +2386,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   gap: var(--s-2);
   min-width: 0;
   padding: var(--s-2) 0;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-2);
   text-decoration: none;
 }
@@ -2431,9 +2431,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-shells__head {
   margin: 0 0 var(--s-1);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-2);
 }
 .ccs-shell {
@@ -2454,7 +2454,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: 0;
   border: 0;
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink);
   background: none;
   text-align: left;
@@ -2467,15 +2467,15 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .snav__grp > .snav__grph {
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink-2);
 }
 .snav__lirow > small.snav__badge {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--seal);
 }
 .snav__lirow > small.snav__bad {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--seal);
 }
 /* 세션 점(cc-list.tsx): 8px. 승인 기다림·도는 중은 인주(도는 중은 숨쉼), 나머지는 ink-3 */

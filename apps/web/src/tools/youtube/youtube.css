@@ -16,7 +16,7 @@
 }
 .yt-year__of {
   font-family: var(--font-serif);
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   line-height: 1;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums lining-nums;
@@ -141,7 +141,7 @@ span.yt-line__main {
 }
 .yt-line__title--serif {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.5;
 }
 .yt-line__link {

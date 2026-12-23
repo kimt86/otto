@@ -241,7 +241,7 @@ export interface GlanceModel {
   /** 마우스를 올리면·화면 읽기: 칸마다 초기화 시각, 다른 계정 요약, 기준 시각 */
   title: string;
   /** 목차 단의 홈: 칸(5시간·7일)마다 하나(O-88) */
-  windows: { label: string; text: string; percent: number | null; stage: BarStage }[];
+  windows: { label: string; text: string; percent: number | null; stage: BarStage; reset?: string | null }[];
 }
 
 /**
@@ -264,5 +264,5 @@ export function usageGlance(s: UsageStatus | null, o: { now: number; failed: boo
   const clocks = known.map((w) => w.resetShort).filter((c): c is string => !!c);
   const reset = clocks.length ? t("workshop.usageResetsList", { clocks: clocks.join(" · ") }) : "";
   const short = top ? (top.resetShort ? t("workshop.usageShort", { label: top.label, text: top.text, short: top.resetShort }) : `${top.label} ${top.text}`) : text;
-  return { percent: top?.percent ?? null, stage: top?.stage ?? "unknown", text, reset, short, title, windows: known.map(({ label, text, percent, stage }) => ({ label, text, percent, stage })) };
+  return { percent: top?.percent ?? null, stage: top?.stage ?? "unknown", text, reset, short, title, windows: known.map(({ label, text, percent, stage, resetShort: at }) => ({ label, text, percent, stage, reset: at })) };
 }

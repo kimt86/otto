@@ -394,7 +394,7 @@ describe("그림", () => {
     expect(ev).toMatch(/word-break: break-all/);
     expect(ev).toMatch(/--fade: clamp\(0px, \(var\(--ev-w, 0px\) - 100%\) \* 1000/);
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(css).not.toMatch(/font-weight:\s*(7|8|9)00/);
+    expect(css).not.toMatch(/font-weight:(?!\s*(?:400|700|inherit)\b)/);
   });
   it("해 줌: 12달 줄 × 31칸 점(한 해가 한 화면), 앞날은 비운 고리", () => {
     const h = renderToStaticMarkup(<ZoomYear year="2026" entries={[E("a", "money", "2026-03-02")]} lens={null} today="2026-12-09" onPickMonth={() => {}} />);
@@ -427,10 +427,10 @@ describe("지운 것·화면 글", () => {
     );
     expect(bad).toEqual([]);
   });
-  it("book.css 는 색 값(hex)을 직접 쓰지 않고, 700 굵기가 없다", () => {
+  it("book.css 는 색 값(hex)을 직접 쓰지 않고, 굵기는 400·700 뿐이다", () => {
     const css = readFileSync(join(dir, "book.css"), "utf8");
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(css).not.toMatch(/font-weight:\s*(7|8|9)00/);
+    expect(css).not.toMatch(/font-weight:(?!\s*(?:400|700|inherit)\b)/);
   });
   it("대표 자리 위 여백은 book.css 한 곳(--s-5)에서 정하고 첫 자식의 위 여백은 0, 렌즈 대표 자리 뿌리는 위 여백을 따로 두지 않는다(J2-6)", () => {
     const css = readFileSync(join(dir, "book.css"), "utf8");

@@ -51,7 +51,7 @@
   padding-top: var(--s-3);
   border-top: 1px solid var(--rule);
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
   color: var(--ink-3);
   word-break: break-all;
@@ -73,9 +73,9 @@
 .note__flag {
   margin-right: var(--s-2);
   color: var(--seal);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 /* ── 빈 상태(옛 Empty): 명조 한 문장 ── */
@@ -178,7 +178,7 @@
   text-align: left;
   color: inherit;
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.25rem;
   word-break: keep-all;
 }
@@ -193,12 +193,12 @@
 .toast__flag {
   margin-right: var(--s-2);
   color: var(--seal);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 .toast__title {
-  font-weight: 500;
+  font-weight: 400;
 }
 .toast__body {
   color: var(--ink-2);
@@ -259,7 +259,7 @@
     align-items: flex-start;
     padding: 0 0 0 var(--s-4);
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--r-2);
     background: var(--paper-raised);
     box-shadow: var(--lift-desk);
     animation-name: toast-slide;

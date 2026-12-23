@@ -13,8 +13,8 @@
 .files-unviewable__line {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.9375rem;
+  font-size: 1.25rem;
+  line-height: 2rem;
   color: var(--ink);
 }
 .files-unviewable__why {
@@ -49,7 +49,7 @@
   margin: 0;
   padding: var(--s-2) 0;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.375rem;
   white-space: pre;
   tab-size: 4;
@@ -107,25 +107,25 @@
 }
 .files-md--lead > p:first-child {
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.9375rem;
+  font-size: 1.25rem;
+  line-height: 2rem;
   margin-bottom: var(--s-5);
 }
 .files-md h1,
 .files-md h2 {
   margin: var(--s-7) 0 var(--s-3);
   font-family: var(--font-serif);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 .files-md h1 {
-  font-size: 1.5rem;
-  line-height: 2rem;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
 }
 .files-md h2 {
-  font-size: 1.1875rem;
-  line-height: 1.75rem;
+  font-size: 1.25rem;
+  line-height: 1.875rem;
   padding-top: var(--s-4);
   border-top: 1px solid var(--rule);
 }
@@ -137,7 +137,7 @@
   font-family: var(--font-sans);
   font-size: 1rem;
   line-height: 1.625rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 .files-md h4,
 .files-md h5,
@@ -184,7 +184,7 @@
   height: 6px;
   margin: 0;
   border: 1px solid var(--ink-3);
-  border-radius: 50%;
+  border-radius: var(--r-round);
   background: transparent;
   pointer-events: none;
 }
@@ -204,7 +204,7 @@
   text-decoration-color: var(--seal);
 }
 .files-md strong {
-  font-weight: 600;
+  font-weight: 700;
 }
 .files-md em {
   font-family: var(--font-serif);
@@ -215,8 +215,8 @@
   padding: 2px 0 2px var(--s-4);
   border-left: 2px solid var(--rule-strong);
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.75rem;
+  font-size: 1rem;
+  line-height: 1.625rem;
   color: var(--ink-2);
 }
 .files-md blockquote p {
@@ -238,7 +238,7 @@
   width: 100%;
   margin: 0 0 var(--s-5);
   border-collapse: collapse;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.5rem;
   display: block;
   overflow-x: auto;
@@ -247,10 +247,10 @@
   padding: var(--s-2) var(--s-4) var(--s-2) 0;
   border-bottom: 1px solid var(--rule);
   text-align: left;
-  font-size: 0.6875rem;
-  line-height: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-3);
   white-space: nowrap;
 }
@@ -276,8 +276,8 @@
   border: 0;
 }
 .files-md .cb__lang {
-  font-size: 0.6875rem;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 .files-md .cb .cb__pre {
@@ -285,7 +285,7 @@
   padding: 0 0 var(--s-3);
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.375rem;
   background: none;
 }
@@ -401,9 +401,9 @@
   padding: var(--s-1) var(--s-3);
   background: var(--paper);
   border-bottom: 1px solid var(--rule);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-3);
   text-align: left;
   white-space: nowrap;
@@ -433,7 +433,7 @@
 /* ── JSON 나무 ── */
 .files-json {
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.375rem;
   color: var(--ink);
   overflow-x: auto;
@@ -495,7 +495,7 @@
 .files-nb__text {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.375rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -539,16 +539,16 @@
 .files-docx__h {
   margin: var(--s-6) 0 var(--s-2);
   font-family: var(--font-serif);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
 }
 .files-docx__h--1 {
-  font-size: 1.5rem;
-  line-height: 2rem;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
 }
 .files-docx__h--2 {
-  font-size: 1.1875rem;
-  line-height: 1.75rem;
+  font-size: 1.25rem;
+  line-height: 1.875rem;
 }
 .files-docx__h--3,
 .files-docx__h--4 {

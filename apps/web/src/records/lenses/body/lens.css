@@ -36,11 +36,11 @@
 }
 .body-chart__n {
   font-family: var(--font-serif);
-  font-size: 1.5rem;
-  line-height: 2rem;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
-  font-weight: 650;
+  font-weight: 700;
 }
 .body-chart__u {
   margin-left: 2px;
@@ -65,13 +65,13 @@
 }
 .body-lifts__reps {
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 .lens-table .body-lifts__delta {
   width: 64px;
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 .lens-table .body-lifts__delta.t-pine {

@@ -8,23 +8,23 @@
   /* 종이·먹 */
   --paper: #E6E7E2;
   --paper-raised: #EEEFEA;
-  --paper-sunk: #DADBD5;
+  --paper-sunk: #DBDCD6;
   /* 덧댄 쪽지: 세션 화면 내 말 칩 — 종이보다 한 단 따뜻하고 짙은 회갈색(인주는 넓은 면에 안 쓴다) */
   --paper-note: #E3D0BF;
-  --ink: #25272A;
-  --ink-2: #45484C;
-  --ink-3: #54575B;
-  --rule: #CBCCC5;
-  --rule-strong: #25272A;
+  --ink: #1F2124;
+  --ink-2: #4A4D51;
+  --ink-3: #5C5F63;
+  --rule: #D2D3CE;
+  --rule-strong: #1F2124;
   /* 인주 한 색: 지금·승인 기다림·OTTO·방금 넣은 것 */
   --seal: #A93412;
   --on-seal: #FFFFFF;
-  --seal-wash: #F0DAD0;
+  --seal-wash: #F1DDD3;
   /* 솔: 이룸·끝남·수입 */
   --pine: #23563F;
   --stage: #17191C;
   /* 늘 어두운 판(Stage·터미널) 위 글자 — 테마와 무관 */
-  --on-stage: #EDEDE9;
+  --on-stage: #EFEFEB;
 
   /* 삶의 결 — 기록 종류의 6px 점과 그 종류의 차트 선에만(면을 칠하지 않는다). 예외: 위쪽 탭 줄의 색실이 words·money·body·seen 넷을 빌려 쓴다(O-87) */
   --grain-money: #76540C;
@@ -36,14 +36,17 @@
   --grain-seen: #853556;
 
   --overlay: rgb(44 46 42 / .46);
-  /* 말랑의 빛과 그늘: 그늘은 종이색에서 계산한다. 아래 「재질」 블록이 이 둘로 그림자를 만든다 */
-  --lo: color-mix(in srgb, color-mix(in oklab, var(--paper) 48%, #1D1C15) 46%, transparent);
-  --hi: rgb(255 255 255 / .82);
+  /* 말랑의 빛과 그늘(O-93): 빛은 위에서 온다. 그늘색 --shade 는 그때의 종이색에서 나오고, 진하기만 낮·밤이 다르다.
+     아래 「재질」 블록이 --lo(그늘)·--hi(윗날 빛)·--edge(가는 테) 셋으로 그림자를 만든다 */
+  --shade: color-mix(in oklab, var(--paper) 34%, #060400);
+  --lo: color-mix(in srgb, var(--shade) 30%, transparent);
+  --edge: color-mix(in srgb, var(--shade) 11%, transparent);
+  --hi: rgb(255 255 255 / .9);
 
   /* 글꼴(§2.2): 말랑은 한 글꼴이다. --font-serif 는 표제·큰 숫자 자리의 이름으로 남아 있다(O-88) */
   --font-serif: "LINE Seed Sans KR", "Wanted Sans Variable", system-ui, -apple-system, sans-serif;
   --font-sans: "LINE Seed Sans KR", "Wanted Sans Variable", system-ui, -apple-system, sans-serif;
-  --font-mono: "Nanum Gothic Coding", ui-monospace, monospace;
+  --font-mono: "Nanum Gothic Coding", ui-monospace, "SF Mono", Menlo, monospace;
 
   /* 간격(§2.3) */
   --s-1: 4px;
@@ -58,10 +61,12 @@
   /* 폰 좌우 여백 · 읽는 폭 · 누르는 칸 최소 높이 · 줄 최소 높이 */
   --gutter: var(--s-5);
   --measure: 640px;
+  /* 본문이 시작하는 선(O-93): 넓은 화면은 왼쪽 단 끝에서 32, 폰은 --gutter. 읽는 폭은 720 */
+  --page-x: 32px;
   --hit: 44px;
   --row-min: 52px;
 
-  /* 모서리: 지면 0 · 작은 것 · 메뉴 줄·코드 홈 · 고를 칸 · 칸·시트 · 점과 단추 */
+  /* 모서리(O-93 — 이 값만 쓴다): 지면 0 · 작은 조각 10 · 돌·줄·글 넣는 홈 16 · 판·칸·메뉴 줄 22 · 폭 480 넘는 칸·시트 30 · 점과 단추 999 */
   --r-0: 0;
   --r-1: 10px;
   --r-2: 16px;
@@ -72,22 +77,26 @@
   color-scheme: light;
 }
 
-/* 재질(O-88 말랑): 높이는 네 단이다. 패임(--in) · 판(없음) · 솟음(--up-1 단추, --up-2 칸) · 뜸(--lift-*).
-   누를 수 있는 것은 솟고, 켜졌거나 글을 넣는 곳은 패인다. 색을 물려받는 자리마다 다시 셈하도록 .d-dark 에도 건다. */
+/* 재질(O-88 말랑 · O-93 빛은 위에서): 높이는 네 단이다. 패임(--in) · 판(없음) · 솟음(--up-1 단추·판, --up-2 칸) · 뜸(--lift-*).
+   솟은 것은 두 겹의 그늘을 가진다: 바닥에 붙은 가는 그늘 + 아래로 퍼지는 넓은 그늘. 옆으로는 번지지 않는다.
+   면은 --raised(위가 조금 밝은 농담)로 칠한다. 색을 물려받는 자리마다 다시 셈하도록 .d-dark 에도 건다. */
 :root,
 .d-dark {
-  --ring: 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
-  --up-1: 3px 3px 8px var(--lo), -3px -3px 7px var(--hi), var(--ring);
-  --up-2: 8px 10px 22px var(--lo), -6px -6px 16px var(--hi), var(--ring);
-  /* 패인 홈 안에서 솟는 것(켜진 조각): 바깥 빛 없이 윗날만 */
-  --up-in: 2px 3px 7px var(--lo), inset 0 1.5px 0 var(--hi), 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
-  --in: inset 3px 3px 7px var(--lo), inset -2px -2px 5px var(--hi), var(--ring);
-  --main-up: 3px 5px 12px color-mix(in srgb, var(--seal) 38%, transparent), inset 0 1px 0 rgb(255 255 255 / .32), inset 0 -2px 0 rgb(0 0 0 / .14);
-  --main-in: inset 0 3px 7px rgb(0 0 0 / .42);
-  --lift-desk: 0 16px 38px var(--lo), 0 3px 10px var(--lo), var(--ring);
-  --lift-sheet: 0 -14px 44px var(--lo), var(--ring);
-  /* 볼록한 줄(색실·지금 줄)의 겉빛 */
-  --bead: linear-gradient(rgb(255 255 255 / .34), transparent 45%, rgb(0 0 0 / .16));
+  --ring: 0 0 0 .5px var(--edge);
+  --raised: linear-gradient(color-mix(in srgb, var(--hi) 40%, transparent), transparent) var(--paper-raised);
+  --up-1: inset 0 1px 0 var(--hi), var(--ring), 0 1px 1.5px color-mix(in srgb, var(--lo) 50%, transparent), 0 6px 12px -4px color-mix(in srgb, var(--lo) 80%, transparent);
+  --up-2: inset 0 1px 0 var(--hi), var(--ring), 0 2px 4px color-mix(in srgb, var(--lo) 26%, transparent), 0 16px 28px -12px var(--lo);
+  /* 패인 홈 안에서 솟는 것(켜진 조각): 넓은 그늘 없이 붙은 그늘만 */
+  --up-in: inset 0 1px 0 var(--hi), var(--ring), 0 1px 3px color-mix(in srgb, var(--lo) 80%, transparent);
+  --in: inset 0 2px 4px color-mix(in srgb, var(--lo) 82%, transparent), inset 0 0 0 .5px var(--edge), 0 1px 0 color-mix(in srgb, var(--hi) 80%, transparent);
+  /* 답을 기다리는 줄(인주 물)만의 솟음 */
+  --up-ask: inset 0 1px 0 color-mix(in srgb, var(--hi) 45%, transparent), 0 0 0 .5px color-mix(in srgb, var(--seal) 24%, transparent), 0 6px 12px -6px color-mix(in srgb, color-mix(in oklab, var(--seal) 45%, var(--shade)) 42%, transparent);
+  --main-up: inset 0 1px 0 rgb(255 255 255 / .28), 0 1px 2px color-mix(in srgb, var(--lo) 90%, transparent), 0 6px 12px -4px color-mix(in srgb, var(--seal) 42%, transparent);
+  --main-in: inset 0 2px 5px rgb(0 0 0 / .38);
+  --lift-desk: inset 0 1px 0 var(--hi), var(--ring), 0 3px 8px color-mix(in srgb, var(--lo) 50%, transparent), 0 22px 44px -12px var(--lo);
+  --lift-sheet: inset 0 1px 0 var(--hi), var(--ring), 0 -14px 44px var(--lo);
+  /* 인주 면·색실의 위→아래 농담 */
+  --bead: linear-gradient(rgb(255 255 255 / .12), transparent 50%, rgb(0 0 0 / .08));
 }
 
 /* 폰 큰 간격 한 단 내림(O-47, 2026-12-14): 폰 첫 화면에 줄이 너무 적었다(세션 목록 첫 줄 y 433, 장 하나에 줄 하나).
@@ -103,20 +112,22 @@
   :root:not([data-theme]) {
     --paper: #212428;
     --paper-raised: #2A2D32;
-    --paper-sunk: #191B1F;
+    --paper-sunk: #1A1C20;
     --paper-note: #3D342E;
-    --ink: #EDEDE9;
+    --ink: #EFEFEB;
     --ink-2: #BDC0C4;
-    --ink-3: #A6A9AE;
-    --rule: #383C42;
-    --rule-strong: #EDEDE9;
+    --ink-3: #9EA1A6;
+    --rule: #363A3F;
+    --rule-strong: #EFEFEB;
     --seal: #FF8560;
     --on-seal: #24100A;
-    --seal-wash: #45291F;
+    --seal-wash: #43291F;
     --pine: #8ECFAB;
     --overlay: rgb(0 0 0 / .58);
-    --lo: rgb(0 0 0 / .5);
-    --hi: rgb(255 255 255 / .055);
+    --shade: color-mix(in oklab, var(--paper) 34%, #060400);
+    --lo: color-mix(in srgb, var(--shade) 66%, transparent);
+    --edge: color-mix(in srgb, var(--shade) 55%, transparent);
+    --hi: rgb(255 255 255 / .1);
     --grain-money: #E0BC63;
     --grain-body: #76CCD0;
     --grain-food: #EDA379;
@@ -132,20 +143,22 @@
 .d-dark {
   --paper: #212428;
   --paper-raised: #2A2D32;
-  --paper-sunk: #191B1F;
+  --paper-sunk: #1A1C20;
   --paper-note: #3D342E;
-  --ink: #EDEDE9;
+  --ink: #EFEFEB;
   --ink-2: #BDC0C4;
-  --ink-3: #A6A9AE;
-  --rule: #383C42;
-  --rule-strong: #EDEDE9;
+  --ink-3: #9EA1A6;
+  --rule: #363A3F;
+  --rule-strong: #EFEFEB;
   --seal: #FF8560;
   --on-seal: #24100A;
-  --seal-wash: #45291F;
+  --seal-wash: #43291F;
   --pine: #8ECFAB;
   --overlay: rgb(0 0 0 / .58);
-  --lo: rgb(0 0 0 / .5);
-  --hi: rgb(255 255 255 / .055);
+  --shade: color-mix(in oklab, var(--paper) 34%, #060400);
+  --lo: color-mix(in srgb, var(--shade) 66%, transparent);
+  --edge: color-mix(in srgb, var(--shade) 55%, transparent);
+  --hi: rgb(255 255 255 / .1);
   --grain-money: #E0BC63;
   --grain-body: #76CCD0;
   --grain-food: #EDA379;
@@ -173,14 +186,14 @@
 :root[data-theme="time"] {
   --paper: color-mix(in oklab, color-mix(in oklab, #E6E7E2, var(--tw-paper-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #212428, var(--tw-paper-d) calc(var(--dusk) * 100%)));
   --paper-raised: color-mix(in oklab, color-mix(in oklab, #EEEFEA, var(--tw-paper-raised-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #2A2D32, var(--tw-paper-raised-d) calc(var(--dusk) * 100%)));
-  --paper-sunk: color-mix(in oklab, color-mix(in oklab, #DADBD5, var(--tw-paper-sunk-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #191B1F, var(--tw-paper-sunk-d) calc(var(--dusk) * 100%)));
+  --paper-sunk: color-mix(in oklab, color-mix(in oklab, #DBDCD6, var(--tw-paper-sunk-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #1A1C20, var(--tw-paper-sunk-d) calc(var(--dusk) * 100%)));
   --paper-note: color-mix(in oklab, color-mix(in oklab, #E3D0BF, var(--tw-paper-note-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #3D342E, var(--tw-paper-note-d) calc(var(--dusk) * 100%)));
-  --rule: color-mix(in oklab, color-mix(in oklab, #CBCCC5, var(--tw-rule-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #383C42, var(--tw-rule-d) calc(var(--dusk) * 100%)));
-  --seal-wash: color-mix(in oklab, color-mix(in oklab, #F0DAD0, var(--tw-seal-wash-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #45291F, var(--tw-seal-wash-d) calc(var(--dusk) * 100%)));
-  --ink: color-mix(in oklab, color-mix(in oklab, #25272A, var(--tw-ink-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #EDEDE9, var(--tw-ink-d) calc(var(--dusk) * 100%)));
-  --ink-2: color-mix(in oklab, color-mix(in oklab, #45484C, var(--tw-ink-2-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #BDC0C4, var(--tw-ink-2-d) calc(var(--dusk) * 100%)));
-  --ink-3: color-mix(in oklab, color-mix(in oklab, #54575B, var(--tw-ink-3-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #A6A9AE, var(--tw-ink-3-d) calc(var(--dusk) * 100%)));
-  --rule-strong: color-mix(in oklab, color-mix(in oklab, #25272A, var(--tw-rule-strong-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #EDEDE9, var(--tw-rule-strong-d) calc(var(--dusk) * 100%)));
+  --rule: color-mix(in oklab, color-mix(in oklab, #D2D3CE, var(--tw-rule-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #363A3F, var(--tw-rule-d) calc(var(--dusk) * 100%)));
+  --seal-wash: color-mix(in oklab, color-mix(in oklab, #F1DDD3, var(--tw-seal-wash-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #43291F, var(--tw-seal-wash-d) calc(var(--dusk) * 100%)));
+  --ink: color-mix(in oklab, color-mix(in oklab, #1F2124, var(--tw-ink-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #EFEFEB, var(--tw-ink-d) calc(var(--dusk) * 100%)));
+  --ink-2: color-mix(in oklab, color-mix(in oklab, #4A4D51, var(--tw-ink-2-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #BDC0C4, var(--tw-ink-2-d) calc(var(--dusk) * 100%)));
+  --ink-3: color-mix(in oklab, color-mix(in oklab, #5C5F63, var(--tw-ink-3-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #9EA1A6, var(--tw-ink-3-d) calc(var(--dusk) * 100%)));
+  --rule-strong: color-mix(in oklab, color-mix(in oklab, #1F2124, var(--tw-rule-strong-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #EFEFEB, var(--tw-rule-strong-d) calc(var(--dusk) * 100%)));
   --seal: color-mix(in oklab, color-mix(in oklab, #A93412, var(--tw-seal-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #FF8560, var(--tw-seal-d) calc(var(--dusk) * 100%)));
   --on-seal: color-mix(in oklab, color-mix(in oklab, #FFFFFF, var(--tw-on-seal-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #24100A, var(--tw-on-seal-d) calc(var(--dusk) * 100%)));
   --pine: color-mix(in oklab, color-mix(in oklab, #23563F, var(--tw-pine-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #8ECFAB, var(--tw-pine-d) calc(var(--dusk) * 100%)));
@@ -192,8 +205,11 @@
   --grain-place: color-mix(in oklab, color-mix(in oklab, #2F5B40, var(--tw-grain-place-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #97C9A7, var(--tw-grain-place-d) calc(var(--dusk) * 100%)));
   --grain-seen: color-mix(in oklab, color-mix(in oklab, #853556, var(--tw-grain-seen-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #EA9DBC, var(--tw-grain-seen-d) calc(var(--dusk) * 100%)));
   --overlay: color-mix(in srgb, rgb(44 46 42 / .46) calc(var(--side) * 100%), rgb(0 0 0 / .58));
-  --lo: color-mix(in srgb, color-mix(in srgb, color-mix(in oklab, var(--paper) 48%, #1D1C15) 46%, transparent) calc(var(--side) * 100%), rgb(0 0 0 / .5));
-  --hi: color-mix(in srgb, color-mix(in srgb, rgb(255 255 255 / .82), rgb(255 255 255 / .2) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in srgb, rgb(255 255 255 / .055), rgb(255 255 255 / .2) calc(var(--dusk) * 100%)));
+  /* 그늘색은 물드는 종이에서 나온다. 진하기는 가운데(--dusk 1)에서 낮 쪽과 밤 쪽이 같은 값으로 만나 넘어가는 순간에도 뛰지 않는다(O-93) */
+  --shade: color-mix(in oklab, var(--paper) 34%, #060400);
+  --lo: color-mix(in srgb, var(--shade) calc(var(--side) * (30% + 18% * var(--dusk)) + (1 - var(--side)) * (66% - 18% * var(--dusk))), transparent);
+  --edge: color-mix(in srgb, var(--shade) calc(var(--side) * (11% + 19% * var(--dusk)) + (1 - var(--side)) * (55% - 25% * var(--dusk))), transparent);
+  --hi: rgb(255 255 255 / calc(var(--side) * (.9 - .7 * var(--dusk)) + (1 - var(--side)) * (.1 + .1 * var(--dusk))));
   transition: --side 1.6s cubic-bezier(.65, 0, .35, 1);
 }
 :root[data-theme="time"][data-daylight="night"] {

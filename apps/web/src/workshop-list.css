@@ -61,8 +61,8 @@
   padding: 0 8px;
   border-radius: var(--r-1);
   color: var(--ink);
-  font-size: 0.9375rem;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 700;
   text-decoration: none;
 }
 .snav__title:hover {
@@ -100,8 +100,8 @@
   padding: 0 10px;
   border-radius: var(--r-1);
   color: var(--ink-2);
-  font-size: 0.8125rem;
-  font-weight: 550;
+  font-size: 0.75rem;
+  font-weight: 700;
   text-decoration: none;
 }
 .snav__item:hover {
@@ -130,7 +130,7 @@
 .snav__dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--r-round);
   background: var(--seal);
 }
 .snav__dot--bad {
@@ -164,7 +164,7 @@
 .conv-menu__label {
   grid-column: 1 / -1;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink-2);
 }
 
@@ -173,8 +173,8 @@
   gap: 4px;
   padding-left: 4px;
   color: var(--seal);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 /* 프로젝트(워크스페이스) 묶음 머리 — 이름 + 답을 기다리는 수 */
 /* 맨 위 「진행 중」(답을 기다림·일하는 중) — 11-13 사용자 「제일 상단에 강조해서」: 남보라 옅은 바탕 칸 */
@@ -202,8 +202,8 @@
   gap: 6px;
   margin: 14px 8px 4px;
   color: var(--ink);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 .snav__li {
   display: flex;
@@ -213,7 +213,7 @@
   padding: 0 8px;
   border-radius: var(--r-1);
   color: var(--ink);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   text-decoration: none;
 }
 .snav__li:hover {
@@ -222,7 +222,7 @@
 .snav__li--on {
   background: var(--seal-wash);
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 .snav__li > .hr__dot {
   width: 7px;
@@ -268,7 +268,7 @@
   color: var(--seal);
 }
 .snav__links a[aria-current="page"] {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* ── 다음 할 일(2026-12-01 시안 2 「할 일 줄」,
@@ -370,10 +370,10 @@ cc-screen/cc-list.tsx): 목록 맨 위 옅은 회색 칸,
 }
 .snav--page .snav__li--two {
   min-height: 48px;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 .snav--page .snav__lisub {
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 /* 폰은 앱 머리줄에 이미 「코드」 — 목록 머리의 이름·아이콘은 숨기고 오류 점과 단추만 */
 .snav--page .cct__title > .ui-icon,

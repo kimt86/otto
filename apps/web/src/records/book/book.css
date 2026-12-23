@@ -279,9 +279,9 @@
   gap: var(--s-2);
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.75rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.875rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
   font-variant-numeric: lining-nums;
@@ -356,7 +356,7 @@
 }
 .book-row__time {
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.625rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
@@ -412,9 +412,9 @@
 }
 .book-line .book-line__text--serif {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.625rem;
-  font-weight: 500;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
   letter-spacing: -0.005em;
 }
 .book-line .book-line__kicker {
@@ -443,8 +443,8 @@
 .book-line__trail {
   flex: none;
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.625rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -570,7 +570,7 @@
 .book-scale__label {
   white-space: nowrap;
   font-family: var(--font-serif);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1;
   font-variant-numeric: lining-nums tabular-nums;
 }
@@ -606,19 +606,19 @@
 }
 .book-scrub__year {
   font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 .book-scrub__month {
   font-family: var(--font-serif);
-  font-size: 4.5rem;
+  font-size: 2.75rem;
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   color: var(--ink);
   font-variant-numeric: lining-nums;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 /* ── 해 줌 ────────────────────────────────────────── */
@@ -635,8 +635,8 @@
   padding-bottom: var(--s-1);
   border-bottom: 1px solid var(--rule);
   font-family: var(--font-serif);
-  font-size: 0.625rem;
-  line-height: 1rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
   color: var(--ink-3);
   text-align: center;
   white-space: nowrap;
@@ -662,14 +662,14 @@
 }
 .book-year__m {
   font-family: var(--font-serif);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   color: var(--ink-2);
   text-align: left;
   font-variant-numeric: lining-nums tabular-nums;
 }
 .book-year__row--now .book-year__m {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 .book-year__dots {
   display: grid;
@@ -789,7 +789,7 @@
   box-shadow: var(--lift-desk);
   pointer-events: none;
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.25rem;
   color: var(--ink);
   white-space: nowrap;
@@ -1090,8 +1090,14 @@
 }
 .book-glance__day--today .book-glance__n {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 .book-glance__day:not(:disabled):hover .book-glance__n {
   color: var(--ink);
+}
+
+@media (min-width: 1100px) {
+  .book-scrub__month {
+    font-size: 6rem;
+  }
 }

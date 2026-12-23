@@ -1,5 +1,7 @@
-/* 글자 단계 — docs/design.md §2.2. 클래스 .t-이름, 폰 기준. 넓은 화면(≥1100px)은 numeral-xl·display·lead 만 커진다.
-   한 글꼴이라 굵기로 가른다: 400·450·500·600·650(700 이상 금지). 크기는 rem(글자 크기 설정 「크게」는 html font-size 18px). */
+/* 글자 단계 — docs/design.md §2.2(O-93). 클래스 .t-이름.
+   크기는 일곱뿐이다: 12 메모 · 14 줄 · 16 본문 · 20 칸 제목 · 28 큰 값 · 44 화면 제목 · 96 날짜. 이웃한 두 단은 1.14배 넘게 벌어진다.
+   굵기는 둘뿐이다: 400 읽는 글 · 700 이름·제목·값(LINE Seed 에 그 사이가 없다). 나머지 위계는 먹 농담 세 단이 맡는다.
+   크기는 rem(글자 크기 설정 「크게」는 html font-size 18px). 화면 CSS 도 이 값만 쓴다(tokens.test.ts 가 센다). */
 
 /* 바탕(여백 0 등)은 :where 로 무게 0 — 화면 CSS 가 이 파일보다 먼저 묶여도(main.tsx 가 Root 를 먼저 import) 화면이 준 여백이 이긴다.
    (전에는 이 줄이 뒤에 와서 .t-* 에 준 margin 이 모두 0 이 됐다 — D2-5 「label 이 표제에 붙음」「문단 사이 여백 없음」의 뿌리) */
@@ -10,35 +12,37 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* 큰 값: 폰 44 · 넓은 화면 96 */
 .t-numeral-xl {
   font-family: var(--font-serif);
-  font-size: 3.875rem;
-  line-height: 4rem;
-  font-weight: 650;
-  letter-spacing: -0.045em;
+  font-size: 2.75rem;
+  line-height: 3rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
+/* 화면 제목: 폰 28 · 넓은 화면 44 */
 .t-display {
   font-family: var(--font-serif);
-  font-size: 2.125rem;
-  line-height: 2.625rem;
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 .t-title {
   font-family: var(--font-serif);
-  font-size: 1.5rem;
-  line-height: 2rem;
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 .t-lead {
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.9375rem;
-  font-weight: 450;
-  letter-spacing: -0.015em;
+  font-size: 1.25rem;
+  line-height: 2rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
   text-wrap: pretty;
 }
 .t-body {
@@ -52,28 +56,28 @@
   font-family: var(--font-sans);
   font-size: 1rem;
   line-height: 1.625rem;
-  font-weight: 600;
-  letter-spacing: -0.005em;
+  font-weight: 700;
 }
 .t-ui {
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.25rem;
-  font-weight: 500;
+  font-weight: 400;
 }
 .t-caption {
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.125rem;
   font-weight: 400;
   color: var(--ink-3);
 }
+/* 구역 이름: 자간 0 — 벌린 자간은 라틴 대문자용이라 한글이 흩어져 보인다 */
 .t-label {
   font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  line-height: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 
@@ -84,11 +88,7 @@
   }
   .t-display {
     font-size: 2.75rem;
-    line-height: 3.375rem;
-  }
-  .t-lead {
-    font-size: 1.3125rem;
-    line-height: 2.125rem;
+    line-height: 3.25rem;
   }
 }
 
@@ -103,9 +103,9 @@
 .svc-tag {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  line-height: 0.875rem;
-  font-weight: 500;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
   color: var(--ink-3);
   white-space: nowrap;
 }

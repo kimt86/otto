@@ -7,7 +7,7 @@
   padding: var(--s-1) var(--s-4);
   border-radius: var(--r-2);
   background: var(--seal-wash);
-  box-shadow: var(--up-1);
+  box-shadow: var(--up-ask);
 }
 .inbox-build__dot {
   flex: none;

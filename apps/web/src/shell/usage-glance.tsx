@@ -1,5 +1,5 @@
 // 늘 보이는 사용량(O-40, 2026-12-11 사용자 「계정 사용량을 항상 체크할 수 있었으면 … 지금 무드를 크게 해치지 않는 선에서」).
-// 넓은·중간 화면: 목차 단 아래 묶음(도구·자료실·알림함)과 「설정」 사이 caption 한 줄 + 1px 괘선 막대.
+// 넓은·중간 화면: 목차 단 아래 묶음(도구·자료실·알림함)과 「설정」 사이 caption 한 줄 + 가는 홈.
 // 폰: 떠 있는 데스크 윗변의 괘선 막대(늘 보이는 유일한 면). 80% 부터 인주 + 오른쪽 위 한마디 「5시간 84%」.
 // 평소 ink-3, 높은 쪽(5시간·7일 중)이 80% 를 넘으면 인주. 누르면 작업실 사용량. 값은 core 가 읽어 둔 것만(usage(cached)).
 import { WORKSHOP_USAGE_HASH } from "../nav.ts";
@@ -9,29 +9,25 @@ import { useT } from "../i18n.ts";
 const high = (m: Pick<GlanceModel, "stage">) => m.stage === "warn" || m.stage === "stop";
 const scale = (m: Pick<GlanceModel, "percent">) => ({ transform: `scaleX(${Math.max(0, Math.min(100, m.percent ?? 0)) / 100})` });
 
-/** 목차 단: 칸마다 「5시간 42%」 + 차오르는 홈(O-88). 아직 모르면 한 줄 글과 빈 홈 하나 */
+/** 목차 단: 한 줄에 칸마다 「5시간 42%」 · 초기화 시각 + 차오르는 가는 홈(O-88 · O-93). 아직 모르면 그리지 않는다 — 빈 홈은 고장 난 것처럼 보인다(작업실 사용량 화면이 까닭을 말한다) */
 export function UsageLine({ m, onPick }: { m: GlanceModel; onPick?: () => void }) {
-  const t = useT();
+  useT();
+  if (!m.windows.length) return null;
   return (
     <a className="shell-use" href={WORKSHOP_USAGE_HASH} data-stage={m.stage} data-high={high(m) || undefined} title={m.title} aria-label={m.title} onClick={onPick}>
-      {m.windows.length > 0 ? (
-        <span className="shell-use__wins">
-          {m.windows.map((w) => (
-            <span key={w.label} className="shell-use__win" data-high={high(w) || undefined}>
+      {m.windows.map((w) => (
+        <span key={w.label} className="shell-use__win" data-high={high(w) || undefined}>
+          <span className="shell-use__text">
+            <span>
               {w.label} <b>{w.text}</b>
-              <span className="shell-use__track" aria-hidden="true">
-                <span className="shell-use__fill" style={scale(w)} />
-              </span>
             </span>
-          ))}
+            {w.reset && <span className="shell-use__reset">{w.reset}</span>}
+          </span>
+          <span className="shell-use__track" aria-hidden="true">
+            <span className="shell-use__fill" style={scale(w)} />
+          </span>
         </span>
-      ) : (
-        <span className="shell-use__text">
-          {t("shell.usage")} {m.text}
-          <span className="shell-use__track" aria-hidden="true" />
-        </span>
-      )}
-      {m.reset && <span className="shell-use__reset">{m.reset}</span>}
+      ))}
     </a>
   );
 }

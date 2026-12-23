@@ -11,7 +11,7 @@
   margin: 0;
   padding: 6px 10px;
   color: var(--ink-3);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 .cand-small {
   color: var(--ink-2);
@@ -42,7 +42,7 @@
   flex: 1;
 }
 .cand-row__text {
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 .cand-row__src {
   color: var(--ink-3);

@@ -42,10 +42,10 @@
 .bd-num {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(2.125rem, 5cqi, 3.25rem);
+  font-size: 1.75rem;
   line-height: 1.15;
-  font-weight: 650;
-  letter-spacing: -0.045em;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 .bd-sub:empty {
   display: none;
@@ -105,7 +105,7 @@
 .bd-span[aria-pressed="true"] {
   background: var(--paper-raised);
   box-shadow: var(--up-in);
-  font-weight: 650;
+  font-weight: 700;
 }
 .bd-swatch {
   flex: none;
@@ -174,7 +174,7 @@ button.bd-col {
   justify-content: flex-end;
   height: 240px;
   padding: 4px;
-  border-radius: 14px;
+  border-radius: var(--r-2);
   background: var(--paper-sunk);
   box-shadow: var(--in);
   overflow: hidden;
@@ -182,7 +182,7 @@ button.bd-col {
 [data-small] .bd-col__plot {
   height: 84px;
   padding: 3px;
-  border-radius: 9px;
+  border-radius: var(--r-1);
 }
 .bd-pair .bd-col__plot {
   height: 190px;
@@ -192,12 +192,12 @@ button.bd-col {
 }
 [data-many] .bd-col__plot {
   padding: 2px;
-  border-radius: 6px;
+  border-radius: var(--r-1);
 }
 .bd-col__val {
   flex: none;
   padding-bottom: 5px;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 [data-many] .bd-col__val {
@@ -216,14 +216,14 @@ button.bd-col {
   max-height: calc(100% - 24px);
   min-height: 0;
   transition: height var(--m-rise);
-  border-radius: 10px;
+  border-radius: var(--r-1);
   overflow: hidden;
 }
 [data-small] .bd-col__bar {
   max-height: 100%;
 }
 [data-small] .bd-col__bar {
-  border-radius: 6px;
+  border-radius: 4px;
 }
 [data-many] .bd-col__bar {
   border-radius: 4px;
@@ -298,7 +298,7 @@ button.bd-col {
   display: block;
   width: 100%;
   background: var(--s1);
-  border-radius: 6px;
+  border-radius: var(--r-1);
 }
 .bd-tip.t-caption {
   position: absolute;
@@ -362,7 +362,7 @@ button.bd-col {
   height: var(--hit);
   padding: 0;
   border: 0;
-  background: var(--paper-raised);
+  background: var(--raised);
   color: var(--ink);
   font-size: 1.25rem;
   cursor: pointer;
@@ -382,8 +382,8 @@ button.bd-col {
   font-family: var(--font-serif);
   font-size: 1.75rem;
   text-align: center;
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .bd-avgs {
   display: grid;
@@ -399,11 +399,11 @@ button.bd-col {
 .bd-avgs dd {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(1.625rem, 3cqi, 2.25rem);
+  font-size: 1.75rem;
   line-height: 1.25;
   white-space: nowrap;
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .bd-avgs div + div dd {
   color: var(--ink-3);
@@ -429,10 +429,10 @@ button.bd-col {
   aspect-ratio: 1;
   background: var(--paper-sunk);
   border-radius: var(--r-round);
-  box-shadow: inset 1px 1px 2px var(--lo);
+  box-shadow: inset 0 1px 2px var(--lo);
 }
 .bd-day[data-level]:not([data-level="0"]) {
-  box-shadow: 1px 1px 2px var(--lo);
+  box-shadow: 0 1px 2px var(--lo);
 }
 .bd-day[data-level="1"] { background: color-mix(in oklab, var(--pine) 30%, var(--paper-sunk)); }
 .bd-day[data-level="2"] { background: color-mix(in oklab, var(--pine) 52%, var(--paper-sunk)); }
@@ -463,7 +463,7 @@ button.bd-col {
   display: flex;
   height: 9px;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: var(--r-round);
   background: var(--paper-sunk);
   box-shadow: var(--in);
 }
@@ -535,7 +535,7 @@ button.bd-col {
 .bd-card {
   margin: 0 0 var(--s-3);
   padding: var(--s-5);
-  background: var(--paper);
+  background: var(--raised);
   border-radius: var(--r-4);
   box-shadow: var(--up-2);
 }
@@ -543,10 +543,10 @@ button.bd-col {
   margin-bottom: var(--s-5);
   color: var(--ink);
   font-family: var(--font-serif);
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   line-height: 1.35;
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .bd-card__foot {
   display: flex;
@@ -569,9 +569,9 @@ button.bd-col {
   padding: 0 18px;
   border: 0;
   border-radius: var(--r-round);
-  background: var(--seal);
+  background: var(--bead), var(--seal);
   color: var(--on-seal);
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   box-shadow: var(--main-up);
 }
@@ -614,11 +614,11 @@ button.bd-col {
 .bd-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(1.875rem, 3.4vw, 2.875rem);
-  font-weight: 650;
+  font-size: 1.75rem;
+  font-weight: 700;
   line-height: 1.2;
   word-break: keep-all;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 .bd-head__hint {
   margin: 0;
@@ -656,7 +656,7 @@ button.bd-col {
   min-height: 236px;
   padding: var(--s-5);
   border: 0;
-  background: var(--paper);
+  background: var(--raised);
   color: var(--ink);
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums lining-nums;
@@ -679,7 +679,7 @@ button.bd-col {
   display: flex;
   align-items: baseline;
   gap: var(--s-2);
-  font-weight: 600;
+  font-weight: 700;
 }
 .bd-tile__by {
   color: var(--seal);
@@ -690,15 +690,15 @@ button.bd-col {
   margin-top: var(--s-2);
   overflow: hidden;
   font-family: var(--font-serif);
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .bd-tile:nth-child(-n + 2) .bd-tile__big {
-  font-size: 1.875rem;
+  font-size: 1.75rem;
 }
 .bd-tile__sub {
   margin-top: var(--s-1);
@@ -731,14 +731,14 @@ button.bd-col {
   height: 12px;
   background: var(--paper-sunk);
   padding: 2px;
-  border-radius: 12px;
+  border-radius: var(--r-1);
   box-shadow: var(--in);
 }
 .bd-meter > span {
   display: block;
   height: 100%;
   background: var(--pine);
-  border-radius: 8px;
+  border-radius: var(--r-1);
 }
 .bd-tile--new .bd-tile__in {
   background: var(--paper-sunk);
@@ -750,7 +750,7 @@ button.bd-col {
 .bd-tile__ask {
   margin-top: auto;
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 .bd-legend {
   display: flex;
@@ -796,5 +796,13 @@ button.bd-col {
 @media (prefers-reduced-motion: reduce) {
   .bd-col__bar {
     transition: none;
+  }
+}
+
+/* 넓은 화면의 화면 제목·대표 숫자는 44(design.md §2.2) */
+@media (min-width: 1100px) {
+  .bd-num,
+  .bd-title {
+    font-size: 2.75rem;
   }
 }

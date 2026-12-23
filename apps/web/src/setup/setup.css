@@ -54,7 +54,7 @@
   width: 4px;
   height: 4px;
   margin-left: -2px;
-  border-radius: 999px;
+  border-radius: var(--r-round);
   background: var(--seal);
 }
 .setup__count {

@@ -167,7 +167,7 @@
 .vault-hold__value {
   font-family: var(--font-mono);
   font-size: 1rem;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
   color: var(--ink-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -176,7 +176,7 @@
 }
 .vault-hold.is-held .vault-hold__value {
   color: var(--seal);
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
 }
 .vault-hold__hint {
   flex: none;

@@ -200,8 +200,8 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.9375rem;
+  font-size: 1.25rem;
+  line-height: 2rem;
   color: var(--ink);
 }
 .reading-md > :first-child {
@@ -219,19 +219,19 @@
 .reading-md h3,
 .reading-md h4 {
   font-family: var(--font-serif);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.015em;
   text-wrap: balance;
   color: var(--ink);
 }
 .reading-md h1 {
-  font-size: 1.625rem;
-  line-height: 2.125rem;
+  font-size: 1.75rem;
+  line-height: 2.25rem;
   margin: var(--s-8) 0 var(--s-4);
 }
 .reading-md h2 {
-  font-size: 1.5rem;
-  line-height: 2rem;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
   margin: var(--s-8) 0 var(--s-4);
   padding-top: var(--s-5);
   border-top: 1px solid var(--rule);
@@ -242,8 +242,8 @@
   margin: var(--s-7) 0 var(--s-3);
 }
 .reading-md h4 {
-  font-size: 1.0625rem;
-  line-height: 1.5rem;
+  font-size: 1rem;
+  line-height: 1.375rem;
   margin: var(--s-6) 0 var(--s-2);
 }
 .reading-md strong {
@@ -321,7 +321,7 @@
   width: 100%;
   border-collapse: collapse;
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.45rem;
 }
 .reading-md th,
@@ -336,13 +336,13 @@
   padding-left: 0;
 }
 .reading-md th {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink-2);
   border-bottom: 1.5px solid var(--ink);
   white-space: nowrap;
 }
 .reading-md td:first-child {
-  font-weight: 600;
+  font-weight: 700;
   min-width: 6.5em;
 }
 /* 칸이 너무 좁아지지 않게만 — 2~3칸 표는 폭에 맞고, 칸이 많으면 위 칸 안에서 옆으로 민다 */

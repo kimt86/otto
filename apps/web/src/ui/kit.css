@@ -13,11 +13,11 @@
   padding: 0 18px;
   border: 0;
   border-radius: var(--r-round);
-  background: var(--paper-raised);
+  background: var(--raised);
   color: var(--ink);
   font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   line-height: 1.25rem;
   text-decoration: none;
   white-space: nowrap;
@@ -48,7 +48,7 @@
   box-shadow: var(--ring);
 }
 .ui-btn--sm {
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 .ui-btn--lg {
   font-size: 1rem;
@@ -69,7 +69,7 @@
   min-height: 48px;
   padding: 0 var(--s-5);
   border-radius: var(--r-round);
-  background: var(--seal);
+  background: var(--bead), var(--seal);
   color: var(--on-seal);
   box-shadow: var(--main-up);
 }
@@ -85,7 +85,7 @@
   min-height: var(--hit);
   padding: 0;
   color: var(--on-seal);
-  background: var(--seal);
+  background: var(--bead), var(--seal);
   box-shadow: var(--main-up);
 }
 .ui-btn--ghost {
@@ -158,14 +158,14 @@
 .ui-sheet__title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.5rem;
-  line-height: 2rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 700;
   letter-spacing: -0.015em;
 }
 .ui-sheet__sub {
   margin: var(--s-1) 0 0;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.125rem;
   color: var(--ink-3);
 }
@@ -252,7 +252,7 @@
   min-width: 0;
 }
 .ui-sheet-item__hint {
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.125rem;
   color: var(--ink-3);
 }
@@ -262,10 +262,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
-  font-size: 0.6875rem;
-  line-height: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
   white-space: nowrap;
   color: var(--ink-3);
 }
@@ -295,7 +295,7 @@
   display: inline-block;
   color: var(--seal);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -369,9 +369,9 @@
   min-width: 0;
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.5rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 .ui-card__actions {
@@ -385,7 +385,7 @@
 }
 .ui-card__foot {
   padding: var(--s-2) 0;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 .ui-section-title {
@@ -400,10 +400,10 @@
   gap: var(--s-2);
   flex: none;
   margin: 0;
-  font-size: 0.6875rem;
-  line-height: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 .ui-section-title__line {
@@ -445,21 +445,21 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 .ui-kpi__value {
   font-family: var(--font-serif);
-  font-size: 1.5rem;
-  line-height: 2rem;
-  font-weight: 650;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums lining-nums;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 .ui-kpi__sub {
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 
@@ -491,15 +491,15 @@
   background: transparent;
   color: var(--ink-2);
   font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   cursor: pointer;
   border-radius: var(--r-round);
 }
 .ui-chip[aria-selected="true"],
 .ui-chip[aria-pressed="true"] {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
   background: var(--paper-raised);
   box-shadow: var(--up-in);
 }

@@ -179,7 +179,7 @@
 }
 .ws-tag--suggested .d-word {
   min-height: 32px;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 .ws-tag--suggested .d-word + .d-word {
   color: var(--ink-3);
@@ -195,7 +195,7 @@
 }
 .ws-room__turns {
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* 요약 = 인용문(왼쪽 2px 먹 세로선) */
@@ -419,7 +419,7 @@ a.ws-line__in:hover .ws-line__title {
 .ws-state.ws-state--done,
 .ws-state.ws-state--idle {
   color: var(--ink-3);
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* 방 손질 */
@@ -449,7 +449,7 @@ a.ws-line__in:hover .ws-line__title {
 }
 .ws-upkeep__path {
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
@@ -717,10 +717,10 @@ a.ws-line__in:hover .ws-line__title {
 }
 .shell[data-layout="phone"] .ws-sessions__ch .d-chapter__title {
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.125rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 /* 프로젝트 방(폰): 머리 → 띠 목차 → 세션 띠 → 「지금 상황」 → 나머지 띠(O-47).
@@ -815,7 +815,7 @@ a.ws-line__in:hover .ws-line__title {
 .ws-ask-row__go {
   flex: none;
   color: var(--seal);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* 작업실 목록(폰): 프로젝트 한 줄 167 → 줄 위아래·글 사이를 좁힌다(기준선 첫 화면 3줄) */
@@ -832,8 +832,8 @@ a.ws-line__in:hover .ws-line__title {
   padding: var(--s-4) 0 var(--s-3);
 }
 .shell[data-layout="phone"] .ws-proj__name {
-  font-size: 1.3125rem;
-  line-height: 1.75rem;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
 }
 .shell[data-layout="phone"] .ws-proj__line {
   margin-top: 0;
@@ -842,7 +842,7 @@ a.ws-line__in:hover .ws-line__title {
   margin-top: var(--s-1);
 }
 .shell[data-layout="phone"] .ws-proj__line.t-body {
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.375rem;
 }
 /* 「지금 상황」 접기: 넓은 화면은 늘 펼침(낱말 없음), 폰은 첫 문장만 + 「더 보기」 */
@@ -867,10 +867,10 @@ a.ws-line__in:hover .ws-line__title {
 }
 .shell[data-layout="phone"] .ws-band__title {
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   line-height: 1.125rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 .shell[data-layout="phone"] .ws-line__in {
   min-height: var(--hit);

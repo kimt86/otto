@@ -69,8 +69,8 @@
 .doc-screen__title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  font-weight: 500;
+  font-size: 1.25rem;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .doc-screen__bar {
