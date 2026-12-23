@@ -2,6 +2,7 @@
 // 받는 꼴: 절대 경로(/Users/…) · 홈 줄임(~/…, 도구 줄 요약이 이 꼴) · 레포 기준 상대 경로(apps/web/src/App.tsx, ./x/y.md), 끝의 `:줄`·`:줄:칸`·`#L줄` 은
 // 줄 번호로 넘긴다(파일 탭이 그 줄에 띠를 두르고 가운데로 — O-24). 세션 폴더(cwd) 안일 때만 링크, 밖·`..`·폴더 하나 없는 이름(App.tsx)·확장자 없는 것은 글 그대로.
 // 비밀 이름 파일(.env·키 등 — 자동 흐름 규칙, 명세 4.3)은 링크로 만들지 않는다.
+// 넓은 화면에서는 그 파일만 보이는 창으로 뜨고(O-90, file-window.ts), 폰은 파일 탭으로 간다.
 // 누르면 relay 에 「이 경로가 레포의 어느 파일인가」를 묻는다(POST …/files/resolve — 레포 뿌리 기준·비밀 이름·git 밖 제외). 웹은 레포 뿌리를 모르기 때문.
 // 못 풀면(오프라인·옛 relay) 세션 폴더 기준 추정 주소(href)로 그대로 간다.
 // Claude Code 스크래치 폴더(/tmp/claude-<uid>/…, O-50) 파일도 링크다: 묻지 않고 파일 탭 주소에 절대 경로 그대로(…/files//tmp/claude-501/…) — 파일 탭이 읽기만 하는 보기로 연다.
@@ -12,6 +13,7 @@ import { isSecretFile, scratchPathShape, scratchSecret } from "@otto/shared/file
 import { filesHash } from "../nav.ts";
 import { toast } from "../ui/index.ts";
 import { filesApi } from "./files-api.ts";
+import { openFileWindow, separateWindow } from "./file-window.ts";
 import { t, useT } from "../i18n.ts";
 
 /** 세션 화면이 알려 주는 자리(없으면 경로를 링크로 바꾸지 않는다) */
@@ -27,13 +29,16 @@ const FIND = new RegExp(String.raw`(?<![\p{L}\p{N}_/:.~@-])((?:~|\.)?/?(?:${SEG}
 
 const trimSlash = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 
-/** 경로 글 → 세션 폴더 기준 상대 경로. 링크로 못 바꾸면 null */
-export function pathTarget(raw: string, cwd: string | null): string | null {
+/**
+ * 경로 글 → 세션 폴더 기준 상대 경로. 링크로 못 바꾸면 null.
+ * said: 글쓴이가 링크로 적은 경로 — 이름 하나(README.md)와 빈칸 든 이름도 받는다.
+ */
+export function pathTarget(raw: string, cwd: string | null, said = false): string | null {
   if (!cwd || !cwd.startsWith("/")) return null;
   const root = trimSlash(cwd);
   let p = raw.trim().replace(LINE_TAIL, "");
   // 빈칸이 있으면 경로가 아니라 명령·문장이다(`cat apps/x.ts`)
-  if (/\s/.test(p)) return null;
+  if (said ? /[\r\n\0]/.test(p) : /\s/.test(p)) return null;
   if (p.startsWith("~/")) {
     const home = root.match(/^\/(?:Users|home)\/[^/]+/)?.[0];
     if (!home) return null;
@@ -46,9 +51,9 @@ export function pathTarget(raw: string, cwd: string | null): string | null {
   } else {
     rel = p.replace(/^\.\//, "");
     // 상대 경로는 폴더가 있어야(이름 하나는 어느 폴더인지 모른다), 첫 조각이 주소(도메인)처럼 생기면 안 된다
-    if (!rel.includes("/")) return null;
+    if (!rel.includes("/") && !said) return null;
     const first = rel.split("/")[0]!;
-    if (!first.startsWith(".") && first.includes(".")) return null;
+    if (rel.includes("/") && !first.startsWith(".") && first.includes(".")) return null;
   }
   const parts = rel.split("/");
   if (parts.some((s) => s === "" || s === "." || s === "..")) return null;
@@ -77,30 +82,51 @@ export function lineOf(raw: string): number | undefined {
 }
 
 /** 경로 글 → 파일 탭 주소(추정 — 세션 폴더 기준). 링크로 못 바꾸면 null */
-export function pathHref(ctx: PathCtx, raw: string): string | null {
-  const rel = pathTarget(raw, ctx.cwd) ?? scratchTarget(raw);
+export function pathHref(ctx: PathCtx, raw: string, said = false): string | null {
+  const rel = pathTarget(raw, ctx.cwd, said) ?? scratchTarget(raw);
   return rel === null ? null : filesHash(ctx.host, ctx.sessionId, rel, lineOf(raw));
 }
 
-/** 링크 누름: relay 에 레포 파일을 물어 그 주소로. 못 물으면 추정 주소(href) 그대로 */
+/** 마크다운 링크 주소가 로컬 경로면 그 경로 글(file:// 를 떼고 %20 을 푼다). 웹 주소·앱 안 주소면 null */
+export function localPathOf(url: string): string | null {
+  let p = url.trim().replace(/^file:\/\/(localhost)?(?=\/)/i, "");
+  if (!p || p.startsWith("#") || p.startsWith("//") || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(p)) return null;
+  try {
+    p = decodeURI(p);
+  } catch {
+    /* 날 % 가 든 이름은 그대로 */
+  }
+  return p;
+}
+
+/** 링크 누름: relay 에 레포 파일을 물어 그 파일로(넓은 화면은 파일 창, 폰은 파일 탭). 못 물으면 추정 주소 그대로 */
 export function openPathLink(e: ReactMouseEvent | MouseEvent, ctx: PathCtx, raw: string): void {
-  // 스크래치 파일은 relay 에 묻지 않고 href(절대 경로 파일 탭 주소) 그대로 간다
-  if (pathTarget(raw, ctx.cwd) === null && scratchTarget(raw) !== null) return;
-  const rel = pathTarget(raw, ctx.cwd);
-  if (rel === null || !ctx.cwd || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const rel = pathTarget(raw, ctx.cwd, true);
   const line = lineOf(raw);
-  const abs = `${ctx.cwd.replace(/\/+$/, "")}/${rel}`;
+  const spot = (path: string) => ({ host: ctx.host, sessionId: ctx.sessionId, path, line });
+  const wide = separateWindow();
+  if (rel === null || !ctx.cwd) {
+    // 스크래치 파일은 relay 에 묻지 않는다: 폰은 href(절대 경로 파일 탭 주소) 그대로
+    const abs = scratchTarget(raw);
+    if (abs === null || !wide) return;
+    e.preventDefault();
+    openFileWindow(spot(abs))?.go(spot(abs));
+    return;
+  }
+  e.preventDefault();
+  const win = wide ? openFileWindow(spot(rel)) : null;
+  if (wide && !win) return;
+  const go = (path: string) => (win ? win.go(spot(path)) : void (location.hash = filesHash(ctx.host, ctx.sessionId, path, line)));
   filesApi
-    .resolve(ctx.host, ctx.sessionId, [abs])
+    .resolve(ctx.host, ctx.sessionId, [`${ctx.cwd.replace(/\/+$/, "")}/${rel}`])
     .then((r) => {
       const f = r.files[0];
-      if (f) location.hash = filesHash(ctx.host, ctx.sessionId, f.path, line);
-      else toast(t("session.pathLinksCantOpen"), { tone: "warn", body: t("session.pathLinksCantOpenBody") });
+      if (f) return go(f.path);
+      win?.close();
+      toast(t("session.pathLinksCantOpen"), { tone: "warn", body: t("session.pathLinksCantOpenBody") });
     })
-    .catch(() => {
-      location.hash = filesHash(ctx.host, ctx.sessionId, rel, line);
-    });
+    .catch(() => go(rel));
 }
 
 /** 글 속 경로 후보 자리들 */
@@ -121,6 +147,15 @@ type MdNode = { type: string; value?: string; url?: string; data?: { hProperties
 export function remarkSessionPaths(ctx: PathCtx) {
   const href = (raw: string) => pathHref(ctx, raw);
   const walk = (node: MdNode) => {
+    // 글쓴이가 로컬 경로로 건 링크(「[그림](/tmp/claude-501/…)」)도 파일 링크다 — 그대로 두면 웹 주소로 알고 OTTO 가 새 창에 통째로 뜬다
+    if (node.type === "link" && node.url) {
+      const raw = localPathOf(node.url);
+      const h = raw && pathHref(ctx, raw, true);
+      if (h) {
+        node.url = h;
+        node.data = { ...node.data, hProperties: { ...node.data?.hProperties, "data-otto-path": raw } };
+      }
+    }
     const kids = node.children;
     if (!kids || node.type === "link" || node.type === "linkReference") return;
     for (let i = 0; i < kids.length; i++) {
@@ -163,6 +198,7 @@ export function PathLink({ path, className, children }: { path: string; classNam
     <a
       className={`${className ?? ""} ccs-pathlink`}
       href={href}
+      data-otto-path={path}
       title={rel.startsWith("/") ? tr("session.pathLinksScratchTitle", { path: rel }) : tr("session.pathLinksOpenTitle", { path: rel })}
       onClick={(e) => {
         e.stopPropagation();

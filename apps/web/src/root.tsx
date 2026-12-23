@@ -9,7 +9,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { App } from "./App.tsx";
 import { DraftWindow } from "./cc-screen/draft-window.tsx";
 import { FileWindow } from "./cc-screen/files-tab.tsx";
-import { fileWindowOf } from "./cc-screen/files-model.ts";
+import { fileWindowHash, fileWindowOf } from "./cc-screen/files-model.ts";
+import { fileLinkOf, openFileWindow, separateWindow } from "./cc-screen/file-window.ts";
 import { galleryAllowed } from "./design/gallery-gate.ts";
 import { draftLinkId, draftViewId, openDraftView, plainClick } from "./draft-view.ts";
 import { doorFor, type Door } from "./setup/door.ts";
@@ -123,18 +124,29 @@ export function Root() {
     };
   }, []);
   const inApp = viewId === null;
+  const inFile = fileWin !== null;
   useEffect(() => {
     if (!inApp) return;
     const onClick = (e: MouseEvent) => {
       if (!plainClick(e)) return;
       const a = (e.target as Element | null)?.closest?.("a[href]");
+      // 파일 링크는 그 파일만 보이는 창으로(O-90). 세션 글의 경로(data-otto-path)는 relay 에 물어야 해서 path-links.tsx 가 연다
+      const file = a && !a.closest("[data-otto-path], [data-files-stay]") ? fileLinkOf(a.getAttribute("href"), location.origin) : null;
+      if (file && (inFile || separateWindow())) {
+        e.preventDefault();
+        // 파일 창 안의 링크는 그 창에서 넘어간다. tab-nav 등 뒤의 누름 처리로 가지 않게 여기서 끝낸다
+        e.stopPropagation();
+        if (inFile) location.hash = fileWindowHash(file.host, file.sessionId, file.path, file.line);
+        else openFileWindow(file)?.go(file);
+        return;
+      }
       const id = draftLinkId(a?.getAttribute("href"), location.origin);
       if (!id) return;
       e.preventDefault();
       openDraftView(id, {
         origin: location.origin,
         // 넓은 화면은 따로 창. iOS 홈 화면 앱은 창을 띄우면 앱 밖 Safari(로그인 따로)로 가서 같은 창으로
-        separate: matchMedia("(min-width: 900px)").matches && !(navigator as { standalone?: boolean }).standalone,
+        separate: separateWindow(),
         open: (url, name, features) => window.open(url, name, features),
         push: (hash) => {
           history.pushState({ draftView: true }, "", hash);
@@ -146,7 +158,7 @@ export function Root() {
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [inApp]);
+  }, [inApp, inFile]);
   if (fileWin) return <FileWindow key={`${fileWin.host}/${fileWin.sessionId}/${fileWin.path}`} {...fileWin} />;
   if (gallery)
     return (

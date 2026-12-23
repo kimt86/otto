@@ -129,11 +129,12 @@ describe("스크래치 파일(O-50)", () => {
     expect(html).toContain("스크래치(읽기만) · 그림");
     expect(html).not.toContain(">새 창<");
   });
-  it("HTML·SVG 는 원문(글), 소리·영상은 내려받기만, PDF 는 새 탭·내려받기", () => {
+  it("HTML·SVG 는 원문(글), 소리·영상은 원본을 받아 틀고, PDF 는 새 탭·내려받기", () => {
     expect(renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={`${SC}/a.html`} />)).toContain("스크래치(읽기만) · 글");
     expect(renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={`${SC}/a.html`} />)).not.toContain("<iframe");
     const mp4 = renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={`${SC}/a.mp4`} />);
-    expect(mp4).toContain("스크래치(읽기만) · 이진");
+    // 원본을 받아야 튼다(O-90) — 처음 그림은 받는 중
+    expect(mp4).toContain("스크래치(읽기만) · 영상");
     expect(mp4).not.toContain("<video");
     expect(mp4).toContain(raw(`${SC}/a.mp4`, true));
     expect(renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={`${SC}/r.pdf`} />)).toContain("새 탭에서 열기");

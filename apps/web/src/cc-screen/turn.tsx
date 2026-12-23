@@ -135,10 +135,19 @@ function ReplyImage({ node: _n, src, alt }: ComponentPropsWithoutRef<"img"> & { 
   );
 }
 
-/** 답 글 링크: 앱 안 주소(#/ — 문서 보기)는 그 자리에서, 바깥 주소는 새 탭 */
+/** 답 글 링크: 앱 안 주소(#/ — 파일은 파일 창)는 그대로, 바깥 주소는 새 탭. 열 수 없는 로컬 경로는 글만(누르면 OTTO 가 새로 뜨던 것 — O-90) */
 const REPLY_MD: Components = {
   img: ReplyImage,
-  a: ({ node: _n, ...a }) => (a.href?.startsWith("#/") ? <a {...a} className="ccs-pathlink" /> : <a {...a} target="_blank" rel="noreferrer" />),
+  a: ({ node: _n, ...a }) =>
+    a.href?.startsWith("#/") ? (
+      <a {...a} className="ccs-pathlink" />
+    ) : a.href && /^(https?:|mailto:)/i.test(a.href) ? (
+      <a {...a} target="_blank" rel="noreferrer" />
+    ) : (
+      <span className="ccs-prose__dead" title={[a.href, t("session.turnImageOutside")].filter(Boolean).join(" — ")}>
+        {a.children}
+      </span>
+    ),
   pre: CodeBlock,
   table: Table,
 };

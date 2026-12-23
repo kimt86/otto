@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ReplyBlock, ToolRow } from "./turn.tsx";
-import { findPaths, pathTarget, SessionPathContext } from "./path-links.tsx";
+import { fileLinkOf } from "./file-window.ts";
+import { findPaths, localPathOf, pathTarget, SessionPathContext } from "./path-links.tsx";
 import type { ToolStep, Turn } from "./turns.ts";
 
 const CWD = "/Users/a/Projects/momo";
@@ -67,6 +68,24 @@ describe("세션 답 글", () => {
     );
     expect(h).not.toContain("ccs-pathlink");
     expect(h).toContain('<a href="https://a.com/apps/x.js" target="_blank"');
+  });
+  it("로컬 경로로 건 링크도 파일 링크(O-90): 절대·file://·이름 하나·빈칸·스크래치. 못 여는 것은 글만", () => {
+    const h = reply(
+      `[글](${CWD}/docs/a.md) [주소](file://${CWD}/b.md) [이름](README.md) [빈칸](<docs/내 글.md>) [그림](/tmp/claude-501/s/1/scratchpad/x.jpg) [밖](/Users/a/Downloads/z.mp4) [비밀](${CWD}/.env)`,
+    );
+    for (const p of ["docs/a.md", "b.md", "README.md", "docs/내 글.md", "/tmp/claude-501/s/1/scratchpad/x.jpg"]) expect(h).toContain(`href="${docs(p)}" data-otto-path=`);
+    expect(h).toContain('class="ccs-prose__dead" title="/Users/a/Downloads/z.mp4 — 세션 폴더 밖');
+    expect(h).toContain(">비밀</span>");
+    expect(h).not.toContain("target=");
+  });
+  it("링크 주소 가르기", () => {
+    expect(["https://a.com", "mailto:a@b.c", "#/today", "//a.com/x", ""].map(localPathOf)).toEqual([null, null, null, null, null]);
+    expect(localPathOf("file:///Users/a/%EA%B8%80.md")).toBe("/Users/a/글.md");
+    expect(localPathOf("App.tsx:42")).toBe("App.tsx:42");
+    const o = "http://127.0.0.1:8800";
+    expect(fileLinkOf(docs("a/b.md", 3), o)).toEqual({ host: "mbp", sessionId: "s1", path: "a/b.md", line: 3 });
+    expect(fileLinkOf(`https://otto.akadia.app/${docs("b.mp4")}`, o)?.path).toBe("b.mp4");
+    expect([`https://evil.example/${docs("b.mp4")}`, "#/workshop/session/mbp/s1", "#/workshop/session/mbp/s1/files", "#/today", null].map((x) => fileLinkOf(x, o))).toEqual([null, null, null, null, null]);
   });
   it("세션 자리를 모르면(다른 화면) 링크로 바꾸지 않는다", () => {
     expect(reply("apps/web/src/App.tsx", false)).not.toContain("ccs-pathlink");

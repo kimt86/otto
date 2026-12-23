@@ -321,8 +321,48 @@
 
 /* ── 새 창 ── */
 .files-window {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
   min-height: 100vh;
-  padding: var(--s-4) var(--gutter);
+  padding: var(--s-3) var(--gutter) var(--gutter);
   background: var(--paper);
   color: var(--ink);
+}
+/* 파일 창(O-90): 머리는 이름과 할 일 한 줄뿐, 나머지는 모두 파일. 온 경로는 이름에 올리면 보인다 */
+.files-window .files-file {
+  flex: 1;
+}
+.files-window .files-file__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+.files-window .files-file__name {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+}
+.files-window .files-file__acts {
+  flex: none;
+  margin: 0;
+}
+.files-window .files-file__path,
+.files-window .files-file__meta,
+.files-window .files-html__note,
+.files-window .files-figure figcaption {
+  display: none;
+}
+.files-window .files-file__body {
+  display: flex;
+  flex-direction: column;
+}
+.files-window .files-html {
+  flex: 1;
+}
+.files-window .files-figure img,
+.files-window .files-figure video {
+  max-height: calc(100vh - 96px);
+  margin: 0 auto;
 }

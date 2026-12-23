@@ -6,7 +6,7 @@
 // 명세는 860px 이지만 OTTO 파일 탭은 옆 판(폭 상한 860px) 안에 있어 860 이면 늘 위아래가 된다 — 옛 문서 탭과 같은 560 으로(open-items).
 // 파일 글은 React 글 노드로만 넣는다(HTML 로 해석하지 않음). 마크다운 렌더러는 원시 HTML 을 요소로 만들지 않는다.
 // 스크래치 파일(O-50): 경로가 Claude Code 스크래치 절대 경로(/tmp/claude-<uid>/…)면 트리 없이 그 파일 하나만 읽기로 보인다(ScratchPane).
-//   목록을 받지 않으므로 종류는 확장자로 정하고(그림·PDF·그 밖은 글), HTML·SVG 는 원문, 소리·영상은 내려받기만(바로 보기·열쇠 보기 길이 스크래치를 받지 않는다).
+//   목록을 받지 않으므로 종류는 확장자로 정하고(그림·PDF·그 밖은 글), HTML·SVG 는 원문, 소리·영상은 원본(20MB 까지)을 받아 튼다(O-90 — 바로 보기·열쇠 보기 길은 스크래치를 받지 않는다).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { FILES_NARROW_PX, FILES_RAW_MAX, FULL_VIEWS, TEXT_VIEWS, extOf, isHtmlPath, isScratchPath, isSecretFile, sizeText, viewKindOf, type FileEntry, type FilesList, type ViewKind } from "@otto/shared/files";
 import { filesHash } from "../nav.ts";
@@ -14,13 +14,12 @@ import { WordLink } from "../design/index.ts";
 import { toast } from "../ui/index.ts";
 import { FilesError, fetchRaw, filesApi, filesRawUrl, filesViewUrl, type FileRead, type FindResult } from "./files-api.ts";
 import { confirmLeaveFiles, HtmlPreview } from "./files-html.tsx";
+import { openFileWindow } from "./file-window.ts";
 import {
   agoText,
   ancestorsOf,
   cachedDir,
   failView,
-  fileWindowHash,
-  fileWindowName,
   forgetDirs,
   lineCountOf,
   loadTreeHidden,
@@ -176,7 +175,6 @@ export function scratchEntry(path: string): FileEntry {
 /** 스크래치 파일의 보기 종류: 스크립트·바로 보기가 드는 종류는 원문이나 내려받기로 */
 export function scratchViewKind(k: ViewKind): ViewKind {
   if (k === "html" || k === "svg") return "text";
-  if (k === "audio" || k === "video") return "binary";
   return k;
 }
 
@@ -215,6 +213,25 @@ function useEntry(host: string, sessionId: string, path: string, nonce: number):
   return st;
 }
 
+/** 받아 둔 소리·영상 틀기(스크래치 파일). mov 는 mp4 로 알려야 Chrome 이 튼다 */
+function BytesMedia({ bytes, kind, path }: { bytes: ArrayBuffer; kind: "audio" | "video"; path: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    const x = extOf(path);
+    const type = kind === "video" ? `video/${x === "webm" ? "webm" : "mp4"}` : { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", ogg: "audio/ogg" }[x];
+    const url = URL.createObjectURL(new Blob([bytes], type ? { type } : {}));
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [bytes, kind, path]);
+  return src ? <MediaView src={src} kind={kind} /> : null;
+}
+
+/** 파일 창의 PDF: 브라우저의 PDF 보기로 바꾼다 */
+function GoRaw({ href }: { href: string }) {
+  useEffect(() => location.replace(href), [href]);
+  return <p className="files-wait">{tr("session.filesTabOpening")}</p>;
+}
+
 /** 파일 하나 보기(파일 탭 오른쪽 칸·새 창 공통): 머리 줄 + 종류별 보기 */
 export function FileView({ host, sessionId, path, line, standalone = false, onReloadList }: { host: string; sessionId: string; path: string; line?: number | undefined; standalone?: boolean; onReloadList?: () => void }) {
   useT();
@@ -230,7 +247,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
   const wantText = !!kind && TEXT_VIEWS.has(kind) && !(kind === "html" && mode === "view") && !(kind === "svg" && mode === "view");
   const text = useText(host, sessionId, path, entry?.mtime, wantText, !!kind && FULL_VIEWS.has(kind) && mode === "view", nonce);
   const tooBig = !!entry?.size && entry.size > FILES_RAW_MAX;
-  const bytes = useBytes(host, sessionId, path, (kind === "xlsx" || kind === "docx") && !tooBig, nonce);
+  const bytes = useBytes(host, sessionId, path, (kind === "xlsx" || kind === "docx" || (scratch && (kind === "audio" || kind === "video"))) && !tooBig, nonce);
   const [lineMissing, setLineMissing] = useState<number | null>(null);
   useEffect(() => setLineMissing(null), [path, line]);
   const now = Date.now();
@@ -251,8 +268,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
     setNonce((n) => n + 1);
   };
   const openWindow = () => {
-    const w = window.open(fileWindowHash(host, sessionId, path, line), fileWindowName(host, sessionId, path), "popup,width=1100,height=860");
-    if (!w) toast(tr("session.filesTabPopupBlocked"), { tone: "warn", body: tr("session.filesTabPopupBlockedBody") });
+    openFileWindow({ host, sessionId, path, line })?.go({ host, sessionId, path, line });
   };
   const copy = async () => {
     if (!fullText) return;
@@ -319,7 +335,15 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
         break;
       case "audio":
       case "video":
-        body = <MediaView src={filesViewUrl(host, sessionId, path)} kind={k} />;
+        body = !scratch ? (
+          <MediaView src={filesViewUrl(host, sessionId, path)} kind={k} />
+        ) : !bytes ? (
+          <p className="files-wait">{tr("session.filesTabDownloading")}</p>
+        ) : "fail" in bytes ? (
+          <Fail f={bytes.fail} onRetry={() => setNonce((n) => n + 1)} />
+        ) : (
+          <BytesMedia bytes={bytes.bytes} kind={k} path={path} />
+        );
         break;
       case "xlsx":
       case "docx":
@@ -334,7 +358,9 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
         );
         break;
       case "pdf":
-        body = (
+        body = standalone ? (
+          <GoRaw href={filesRawUrl(host, sessionId, path)} />
+        ) : (
           <div className="files-card">
             <p className="files-card__line">{tr("session.filesTabPdfNote")}</p>
             <p className="files-card__acts">
@@ -374,7 +400,9 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
     <article className="files-file" aria-label={tr("session.filesTabFileAria", { path })}>
       <header className="files-file__head">
         <p className="files-file__path t-mono">{path}</p>
-        <h3 className="files-file__name">{name}</h3>
+        <h3 className="files-file__name" title={path}>
+          {name}
+        </h3>
         <p className="files-file__meta t-label">{meta.join(" · ")}</p>
         <p className="files-file__acts">
           {TOGGLE.has(k) && (
@@ -691,7 +719,7 @@ function RepoFilesTab({ host, sessionId, path, line }: { host: string; sessionId
   );
 
   return (
-    <div className={`files-tab${side ? " files-tab--side" : " files-tab--stack"}${showTree ? "" : " files-tab--notree"}`} ref={box}>
+    <div className={`files-tab${side ? " files-tab--side" : " files-tab--stack"}${showTree ? "" : " files-tab--notree"}`} data-files-stay="" ref={box}>
       {showTree && tree}
       {!showTree && (
         <p className="files-tab__reopen">

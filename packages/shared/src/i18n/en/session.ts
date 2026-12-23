@@ -280,10 +280,10 @@ export default {
   draftWindowOpenFailed: "Couldn't open it — {error}",
   draftWindowLoading: "Loading",
   // 글 속 파일 경로 링크(path-links.tsx)
-  pathLinksCantOpen: "This path can't be opened in the Files tab",
+  pathLinksCantOpen: "This file can't be opened here",
   pathLinksCantOpenBody: "It's outside the repo, has a name that may hold secrets, or isn't tracked by git.",
   pathLinksScratchTitle: "View scratch file (read-only) — {path}",
-  pathLinksOpenTitle: "Open in Files tab — {path}",
+  pathLinksOpenTitle: "View file — {path}",
   // 코드 블록 복사(code-block.tsx)
   codeBlockCopied: "Copied",
   codeBlockCopyFailed: "Couldn't copy",

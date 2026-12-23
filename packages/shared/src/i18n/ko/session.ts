@@ -278,10 +278,10 @@ export default {
   draftWindowOpenFailed: "자료를 못 열었어요 — {error}",
   draftWindowLoading: "자료 불러오는 중",
   // 글 속 파일 경로 링크(path-links.tsx)
-  pathLinksCantOpen: "이 경로는 파일 탭에서 열 수 없습니다",
+  pathLinksCantOpen: "이 파일은 여기서 열 수 없습니다",
   pathLinksCantOpenBody: "레포 밖이거나, 비밀값이 들 수 있는 이름이거나, git 이 보지 않는 파일입니다.",
   pathLinksScratchTitle: "스크래치 파일 보기(읽기만) — {path}",
-  pathLinksOpenTitle: "파일 탭에서 열기 — {path}",
+  pathLinksOpenTitle: "파일 보기 — {path}",
   // 코드 블록 복사(code-block.tsx)
   codeBlockCopied: "복사됨",
   codeBlockCopyFailed: "복사 못 함",
