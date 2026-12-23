@@ -1,0 +1,317 @@
+/* LIVE 「흐름」(O-92). 토큰만 쓴다. 폭은 화면이 아니라 본문 단으로 잰다 — 오른쪽 OTTO 대화 단이 열리고 닫혀도 맞게. */
+.d-page.lf {
+  container: lf / inline-size;
+  max-width: 1180px;
+  padding-top: var(--s-5);
+}
+.lf :where(p, h1, h2, ol, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lf-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+.lf-head h1 {
+  font: 700 1.75rem/1.3 var(--font-serif);
+}
+.lf-head small {
+  font-size: 1.0625rem;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+/* ── 지금 들어오는 것 ── */
+.lf-wells {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+}
+.lf-well {
+  min-width: 0;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-3);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+}
+.lf-well__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 28px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.lf-well__meta {
+  margin-left: auto;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.lf-run {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--pine);
+  font-weight: 700;
+}
+.lf-well__body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin-top: var(--s-1);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  animation: d-lf-in var(--m-fade, 0.3s) ease-out;
+}
+.lf-well__body.is-empty {
+  color: var(--ink-3);
+}
+a.lf-well__body:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@keyframes d-lf-in {
+  from {
+    opacity: 0;
+  }
+}
+/* 「말」 칸 안의 상태 줄: 붙는 줄이 아니라 칸의 글 */
+.shell .lf .lf-well .hp-status {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.shell .tabscreen .lf .lf-well .hp-status {
+  padding-right: 0;
+}
+.shell .lf .lf-well .hp-status__row {
+  min-height: 28px;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.shell .lf .lf-well .hp-status__main {
+  min-height: 28px;
+  overflow: hidden;
+}
+.shell .lf .lf-well .hp-status__guide,
+.shell .lf .lf-well .hp-status__said {
+  padding-left: 0;
+  margin-top: var(--s-1);
+}
+.shell .lf .lf-well .hp-now__lines {
+  height: auto;
+  min-height: 0;
+}
+.shell .lf .lf-well .hp-now__line:not(:nth-last-child(-n + 2)) {
+  display: none;
+}
+
+/* ── 흐름 | 손이 필요한 것 ── */
+.lf-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-5);
+  margin-top: var(--s-5);
+}
+.lf-needs {
+  order: -1;
+}
+.lf-error {
+  color: var(--ink-2);
+}
+.lf-hour {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-5) 0;
+  border-top: 1px solid var(--rule);
+}
+.lf-hour:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.lf-hour > * {
+  min-width: 0;
+}
+.lf-hour__h {
+  font: 700 1.375rem/1.35 var(--font-serif);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lf-hour__text {
+  max-width: 46em;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.lf-hour__text.is-quiet {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.lf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-3);
+  margin-top: var(--s-3);
+}
+.lf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-round);
+  background: var(--paper-raised);
+  box-shadow: var(--up-1);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.lf-chip[aria-expanded="true"] {
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+  font-weight: 700;
+}
+.lf-chip__n {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.lf-group {
+  margin-top: var(--s-4);
+}
+.lf-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 0 var(--s-3);
+  padding: var(--s-2) 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.lf-row__time {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+}
+.lf-row__who {
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lf-row__text {
+  grid-column: 2;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+a.lf-row__text:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lf-row__text small {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+.lf-row.is-quiet .lf-row__text {
+  color: var(--ink-3);
+}
+
+.lf-needs {
+  align-self: start;
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-3);
+  background: var(--paper-raised);
+  box-shadow: var(--up-2);
+}
+.lf-needs__title {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.lf-needs__title span {
+  color: var(--seal);
+}
+.lf-needs__none {
+  margin-top: var(--s-2);
+  color: var(--ink-3);
+}
+.lf-needs li {
+  padding: var(--s-3) 0 var(--s-1);
+  border-top: 1px solid var(--rule);
+}
+.lf-needs li:first-child {
+  border-top: 0;
+}
+.lf-needs__from {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.lf-needs b {
+  display: block;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.lf-foot {
+  margin-top: var(--s-6);
+  max-width: var(--measure);
+}
+
+@container lf (min-width: 560px) {
+  .lf-wells {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* 듣는 중이면 자막 때문에 키가 크다 — 한 줄을 혼자 쓴다 */
+  .lf-well--voice {
+    grid-column: 1 / -1;
+  }
+  .lf-hour {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+  .lf-row {
+    grid-template-columns: 44px 128px minmax(0, 1fr);
+  }
+  .lf-row__text {
+    grid-column: 3;
+  }
+}
+@container lf (min-width: 700px) {
+  .lf-body:not(.is-past) {
+    grid-template-columns: minmax(0, 1fr) clamp(220px, 30cqi, 300px);
+    gap: var(--s-5);
+  }
+  .lf-needs {
+    order: 0;
+  }
+}
+@container lf (min-width: 960px) {
+  .lf-wells {
+    grid-template-columns: 1.35fr 1fr 1fr 1fr;
+  }
+  .lf-well--voice {
+    grid-column: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-well__body {
+    animation: none;
+  }
+}

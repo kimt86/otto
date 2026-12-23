@@ -69,7 +69,7 @@ export default {
   menuTalk: "대화",
   menuErrands: "맡긴 일",
   menuWorkshop: "작업 세션",
-  menuHeard: "들은 대화",
+  menuHeard: "지금 들어오는 것",
   menuTools: "작은 도구",
   library: "자료실",
   inbox: "알림함",

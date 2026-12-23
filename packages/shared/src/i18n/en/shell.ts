@@ -66,7 +66,7 @@ export default {
   menuTalk: "Chat",
   menuErrands: "Errands",
   menuWorkshop: "Work sessions",
-  menuHeard: "Talks heard",
+  menuHeard: "Coming in now",
   menuTools: "Small tools",
   library: "Library",
   inbox: "Inbox",

@@ -470,7 +470,10 @@ export function App() {
             setCcKey((k) => k + 1);
           },
           "chat.turn_started": bumpChat,
-          "chat.turn_completed": bumpChat,
+          "chat.turn_completed": () => {
+            bumpChat();
+            heardEvent("live");
+          },
           "cc.session_updated": (ev, info) => {
             loadSessions();
             setCcKey((k) => k + 1);
@@ -507,7 +510,14 @@ export function App() {
             refreshShelf();
             if (d.id) void refreshTabs();
           },
-          "tasks.updated": () => setTasksKey((k) => k + 1),
+          "tasks.updated": () => {
+            setTasksKey((k) => k + 1);
+            heardEvent("live");
+          },
+          // LIVE 「흐름」(O-92): 한 시간 문장이 새로 써짐 · 알림을 읽음
+          "live.updated": () => heardEvent("live"),
+          "notify_read.done": () => heardEvent("live"),
+          "notify_read.closed": () => heardEvent("live"),
           "projects.updated": () => {
             bumpProjects();
             void refreshTabs();

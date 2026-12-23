@@ -48,6 +48,7 @@ import { sourcesModule } from "./sources.ts";
 import { pagesModule } from "./pages.ts";
 import { boardsModule } from "./boards.ts";
 import { screenModule } from "./screen.ts";
+import { liveModule } from "./live.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -151,4 +152,6 @@ export const MODULES: OttoModule[] = [
   geminiModule,
   // 첫 실행 마법사·앱 안 설정(O-51 ②-1) — /api/setup*. brain(두뇌 준비)·주인 설정·앱 열쇠를 읽기만 하므로 맨 뒤
   setupModule,
+  // LIVE 「흐름」(O-92) — 다른 모듈이 모아 둔 것을 읽기만 한다. 맨 뒤
+  liveModule,
 ];

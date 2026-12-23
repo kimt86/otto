@@ -1,12 +1,12 @@
 // 들은 것 #/heard — O-59 하루 지면(paper.tsx). docs/design.md §5.5, docs/decisions.md O-59.
-//   첫 화면: 조용한 상태 줄(누르면 「마이크」 시트) → 찾기·묻기 칸 → 제호 → 방금(머리기사) → 줄 목록(대화·말 명령 단신·접힌 조각) → 오늘 고를 것 → 지난 날 · 마이크 · 듣기 설정.
-//   듣는 중:  지면은 그대로, 맨 위 상태 줄이 「지금」 칸이 된다(paper.tsx NowLines — 말이 흐르면 자막 끝 세 줄·요점, 조용하면 한 줄).
+//   첫 화면(O-92): LIVE 「흐름」(live-flow.tsx) — 말만이 아니라 알림·링크·WORK·결제·심부름까지. 하루의 말만 보는 지면(paper.tsx)은 #/heard/talks/day/<날짜>.
+//   듣는 중:  화면은 그대로, 「말」 칸의 상태 줄이 「지금」 칸이 된다(paper.tsx NowLines — 말이 흐르면 자막 끝 세 줄·요점, 조용하면 한 줄).
 //            칸이나 「크게 보기」를 누르면 화면 전체 종이 판(live-stage.tsx), 판의 「접기」는 지면으로. #/heard/live(·?demo)는 곧장 판.
 //   대화 지면 #/heard/talks/<번호>(talk-page.tsx, ?seg=<문장>) · 그날 지면 #/heard/talks/day/<날짜> · 모든 날 #/heard/talks · 고를 것 #/heard/picks ·
 //   묻기 답 #/heard/ask?q=&scope= · 지난 날(일주일 막대) #/heard/week · 듣기 설정 시트(#/heard/device 등 예전 주소는 시트를 그 갈래에) · 마이크 연결하기 #/heard/mics.
 // 상태·단추 일은 heard-home-model.ts(heardReduce) 그대로. 몸(PaperBody)은 상태가 없어 시험이 그대로 그린다.
 import { wallClock } from "@otto/shared/tz";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { api, call, type GlanceTalk, type TalkDay, type TalkDayData, type Today } from "../api.ts";
 import { candidatesApi, type Candidate } from "../candidates/candidates-api.ts";
 import { Chapter, Lead, Page, WordLink, WordLinks } from "../design/index.ts";
@@ -38,13 +38,19 @@ import { demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPr
 import { setDemoListening } from "../shell/summaries.ts";
 import { liveCues, type LiveDevice } from "../g2-live.ts";
 import { dayLabel, JustNow, JustNowBody, rangeText, TalkPage } from "./talk-page.tsx";
+import { AskingContext } from "../asking.tsx";
+import { SessionsContext } from "../sessions.tsx";
+import { sessionPicks } from "../shell/recommend.ts";
+import { liveApi } from "./live-api.ts";
+import { LiveFlow } from "./live-flow.tsx";
+import { useLiveDay } from "./use-live-day.ts";
 import { t as tr, useT } from "../i18n.ts";
 import "./heard.css";
 
 export const HEARD_EVENT = "otto:heard";
-export type HeardEventKind = "talk" | "pane" | "all";
+export type HeardEventKind = "talk" | "pane" | "live" | "all";
 
-/** App → 들은 것 화면: core 이벤트가 왔다(talk = 대화 정리, pane = 안 칸 자료, all = 다시 붙음) */
+/** App → 들은 것 화면: core 이벤트가 왔다(talk = 대화 정리, pane = 안 칸 자료, live = LIVE 에 새로 들어온 것, all = 다시 붙음) */
 export function heardEvent(kind: HeardEventKind): void {
   window.dispatchEvent(new CustomEvent(HEARD_EVENT, { detail: kind }));
 }
@@ -97,7 +103,7 @@ export function PhoneMicNote({ s, onTakeover, onCancel, onRetry }: { s: PhoneMic
 }
 
 export { talkStatus, TalkRow, type TalkTags } from "./paper.tsx";
-import { EmptyDay, NOW_LINES, PaperBody, StatusLine, TalkRow, type NowLive, type TalkTags } from "./paper.tsx";
+import { NOW_LINES, PaperBody, PicksSection, StatusLine, TalkRow, type NowLive, type TalkTags } from "./paper.tsx";
 
 // ───────── 지난 대화 ─────────
 
@@ -319,13 +325,8 @@ export function HeardHome({
   const [big, setBig] = useState(false);
   const [settings, setSettings] = useState<SettingsPart | "open" | null>(null);
   const [stopNote, setStopNote] = useState<string | null>(null);
-  const [meetings, setMeetings] = useState<MeetingRow[]>([]);
-  const [pending, setPending] = useState<Candidate[]>([]);
   const [projects, setProjects] = useState<Map<string, string>>(new Map());
-  const [talksError, setTalksError] = useState(false);
   const [micsOpen, setMicsOpen] = useState(false);
-  const [discarded, setDiscarded] = useState(0);
-  const [reload, setReload] = useState(0);
   const [justClosed, setJustClosed] = useState<number | null>(null);
   /** 그만 듣기 → 판이 접히는 중(자막이 아래로 접히는 turn 전환) */
   const [closing, setClosing] = useState(false);
@@ -383,7 +384,6 @@ export function HeardHome({
     void heardApi
       .meetings()
       .then((r) => {
-        setMeetings(r.meetings);
         dispatch({ t: "meetings", meetings: r.meetings, now: Date.now() });
       })
       .catch(() => {});
@@ -392,12 +392,6 @@ export function HeardHome({
       .then((r) => setProjects(new Map(r.projects.map((p) => [p.key, p.name]))))
       .catch(() => {});
   }, []);
-  useEffect(() => {
-    void candidatesApi
-      .pending()
-      .then((r) => setPending(Array.isArray(r.candidates) ? r.candidates : []))
-      .catch(() => {});
-  }, [talkKey]);
   const day = kstToday(now);
   const picks = usePicks(day, false, err, talkKey);
   useEffect(() => {
@@ -406,20 +400,17 @@ export function HeardHome({
       .todayTalks(day)
       .then((r) => {
         if (!live) return;
-        setTalksError(false);
-        setDiscarded(typeof r.discarded === "number" ? r.discarded : 0);
         dispatch({ t: "talks", talks: Array.isArray(r.talks) ? r.talks : [] });
       })
       .catch((e: unknown) => {
         if (!live) return;
-        setTalksError(true);
         dispatch({ t: "talks", talks: [] });
         err(e);
       });
     return () => {
       live = false;
     };
-  }, [day, talkKey, err, reload]);
+  }, [day, talkKey, err]);
   // 미리 보기 「방금 대화」: 열리면 첫 화면 위쪽으로 데려온다(듣기 단추 아래에 묻히지 않게)
   useEffect(() => {
     if (demo !== "ended") return;
@@ -434,7 +425,6 @@ export function HeardHome({
 
   const micOf = (id: string | null): MicView | undefined => (id ? mics?.mics.find((m) => m.id === id) : undefined);
   const heardMic = micOf(heardId);
-  const tags = useMemo(() => talkTags(s.talks ?? [], meetings, pending, (id) => projects.get(id) ?? null), [s.talks, meetings, pending, projects]);
   const ended = s.ended.find((e) => e.groupId !== justClosed) ?? null;
   const recent = recentTalk(s.talks, at);
   const justId = demo === "ended" ? null : (ended?.groupId ?? (recent && recent.id !== justClosed ? recent.id : null));
@@ -555,17 +545,41 @@ export function HeardHome({
     />
   );
   const runs = todayRuns(s.runs, at);
+  // LIVE 「흐름」(O-92): 들어온 것 하루 + 지금 도는·기다리는 세션(왼쪽 단과 같은 판정)
+  const sessions = useContext(SessionsContext);
+  const kinds = useContext(AskingContext);
+  const [flowDay, setFlowDay] = useState<string | null>(null);
+  const flow = useLiveDay(flowDay, `${day}|${sessions.map((x) => x.stateAt).join()}`, err);
+  const sess = useMemo(() => sessionPicks(sessions, kinds, {}, at), [sessions, kinds, at]);
+  const running = sess.filter((x) => x.kind === "running");
+  const waiting = sess.filter((x) => x.kind === "question" || x.kind === "approval");
+  const [needBusy, setNeedBusy] = useState<string | null>(null);
+  const settle = (key: string, go: () => Promise<unknown>) => {
+    setNeedBusy(key);
+    void go().then(flow.reload).catch(err).finally(() => setNeedBusy(null));
+  };
+  const need = {
+    close: (id: number) => settle(`q${id}`, () => liveApi.closeQuestion(id)),
+    accept: (id: number) => settle(`c${id}`, () => candidatesApi.accept(id)),
+    drop: (id: number) => settle(`c${id}`, () => candidatesApi.drop(id)),
+  };
   return (
     <>
-      <PaperBody
-        now={at}
-        date={day}
+      <LiveFlow
+        data={flow.data}
+        failed={flow.failed}
+        onReload={flow.reload}
+        day={flowDay}
+        today={day}
+        onDay={setFlowDay}
         status={status}
-        talks={s.talks}
+        running={running}
+        asks={waiting}
         runs={runs}
-        tags={tags}
-        discarded={discarded}
-        justId={justId}
+        undoBusy={undoBusy}
+        onUndo={(id) => void cmd.undo(id)}
+        needBusy={needBusy}
+        need={need}
         justSlot={
           demo === "ended" ? (
             <DemoJustNow
@@ -580,14 +594,7 @@ export function HeardHome({
             <JustNow key={justId} talkId={justId} projects={ended?.projects ?? []} onError={err} onClose={() => setJustClosed(justId)} />
           ) : null
         }
-        picks={picks.picks}
-        pickBusy={picks.busy}
-        pickAct={picks.act}
-        undoBusy={undoBusy}
-        onUndo={(id) => void cmd.undo(id)}
-        talksError={talksError}
-        onReload={() => setReload((k) => k + 1)}
-        empty={<EmptyDay browserOk={browserOk || preview} onListen={listen} onConnect={() => setConnectOpen(true)} />}
+        picksSlot={<PicksSection picks={picks.picks} busy={picks.busy} act={picks.act} />}
         onMics={() => setMicsOpen(true)}
         onSettings={() => setSettings("open")}
       />
