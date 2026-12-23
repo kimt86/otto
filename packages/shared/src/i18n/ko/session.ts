@@ -1039,7 +1039,7 @@ export default {
   transcriptEmpty: "아직 대화가 없어요.",
   transcriptEmptyHint: "아래 줄로 첫 지시를 보내 보세요.",
   transcriptOlderLoading: "이전 기록 읽는 중",
-  transcriptOlder: "이전 기록 더 보기",
+  transcriptOlderFail: "이전 기록을 못 읽었어요.",
   transcriptStart: "세션의 처음",
   transcriptPhoto: "사진 크게 보기",
   // report.ts · turn.tsx · turn-strip.tsx — 지시 → 한 일 → 결론(O-94)

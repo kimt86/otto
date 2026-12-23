@@ -49,6 +49,10 @@
   color: var(--ink);
   background: none;
   cursor: pointer;
+  /* 길게 누르면 쪽지 — 글 고르기나 브라우저 메뉴가 끼어들지 않게 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .ccs-strip__item:hover {
   background: var(--paper-sunk);

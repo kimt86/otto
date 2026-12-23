@@ -530,6 +530,7 @@ button.ccs-head__set:hover {
 }
 .ccs-older {
   margin: 0;
+  color: var(--ink-3);
 }
 .ccs-turn {
   display: flex;

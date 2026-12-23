@@ -1041,7 +1041,7 @@ export default {
   transcriptEmpty: "No conversation yet.",
   transcriptEmptyHint: "Send a first instruction from the line below.",
   transcriptOlderLoading: "Loading earlier messages",
-  transcriptOlder: "Show earlier messages",
+  transcriptOlderFail: "Couldn't load earlier messages.",
   transcriptStart: "Start of session",
   transcriptPhoto: "Photo, enlarged",
   // report.ts · turn.tsx · turn-strip.tsx — 지시 → 한 일 → 결론(O-94)

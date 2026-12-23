@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Approval } from "../api.ts";
 import { ConflictError } from "../api.ts";
 import { ApprovalDock, ApprovalInline, approveFromLine, CardsJump, foldDangerText, FoldLine, foldAnswerable, jumpLabel } from "./approval-rise.tsx";
-import { askOutOfView, Transcript } from "./transcript.tsx";
+import { askOutOfView, nearTop, Transcript } from "./transcript.tsx";
 
 const card = (o: Partial<Approval> = {}): Approval => ({
   id: "ap1",
@@ -183,5 +183,18 @@ describe("지면 CSS", () => {
     const rm = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
     expect(rm).toMatch(/\.ccs-log__ask,[\s\S]*animation: d-fade/);
     expect(rm).toMatch(/\.ccs-fold__dot,[\s\S]*animation: none/);
+  });
+});
+
+describe("이전 기록(O-101)", () => {
+  it("위쪽에 남은 것이 화면 두 장보다 적으면 미리 받는다", () => {
+    expect([nearTop(0, 800), nearTop(1599, 800), nearTop(1600, 800)]).toEqual([true, true, false]);
+  });
+  it("「더 보기」 단추는 없고, 못 받았을 때만 「다시」", () => {
+    const page = { items: [{ kind: "user" as const, id: "u", at: "2026-12-23T01:00:00Z", text: "지시", images: [] }], start: 9, end: 10 };
+    const draw = (failed: boolean) => renderToStaticMarkup(<Transcript page={page} problem={null} missing={false} loadingOlder={false} olderFailed={failed} stickSignal={0} onOlder={() => {}} />);
+    expect(draw(false)).toContain("이전 기록 읽는 중");
+    expect(draw(false)).not.toMatch(/더 보기|다시/);
+    expect(draw(true)).toMatch(/이전 기록을 못 읽었어요[^]*다시/);
   });
 });

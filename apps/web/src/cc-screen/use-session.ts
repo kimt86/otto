@@ -2,6 +2,7 @@
 // 세션 상태는 App 이 이미 읽어 둔 목록(/api/cc/sessions)에서 찾는다 — 화면마다 목록을 다시 받으면 목록이 클 때 세션 화면이
 // 그만큼 늦게 떴다(2026-10-26 15MB, research/2026-10-26-세션열기-속도/S-조사.md). 기록은 relay 가 읽어 주는 /api/cc/…/transcript
 // (끝에서부터 한 쪽, 위로 올리면 이전 쪽, 작업 중이면 3초마다 새로 붙은 것), 카드는 기다리는 승인 중 이 세션 것.
+// 받아 둔 기록은 화면을 나가도 기억한다(O-101): 다시 들어오면 그대로 그리고 그 뒤에 붙은 것만 이어 받는다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, AuthError, type Approval, type CcSession, type TranscriptItem, type TranscriptPage } from "../api.ts";
 import { clearResources, currentTag, domCount, lagMeter, type OpenTiming, reportTiming, resourceFor } from "./open-timing.ts";
@@ -19,6 +20,27 @@ export function mergeReplace(a: TranscriptItem[], b: TranscriptItem[]): Transcri
   return [...out, ...b.filter((i) => !had.has(i.id))];
 }
 
+/** 기억해 두는 세션 수. 넘으면 가장 오래전에 본 것부터 잊는다 */
+export const KEPT_SESSIONS = 8;
+/** 이전 쪽은 한 번에 이만큼(도구 호출도 한 칸이라 80 칸은 차례 한두 개뿐일 수 있다) */
+const OLDER_ITEMS = 200;
+const kept = new Map<string, TranscriptPage>();
+/** 받아 둔 기록을 기억한다(앱을 새로 열면 사라진다) */
+export function keepPage(key: string, page: TranscriptPage): void {
+  kept.delete(key);
+  kept.set(key, page);
+  while (kept.size > KEPT_SESSIONS) kept.delete(kept.keys().next().value!);
+}
+export const keptPage = (key: string): TranscriptPage | null => kept.get(key) ?? null;
+
+/** 이전 쪽을 앞에 붙일 때 대화 칸이 할 일 */
+export interface Prepend {
+  /** 굴림이 멎기를 기다린다(굴러가는 중에 위에 붙이면 화면이 튄다) */
+  settle: () => Promise<void>;
+  /** 붙이기 직전: 보던 자리를 적어 둔다 */
+  keep: () => void;
+}
+
 export interface SessionData {
   /** undefined: 불러오는 중, null: 없는 세션 */
   session: CcSession | null | undefined;
@@ -28,8 +50,9 @@ export interface SessionData {
   problem: string | null;
   cards: Approval[];
   loadingOlder: boolean;
-  /** 이전 쪽을 앞에 붙였다(보던 자리를 지키라는 신호) — 붙이기 직전에 부른다 */
-  older: (beforePrepend: () => void) => Promise<void>;
+  /** 이전 쪽을 못 받았다 — 저절로 다시 부르지 않고 「다시」를 보인다 */
+  olderFailed: boolean;
+  older: (at: Prepend) => Promise<void>;
   /** 새로 붙은 것 읽기 */
   poll: () => Promise<void>;
   /** 첫 쪽을 다시 읽는다(못 읽었을 때 「다시」) */
@@ -80,9 +103,10 @@ export function useSession(
     };
   }, [listed, host, sessionId, key, onError]);
   const session = listed !== null ? listed : single?.key === key ? single.s : undefined;
-  const [page, setPage] = useState<TranscriptPage | null>(null);
+  const [page, setPage] = useState<TranscriptPage | null>(() => keptPage(key));
   const [problem, setProblem] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderFailed, setOlderFailed] = useState(false);
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
   const cards = useMemo(() => cardsOf(pending, host, sessionId, answered), [pending, host, sessionId, answered]);
   const pageRef = useRef(page);
@@ -110,11 +134,48 @@ export function useSession(
   const timing = useRef<(Omit<OpenTiming, "painted" | "res" | "upMin" | "dom" | "lag"> & { meter: { stop: () => number } }) | null>(null);
   /** 「다시」: 첫 쪽을 새로 읽는다 */
   const [again, setAgain] = useState(0);
-  const retry = useCallback(() => setAgain((n) => n + 1), []);
+  /** 기억해 둔 것을 쓰지 않고 처음부터 읽는다 */
+  const fresh = useRef(false);
+  const retry = useCallback(() => {
+    fresh.current = true;
+    setAgain((n) => n + 1);
+  }, []);
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  // 나가거나 다른 세션으로 바꿀 때 받아 둔 것을 기억한다(치울 때 pageRef 는 아직 나가는 세션 것이다)
+  useEffect(() => () => void (pageRef.current && keepPage(key, pageRef.current)), [key]);
   useEffect(() => {
-    setPage(null);
+    const had = fresh.current ? null : keptPage(key);
+    fresh.current = false;
+    setPage(had);
     setProblem(null);
+    setOlderFailed(false);
     let alive = true;
+    if (had) {
+      // 나가 있던 동안 붙은 것을 끝까지 이어 받는다(한 번에 8MB 까지만 온다)
+      void (async () => {
+        let at = had;
+        try {
+          for (;;) {
+            const n = await api.ccTranscript(host, sessionId, { after: at.end });
+            if (!alive) return;
+            // 칸 판이 바뀌었거나 기록이 짧아졌으면 기억해 둔 것은 못 쓴다
+            if (n.epoch !== at.epoch || n.end < at.end) return retry();
+            if (n.end === at.end) return;
+            const join = at.epoch !== undefined ? mergeReplace : merge;
+            const from = at.end;
+            setPage((cur) => (cur && cur.end === from ? { ...cur, items: join(cur.items, n.items), end: n.end } : cur));
+            at = { ...at, end: n.end };
+          }
+        } catch (e) {
+          if (alive && e instanceof AuthError) onError(e);
+          // 그 밖의 실패는 3초마다 읽기가 다시 해 본다
+        }
+      })();
+      return () => {
+        alive = false;
+      };
+    }
     clearResources();
     const asked = performance.now();
     const meter = lagMeter();
@@ -134,7 +195,7 @@ export function useSession(
       timing.current?.meter.stop();
       timing.current = null;
     };
-  }, [host, sessionId, fail, again]);
+  }, [host, sessionId, key, fail, again, retry, onError]);
   useEffect(() => {
     const t = timing.current;
     if (!page || !t) return;
@@ -158,7 +219,7 @@ export function useSession(
       setProblem(null);
       // ACP 세션(O-58): 칸 판이 바뀌었으면(relay 가 세션을 되살려 칸을 새로 만듦) 처음부터 다시 읽는다
       if (p.epoch !== undefined && n.epoch !== p.epoch) {
-        setAgain((k) => k + 1);
+        retry();
         return;
       }
       if (n.items.length === 0 && n.end === p.end) return;
@@ -167,7 +228,7 @@ export function useSession(
     } catch (e) {
       fail(e);
     }
-  }, [host, sessionId, fail]);
+  }, [host, sessionId, fail, retry]);
 
   useEffect(() => {
     void poll();
@@ -182,20 +243,27 @@ export function useSession(
     return () => clearInterval(t);
   }, [live, poll]);
 
-  const older = async (beforePrepend: () => void) => {
+  const older = async (at: Prepend) => {
     const p = pageRef.current;
     if (!p || p.start === 0 || loadingOlder) return;
     setLoadingOlder(true);
+    setOlderFailed(false);
+    /** 그새 다른 세션으로 갔거나 처음부터 다시 읽었나 */
+    const gone = () => keyRef.current !== key || pageRef.current?.start !== p.start || pageRef.current.epoch !== p.epoch;
     try {
-      const o = await api.ccTranscript(host, sessionId, { before: p.start });
-      beforePrepend();
+      const o = await api.ccTranscript(host, sessionId, { before: p.start, limit: OLDER_ITEMS });
+      await at.settle();
+      if (gone()) return;
+      at.keep();
       setPage((cur) => cur && { ...cur, items: merge(o.items, cur.items), start: o.start });
     } catch (e) {
-      fail(e);
+      // 읽던 대화는 그대로 둔다
+      if (e instanceof AuthError) onError(e);
+      else if (!gone()) setOlderFailed(true);
     } finally {
       setLoadingOlder(false);
     }
   };
 
-  return { session, vanished: seen.current, page, problem, cards, loadingOlder, older, poll, retry, updateCard };
+  return { session, vanished: seen.current, page, problem, cards, loadingOlder, olderFailed, older, poll, retry, updateCard };
 }

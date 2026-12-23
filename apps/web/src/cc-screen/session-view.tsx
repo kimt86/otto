@@ -351,8 +351,9 @@ export function SessionView({
                   problem={d.problem}
                   missing={false}
                   loadingOlder={d.loadingOlder}
+                  olderFailed={d.olderFailed}
                   stickSignal={stickSignal}
-                  onOlder={(keep) => void d.older(keep)}
+                  onOlder={(at) => void d.older(at)}
                   onRetry={d.retry}
                   doing={{ working, lastPromptAt: session?.lastPromptAt ?? null, wait, now }}
                   onRedo={sendable ? redo : undefined}

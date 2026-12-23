@@ -1523,8 +1523,8 @@ export const api = {
   /** 세션 닫기(쉬는 세션에 /exit). tabClosed: 남은 빈 herdr 탭까지 닫음. 막히면 ConflictError */
   ccClose: (host: string, sessionId: string) =>
     call<{ ok: true; tabClosed: boolean; note?: string }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/close`, { method: "POST" }),
-  ccTranscript: (host: string, sessionId: string, at: { before?: number; after?: number } = {}) => {
-    const q = new URLSearchParams({ limit: "80" });
+  ccTranscript: (host: string, sessionId: string, at: { before?: number; after?: number; limit?: number } = {}) => {
+    const q = new URLSearchParams({ limit: String(at.limit ?? 80) });
     if (at.before !== undefined) q.set("before", String(at.before));
     if (at.after !== undefined) q.set("after", String(at.after));
     return call<TranscriptPage>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/transcript?${q}`);

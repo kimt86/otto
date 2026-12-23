@@ -1,8 +1,9 @@
-// 대화 기록(설계서 §5.4 대화 창, O-94 「보고」): 맨 위 차례 띠와 「이전 기록 더 보기」, 차례마다 지시 → 한 일 → 결론, 맨 끝에 이 세션이 묻는 카드.
+// 대화 기록(설계서 §5.4 대화 창, O-94 「보고」): 맨 위 차례 띠, 차례마다 지시 → 한 일 → 결론, 맨 끝에 이 세션이 묻는 카드.
 // 맨 아래를 보고 있으면 새 내용이 붙을 때 따라 내려가고, 위로 올리면 멈춘다. 상태: 로딩 · 못 읽음 · 기록 0 · 없는 세션.
 // 위로 올려 둔 동안 위쪽 높이가 바뀌면(단계가 접힘·이전 기록이 붙음·그림이 늦게 뜸) 보던 줄을 그 자리에 붙든다(anchor — Safari 는 스스로 하지 않는다).
 // 묻는 카드(ask)는 기록 맨 끝 한 항목이다(2026-12-11). 마지막 차례를 읽는 동안에는 입력 줄 바로 위에 떠 있고(--float), 앞 차례로 올라가면 함께 사라져
 // 대화 칸을 좁히지 않는다. 그동안은 칸 아래에 작은 「질문 1 ↓」만 둔다. 카드가 칸 높이의 절반을 넘으면 띄우지 않는다.
+// 이전 기록은 누르지 않아도 이어진다(O-101): 위쪽에 남은 것이 화면 두 장보다 적어지면 미리 받아 앞에 붙인다. 굴림이 멎은 틈에 붙여 화면이 튀지 않게 한다.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptPage } from "../api.ts";
 import { WordLink } from "../design/index.ts";
@@ -11,6 +12,7 @@ import { CardsJump, JumpPill } from "./approval-rise.tsx";
 import { reportOf, waitOf, worksOn, type Wait } from "./report.ts";
 import { stripMark, stripText, stripWhen, stripWord, TurnStrip, type StripItem } from "./turn-strip.tsx";
 import { reuseTurns, toTurns, type Turn } from "./turns.ts";
+import type { Prepend } from "./use-session.ts";
 import { useT } from "../i18n.ts";
 import "./report.css";
 
@@ -32,6 +34,12 @@ function useClosing(working: boolean): boolean {
 
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** 이전 기록을 미리 받을 때인가(순수): 위쪽에 남은 높이가 화면 두 장보다 적다 */
+export const nearTop = (scrollTop: number, clientHeight: number): boolean => scrollTop < clientHeight * 2;
+/** 굴림이 이만큼 조용하면 멎은 것으로 본다 */
+const SETTLE_MS = 120;
+const SETTLE_MAX_MS = 3000;
+
 /** 이 세션이 지금 하는 것 — 마지막 차례의 상태를 정한다 */
 export interface Doing {
   working: boolean;
@@ -47,6 +55,7 @@ export function Transcript({
   problem,
   missing,
   loadingOlder,
+  olderFailed = false,
   stickSignal,
   onOlder,
   askCard = false,
@@ -63,8 +72,10 @@ export function Transcript({
   loadingOlder: boolean;
   /** 바뀌면 맨 아래로 따라가기를 다시 켠다(요청을 보낸 뒤) */
   stickSignal: number;
-  /** 이전 쪽 불러오기. 앞에 붙이기 직전에 keep() 을 부르면 보던 자리를 지킨다 */
-  onOlder: (keep: () => void) => void;
+  /** 이전 쪽을 못 받음: 저절로 다시 부르지 않는다 */
+  olderFailed?: boolean;
+  /** 이전 쪽 불러오기. 굴림이 멎기를 기다렸다가(settle), 앞에 붙이기 직전에 keep() 을 부르면 보던 자리를 지킨다 */
+  onOlder: (at: Prepend) => void;
   /** 이 세션에 기다리는 질문 카드가 있는지(없으면 답 없는 질문에 터미널을 가리킨다) */
   askCard?: boolean;
   doing?: Doing | undefined;
@@ -84,6 +95,7 @@ export function Transcript({
   const stick = useRef(true);
   const keepFromBottom = useRef<number | null>(null);
   const lastTop = useRef(0);
+  const scrolledAt = useRef(0);
   const askRef = useRef<HTMLDivElement>(null);
   const [askHidden, setAskHidden] = useState(false);
   const [floating, setFloating] = useState(false);
@@ -235,8 +247,8 @@ export function Transcript({
     if (!el) return;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) stick.current = true;
     else if (el.scrollTop < lastTop.current - 2) stick.current = false;
-    // 위 끝까지 올렸으면 이전 기록을 부른다(단추도 그대로 있다)
-    if (el.scrollTop < 80 && el.scrollTop < lastTop.current && page && page.start > 0 && !loadingOlder) older();
+    scrolledAt.current = performance.now();
+    fill();
     lastTop.current = el.scrollTop;
     dropAnchor();
     look();
@@ -244,10 +256,23 @@ export function Transcript({
   };
 
   const older = () =>
-    onOlder(() => {
-      const el = scroller.current;
-      keepFromBottom.current = el ? el.scrollHeight - el.scrollTop : null;
+    onOlder({
+      settle: async () => {
+        const until = performance.now() + SETTLE_MAX_MS;
+        while (performance.now() - scrolledAt.current < SETTLE_MS && performance.now() < until) await new Promise((r) => setTimeout(r, SETTLE_MS / 2));
+      },
+      keep: () => {
+        const el = scroller.current;
+        keepFromBottom.current = el ? el.scrollHeight - el.scrollTop : null;
+      },
     });
+  /** 위쪽이 모자라면 이전 기록을 이어 받는다 */
+  const fill = () => {
+    const el = scroller.current;
+    if (el && el.clientHeight > 0 && page && page.start > 0 && !loadingOlder && !olderFailed && nearTop(el.scrollTop, el.clientHeight)) older();
+  };
+  // 처음 열었을 때와 한 쪽을 붙인 뒤에도 모자라면 이어서
+  useEffect(fill, [page?.start, loadingOlder, olderFailed]);
 
   const unaim = () => {
     aimed.current = null;
@@ -302,8 +327,16 @@ export function Transcript({
             <>
               {strip.length > 1 && <TurnStrip items={strip} current={current ?? strip.at(-1)!.id} onGo={goTurn} />}
               {page.start > 0 ? (
-                <p className="ccs-older">
-                  <WordLink label={loadingOlder ? tr("session.transcriptOlderLoading") : tr("session.transcriptOlder")} onClick={older} disabled={loadingOlder} />
+                <p className="ccs-older t-label">
+                  {olderFailed ? (
+                    <>
+                      {tr("session.transcriptOlderFail")}
+                      <span aria-hidden="true"> · </span>
+                      <WordLink label={tr("session.transcriptRetry")} onClick={older} />
+                    </>
+                  ) : (
+                    tr("session.transcriptOlderLoading")
+                  )}
                 </p>
               ) : (
                 <p className="ccs-log__start t-label">{tr("session.transcriptStart")}</p>

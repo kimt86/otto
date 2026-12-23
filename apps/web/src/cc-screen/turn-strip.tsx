@@ -1,7 +1,7 @@
 // 차례 띠 「구슬 줄」(O-94 · O-99): 대화 맨 위에 붙는 한 줄. 차례마다 구슬 하나 = 상태. 지금 보는 차례만 시각이 붙는다. 누르면 그 차례로 간다.
-//   지시 글은 띠에 적지 않는다(두세 글자만 보여 읽히지 않았다). 구슬에 마우스를 올리거나 키보드로 들어오면 아래 쪽지에 시각 · 걸린 시간 · 상태와 함께 나온다.
+//   지시 글은 띠에 적지 않는다(두세 글자만 보여 읽히지 않았다). 구슬에 마우스를 올리거나 키보드로 들어오거나 손가락으로 길게 누르면 아래 쪽지에 시각 · 걸린 시간 · 상태와 함께 나온다.
 //   수십 개면 가로로 밀고, 지금 보는 차례를 늘 띠 안에 둔다. 키보드는 한 칸(Tab)으로 들어와 ← → Home End 로 옮긴다.
-import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 import { bubbleTime } from "../chat-parts.tsx";
 import { t, useT } from "../i18n.ts";
@@ -59,6 +59,10 @@ export function stripScroll(left: number, width: number, itemLeft: number, itemW
   return left;
 }
 
+/** 길게 누름: 이만큼 누르고 있으면 쪽지, 그 전에 이만큼 움직이면 밀기로 본다 */
+const HOLD_MS = 400;
+const HOLD_SLIP = 10;
+
 /** 걸친 구슬 아래 쪽지의 왼쪽 자리(순수): 구슬 가운데에 맞추되 띠 밖으로 나가지 않게 */
 export const tipLeft = (box: number, tip: number, center: number): number => Math.max(0, Math.min(box - tip, center - tip / 2));
 
@@ -81,8 +85,39 @@ export const TurnStrip = memo(function TurnStrip({ items, current, onGo }: { ite
   const nav = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
-  /** 쪽지를 띄운 차례(마우스를 올렸거나 키보드로 들어옴) */
+  /** 쪽지를 띄운 차례(마우스를 올렸거나 키보드로 들어왔거나 길게 눌렀음) */
   const [over, setOver] = useState<string | null>(null);
+  /** 손가락으로 누르는 중. shown: 쪽지를 띄웠다 — 손을 떼도 그 차례로 가지 않는다 */
+  const hold = useRef<{ timer: number; x: number; y: number; shown: boolean } | null>(null);
+  const letGo = () => {
+    if (hold.current) clearTimeout(hold.current.timer);
+  };
+  const press = (e: PointerEvent, id: string) => {
+    letGo();
+    setOver(null);
+    hold.current = null;
+    if (e.pointerType === "mouse") return;
+    const h = { timer: 0, x: e.clientX, y: e.clientY, shown: false };
+    h.timer = window.setTimeout(() => {
+      h.shown = true;
+      setOver(id);
+    }, HOLD_MS);
+    hold.current = h;
+  };
+  const slip = (e: PointerEvent) => {
+    const h = hold.current;
+    if (h && !h.shown && Math.hypot(e.clientX - h.x, e.clientY - h.y) > HOLD_SLIP) letGo();
+  };
+  useEffect(() => letGo, []);
+  // 손가락으로 띄운 쪽지는 손을 떼도 남는다. 띠 밖을 누르면 닫는다
+  useEffect(() => {
+    if (over === null) return;
+    const close = (e: Event) => {
+      if (!nav.current?.contains(e.target as Node)) setOver(null);
+    };
+    document.addEventListener("pointerdown", close, true);
+    return () => document.removeEventListener("pointerdown", close, true);
+  }, [over]);
   const at = Math.max(0, items.findIndex((x) => x.id === current));
   const shown = over === null ? undefined : items.find((x) => x.id === over);
   useLayoutEffect(() => {
@@ -114,8 +149,8 @@ export const TurnStrip = memo(function TurnStrip({ items, current, onGo }: { ite
     onGo(items[to]!.id);
   };
   return (
-    <nav className="ccs-strip" aria-label={tr("session.stripAria")} ref={nav} onPointerLeave={() => setOver(null)}>
-      <div className="ccs-strip__row" ref={box} onKeyDown={onKey} onScroll={() => setOver(null)} onBlur={() => setOver(null)}>
+    <nav className="ccs-strip" aria-label={tr("session.stripAria")} ref={nav} onPointerLeave={(e) => e.pointerType === "mouse" && setOver(null)}>
+      <div className="ccs-strip__row" ref={box} onKeyDown={onKey} onScroll={() => (letGo(), setOver(null))} onBlur={() => setOver(null)}>
         {items.map((x, i) => (
           <button
             key={x.id}
@@ -126,7 +161,16 @@ export const TurnStrip = memo(function TurnStrip({ items, current, onGo }: { ite
             tabIndex={i === at ? 0 : -1}
             onPointerEnter={(e) => e.pointerType === "mouse" && setOver(x.id)}
             onFocus={(e) => e.currentTarget.matches(":focus-visible") && setOver(x.id)}
-            onClick={() => onGo(x.id)}
+            onPointerDown={(e) => press(e, x.id)}
+            onPointerMove={slip}
+            onPointerUp={letGo}
+            onPointerCancel={letGo}
+            onContextMenu={(e) => hold.current && e.preventDefault()}
+            onClick={() => {
+              const held = hold.current?.shown;
+              hold.current = null;
+              if (!held) onGo(x.id);
+            }}
           >
             <Bead look={x.look} />
             {i === at && <span className="ccs-strip__mark">{x.mark}</span>}
