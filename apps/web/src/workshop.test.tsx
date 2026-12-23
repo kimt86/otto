@@ -53,7 +53,7 @@ const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) =
   const { wide: w, ...rest } = o;
   const wide = w ?? true;
   return renderToStaticMarkup(
-    <Frame route={route} layout={wide ? "wide" : "phone"} onBack={() => {}} bare={workshopBare(p, wide)} {...rest}>
+    <Frame route={route} layout={wide ? "wide" : "phone"} onBack={() => {}} bare={workshopBare(p)} {...rest}>
       {p ? <WorkshopScreen pane={p} wide={wide} data={data()} now={now} refreshKey={0} onBack={() => {}} act={act} /> : undefined}
     </Frame>,
   );
@@ -108,12 +108,11 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
     expect(screenTitle(parseHash("#/workshop/aside/new").route)).toBe("ASIDE");
     expect(screenTitle(parseHash("#/workshop/drafts/abcdef12").route)).toBe("자료실");
   });
-  it("앱 머리줄을 빼는 칸: 세션은 늘, 넓은 화면 코드 칸(세션 첫 자리·승인함·사용량·자료실)", () => {
-    expect(workshopBare(pane("#/workshop/session/mbp/a1"), false)).toBe(true);
-    expect(workshopBare(pane("#/workshop/approvals"), true)).toBe(true);
-    expect(workshopBare(pane("#/workshop/approvals"), false)).toBe(false);
-    expect(workshopBare(pane("#/workshop/projects"), true)).toBe(false);
-    expect(workshopBare(pane("#/workshop/aside"), true)).toBe(false);
+  it("앱 머리줄을 빼는 칸: 세션과 코드 칸(세션 첫 자리·승인함·사용량·자료실) — 폭과 상관없이(O-100)", () => {
+    expect(workshopBare(pane("#/workshop/session/mbp/a1"))).toBe(true);
+    expect(workshopBare(pane("#/workshop/approvals"))).toBe(true);
+    expect(workshopBare(pane("#/workshop/projects"))).toBe(false);
+    expect(workshopBare(pane("#/workshop/aside"))).toBe(false);
   });
 });
 

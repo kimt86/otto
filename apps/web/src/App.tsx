@@ -33,7 +33,7 @@ import { PlanSpace } from "./plan/plan-view.tsx";
 import { RecordsBook } from "./records/book/book.tsx";
 import {
   chatThreadOfHash,
-  homeHash,
+  HOME_HASH,
   isBlankHash,
   isDeep,
   loadTabMemory,
@@ -61,14 +61,14 @@ import { Gate } from "./ui/gate.tsx";
 import { toast, ToastHost } from "./ui/toast.tsx";
 import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build } from "./version.ts";
 import { ContentsColumn, hereOf } from "./shell/contents-column.tsx";
-import { Desk } from "./shell/desk.tsx";
-import { Frame, layoutOf, placeTransition, useCloseOnNav, useLayout, useRevealLine, type Layout } from "./shell/frame.tsx";
-import { askContext, closeChatSheet, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
-import { PlacesSheet } from "./shell/places-sheet.tsx";
-import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
-import { MeSheet, StatusDot, useConnState } from "./shell/status-dot.tsx";
+import { Desk, DeskNews } from "./shell/desk.tsx";
+import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, type Layout } from "./shell/frame.tsx";
+import { askContext, openChatSheet, openChatThreadFromHash, type AskContext } from "./shell/line-events.ts";
+import { MenuSheet } from "./shell/places-sheet.tsx";
+import { PhoneBar, placeAlerts } from "./shell/place-row.tsx";
+import { CONN_WORD, useConnState } from "./shell/status-dot.tsx";
 import { useVoicePhase, VoiceToggle } from "./voice/voice-toggle.tsx";
-import { DeskUsage, UsageLine } from "./shell/usage-glance.tsx";
+import { usageHigh, UsageLine } from "./shell/usage-glance.tsx";
 import { followViewport } from "./shell/viewport.ts";
 import { useUsageStatus } from "./shell/use-usage.ts";
 import { usageGlance } from "./usage.ts";
@@ -178,7 +178,7 @@ function silentUnlessAuth(f: (e: unknown) => void): (e: unknown) => void {
 
 function routeFromHash(): Route {
   // 빈 주소: 폰은 오늘, 그보다 넓으면 OTTO 대화(O-77)
-  if (isBlankHash(location.hash)) history.replaceState(null, "", homeHash(layoutOf(window.innerWidth) === "phone"));
+  if (isBlankHash(location.hash)) history.replaceState(null, "", HOME_HASH);
   const { route, canonical } = parseHash(location.hash);
   if (canonical !== null) history.replaceState(null, "", canonical);
   return route;
@@ -233,8 +233,6 @@ export function App() {
     if (back) history.replaceState(null, "", back);
     return routeFromHash();
   });
-  const layoutRef = useRef(layout);
-  layoutRef.current = layout;
   const routeRef = useRef(route);
   routeRef.current = route;
   const tab = tabOf(route);
@@ -248,8 +246,10 @@ export function App() {
   }, []);
   const [now, setNow] = useState(Date.now());
   const [palette, setPalette] = useState(false);
-  const [me, setMe] = useState(false);
-  // 폰 데스크 OTTO 점(「설정」 단추)의 연결 표시 · 자리표시 「말로 조작 듣는 중」(O-46)
+  /** 폰 「메뉴」 시트(O-100) */
+  const [menu, setMenu] = useState(false);
+  const openMenu = useCallback(() => setMenu(true), []);
+  const closeMenu = useCallback(() => setMenu(false), []);
   const conn = useConnState();
   const voicePhase = useVoicePhase();
   const [marginClosed, setMarginClosed] = useState(readMarginClosed);
@@ -312,10 +312,8 @@ export function App() {
       if (!chatThreadOfHash(location.hash)) return;
       const r = parseHash(location.hash).route;
       openChatThreadFromHash(location.hash, askContext(r));
-      // 폰은 오늘 위 시트로, 넓으면 대화 한 장으로(O-77)
-      const home = homeHash(layoutRef.current === "phone");
-      history.replaceState(null, "", home);
-      setRoute(parseHash(home).route);
+      history.replaceState(null, "", HOME_HASH);
+      setRoute(parseHash(HOME_HASH).route);
     };
     // 대화 쪽(OttoConversationHost)이 먼저 귀를 열도록 한 박자 뒤
     const t = setTimeout(openThread, 0);
@@ -579,7 +577,7 @@ export function App() {
   useCloseOnNav(
     useCallback(() => {
       setPalette(false);
-      setMe(false);
+      setMenu(false);
     }, []),
   );
   // 찾기에서 고른 기록 줄을 기록장에서 가운데로 데려와 물들인다
@@ -789,12 +787,10 @@ export function App() {
 
   const showDesk = hasDesk(route);
   const talk = route.view === "talk";
-  // 대화 한 장과 문서에서는 여섯 자리 중 켜진 것이 없다(O-77)
-  const placeTab: typeof tab = talk || route.view === "doc" ? "settings" : tab;
   const marginOn = talk || (wide && !marginClosed && route.view !== "session");
   const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
   useOpened(route);
-  const shelfTop = useShelfTop(wide);
+  const shelfTop = useShelfTop(wide || menu);
   // 대화가 비었을 때의 권하는 말: 모아 보기에서는 오늘 것(O-81)
   const lineTab = tab === "records" && route.view === "tab" && !route.path.length ? "today" : tab;
   // 위쪽 탭(O-79): 브라우저처럼 — 켜진 탭의 화면이 주소를 따라 바뀐다(shell/tab-nav.ts). 폰에는 없다
@@ -840,20 +836,10 @@ export function App() {
       <TabStrip tabs={nav.tabs} active={nav.active} nameOf={(x) => (x.id === nav.active ? tabName : tabTitle(x, sessions))} states={tabStates} groupOf={(x) => groupOf(x.hash, groupData)} onSelect={nav.select} onAdd={nav.add} onClose={nav.close} onOrder={onOrderTabs} />
     ) : undefined;
   const picks = useMemo(() => sessionPicks(sessions, askKinds, seen, now), [sessions, askKinds, seen, now]);
-  const places = <PlaceRow current={placeTab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;
-  // 폰 대화 시트 아래에도 자리 줄(O-73): 누르면 시트를 닫고 그 자리로
-  const sheetPlaces = (
-    <PlaceRow
-      current={placeTab}
-      alerts={alerts}
-      hashOf={hashOf}
-      onPick={() => {
-        onTab();
-        closeChatSheet();
-      }}
-      onAgain={closeChatSheet}
-    />
-  );
+  // 폰의 대화 한 장은 보던 화면을 맥락으로 들고 온다 — PC 여백 단의 「계획을 보며」와 같은 일(O-100)
+  const lastSeen = useRef<AskContext | null>(null);
+  if (!talk) lastSeen.current = askContext(route);
+  const phone = layout === "phone";
   const chatHost = (variant: "sheet" | "margin", foot?: ReactNode) => (
     <OttoConversationHost
       tab={lineTab}
@@ -863,31 +849,46 @@ export function App() {
       agentMissing={agentMissing}
       onApprovalChange={() => loadPending()}
       onError={handleError}
-      context={askContext(route)}
+      context={talk && phone && lastSeen.current ? lastSeen.current : askContext(route)}
+      page={talk}
       onOpenChange={setChatOpen}
       {...(foot !== undefined ? { foot } : {})}
     />
   );
   // 늘 보이는 사용량(O-40): 목차 단 한 줄 · 폰 데스크 윗변 괘선. core 가 읽어 둔 값만 1분마다(+ 사용량 소식)
   const glance = usageGlance(usageNow.status, { now, failed: usageNow.failed });
-  const meAlert = badges.settingsDot || inboxUnseen > 0;
-  const deskFloat =
-    showDesk && !marginOn && !(chatOpen && !wide) ? (
-      <Desk
-        line={line}
-        onOpen={openFrom}
-        voiceOn={voicePhase === "listening"}
-        {...(layout === "phone"
-          ? {
-              places,
-              usage: <DeskUsage m={glance} />,
-              // 폰(O-46): OTTO 점 = 「설정」 단추, 마이크 왼쪽 = 말로 조작 켜기(오른쪽 위 fixed 알약을 걷음)
-              me: { onOpen: () => setMe(true), conn, alert: meAlert },
-              voice: <VoiceToggle compact />,
-            }
-          : {})}
+  const deskFloat = !showDesk ? null : phone ? (
+    talk ? null : <DeskNews line={line} onOpen={openFrom} />
+  ) : !marginOn && !(chatOpen && !wide) ? (
+    <Desk line={line} onOpen={openFrom} voiceOn={voicePhase === "listening"} />
+  ) : null;
+  // 「메뉴」 돌의 점: 그 안을 열어 봐야 아는 것만(새 알림 수는 메뉴 안 알림함 줄이 말한다)
+  const menuAlert = conn === "reconnecting" ? CONN_WORD.reconnecting : badges.settingsDot ? tt("shell.needsCheckWord") : usageHigh(glance) ? glance.short : alerts.plan ? alerts.plan.label : null;
+  const contents = (inSheet: boolean) => {
+    const pick = inSheet ? () => (onTab(), closeMenu()) : onTab;
+    return (
+      <ContentsColumn
+        here={hereOf(route)}
+        alerts={alerts}
+        talkWaiting={badges.momo?.n ?? 0}
+        todayNote={summaries.todayLeft}
+        inboxUnseen={inboxUnseen}
+        picks={picks}
+        currentSession={openSession}
+        boards={shelfTop.map((x) => ({ key: x.key, name: shelfName(x), href: shelfHref(x.key) }))}
+        currentHash={location.hash}
+        errandsRunning={errands?.running ?? 0}
+        hashOf={hashOf}
+        onPick={pick}
+        onAgain={inSheet ? () => (closeMenu(), toTop()) : toTop}
+        onFind={inSheet ? () => (closeMenu(), openSearch()) : openSearch}
+        findKey={inSheet ? null : keyLabel}
+        alert={badges.settingsDot}
+        usage={<UsageLine m={glance} onPick={pick} />}
+        inSheet={inSheet}
       />
-    ) : null;
+    );
+  };
 
   return (
     <SessionsContext.Provider value={sessions}>
@@ -897,30 +898,10 @@ export function App() {
         layout={layout}
         notice={notice}
         mainRef={mainRef}
-        bare={workshopBare(wsPane, wideLike) || (wideLike && (route.view === "doc" || route.view === "board" || route.view === "pages"))}
+        bare={workshopBare(wsPane) || (wideLike && (route.view === "doc" || route.view === "board" || route.view === "pages"))}
         tabs={tabStrip}
         onBack={back}
-        contents={
-          <ContentsColumn
-            here={hereOf(route)}
-            alerts={alerts}
-            talkWaiting={badges.momo?.n ?? 0}
-            todayNote={summaries.todayLeft}
-            inboxUnseen={inboxUnseen}
-            picks={picks}
-            currentSession={openSession}
-            boards={shelfTop.map((x) => ({ key: x.key, name: shelfName(x), href: shelfHref(x.key) }))}
-            currentHash={location.hash}
-            errandsRunning={errands?.running ?? 0}
-            hashOf={hashOf}
-            onPick={onTab}
-            onAgain={toTop}
-            onFind={openSearch}
-            findKey={keyLabel}
-            alert={badges.settingsDot}
-            usage={<UsageLine m={glance} onPick={onTab} />}
-          />
-        }
+        contents={contents(false)}
         margin={
           marginOn
             ? chatHost(
@@ -929,25 +910,28 @@ export function App() {
                   line={line}
                   onOpen={openFrom}
                   variant="dock"
-                  {...(layout === "phone" ? { places, me: { onOpen: () => setMe(true), conn, alert: meAlert }, voice: <VoiceToggle compact />, voiceOn: voicePhase === "listening" } : {})}
+                  {...(phone ? { voice: <VoiceToggle compact />, voiceOn: voicePhase === "listening" } : {})}
                 />,
               )
             : undefined
         }
         desk={deskFloat}
-        status={
-          <>
-            {/* 폰 말로 조작 켜기는 데스크 OTTO 줄(세션 화면은 작성기 아래 줄)로 옮겼다(O-46) */}
-            <StatusDot alert={meAlert} onClick={() => setMe(true)} />
-          </>
+        bar={
+          showDesk ? (
+            <PhoneBar here={hereOf(route)} alerts={alerts} talkWaiting={badges.momo?.n ?? 0} menuAlert={menuAlert} menuOpen={menu} hashOf={hashOf} onMenu={openMenu} onPick={onTab} onAgain={toTop} />
+          ) : undefined
         }
       >
         <Crash where={tab} home={parentHash(route)} resetKey={JSON.stringify(route.view === "settings" ? [...route.query] : route)}>
           {screen}
         </Crash>
       </Frame>
-      {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} onOpen={openFrom} variant="dock" {...(layout === "phone" ? { places: sheetPlaces } : {})} /> : undefined)}
-      <PlacesSheet current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} />
+      {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} onOpen={openFrom} variant="dock" /> : undefined)}
+      {phone && (
+        <MenuSheet open={menu} onOpen={openMenu} onClose={closeMenu}>
+          {contents(true)}
+        </MenuSheet>
+      )}
       <ToastHost />
       <PageSheetHost />
       <KeyLayer go={keyGo} back={keyBack} fallbackNew={keyNew} findKey={keyLabel} />
@@ -956,22 +940,6 @@ export function App() {
         // 서비스 워커가 안 가로채는 /api/login 으로 간다
         <Gate sentence={tt("shell.signedOutTitle")} sub={tt("shell.signedOutSub")} action={tt("shell.signInAgain")} onAction={() => location.assign("/api/login")} cover />
       )}
-      <MeSheet
-        open={me}
-        onClose={() => setMe(false)}
-        now={now}
-        usageKey={usageKey}
-        newBuild={!!newer}
-        googleReconnect={googleReconnect}
-        inboxUnseen={inboxUnseen}
-        onSearch={openSearch}
-        onUpdate={() => {
-          if (!newer) return;
-          setUpdating(true);
-          void updateAndReload(newer);
-        }}
-        onError={handleError}
-      />
       <Find open={palette} items={paletteItems} onClose={() => setPalette(false)} onAction={onPaletteAction} />
       <DispatchHost projects={projectList} onError={handleError} />
       <CreateProjectSheet

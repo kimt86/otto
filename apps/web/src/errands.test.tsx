@@ -146,12 +146,14 @@ describe("자리 줄 · 목차 · 찾기", () => {
     expect(it[0]!.keywords).toContain("결제할까요?");
     expect(it[1]).toMatchObject({ hint: "하는 중", tone: "working" });
   });
-  it("폰 자리 줄은 여섯 칸(grid repeat(6)), 누름 칸 높이 52px(O-73 아이콘 + 낱말)", () => {
+  it("폰 아래 메뉴는 다섯 칸, 돌은 누름 칸 44 폭(O-100)", () => {
     const css = readFileSync(new URL("./shell/shell.css", import.meta.url), "utf8");
-    const rule = css.slice(css.indexOf(".shell-places {"), css.indexOf("}", css.indexOf(".shell-places {")));
-    expect(rule).toContain("repeat(6, minmax(0, 1fr))");
-    expect(rule).toContain("height: 52px");
+    expect(css).toMatch(/\.shell-bar \{[^}]*repeat\(5, minmax\(0, 1fr\)\)/);
+    expect(css).toMatch(/\.shell-tab__stone \{[^}]*width: 44px/);
+    // 자판이 올라온 동안만 비킨다
+    expect(css).toMatch(/:root\[data-kb\] \.shell-bar \{\s*display: none/);
   });
+
 });
 
 describe("프로필별 화면 · 고정 · 루틴(O-45)", () => {

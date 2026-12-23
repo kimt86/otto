@@ -72,10 +72,9 @@
   background: none;
   box-shadow: none;
 }
-/* 폰: 칸이 화면 폭을 더 쓰게 양옆으로 조금 나간다 */
+/* 폰: 칸은 제목·패인 칸과 같은 선(24)에 선다 — 예전에는 양옆 8 씩 나가 화면마다 왼쪽 선이 둘이었다(O-100) */
 @media (max-width: 760px) {
   .d-chapter:not(.d-chapter .d-chapter, .d-chapter--flat) {
-    margin-inline: calc(-1 * var(--s-2));
     padding: 20px var(--s-4);
     border-radius: var(--r-3);
   }

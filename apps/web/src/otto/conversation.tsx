@@ -13,7 +13,7 @@ import { commandsApi, runOfEvent, upsertRun, type CommandRunView } from "../hear
 import { onCore } from "../heard/core-events.ts";
 import type { Tab } from "../nav.ts";
 import { applyTurnEvent, newDraft, type Draft } from "../otto-chat.ts";
-import { fillLine, onChatClose, onChatSheet, type AskContext, type ChatSheetOpen } from "../shell/line-events.ts";
+import { fillLine, onChatSheet, type AskContext, type ChatSheetOpen } from "../shell/line-events.ts";
 import { Sheet, sheetHeights, type Detent } from "../design/sheet.tsx";
 import { WordLinks } from "../design/words.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";
@@ -25,7 +25,6 @@ import { MarginQuiet, Suggestions } from "./suggestions.tsx";
 import { BundlePanel, JumpStrip, type PageData } from "./bundle.tsx";
 import { answerOf, jumpsOf, pageRows, type PageRow } from "./say-model.ts";
 import type { SayFace } from "@otto/shared/say-page";
-import { useLayout } from "../shell/frame.tsx";
 import { t, useT } from "../i18n.ts";
 import { docsOf, lastShown } from "./docs-api.ts";
 import "./otto.css";
@@ -760,6 +759,7 @@ export function OttoConversationHost({
   variant = "sheet",
   foot,
   context: nowContext,
+  page = false,
   onOpenChange,
 }: {
   /** 지금 자리(빈 대화의 제안 셋) */
@@ -775,6 +775,8 @@ export function OttoConversationHost({
   foot?: ReactNode;
   /** 지금 화면 맥락 */
   context?: AskContext;
+  /** 대화 한 장(#/otto)인가 — 폰은 보던 화면의 맥락을 들고 온다(O-100) */
+  page?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
   const t = useT();
@@ -856,8 +858,6 @@ export function OttoConversationHost({
     [openChat],
   );
   useEffect(() => onChatSheet(open), [open]);
-  // 폰 대화 시트 아래 자리 줄에서 다른 자리로 가면 시트를 닫는다(O-73)
-  useEffect(() => (variant === "sheet" ? onChatClose(closeSheet) : undefined), [variant, closeSheet]);
 
   useEffect(() => onOpenChange?.(view !== null), [view !== null, onOpenChange]);
 
@@ -882,7 +882,6 @@ export function OttoConversationHost({
   const ctx = nowContext ?? view?.context;
   const sendContext: ChatContext | undefined = detached || !ctx ? undefined : sentContext(ctx);
   const talkPlace = ctx?.screen === TALK_SCREEN;
-  const layout = useLayout();
   const backToTalk = useCallback(() => setView((v) => ({ kind: "talk", context: v?.context ?? nowContext ?? { tab, screen: tab } })), [nowContext, tab]);
   // 따로 연 대화가 없어짐(O-70 — 하나의 대화로 합쳐 지운 것으로 둠): 같은 말(focus)을 하나의 대화에서 찾아 간다. 말 번호는 옮겨도 그대로다
   const sideGone = useCallback(
@@ -940,7 +939,7 @@ export function OttoConversationHost({
       onGone={sideGone}
       onError={onError}
       onMore={setDetent}
-      paged={variant === "margin" && talkPlace && layout !== "phone"}
+      paged={variant === "margin" && page}
     />
   );
 

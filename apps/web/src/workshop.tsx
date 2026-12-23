@@ -56,11 +56,9 @@ export function workshopPane(r: Route): WorkshopPane | null {
 /** 세션 화면이 그리는 칸(CcScreen 이 맡음). 프로젝트 목록·맡긴 일·모르는 주소는 아님 */
 const CC_PANES = new Set<WorkshopPane["kind"]>(["sessions", "approvals", "usage", "drafts", "session"]);
 
-/** 앱 머리줄(「작업실」 ‹ 뒤로)을 그리지 않는 칸: 세션 화면은 제 머리(‹ 뒤로 · 이름)가 있고, 넓은 화면 코드 칸은 세션 머리가 맨 위(모모 12-01) */
-export function workshopBare(p: WorkshopPane | null, wide: boolean): boolean {
-  if (!p) return false;
-  if (p.kind === "session" || p.kind === "agent") return true;
-  return wide && CC_PANES.has(p.kind);
+/** 앱 머리줄(「작업실」 ‹ 뒤로)을 그리지 않는 칸: 세션 화면은 제 머리(‹ 뒤로 · 이름)가 있고, 코드 칸(세션·승인함·사용량·자료실)은 낱말 줄이 맨 위다(폰도 — O-100) */
+export function workshopBare(p: WorkshopPane | null): boolean {
+  return !!p && (p.kind === "agent" || CC_PANES.has(p.kind));
 }
 
 /** App 이 읽어 둔 작업실 자료 */

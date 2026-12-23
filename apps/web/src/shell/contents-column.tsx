@@ -17,7 +17,8 @@ import { AskMark, askHl } from "../asking.tsx";
 import { RunMark, RunRing, runHl } from "../running.tsx";
 import type { SessionPick } from "./recommend.ts";
 
-const MENU: readonly TabId[] = ["errands", "workshop", "heard"];
+/** 큰 메뉴의 자리들 — 폰 아래 메뉴(place-row.tsx)도 이 차례 그대로 쓴다 */
+export const BIG_TABS = ["errands", "workshop", "heard"] as const satisfies readonly TabId[];
 /** 상태가 없을 때 둘째 줄: 영문 이름이 무엇인지 우리말로 */
 const PLAIN = { talk: "shell.menuTalk", errands: "shell.menuErrands", workshop: "shell.menuWorkshop", heard: "shell.menuHeard", tools: "shell.menuTools" } as const;
 
@@ -155,6 +156,7 @@ export function ContentsColumn({
   findKey = null,
   alert,
   usage,
+  inSheet = false,
 }: {
   here: Here;
   alerts: Record<TabId, PlaceAlert>;
@@ -183,6 +185,8 @@ export function ContentsColumn({
   alert: boolean;
   /** 늘 보이는 사용량 한 줄(O-40) */
   usage?: ReactNode;
+  /** 폰 「메뉴」 시트 안(O-100): 워드마크는 시트 머리가 맡고, 시트가 굴리니 접지 않는다 */
+  inSheet?: boolean;
 }) {
   useT();
   const conn = useConnState();
@@ -205,7 +209,7 @@ export function ContentsColumn({
       a: (talkWaiting ? { kind: "count", n: talkWaiting, label: t("shell.workshopAsks", { count: talkWaiting }) } : null) as PlaceAlert,
       run: 0,
     },
-    ...MENU.map((tab) => ({
+    ...BIG_TABS.map((tab) => ({
       id: tab as keyof typeof PLAIN,
       label: TABS.find((p) => p.tab === tab)!.label,
       href: hashOf(tab),
@@ -228,15 +232,17 @@ export function ContentsColumn({
   const lost = conn === "reconnecting";
   const [open, setOpen] = useState(false);
   const first = look.length ? "picks-now" : "picks-running";
-  const fold = useFoldPicks(open, [...look, ...running].map((p) => p.key).join() + `|${boards.length}|${lost}`);
+  const fold = useFoldPicks(open || inSheet, [...look, ...running].map((p) => p.key).join() + `|${boards.length}|${lost}`);
   return (
-    <nav className="shell-contents" aria-label={t("shell.contentsLabel")}>
+    <nav className={`shell-contents${inSheet ? " shell-contents--sheet" : ""}`} aria-label={t("shell.contentsLabel")}>
       {/* 위만 단 안에서 스크롤하고, 아래 묶음(사용량·드물게 가는 줄)은 늘 제자리(O-40) */}
       <div className="shell-contents__scroll" ref={fold.ref}>
         <div className="shell-contents__top">
-          <a className="shell-contents__mark" href={TALK_HASH} aria-label={t("shell.homeLabel")} onClick={onPick}>
-            <Wordmark />
-          </a>
+          {!inSheet && (
+            <a className="shell-contents__mark" href={TALK_HASH} aria-label={t("shell.homeLabel")} onClick={onPick}>
+              <Wordmark />
+            </a>
+          )}
           {onFind && (
             <button type="button" className="shell-contents__find" onClick={onFind} aria-haspopup="dialog">
               <Icon name="search" size={14} />
@@ -297,7 +303,7 @@ export function ContentsColumn({
                   <h2 className="t-label shell-picks__label" id={id}>
                     {label}
                   </h2>
-                  {id === first && (fold.hidden > 0 || open) && (
+                  {id === first && (fold.hidden > 0 || open) && !inSheet && (
                     <button type="button" className="shell-picks__more" aria-expanded={open} onClick={() => setOpen(!open)}>
                       {open ? t("shell.picksLess") : t("shell.picksMore", { count: fold.hidden })}
                     </button>

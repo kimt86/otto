@@ -318,10 +318,10 @@ describe("D2-9 다듬기 — 허락 받기 묶음 · OTTO 가 한 일 · 폰 여
     expect(h).not.toMatch(/>rhythm<|core · |todo\.create/);
     expect(h.indexOf("할 일: 서류")).toBeLessThan(h.indexOf("주말 브리핑"));
   });
-  it("폰 여백: 설정 자리의 옛 폭 제한·안쪽 여백을 걷고, 상태 점 자리는 표제 줄에만", () => {
+  it("폰 여백: 설정 자리의 옛 폭 제한·안쪽 여백을 걷고, 오른쪽 위를 비우지 않는다(O-100)", () => {
     const css = readFileSync(join(import.meta.dirname, "me.css"), "utf8");
     expect(css).toMatch(/\.tabscreen\.tabscreen--settings \{[^}]*max-width: none;[^}]*padding: 0 !important;/);
-    expect(css).toMatch(/\.me \.d-page__head \{\s*padding-right: calc\(var\(--hit\) - var\(--gutter\)\);/);
+    expect(css).not.toMatch(/\.me \.d-page__head \{\s*padding-right/);
     // 평일·주말 다이얼은 가로로 나란히
     expect(css).toMatch(/\.me-dials \{[^}]*grid-template-columns: repeat\(2, max-content\)/);
   });

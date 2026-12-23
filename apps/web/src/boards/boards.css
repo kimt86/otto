@@ -780,12 +780,8 @@ button.bd-col {
 .shell[data-layout="phone"] .bd-tile:nth-child(-n + 2) {
   grid-column: 1 / -1;
 }
-/* 폰의 상태 점 자리(shell.css)는 머리 줄만 비운다 */
 .shell[data-layout="phone"] .shell-main .shell-screen > .tabscreen:has(> .bd-screen) {
   padding-right: 0;
-}
-.shell[data-layout="phone"] .tabscreen > .bd-screen > .bd-head {
-  padding-right: 28px;
 }
 .shell[data-layout="phone"] .bd-home {
   display: none;

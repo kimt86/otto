@@ -22,8 +22,6 @@ export const TABS: { tab: TabId; label: string; hash: string }[] = [
   { tab: "workshop", get label() { return t("shell.tabWorkshop"); }, hash: "#/workshop" },
   { tab: "heard", get label() { return t("shell.tabHeard"); }, hash: "#/heard" },
 ];
-/** 폰 아래 탭 — 여섯 모두(더보기 단추 없음: 찾기·계정·사용량·설정은 폰 머리 「더보기」 시트) */
-export const PHONE_TABS = TABS;
 
 /** OTTO 대화 한 장(O-77) — 넓은 화면의 첫 화면. 대화는 하나라 주소도 하나 */
 export const TALK_HASH = "#/otto";
@@ -367,8 +365,8 @@ export const parentHash = (r: Route): string => {
 /** 옛 기록 주소(#/records/diary 등) → 렌즈 */
 export const LENS_ALIAS: Record<string, string> = { diary: "words", memo: "words", reading: "read", photos: "photo", travel: "place", "custom-new": "new" };
 
-/** 빈 주소로 열었을 때의 첫 화면(O-77): 폰은 오늘, 그보다 넓으면 OTTO 대화 */
-export const homeHash = (phone: boolean): string => (phone ? TODAY_HASH : TALK_HASH);
+/** 빈 주소로 열었을 때의 첫 화면: 어느 폭이든 OTTO 대화(O-77 · 폰도 O-100) */
+export const HOME_HASH = TALK_HASH;
 /** 빈 주소인가(아무 데도 가리키지 않고 연 앱) */
 export const isBlankHash = (hash: string): boolean => hash === "" || hash === "#" || hash === "#/";
 

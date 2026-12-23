@@ -21,9 +21,6 @@
   padding: var(--s-3) var(--gutter) var(--s-2);
   border-bottom: 1px solid var(--rule);
 }
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .hp-status {
-  padding-right: calc(var(--hit));
-}
 .hp-status__row {
   display: flex;
   align-items: center;

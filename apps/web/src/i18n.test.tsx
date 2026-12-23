@@ -7,7 +7,6 @@ import { addBundle, browserLang } from "./i18n.ts";
 import { SETTINGS_GROUPS, TABS, tabLabel } from "./nav.ts";
 import { LoginScreen } from "./setup/login.tsx";
 import { SETUP_STEPS, waitWord, type AuthState } from "./setup/setup-api.ts";
-import { meDotLabel } from "./shell/desk.tsx";
 import { placeAlerts } from "./shell/place-row.tsx";
 import { sheetGroups } from "./shell/keys.ts";
 
@@ -27,7 +26,6 @@ describe("한국어는 지금 글 그대로", () => {
   it("자리 이름·데스크·단축키·자리 알림", () => {
     expect(TABS.map((t) => t.label)).toEqual(["오늘", "계획", "대시보드", "ASIDE", "WORK", "LIVE"]);
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["연결", "계정", "사용량", "기억", "소식", "OTTO", "알림", "앱", "기록"]);
-    expect(meDotLabel("reconnecting", true)).toBe("전체 메뉴 열기 — 끊김 · 다시 붙는 중, 확인할 것 있음");
     expect(sheetGroups("⌘K")[1]!.rows[3]!.label).toBe("닫기 · 글칸에서 나오기 · 뒤로");
     expect(placeAlerts({ home: null, momo: null, ccWaiting: 2, ccError: false, nanalog: 0 }).workshop).toEqual({ kind: "count", n: 2, label: "승인 기다림 2" });
     expect(waitWord(30_000)).toBe("30초");

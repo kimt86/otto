@@ -223,6 +223,10 @@
   /* 마이크와 8px 띄운다(O-49 — 붙어 있으면 마이크를 누르려다 켜개를 누른다). 줄 사이 간격 12 에서 4 를 당긴다 */
   margin: 0 -4px 2px 0;
 }
+.shell-desk--dock .shell-line .voice-toggle--dot {
+  align-self: center;
+  margin-bottom: 0;
+}
 /* 세션 화면(폰, 데스크 없음): 작성기 아래 「세션에게 ⇄ OTTO 에게」 줄 오른쪽 끝. 넓은·중간 화면은 목차 단에 있으므로 숨긴다 */
 .ccs-composer__hint .voice-toggle {
   display: none;

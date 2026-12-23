@@ -814,8 +814,6 @@ a.ws-line__in:hover .ws-line__title {
 }
 .shell[data-layout="phone"] .ws-list__top {
   margin-bottom: var(--s-1);
-  /* 오른쪽 위 상태 점(44, 오른쪽 8)과 「+ 새 프로젝트」가 겹치지 않게(O-49) */
-  padding-right: var(--hit);
 }
 .shell[data-layout="phone"] .ws-proj.ask-hl {
   padding-inline: var(--s-4);

@@ -10,6 +10,7 @@ import { useT } from "../i18n.ts";
 import { sessionHash } from "../nav.ts";
 import { isRunning, RunMark, RunRing } from "../running.tsx";
 import { SessionsContext } from "../sessions.tsx";
+import { useLayout } from "../shell/frame.tsx";
 import { hhmm } from "./conversation-model.ts";
 import { Receipts, type ReceiptActs } from "./receipt-line.tsx";
 import { answerOf, namesOf, waitsMe, type Bundle, type Jump } from "./say-model.ts";
@@ -17,6 +18,8 @@ import { OttoLine } from "./turn.tsx";
 
 /** 왼쪽 목록에 먼저 보이는 보고 수 */
 export const REPORTS_FIRST = 6;
+/** 폰은 목록이 새 보고 위에 쌓이므로 바로 앞 것까지만 — 결론이 첫 화면에 있게(O-100) */
+export const REPORTS_FIRST_PHONE = 2;
 
 /** 지면이 읽는 대화 전체의 값 */
 export interface PageData {
@@ -53,7 +56,8 @@ export function BundlePanel({ b, page, acts, googleBroken, foundId, freshId, doc
   const has = (id: string | null | undefined) => b.items.find((x) => x.id === id);
   const cur = (pick && pick.found === foundId ? has(pick.id) : undefined) ?? has(foundId) ?? last;
   const at = b.items.indexOf(cur);
-  const from = all ? 0 : Math.max(0, Math.min(b.items.length - REPORTS_FIRST, at));
+  const first = useLayout() === "phone" ? REPORTS_FIRST_PHONE : REPORTS_FIRST;
+  const from = all ? 0 : Math.max(0, Math.min(b.items.length - first, at));
   const answer = answerOf(cur.m, page.faces[cur.id]?.asks, page.messages, b.items[at + 1]?.at);
   const card = asking.of({ host: b.host, sessionId: b.sessionId, state: s?.state ?? "" });
   const running = !!s && isRunning(s);

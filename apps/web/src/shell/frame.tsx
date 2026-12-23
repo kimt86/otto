@@ -1,10 +1,10 @@
 // 앱 뼈대 — docs/design.md §4. 위 머리 막대·아이콘 탭·아이콘 레일·「더보기」 없음.
-//   폰(<700px): 지면 한 장 + 오른쪽 위 상태 점 + 아래에 떠 있는 데스크(OTTO 줄 + 자리 줄).
+//   폰(<700px): 지면 한 장 + 아래 메뉴(돌 다섯, O-100). 왼쪽 단은 「메뉴」 시트에, 대화는 #/otto 에 있다.
 //   중간(700~1099px): 목차 단(264) + 본문 단, 본문 단 아래에 OTTO 줄만 떠 있다. 대화는 아래 시트.
 //   넓은(≥1100px): 목차 단(264) · 본문 단(32 띄워, 읽는 폭 720) · OTTO 여백 단(360, 대화가 늘 열림 + 맨 아래 OTTO 줄).
 //   세션 화면만 본문 단 + 여백 단을 합쳐 쓴다.
 // 이 파일은 상태 없는 틀(시험이 그대로 그린다)과 틀이 쓰는 작은 훅(넓이·자리 바꿈 전환)을 든다.
-// 데스크 자리 줄은 스크롤로 접지 않는다(O-46 — 옛 useScrollFold·nextFold 를 걷었다).
+// 폰 아래 메뉴는 스크롤로 접지 않는다(O-46). 자판이 올라온 동안만 비킨다.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isDeep, parentHash, tabLabel, tabOf, type Route } from "../nav.ts";
@@ -197,8 +197,8 @@ export interface FrameProps {
   margin?: ReactNode;
   /** 떠 있는 데스크(폰·중간, 넓은 화면에서 여백 단을 접었을 때) */
   desk?: ReactNode;
-  /** 오른쪽 위 상태 점(폰) */
-  status?: ReactNode;
+  /** 아래 메뉴(폰 — place-row.tsx) */
+  bar?: ReactNode;
   /** 화면이 제 머리를 그린다(세션 화면) — 뒤로 줄을 그리지 않는다 */
   bare?: boolean;
   /** 위쪽 탭 줄(O-79 — 폰에는 없다) */
@@ -212,22 +212,22 @@ export function Frame(p: FrameProps) {
   const { route, layout } = p;
   const tab = tabOf(route);
   const session = route.view === "session";
-  // 넓은 화면은 알림함·도구 첫 화면이 왼쪽 단의 제 줄이라 뒤로 줄이 없다(O-79)
-  const deep = isDeep(route) && !(layout !== "phone" && (route.view === "inbox" || (route.view === "tools" && route.path.length === 0)));
+  // 알림함·도구 첫 화면은 왼쪽 단(폰은 「메뉴」)의 제 줄이라 뒤로 줄이 없다(O-79 · O-100)
+  const deep = isDeep(route) && route.view !== "inbox" && !(route.view === "tools" && route.path.length === 0);
   // 대화 한 장(#/otto): 같은 대화 단이 본문 자리까지 넓어진다 — 다른 탭으로 가도 같은 단이라 흘러오는 답이 끊기지 않는다(O-77)
   const talk = route.view === "talk" && !!p.margin;
   const hasMargin = talk || (layout === "wide" && !!p.margin && !session);
   return (
-    <div className="shell" data-layout={layout} data-tab={tab} data-session={session ? "" : undefined} data-margin={hasMargin ? "" : undefined} data-desk={p.desk ? "" : undefined} data-talk={talk ? "" : undefined} data-tabs={p.tabs ? "" : undefined}>
+    <div className="shell" data-layout={layout} data-tab={tab} data-session={session ? "" : undefined} data-margin={hasMargin ? "" : undefined} data-desk={p.desk || p.bar ? "" : undefined} data-talk={talk ? "" : undefined} data-tabs={p.tabs ? "" : undefined}>
       {layout !== "phone" && p.contents}
       {p.tabs && <div className="shell-tabs">{p.tabs}</div>}
       <div className="shell-main d-behind" ref={p.mainRef}>
         {deep && !p.bare && <BackLine route={route} onBack={p.onBack} />}
         <div className="shell-screen">{p.children}</div>
-        {layout === "phone" && p.status && <div className="shell-main__status">{p.status}</div>}
       </div>
       {hasMargin && <aside className="shell-margin" aria-label="OTTO">{p.margin}</aside>}
       {p.desk}
+      {layout === "phone" && p.bar}
       {/* 새 버전 쪽지: 흐름 밖(본문 단 위에 떠 있음) — 세션 화면 높이를 밀지 않는다(O-32) */}
       {p.notice}
     </div>

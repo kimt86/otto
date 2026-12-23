@@ -19,6 +19,9 @@ export function viewportBox(vv: { height: number; offsetTop: number; scale?: num
   return { top: Math.max(0, Math.round(vv.offsetTop)), height: Math.round(vv.height) };
 }
 
+/** 자판이 올라와 있나: 보이는 창이 레이아웃 창보다 150px 넘게 낮다(주소 막대가 접히는 폭보다 크게) */
+export const keyboardUp = (b: ViewportBox, innerHeight: number): boolean => innerHeight - b.height > 150;
+
 /** 문서 뿌리에 --app-top · --app-h 를 달고 보이는 창을 따라간다. 돌려주는 함수로 끈다 */
 export function followViewport(): () => void {
   if (typeof window === "undefined") return () => {};
@@ -32,6 +35,8 @@ export function followViewport(): () => void {
     last = key;
     root.style.setProperty("--app-top", `${b.top}px`);
     root.style.setProperty("--app-h", `${b.height}px`);
+    // 자판이 올라온 동안 폰 아래 메뉴는 비킨다(shell.css — O-100)
+    root.toggleAttribute("data-kb", keyboardUp(b, window.innerHeight));
     // 문서는 움직이지 않는다(.shell 이 fixed 라 문서 높이 = 창). iOS 가 문서를 밀었으면 되돌린다 — 보이는 창 밀기(offsetTop)는 건드리지 않는다
     if (window.scrollY !== 0 && b.top === 0) window.scrollTo(0, 0);
   };

@@ -66,7 +66,7 @@ describe("칸 줄·주소", () => {
     const r = parseHash(agentPaneHash("mac-a", "w2:p1")).route;
     const p = workshopPane(r);
     expect(p).toEqual({ kind: "agent", host: "mac-a", pane: "w2:p1" });
-    expect(workshopBare(p, false)).toBe(true);
+    expect(workshopBare(p)).toBe(true);
     expect(workshopPane(parseHash("#/workshop/agent/mac-a").route)).toEqual({ kind: "unknown" });
   });
 

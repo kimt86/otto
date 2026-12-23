@@ -892,10 +892,6 @@
 .shell[data-tab] .shell-screen > .tabscreen.tabscreen--records:has(> .book) {
   padding-right: 0;
 }
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .book-head__top {
-  /* 44 - 24 였을 때 「해」 누름 칸(O-49 로 넓힘)이 상태 점(x 338~382)과 16px 겹쳤다 → 44 */
-  padding-right: var(--hit);
-}
 
 /* ── 아주 넓은 화면: 대표 자리 왼 단 · 흐름 오른 단(J5-3) ── */
 /* 본문 단이 1100 을 넘으면(목차 264 + 본문 단 1100 + OTTO 여백 단 360 → 화면 1725 부터, 여백 단을 접었으면 1365 부터)

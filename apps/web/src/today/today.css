@@ -1066,7 +1066,8 @@ button.today-add:hover {
 .today__col {
   display: contents;
 }
-.today__col--day > .today-lead { order: 1; }
+/* 폰도 PC 왼 단 차례 그대로: 브리핑 → 매일 질문(차례가 없어 맨 앞에 서던 것 — O-100) */
+.today__col--day > * { order: 1; }
 .today__col--side > .today-ladder { order: 2; }
 .today__col--day > .today-day,
 .today__col--day > .today-fold { order: 3; }

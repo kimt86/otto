@@ -8,15 +8,14 @@ import { lensList, mergeEntries, type LensDef } from "../records/lens-types.ts";
 import type { CcSession } from "../api.ts";
 import { ContentsColumn, hereOf } from "./contents-column.tsx";
 import { sessionPicks } from "./recommend.ts";
-import { deskState, dotState, meDotLabel, Desk } from "./desk.tsx";
+import { deskState, dotState, Desk, DeskNews } from "./desk.tsx";
 import { Frame, layoutOf, navKey, placeTransition, placeVtMode, REVEAL_EVENT, revealAfterNav, revealSelector, VT_ATTR, watchNav } from "./frame.tsx";
 import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
 import { askContext, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
-import { neighborPlace, PlaceRow, placeAlerts } from "./place-row.tsx";
+import { barSpot, PhoneBar, placeAlerts } from "./place-row.tsx";
 import { routeLine } from "./route-line.ts";
-import { StatusDotView, MeRows } from "./status-dot.tsx";
-import { DeskUsage, UsageLine } from "./usage-glance.tsx";
+import { UsageLine } from "./usage-glance.tsx";
 import { orderProjects, summariesOf } from "./summaries.ts";
 import type { LineController } from "./use-line.ts";
 import type { TodayView } from "../today/today-api.ts";
@@ -120,45 +119,28 @@ describe("데스크(§4.2)", () => {
     // 보낸 뒤(글이 비고 초점은 남음, 영수증) → 사라짐
     expect(lineOf(renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "", receipt: { key: 1, what: "넣었어요" } })} onOpen={() => {}} />))).toBe("idle");
   });
-  it("폰 OTTO 점 = 「전체 메뉴」 단추(O-46): 연결·확인할 것을 달고, 마이크 왼쪽에 말로 조작 켜기", () => {
-    let opened = 0;
-    const h = renderToStaticMarkup(
-      <Desk line={fakeLine()} places={<p>자리</p>} onOpen={() => {}} me={{ onOpen: () => opened++, conn: "reconnecting", alert: true }} voice={<button className="voice-toggle voice-toggle--dot">v</button>} />,
-    );
-    expect(h).toMatch(/<button type="button" class="shell-line__dot shell-line__me" data-conn="reconnecting" data-alert="true" aria-label="전체 메뉴 열기 — 끊김 · 다시 붙는 중, 확인할 것 있음"/);
-    expect(h).toContain('aria-haspopup="dialog"');
-    // 차례: OTTO 점 단추 · 입력 · 말로 조작 · 마이크
-    const order = ["shell-line__me", "shell-line__input", "voice-toggle--dot", "shell-line__mic"].map((k) => h.indexOf(k));
+  it("줄: OTTO 점(표식) · 입력 · 말로 조작 · 마이크. 줄 아래에 자리 줄이 없다(O-100 — 아래 메뉴는 따로)", () => {
+    const h = renderToStaticMarkup(<Desk line={fakeLine()} onOpen={() => {}} variant="dock" voice={<button className="voice-toggle voice-toggle--dot">v</button>} />);
+    expect(h).toContain('data-state="idle"');
+    expect(h).toContain('placeholder="OTTO 에게"');
+    const order = ["shell-line__dot", "shell-line__input", "voice-toggle--dot", "shell-line__mic"].map((k) => h.indexOf(k));
     expect(order.every((x, i) => x > -1 && (i === 0 || x > order[i - 1]!))).toBe(true);
-    expect(meDotLabel("open", false)).toBe("전체 메뉴 열기 — 이어짐");
-    expect(opened).toBe(0);
-    // 넓은 화면(여백 단·시트 안 줄)은 표식만
-    const dock = renderToStaticMarkup(<Desk line={fakeLine()} onOpen={() => {}} variant="dock" />);
-    expect(dock).toContain('<span class="shell-line__dot">');
-    expect(dock).not.toContain("shell-line__me");
+    expect(h).not.toContain('aria-haspopup');
     // 말로 조작 듣는 중이면 빈 줄 자리표시가 바뀐다
     expect(renderToStaticMarkup(<Desk line={fakeLine()} onOpen={() => {}} voiceOn />)).toContain('placeholder="말로 조작 듣는 중"');
   });
-  it("쉼: OTTO 점 + 명조 자리표시 + 마이크, 아래 자리 줄 낱말 여섯(아이콘 탭 없음)", () => {
-    const places = <PlaceRow current="records" alerts={placeAlerts(none)} hashOf={hashOf as never} />;
-    const h = renderToStaticMarkup(<Desk line={fakeLine()} places={places} onOpen={() => {}} />);
-    expect(h).toContain('data-state="idle"');
-    expect(h).toContain('class="d-otto"');
-    expect(h).toContain('placeholder="OTTO 에게"');
-    expect(h).toContain("shell-line__mic");
-    const words = [...h.matchAll(/class="shell-place__word">([^<]+)</g)].map((m) => m[1]);
-    expect(words).toEqual(["오늘", "계획", "대시보드", "ASIDE", "WORK", "LIVE"]);
-    expect(h).toMatch(/class="shell-place shell-place--on" href="#\/records" aria-current="page"/);
-    expect(h).not.toContain("<svg class=\"d-icon\" width=\"21\"");
-  });
-  it("쓰는 중에도 줄 아래는 자리 줄 그대로 — 뜻 칩·갈래 미리보기가 없다(O-84), 글이 있으면 마이크가 보내기로", () => {
-    const h = renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "점심 김치찌개 12,000원" })} places={<p>자리</p>} onOpen={() => {}} />);
+  it("쓰는 중에도 뜻 칩·갈래 미리보기가 없다(O-84), 글이 있으면 마이크가 보내기로", () => {
+    const h = renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "점심 김치찌개 12,000원" })} onOpen={() => {}} />);
     expect(h).toContain('data-state="writing"');
-    expect(h).toContain("<p>자리</p>");
     expect(h).toContain('aria-label="보내기"');
     expect(h).not.toMatch(/role="radio"|할 일|시키기|type="file"/);
-    // 넓은 화면은 줄만
-    expect(renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "가" })} onOpen={() => {}} variant="dock" />)).not.toContain("shell-desk__under");
+  });
+  it("폰의 대화 밖 화면(O-100): 입력 줄 없이 영수증만", () => {
+    const h = renderToStaticMarkup(<DeskNews line={fakeLine({ receipt: { key: 1, what: "한 줄 지웠어요", undo: () => {} } })} onOpen={() => {}} />);
+    expect(h).toContain("한 줄 지웠어요");
+    expect(h).toContain("되돌리기");
+    expect(h).not.toContain("shell-line");
+    expect(renderToStaticMarkup(<DeskNews line={fakeLine()} onOpen={() => {}} />)).toBe('<div class="shell-desk__above shell-news" aria-live="polite"></div>');
   });
   it("영수증: 넣은 것 + 되돌리기, 실패는 「확인 필요 · 다시」", () => {
     const ok = renderToStaticMarkup(<Desk line={fakeLine({ receipt: { key: 1, what: "돈·먹은 것에 넣었어요", undo: () => {} } })} onOpen={() => {}} />);
@@ -170,7 +152,7 @@ describe("데스크(§4.2)", () => {
     expect(bad).toContain("다시");
   });
   it("영수증과 데스크는 한 장(J2-5): 영수증 칸과 OTTO 줄이 같은 장 안, 틈 없이 괘선 하나로 나뉜다", () => {
-    const h = renderToStaticMarkup(<Desk line={fakeLine({ receipt: { key: 1, what: "돈·먹은 것에 넣었어요", undo: () => {} } })} places={<p>자리</p>} onOpen={() => {}} />);
+    const h = renderToStaticMarkup(<Desk line={fakeLine({ receipt: { key: 1, what: "돈·먹은 것에 넣었어요", undo: () => {} } })} onOpen={() => {}} />);
     const sheet = h.indexOf("shell-desk__sheet");
     expect(sheet).toBeGreaterThan(-1);
     expect(h.indexOf("shell-desk__above")).toBeGreaterThan(sheet);
@@ -182,11 +164,6 @@ describe("데스크(§4.2)", () => {
     // 틈 0 · 괘선 하나
     expect(css).toMatch(/\.shell-desk--float \.shell-desk__above \{[^}]*gap: 0;[^}]*margin-bottom: 0;[^}]*border-bottom: 1px solid var\(--rule\)/);
     expect(css).toMatch(/\.shell-desk--float \.shell-desk__above > \* \{[^}]*background: transparent;[^}]*box-shadow: none/);
-    // 폰: 데스크 뒤 --paper 페이드가 화면 아래 끝(safe-area 포함)까지 — 데스크 아래로 본문 조각이 비치지 않게
-    const fade = css.match(/\.shell-desk--float::before \{[^}]*\}/)?.[0] ?? "";
-    expect(fade).toContain("var(--paper)");
-    expect(fade).toContain("pointer-events: none");
-    expect(fade).toMatch(/bottom: calc\(-1 \* \(var\(--s-2\) \+ env\(safe-area-inset-bottom\)\)\)/);
   });
   it("셈: OTTO 점 countdown + 「main 세션으로 보냅니다 · 취소」", () => {
     const plan = { project: { id: "p1", name: "otto" }, text: "x", confident: true, score: 1, via: "rule" as const, reason: "", dryRun: true, sent: null, options: [{ target: "session" as const, session: { host: "h", sessionId: "s", name: "main", state: "idle" }, newSession: null, label: "" }] };
@@ -201,49 +178,44 @@ describe("데스크(§4.2)", () => {
   });
 });
 
-describe("자리 줄(§4.2)", () => {
+describe("폰 아래 메뉴(§4.2)", () => {
   it("알림: 작업실 = 승인을 기다리는 세션 수(caption 숫자 — 사실만, O-30), 들은 것 = 듣는 중 숨쉼, 오늘 = 승인·소식 점", () => {
     const a = placeAlerts({ ...none, ccWaiting: 2, home: { n: 5, label: "승인 기다림 5개", warn: true }, momo: { n: 1, label: "승인 대기 1건" } }, { listening: true });
     expect(a.workshop).toEqual({ kind: "count", n: 2, label: "승인 기다림 2" });
     expect(a.heard).toEqual({ kind: "breathe", label: "듣는 중" });
     expect(a.today).toEqual({ kind: "dot", label: "승인 대기 1건" });
     expect(a.plan).toBeNull();
-    const h = renderToStaticMarkup(<PlaceRow current="today" alerts={a} hashOf={hashOf as never} />);
-    expect(h).toContain('<span class="shell-place__count" aria-hidden="true">2</span>');
-    expect(h).toContain("shell-place__alert--breathe");
   });
-  it("켜진 자리에는 알림 점을 그리지 않는다 — 켜짐 점 하나만(J1-5). 낭독에는 알림이 남는다", () => {
-    const a = placeAlerts({ ...none, momo: { n: 1, label: "승인 대기 1건" } }, { listening: true });
-    const on = renderToStaticMarkup(<PlaceRow current="today" alerts={a} hashOf={hashOf as never} />);
-    const today = on.match(/<a[^>]*aria-current="page"[^>]*>.*?<\/a>/)![0];
-    expect(today).not.toContain("shell-place__alert");
-    expect(today).toContain('aria-label="오늘 — 승인 대기 1건"');
-    // 꺼진 자리(들은 것)는 그대로 숨쉼 점
-    expect(on).toContain("shell-place__alert--breathe");
-    const off = renderToStaticMarkup(<PlaceRow current="plan" alerts={a} hashOf={hashOf as never} />);
-    expect(off).toMatch(/<\/svg><span class="shell-place__alert"/);
-    // 자리마다 아이콘 + 낱말(O-73)
-    expect(off).toContain('<span class="shell-place__word">오늘</span>');
+  it("PC 왼쪽 단 큰 메뉴와 같은 차례 넷 + 「메뉴」(O-100). 기다리는 수는 돌 위 숫자, 낭독에는 까닭까지", () => {
+    const a = placeAlerts({ ...none, ccWaiting: 2 }, { listening: true });
+    const h = renderToStaticMarkup(<PhoneBar here="workshop" alerts={a} talkWaiting={1} menuAlert="돌아볼 때" hashOf={hashOf as never} onMenu={() => {}} />);
+    expect([...h.matchAll(/class="shell-tab__word">([^<]+)</g)].map((m) => m[1])).toEqual(["OTTO", "ASIDE", "WORK", "LIVE", "메뉴"]);
+    const column = renderToStaticMarkup(<ContentsColumn here="workshop" alerts={a} hashOf={hashOf as never} alert={false} />);
+    expect([...column.matchAll(/class="shell-big__name">([^<]+)</g)].map((m) => m[1]).slice(0, 4)).toEqual(["OTTO", "ASIDE", "WORK", "LIVE"]);
+    expect(h).toContain('aria-label="WORK — 승인 기다림 2"');
+    expect(h).toMatch(/shell-tab shell-tab--on" href="#\/workshop" aria-current="page"/);
+    expect(h.match(/shell-tab__count/g)?.length).toBe(2);
+    expect(h).toContain("shell-tab__dot--breathe");
+    expect(h).toContain('aria-label="메뉴 — 돌아볼 때"');
   });
-  it("좌우로 밀면 옆 자리(끝이면 없음)", () => {
-    expect(neighborPlace("today", 1)).toBe("plan");
-    expect(neighborPlace("today", -1)).toBeNull();
-    expect(neighborPlace("heard", 1)).toBeNull();
-    expect(neighborPlace("settings", 1)).toBeNull();
+  it("켜지는 칸: 큰 메뉴 넷이 아닌 화면은 모두 「메뉴」", () => {
+    expect((["talk", "errands", "workshop", "heard"] as const).map(barSpot)).toEqual(["talk", "errands", "workshop", "heard"]);
+    for (const x of ["today", "plan", "records", "inbox", "tools", "library", "settings", null] as const) expect(barSpot(x)).toBe("menu");
   });
 });
 
 describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", () => {
   const picks = sessionPicks([{ host: "mbp", sessionId: "s1", state: "working", stateAt: "2026-12-22T00:00:00Z", updatedAt: "2026-12-22T00:00:00Z", name: "새 화면", title: "", workspace: "otto", cwd: null } as CcSession], new Map(), {}, Date.parse("2026-12-22T00:05:00Z"));
   const contents = <ContentsColumn here="workshop" alerts={placeAlerts(none, { planDue: true })} picks={picks} todayNote="할 일 3 · 일정 2" inboxUnseen={2} talkWaiting={1} hashOf={hashOf as never} onFind={() => {}} findKey="⌘K" alert />;
-  it("폰: 지면 + 상태 점 + 데스크, 목차 단·여백 단 없음", () => {
+  it("폰: 지면 + 아래 메뉴, 목차 단·여백 단 없음", () => {
     const h = renderToStaticMarkup(
-      <Frame route={route("#/today")} layout="phone" onBack={() => {}} contents={contents} margin={<p>여백</p>} desk={<div className="shell-desk" />} status={<StatusDotView state="open" />}>
+      <Frame route={route("#/today")} layout="phone" onBack={() => {}} contents={contents} margin={<p>여백</p>} bar={<nav className="shell-bar" />}>
         <p>지면</p>
       </Frame>,
     );
     expect(h).toContain('data-layout="phone"');
-    expect(h).toContain("shell-status");
+    expect(h).toContain("shell-bar");
+    expect(h).toContain("data-desk");
     expect(h).not.toContain("shell-contents");
     expect(h).not.toContain("여백");
     for (const old of ["topbar", "tabbar", "rail", "snav", "askbar"]) expect(h).not.toContain(`class="${old}`);
@@ -258,7 +230,6 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(h).toContain('<nav class="shell-contents" aria-label="목차">');
     expect(h).toContain('<aside class="shell-margin" aria-label="OTTO">');
     expect(h).not.toContain("shell-desk--float");
-    expect(h).not.toContain("shell-main__status");
     const s = renderToStaticMarkup(
       <Frame route={route("#/workshop/session/mbp/a1")} layout="wide" onBack={() => {}} contents={contents} margin={<p>여백</p>} bare>
         <p>세션</p>
@@ -304,11 +275,11 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
   it("꼴 나눔: 700 아래 폰, 1100 아래 중간, 그 위 넓은", () => {
     expect([390, 699, 700, 1099, 1100, 1440].map(layoutOf)).toEqual(["phone", "phone", "mid", "mid", "wide", "wide"]);
   });
-  it("자리 줄은 스크롤로 접지 않는다(O-46)", () => {
+  it("아래 메뉴는 스크롤로 접지 않는다(O-46)", () => {
     // 틀에도 데스크에도 접힘 표시가 없다
-    const h = renderToStaticMarkup(<Frame route={route("#/today")} layout="phone" onBack={() => {}} desk={<Desk line={fakeLine()} places={<p>자리</p>} onOpen={() => {}} />} />);
+    const h = renderToStaticMarkup(<Frame route={route("#/today")} layout="phone" onBack={() => {}} bar={<p>메뉴</p>} />);
     expect(h).not.toContain("data-folded");
-    expect(h).toContain("<p>자리</p>");
+    expect(h).toContain("<p>메뉴</p>");
     const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
     expect(css).not.toContain("[data-folded]");
   });
@@ -412,17 +383,6 @@ describe("주소가 바뀌면 덮개를 닫는다(J4-6)", () => {
     const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
     expect(css).toContain("[data-entry][data-reveal]");
     expect(css).toMatch(/@keyframes shell-reveal[\s\S]*box-shadow/);
-  });
-});
-
-describe("상태 점 · 폰 「전체 메뉴」", () => {
-  it("줄 = 이름 + 오른쪽 지금 값(연결은 낱말)", () => {
-    const usage = { percent: 46, stage: "ok" as never, title: "", time: "14:05 기준", windows: [{ label: "5시간", text: "46%", stage: "ok" as never, percent: 46, resetAt: "오후 4:20", short: "16:20" }] };
-    const h = renderToStaticMarkup(<MeRows conn="reconnecting" usage={usage} accounts={null} accountValue={null} newBuild googleReconnect={false} open="usage" onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />);
-    for (const w of ["새 버전이 있어요", "찾기", "연결", "끊김 · 다시 붙는 중", "사용량", "5시간 46%", "오후 4:20 초기화", "설정", "자료실"]) expect(h).toContain(w);
-    expect(h).not.toContain("Claude 계정");
-    // 대화는 하나(O-69) — 「지난 대화」 줄 없음
-    expect(h).not.toContain("지난 대화");
   });
 });
 
@@ -560,14 +520,5 @@ describe("늘 보이는 사용량(O-40)", () => {
     expect(renderToStaticMarkup(<UsageLine m={{ ...m(0, "ok"), stage: "unknown", percent: null, windows: [] }} />)).toBe("");
     expect(h).not.toContain("data-high");
     expect(renderToStaticMarkup(<UsageLine m={m(84, "warn")} />)).toContain("data-high");
-  });
-  it("폰 데스크 괘선: 평소 한마디 없음, 높을 때만 「5시간 84%」", () => {
-    expect(renderToStaticMarkup(<DeskUsage m={m(61, "ok")} />)).not.toContain("5시간 84%");
-    expect(renderToStaticMarkup(<DeskUsage m={m(61, "ok")} />)).toContain("inset(0 39% 0 0)");
-    expect(renderToStaticMarkup(<DeskUsage m={m(84, "warn")} />)).toContain("5시간 84%");
-  });
-  it("폰 데스크 괘선: 평소엔 보기만(누름 칸 없음), 높을 때만 한마디가 작업실 사용량 링크(O-49)", () => {
-    expect(renderToStaticMarkup(<DeskUsage m={m(61, "ok")} />)).not.toContain("href=");
-    expect(renderToStaticMarkup(<DeskUsage m={m(84, "warn")} />)).toContain('href="#/workshop/usage"');
   });
 });

@@ -9,8 +9,6 @@ import { isDeep, parentHash, parseHash, screenOf, TOOLS_HASH, toolHash } from ".
 import { paletteIdOf, screenItems } from "../palette.ts";
 import { BackLine } from "../shell/frame.tsx";
 import { placeAlerts } from "../shell/place-row.tsx";
-import { MeRows } from "../shell/status-dot.tsx";
-import { usageRing } from "../usage.ts";
 import { TOOLS, toolById, toolList, type ToolDef } from "./registry.ts";
 import { ToolsHome, ToolsScreen } from "./tools.tsx";
 import youtube from "./youtube/tool.ts";
@@ -68,15 +66,6 @@ describe("주소", () => {
 describe("들어가는 길(아래 자리 줄에는 없음)", () => {
   const lines = { today: "", plan: "", records: "", errands: "", workshop: "", heard: "" };
   const none = { pending: [], sessions: [], errands: null, listening: false } as never;
-  it("폰 전체 메뉴: 알림함 아래 「도구 · 영상 → 글」 줄", () => {
-    const h = renderToStaticMarkup(
-      <MeRows conn="open" usage={usageRing(null, { now: NOW, failed: false })} accounts={null} accountValue={null} newBuild={false} googleReconnect={false} open={null} onToggle={() => {}} onSearch={() => {}} onSettings={() => {}} onUpdate={() => {}} />,
-    );
-    const t = text(h);
-    expect(t).toContain("TOOL 영상 → 글");
-    expect(t.indexOf("알림함")).toBeLessThan(t.indexOf("TOOL"));
-    expect(t.indexOf("TOOL")).toBeLessThan(t.indexOf("자료실"));
-  });
   it("⌘K: 화면 「도구」와 도구마다 한 줄(「영상 글」로 찾아도 걸림), 지금 화면 id", () => {
     const items = screenItems();
     expect(items.find((i) => i.href === "#/tools")).toMatchObject({ title: "TOOL" });

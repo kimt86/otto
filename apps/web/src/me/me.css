@@ -14,9 +14,6 @@
   margin: 0;
   padding: 0 !important;
 }
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .me .d-page__head {
-  padding-right: calc(var(--hit) - var(--gutter));
-}
 
 /* OTTO 한 마디 */
 .me-lead {

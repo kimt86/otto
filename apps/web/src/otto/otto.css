@@ -1175,9 +1175,9 @@
   }
 }
 
-/* ── PC 대화 한 장: 답이 곧 지면(O-81) ───────────────────
-   내 말은 오른쪽 종이 쪽지(O-88), 답은 그 아래 크게. 짧은 답은 제목처럼, 긴 답은 두 단. 폰과 여백 단은 그대로 */
-.shell[data-talk]:is([data-layout="mid"], [data-layout="wide"]) {
+/* ── 대화 한 장: 답이 곧 지면(O-81) ───────────────────
+   내 말은 오른쪽 종이 쪽지(O-88), 답은 그 아래 크게. 짧은 답은 제목처럼, 긴 답은 두 단. 폰도 같다(O-100 — 폭이 좁아 한 단). 여백 단은 그대로 */
+.shell[data-talk] {
   .otto-says-wrap {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1195,7 +1195,7 @@
     --says-line: 2.5rem;
   }
   .otto-turn--otto[data-size="spread"] {
-    width: min(1180px, calc(100vw - var(--contents-w) - 2 * var(--page-x)));
+    width: min(1180px, 100%);
   }
   .otto-turn--otto[data-size="spread"] .otto-says {
     max-width: none;

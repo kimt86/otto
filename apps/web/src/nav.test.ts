@@ -12,7 +12,6 @@ import {
   parentHash,
   parseHash,
   parseTabMemory,
-  PHONE_TABS,
   rememberTab,
   restoreHash,
   saveTabMemory,
@@ -33,10 +32,6 @@ describe("탭 여섯(O-12·O-13 + O-31 심부름)", () => {
     expect(TABS.map((t) => t.label)).toEqual(["오늘", "계획", "대시보드", "ASIDE", "WORK", "LIVE"]);
     expect(TABS.map((t) => t.hash)).toEqual(["#/today", "#/plan", "#/records", "#/errands", "#/workshop", "#/heard"]);
     expect(TABS.map((t) => t.tab)).toEqual(["today", "plan", "records", "errands", "workshop", "heard"]);
-  });
-  it("폰 아래 탭도 정확히 여섯(같은 순서)", () => {
-    expect(PHONE_TABS).toHaveLength(6);
-    expect(PHONE_TABS.map((t) => t.hash)).toEqual(TABS.map((t) => t.hash));
   });
   it("탭 주소는 그 탭 화면(작업실 #/workshop 은 목록 #/workshop/projects 로 옮겨 적는다)", () => {
     for (const t of ["today", "plan", "records", "errands", "heard"] as const) expect(parseHash(`#/${t}`)).toEqual({ route: tab(t), canonical: null });

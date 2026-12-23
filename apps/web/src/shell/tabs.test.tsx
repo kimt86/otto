@@ -8,7 +8,7 @@ import { cleanSay, HEIGHT_MAX, HEIGHT_MIN, readDocMessage, SAY_MAX } from "../ot
 import { docsOf, docViewUrl, lastShown } from "../otto/docs-api.ts";
 import { OttoLine } from "../otto/turn.tsx";
 import { filterPages } from "../pages/pages-screen.tsx";
-import { homeHash, isBlankHash, isDeep, parentHash, parseHash } from "../nav.ts";
+import { HOME_HASH, isBlankHash, isDeep, parentHash, parseHash } from "../nav.ts";
 import { askContext, joinLine } from "./line-events.ts";
 import { screenTitle, tabTitle } from "./screen-title.ts";
 import { arrangeTabs, extraTabs, groupOf, groupShapes, placeTab, screenKey, shortNames } from "./tab-group.ts";
@@ -34,11 +34,10 @@ describe("주소", () => {
     expect(parentHash(route("#/pages/12"))).toBe("#/pages");
     expect(parentHash(route("#/doc/abcde12345"))).toBe("#/otto");
   });
-  it("빈 주소의 첫 화면: 폰은 오늘 그대로, 넓으면 대화", () => {
+  it("빈 주소의 첫 화면은 어느 폭이든 대화", () => {
     expect(["", "#", "#/"].every(isBlankHash)).toBe(true);
     expect(isBlankHash("#/today")).toBe(false);
-    expect(homeHash(true)).toBe("#/today");
-    expect(homeHash(false)).toBe("#/otto");
+    expect(HOME_HASH).toBe("#/otto");
   });
 });
 

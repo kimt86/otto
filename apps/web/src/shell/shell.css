@@ -54,56 +54,9 @@ body:has(.shell) {
 .shell-screen {
   min-height: 100%;
 }
-/* 폰: 오른쪽 위 상태 점 자리(44px)를 비운다 — 화면 첫 줄(머리·단추)이 점 아래로 들어가지 않게.
-   깊이 1 화면(뒤로 줄이 먼저 오는 화면)은 뒤로 줄이 점 높이를 차지하므로 빼낸다 — 첫 자식이 지면 통째라
-   알림함·도구 괘선이 오른쪽 44px 앞에서 끝났다(O-48). :where 로 무게는 그대로(0,5,0 — 화면들이 이 규칙을 덮는다) */
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-screen:where(.shell-main > :first-child) > :first-child {
-  padding-right: max(var(--hit), var(--gutter, 0px));
-}
 /* 아직 새로 짜지 않은 화면 자리(옛 tabscreen)도 데스크에 가리지 않게 */
 .shell[data-desk] .tabscreen {
   padding-bottom: calc(var(--desk-h) + env(safe-area-inset-bottom) + var(--s-5));
-}
-
-/* 폰 오른쪽 위 상태 점(지면과 함께 올라간다) */
-.shell-main__status {
-  position: absolute;
-  top: calc(env(safe-area-inset-top) + var(--s-2));
-  right: var(--s-2);
-  z-index: 4;
-}
-
-/* 상태 점: 8px. 이어짐 ink-3 · 끊김 인주 빈 고리 · 다시 붙는 중 숨쉼 · 확인할 것 있으면 인주 */
-.shell-status {
-  display: grid;
-  place-items: center;
-  width: var(--hit);
-  height: var(--hit);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-round);
-  background: none;
-  cursor: pointer;
-}
-.shell-status__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-round);
-  background: var(--ink-3);
-  transition: transform var(--m-quick);
-}
-.shell-status:active .shell-status__dot {
-  transform: scale(1.4);
-}
-.shell-status[data-conn="connecting"] .shell-status__dot {
-  animation: d-breathe var(--m-breathe) infinite;
-}
-.shell-status[data-conn="reconnecting"] .shell-status__dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--seal);
-}
-.shell-status[data-alert] .shell-status__dot {
-  background: var(--seal);
 }
 
 /* 깊이 1 화면 위 한 줄 「← 기록」 */
@@ -250,19 +203,6 @@ body:has(.shell) {
 .shell-desk--float > * {
   pointer-events: auto;
 }
-/* 폰: 데스크 뒤에 --paper 페이드를 깐다 — 데스크 아래 여백(8 + safe-area)과 데스크 윗모서리 둘레로
-   뒤 본문 글·사진 조각이 비치지 않게. 누름은 그대로 본문으로 지나간다(J2-5) */
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  left: calc(-1 * var(--s-3));
-  right: calc(-1 * var(--s-3));
-  top: calc(-1 * var(--s-5));
-  bottom: calc(-1 * (var(--s-2) + env(safe-area-inset-bottom)));
-  background: linear-gradient(to bottom, transparent, var(--paper) var(--s-5));
-  pointer-events: none;
-}
 /* 한 장: 위 영수증·시키기 한 줄 + 아래 OTTO 줄·자리 줄. 면·모서리·그림자는 이 장 하나에만 */
 .shell-desk--float .shell-desk__sheet {
   position: relative;
@@ -381,45 +321,6 @@ body:has(.shell) {
   width: 20px;
   height: 48px;
 }
-/* 폰: OTTO 점 = 「설정」 단추(O-46). 점 자리는 그대로(왼쪽 28px 가운데), 누름 칸만 44 로 — 양옆 -12px 로 입력 자리를 지킨다 */
-.shell-line__me {
-  width: var(--hit);
-  margin: 0 calc(-1 * var(--s-3));
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-round);
-  background: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.shell-line__me > .d-otto {
-  position: relative;
-  transition: transform var(--m-quick);
-}
-.shell-line__me:active > .d-otto {
-  transform: scale(1.25);
-}
-.shell-line__me:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: -4px;
-}
-/* 확인할 것 있음(새 알림·설정 점): 점 오른쪽 위 먹 점 6px + 종이 테 */
-.shell-line__me[data-alert] > .d-otto::after {
-  content: "";
-  position: absolute;
-  top: -4px;
-  right: -5px;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-round);
-  background: var(--ink);
-  box-shadow: 0 0 0 2px var(--paper-raised);
-}
-/* 끊김: 인주 점이 빈 고리로(상태 점과 같은 말) */
-.shell-line__me[data-conn="reconnecting"] .d-otto__dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--seal);
-}
 .shell-line__dot .d-otto[data-state="countdown"] {
   margin: 0 -7px;
 }
@@ -518,102 +419,6 @@ body:has(.shell) {
   to { transform: none; opacity: 1; }
 }
 
-/* 자리 줄 48px(1px 괘선 아래 — O-73 아이콘 + 작은 낱말). 폰에서 스크롤로 접지 않는다(O-46) */
-.shell-desk__under {
-  display: flex;
-  align-items: center;
-  height: 52px;
-  border-top: 1px solid var(--rule);
-  overflow: hidden;
-}
-
-.shell-places {
-  display: grid;
-  flex: 1;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  height: 52px;
-  touch-action: pan-y;
-}
-.shell-place {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  height: 52px;
-  color: var(--ink-3);
-  font-size: 0.75rem;
-  line-height: 1rem;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  text-decoration: none;
-  white-space: nowrap;
-  -webkit-user-select: none;
-  user-select: none;
-  transition: color var(--m-quick);
-}
-.shell-place:active .shell-place__mark {
-  transform: scale(0.92);
-}
-.shell-place__mark {
-  position: relative;
-  display: grid;
-  height: 26px;
-  transition: transform var(--m-quick), box-shadow var(--m-settle);
-  place-items: center;
-  width: 42px;
-  border-radius: var(--r-round);
-}
-.shell-place__mark .d-icon {
-  display: block;
-}
-.shell-place__word {
-  display: block;
-}
-/* 영어 낱말은 한국어보다 길다(「Workshop」) — 영어에서만 한 단 작게 */
-:lang(en) .shell-place {
-  font-size: 0.75rem;
-  letter-spacing: -0.01em;
-}
-/* 켜진 자리: 낱말 ink 600, 아이콘 인주(예전 낱말 아래 인주 점을 대신한다) */
-.shell-place--on {
-  color: var(--ink);
-  font-weight: 700;
-}
-.shell-place--on .shell-place__mark {
-  color: var(--seal);
-  box-shadow: var(--in);
-  background: var(--paper);
-}
-@keyframes shell-dot-in {
-  from { transform: scale(0); }
-  to { transform: none; }
-}
-.shell-place__alert {
-  position: absolute;
-  top: 2px;
-  right: 8px;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-}
-.shell-place__alert--breathe {
-  animation: d-breathe var(--m-breathe) infinite;
-}
-.shell-place__count {
-  position: absolute;
-  top: 0;
-  left: calc(50% + 11px);
-  margin-left: 1px;
-  color: var(--seal);
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
 /* 데스크 위 한 줄(시키기 셈·고르기) */
 .shell-notice {
   display: flex;
@@ -687,26 +492,6 @@ body:has(.shell) {
   padding-left: 20px;
   min-height: 56px;
   align-items: center;
-}
-/* 폰 대화: 자리 줄은 홈 밖 판 위에 — 패인 것은 글 넣는 줄뿐 */
-.shell-desk--dock .shell-desk__card:has(> .shell-desk__under) {
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  outline: 0;
-  overflow: visible;
-}
-.shell-desk--dock .shell-desk__card:has(> .shell-desk__under) .shell-line {
-  border-radius: var(--r-4);
-  background: var(--paper-sunk);
-  box-shadow: var(--in);
-}
-.shell-desk--dock:is([data-state="writing"], [data-state="listening"]) .shell-desk__card:has(> .shell-desk__under) .shell-line {
-  outline: 2px solid var(--seal);
-  outline-offset: 1px;
-}
-.shell-desk--dock .shell-desk__card > .shell-desk__under {
-  border-top: 0;
 }
 .shell-desk--dock .shell-line__mic,
 .shell-desk--dock .shell-line__send {
@@ -901,46 +686,6 @@ body:has(.shell) {
   background: var(--seal);
 }
 
-/* 폰: 떠 있는 데스크 윗변 괘선 막대(O-40). 장과 같은 상자·같은 모서리에 윗변 선만 — 둥근 모서리를 따라 왼쪽 끝에서 시작.
-   길이는 clip-path 로 오른쪽을 자른다. 평소 ink-3 옅게, 80% 부터 인주 + 한마디 */
-.shell-deskuse__edge {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  border-top: 2px solid var(--ink-3);
-  border-radius: var(--r-3);
-  opacity: 0.45;
-  pointer-events: none;
-  transition: clip-path var(--m-settle);
-}
-.shell-deskuse__edge[data-high] {
-  border-top-color: var(--seal);
-  opacity: 1;
-}
-.shell-deskuse {
-  position: absolute;
-  z-index: 1;
-  right: 0;
-  top: calc(-1 * var(--hit));
-  width: 88px;
-  height: var(--hit);
-  pointer-events: auto;
-  text-decoration: none;
-}
-.shell-deskuse__word {
-  position: absolute;
-  right: var(--r-3);
-  bottom: 6px;
-  padding: 0 var(--s-1);
-  border-radius: 2px;
-  background: var(--paper);
-  color: var(--seal);
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  line-height: 1rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .shell-contents__foot {
   display: flex;
   align-items: center;
@@ -1129,104 +874,6 @@ body:has(.shell) {
   color: var(--ink);
   padding-left: var(--s-1);
 }
-
-/* ── 「설정」 시트 ─────────────────────────── */
-.shell-me__rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--rule);
-}
-.shell-me__rows > li {
-  border-bottom: 1px solid var(--rule);
-}
-.shell-me__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-4);
-  width: 100%;
-  min-height: var(--row-min);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-div.shell-me__row {
-  cursor: default;
-}
-.shell-me__value {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--ink-2);
-  font-size: 0.875rem;
-}
-.shell-me__sub {
-  display: block;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums lining-nums;
-}
-.shell-me__value--ink {
-  color: var(--ink);
-}
-.shell-me__value--seal,
-.shell-me__row--seal .shell-me__value {
-  color: var(--seal);
-}
-.shell-me__detail {
-  padding: 0 0 var(--s-4);
-  animation: d-rise var(--m-settle) both;
-}
-.shell-me__use {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 48px;
-  grid-template-areas: "l t p" ". r r";
-  align-items: center;
-  gap: 2px var(--s-3);
-  margin: 0 0 var(--s-3);
-}
-.shell-me__use .t-label {
-  grid-area: l;
-}
-.shell-me__track {
-  grid-area: t;
-  position: relative;
-  height: 9px;
-  background: var(--paper-sunk);
-  overflow: hidden;
-  border-radius: var(--r-round);
-  box-shadow: var(--in);
-}
-.shell-me__fill {
-  position: absolute;
-  inset: 2px;
-  background: var(--rule-strong);
-  transform-origin: left;
-  border-radius: var(--r-round);
-}
-.shell-me__pct {
-  grid-area: p;
-  text-align: right;
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  font-weight: 700;
-}
-.shell-me__reset {
-  grid-area: r;
-  color: var(--ink-3);
-}
-.shell-me__time {
-  margin: 0;
-  color: var(--ink-3);
-}
-.shell-me__link {
-  color: var(--ink-2);
-  text-underline-offset: 4px;
-}
 .shell-connword {
   margin-left: var(--s-2);
 }
@@ -1286,26 +933,18 @@ div.shell-me__row {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shell-desk__under,
   .shell-desk__card,
-  .shell-desk__sheet,
-  .shell-place,
-  .shell-place__word,
-  .shell-status__dot {
+  .shell-desk__sheet {
     transition: none;
   }
-  .shell-place--on::after,
   .shell-line__send,
-  .shell-said,
-  .shell-me__detail {
+  .shell-said {
     animation: none;
   }
   .shell-notice,
   .shell-desk--float .shell-desk__above > * {
     animation-name: d-fade;
   }
-  .shell-status[data-conn="connecting"] .shell-status__dot,
-  .shell-place__alert--breathe,
   .shell-line__mic--on::before {
     animation: none;
   }
@@ -1395,87 +1034,205 @@ div.shell-me__row {
   }
 }
 
-/* ── 폰 데스크를 아래 가장자리에 붙인다(O-73 「아래쪽 영역을 얇게」) ──
-   예전: 좌우 12px·아래 8px 띄운 떠 있는 장 + 위 페이드(--desk-h 116). 이제 화면 폭 그대로 아래에 붙은 판(위 모서리만 둥글게),
-   OTTO 줄 48 + 괘선 1 + 자리 줄 52 = 101 + 아래 안전 영역. 사용량 괘선은 그대로 윗변. */
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) {
-  --desk-h: 102px;
+/* ── 폰 아래 메뉴(O-100) ──
+   PC 왼쪽 단 큰 메뉴의 돌을 그대로 한 줄로. 본문과 같은 판이라 괘선 없이 위로 옅게 풀린다. 돌 40 + 낱말 12 = 72 + 안전 영역. */
+.shell[data-layout="phone"] {
+  --desk-h: 76px;
 }
-.shell:not([data-layout="mid"]):not([data-layout="wide"]):not([data-desk]),
-.shell:not([data-layout="mid"]):not([data-layout="wide"])[data-session] {
+.shell[data-layout="phone"]:is([data-session], :not([data-desk])),
+:root[data-kb] .shell[data-layout="phone"] {
   --desk-h: 0px;
 }
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float {
+:root[data-kb] .shell-bar {
+  display: none;
+}
+.shell-bar {
+  position: absolute;
+  z-index: 20;
   left: 0;
   right: 0;
   bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: calc(var(--desk-h) + env(safe-area-inset-bottom));
+  padding: 0 var(--s-2) env(safe-area-inset-bottom);
+  background: var(--paper);
+  view-transition-name: shell-bar;
 }
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float::before {
+.shell-bar::before {
+  content: "";
+  position: absolute;
   left: 0;
   right: 0;
-  top: calc(-1 * var(--s-3));
-  bottom: 0;
-  background: linear-gradient(to bottom, transparent, var(--paper) var(--s-3));
+  bottom: 100%;
+  height: var(--s-5);
+  background: linear-gradient(to top, var(--paper), transparent);
+  pointer-events: none;
 }
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float .shell-desk__sheet {
-  border-radius: var(--r-3) var(--r-3) 0 0;
-  padding-bottom: env(safe-area-inset-bottom);
+.shell[data-talk] .shell-bar::before {
+  content: none;
 }
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float .shell-deskuse__edge {
-  border-radius: var(--r-3) var(--r-3) 0 0;
+.shell-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.shell-tab:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+}
+.shell-tab__stone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  border-radius: var(--r-2);
+  background: var(--raised);
+  color: var(--ink-2);
+  box-shadow: var(--up-1);
+  transition: box-shadow var(--m-settle), color var(--m-settle);
+}
+.shell-tab:active .shell-tab__stone {
+  box-shadow: var(--in);
+}
+.shell-tab--on {
+  color: var(--ink);
+  font-weight: 700;
+}
+.shell-tab--on .shell-tab__stone,
+.shell-tab--on:active .shell-tab__stone {
+  background: var(--bead), var(--seal);
+  color: var(--on-seal);
+  box-shadow: var(--main-up);
+}
+.shell-tab--on .shell-big__bead {
+  background: var(--on-seal);
+  box-shadow: none;
+}
+.shell-tab__count,
+.shell-tab__dot {
+  position: absolute;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.shell-tab__count {
+  top: -5px;
+  right: -6px;
+  min-width: 18px;
+  padding: 0 5px;
+  color: var(--on-seal);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.shell-tab__dot {
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+}
+.shell-tab__dot--breathe {
+  animation: d-breathe var(--m-breathe) infinite;
 }
 
-/* ── 자리 메뉴 시트(O-73 — 세션 화면 머리 「메뉴」) ── */
-.shell-menu {
+/* 대화 밖 화면에서 한 일의 영수증·시키기 셈: 아래 메뉴 바로 위 */
+.shell-news {
+  position: absolute;
+  z-index: 21;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: calc(var(--desk-h) + env(safe-area-inset-bottom) + var(--s-2));
+}
+
+/* ── 폰 「메뉴」 시트: PC 왼쪽 단 그대로(O-100). 시트가 굴리고, 사용량·자료실·설정 묶음은 아래에 붙는다. 누름 칸만 44 로 ── */
+.shell-menuhead {
+  display: inline-flex;
+  align-items: center;
+}
+.shell-contents--sheet {
+  display: block;
+  overflow: visible;
+  padding: 0;
+}
+.shell-contents--sheet .shell-contents__scroll {
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  mask-image: none;
+}
+.shell-contents--sheet .shell-contents__top {
+  padding: 0;
+}
+.shell-contents--sheet .shell-contents__find {
+  flex: 1;
+  min-height: var(--hit);
+  padding: 0 var(--s-4);
+  font-size: 0.875rem;
+}
+.shell-contents--sheet :is(.shell-often__in, .shell-boards__in, .shell-seldom) {
+  min-height: var(--hit);
+}
+/* 한 화면에 다 들어오게: 큰 줄 52, 자주 가는 넷은 두 칸씩, 자주 보는 대시보드는 그 아래 한 줄 */
+.shell-contents--sheet .shell-big__in {
+  min-height: 52px;
+}
+.shell-contents--sheet .shell-often {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  padding-top: var(--s-2);
-  padding: var(--s-2) 2px 4px;
+  gap: 0 var(--s-2);
+  margin-top: var(--s-4);
 }
-.shell-menu__item {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  column-gap: var(--s-3);
-  align-items: center;
-  min-height: 64px;
-  padding: var(--s-3) var(--s-4);
-  border: 0;
-  border-radius: var(--r-3);
-  color: var(--ink-2);
-  text-decoration: none;
-  background: var(--raised);
-  box-shadow: var(--up-1);
+.shell-contents--sheet .shell-often > li {
+  display: contents;
 }
-.shell-menu__item .d-icon {
-  grid-row: 1 / span 2;
+.shell-contents--sheet .shell-often__in {
+  gap: var(--s-2);
+  padding: 0 var(--s-3);
 }
-.shell-menu__word {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--ink);
+.shell-contents--sheet .shell-boards {
+  order: 1;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
 }
-.shell-menu__alert {
-  grid-column: 2;
-  color: var(--ink-3);
+.shell-contents--sheet .shell-boards__in {
+  padding: 0 var(--s-3);
 }
-.shell-menu__alert--count {
-  color: var(--seal);
+.shell-contents--sheet .shell-picks {
+  margin-top: var(--s-4);
 }
-.shell-menu__item--on {
-  box-shadow: var(--in);
+.shell-contents--sheet .shell-picks__head {
+  padding: 0 var(--s-3);
 }
-.shell-menu__item--on .d-icon {
-  color: var(--seal);
-}
-.shell-menu__item:active {
-  transform: scale(0.98);
-  box-shadow: var(--in);
-}
-/* 알림이 없으면 낱말이 칸 가운데 */
-.shell-menu__word:last-child {
-  grid-row: 1 / span 2;
+.shell-contents--sheet .shell-contents__dock {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * var(--s-5));
+  margin: var(--s-4) calc(-1 * var(--gutter)) calc(-1 * var(--s-5));
+  padding: var(--s-3) var(--gutter) calc(var(--s-3) + env(safe-area-inset-bottom));
+  background: var(--paper);
 }
 
 /* ── 하나의 OTTO(O-77) ─────────────────────────────── */
@@ -1530,12 +1287,18 @@ div.shell-me__row {
 .shell[data-talk] .otto-margin > .shell-desk {
   padding-bottom: calc(var(--s-4) + env(safe-area-inset-bottom));
 }
-/* 폰은 위에 탭 줄이 없다(O-79) — 노치 자리는 대화 머리가 비운다 */
-.shell[data-talk]:not([data-layout="mid"]):not([data-layout="wide"]) > .shell-margin {
-  padding-top: env(safe-area-inset-top);
+/* 폰은 위에 탭 줄이 없다(O-79) — 노치 자리는 대화 단이, 아래 메뉴 자리도 대화 단이 비운다(O-100) */
+.shell[data-talk][data-layout="phone"] > .shell-margin {
+  padding: env(safe-area-inset-top) 0 calc(var(--desk-h) + env(safe-area-inset-bottom));
 }
-.shell[data-talk]:not([data-layout="mid"]):not([data-layout="wide"]) .otto-margin > .shell-desk {
-  padding: 0 var(--s-3) calc(var(--s-1) + env(safe-area-inset-bottom));
+:root[data-kb] .shell[data-talk][data-layout="phone"] > .shell-margin {
+  padding-bottom: 0;
+}
+.shell[data-talk][data-layout="phone"] .otto-margin > .shell-desk {
+  padding: 0 var(--s-3) var(--s-2);
+}
+.shell[data-talk][data-layout="phone"] :is(.shell-slip, .voice-slip) {
+  bottom: calc(var(--desk-h) + env(safe-area-inset-bottom) + 72px);
 }
 
 /* ── 왼쪽 단: 큰 메뉴 다섯 「돌과 한 줄」(O-91 · O-93) — 돌 44, 줄 간격 60(줄 56 + 사이 4), 돌과 돌 사이 16 ─────────────────── */

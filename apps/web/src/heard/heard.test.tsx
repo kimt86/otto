@@ -778,9 +778,9 @@ describe("미리 보기 듣기(J1-7)", () => {
 });
 
 describe("폰 여백(J1-7 다듬기)", () => {
-  it("들은 것 자리의 옛 폭 제한·안쪽 여백을 걷고, 상태 점 자리는 표제 줄에만 — 듣기 단추가 가운데", () => {
+  it("들은 것 자리의 옛 폭 제한·안쪽 여백을 걷고, 오른쪽 위를 비우지 않는다(O-100)", () => {
     const css = readFileSync(new URL("./heard.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.tabscreen\.tabscreen--heard \{[^}]*max-width: none;[^}]*margin: 0;[^}]*padding: 0 !important;/);
-    expect(css).toMatch(/\.heard \.d-page__head \{\s*padding-right: calc\(var\(--hit\) - var\(--gutter\)\);/);
+    expect(css).not.toMatch(/\.heard \.d-page__head \{\s*padding-right/);
   });
 });

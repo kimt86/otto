@@ -97,14 +97,13 @@ describe("알림함 줄 두 층(O-48)", () => {
     expect(text).not.toContain("nowrap");
     expect(css).not.toMatch(/grid-template-columns: 3\.5rem/);
   });
-  it("폰 상태 점 자리 44px 는 깊이 1 화면(뒤로 줄이 먼저)에는 걸지 않는다 — 무게(0,5,0)는 그대로", () => {
-    const css = readFileSync(new URL("./shell/shell.css", import.meta.url), "utf8");
-    expect(css).toContain('.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-screen:where(.shell-main > :first-child) > :first-child {');
-    expect(css).not.toMatch(/\]\) \.shell-screen > :first-child \{/);
-    // 깊이 1 화면에서는 뒤로 줄이 본문 단 첫 자식이다(.shell-screen 은 둘째)
-    const deep = renderToStaticMarkup(<Frame route={parseHash("#/inbox").route} layout="phone" onBack={() => {}} />);
-    expect(deep).toMatch(/class="shell-main[^"]*"[^>]*><div class="shell-back">/);
+  it("알림함·도구 첫 화면은 「메뉴」의 제 줄이라 폰에도 뒤로 줄이 없다(O-100), 도구 하나에는 있다", () => {
+    const at = (h: string) => renderToStaticMarkup(<Frame route={parseHash(h).route} layout="phone" onBack={() => {}} />);
+    expect(at("#/inbox")).not.toContain("shell-back");
+    expect(at("#/tools")).not.toContain("shell-back");
+    expect(at("#/tools/youtube")).toMatch(/class="shell-main[^"]*"[^>]*><div class="shell-back">/);
   });
+
 });
 
 describe("새 버전 쪽지(O-32)", () => {

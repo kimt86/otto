@@ -311,10 +311,6 @@ a.lf-row__text:hover {
   }
 }
 
-/* 폰: 오른쪽 위 상태 점(44, 오른쪽 8) 자리를 비운다 */
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .lf-head {
-  padding-right: calc(var(--hit) - var(--s-4));
-}
 /* 폰 누름 칸 44: 보이는 크기는 그대로 두고 위아래로 넓힌다 */
 @media (pointer: coarse), (max-width: 760px) {
   .lf .hp-status__main,
