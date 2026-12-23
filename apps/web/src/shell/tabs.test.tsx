@@ -353,3 +353,15 @@ describe("탭 이름의 굵기", () => {
     for (const r of rules) expect(r).not.toContain("font-weight");
   });
 });
+
+describe("파일·시안을 보던 탭", () => {
+  it("맨 위 누름 처리(파일 창·시안 창)는 탭을 건너뛴다 — 탭을 누르면 새 창만 뜨던 버그", async () => {
+    const { readFileSync } = await import("node:fs");
+    const root = readFileSync(new URL("../root.tsx", import.meta.url), "utf8");
+    const skip = root.indexOf('if (a?.closest("[data-tab-link]")) return;');
+    expect(skip).toBeGreaterThan(0);
+    expect(skip).toBeLessThan(root.indexOf("fileLinkOf(a.getAttribute"));
+    expect(skip).toBeLessThan(root.indexOf("draftLinkId(a?.getAttribute"));
+    expect(readFileSync(new URL("./tab-strip.tsx", import.meta.url), "utf8")).toMatch(/className="tabs__link"\s+href=\{x\.hash\}\s+data-tab-link=""/);
+  });
+});

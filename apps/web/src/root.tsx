@@ -130,6 +130,8 @@ export function Root() {
     const onClick = (e: MouseEvent) => {
       if (!plainClick(e)) return;
       const a = (e.target as Element | null)?.closest?.("a[href]");
+      // 위쪽 탭은 링크가 아니라 탭 고르기다. 파일이나 시안을 보던 탭의 주소도 파일·시안 주소라, 거르지 않으면 탭이 켜지지 않고 새 창만 뜬다
+      if (a?.closest("[data-tab-link]")) return;
       // 파일 링크는 그 파일만 보이는 창으로(O-90). 세션 글의 경로(data-otto-path)는 relay 에 물어야 해서 path-links.tsx 가 연다
       const file = a && !a.closest("[data-otto-path], [data-files-stay]") ? fileLinkOf(a.getAttribute("href"), location.origin) : null;
       if (file && (inFile || separateWindow())) {
