@@ -40,6 +40,7 @@
   line-height: 2rem;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 650;
 }
 .body-chart__u {
   margin-left: 2px;

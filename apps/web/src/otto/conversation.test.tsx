@@ -208,17 +208,17 @@ describe("조판(말풍선 없음)", () => {
     const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.otto-peek-foot\[data-over\]::before \{[^}]*height: 28px;/);
   });
-  it("peek 아래 끝에 틈 없음: 본문 아래 여백 0, 그 여백은 foot 안(paper-raised)으로 — 가려진 답 글이 비치지 않는다", () => {
+  it("peek 아래 끝에 틈 없음: 본문 아래 여백 0, 그 여백은 foot 안(paper)으로 — 가려진 답 글이 비치지 않는다", () => {
     const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.d-sheet__body:has\(> \.otto-conv\[data-detent="peek"\]\) \{\s*padding-bottom: 0;\s*\}/);
-    expect(css).toMatch(/\.otto-peek-foot \{[^}]*padding-bottom: var\(--s-2\);[^}]*background: var\(--paper-raised\);/);
+    expect(css).toMatch(/\.otto-peek-foot \{[^}]*padding-bottom: var\(--s-2\);[^}]*background: var\(--paper\);/);
   });
-  it("「더 보기」는 페이드 위에 겹치지 않고 영수증 괘선 바로 위 자기 줄(오른쪽 맞춤, paper-raised)", () => {
+  it("「더 보기」는 페이드 위에 겹치지 않고 영수증 괘선 바로 위 자기 줄(오른쪽 맞춤, paper)", () => {
     const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
     const more = css.match(/\.otto-peek-foot__more \{[^}]*\}/)?.[0] ?? "";
     expect(more).not.toMatch(/position: absolute/);
-    expect(more).toContain("background: var(--paper-raised)");
-    expect(css).toMatch(/\.otto-peek-foot__morerow \{[^}]*justify-content: flex-end;[^}]*background: var\(--paper-raised\);/);
+    expect(more).toContain("background: var(--paper)");
+    expect(css).toMatch(/\.otto-peek-foot__morerow \{[^}]*justify-content: flex-end;[^}]*background: var\(--paper\);/);
   });
   it("「더 보기」: half 는 peek 과 뚜렷이 다르고(0.5 → 0.7), 답+영수증이 half 에 안 들어가면 full", () => {
     expect(sheetHeights(CONV_PEEK, CONV_HALF)).toEqual({ peek: 0.5, half: 0.7, full: 0.92 });

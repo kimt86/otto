@@ -1,5 +1,5 @@
 /* 공통 부품 모양 — docs/design.md §3. 클래스 접두 d-.
-   상자 금지: 테두리 카드·회색 묶음 판·알약 배지 없음. 구분은 여백(24/48/72)과 1px 괘선.
+   높이는 네 단(O-88): 패임 · 판 · 솟음 · 뜸. 누를 것은 솟고, 켜진 것과 글 넣는 곳은 패인다. 읽는 글과 줄은 판에 그대로 둔다.
    색 값은 tokens.css 변수만, 지속 시간은 motion.css 변수만 쓴다. */
 
 /* ── 지면 ─────────────────────────────────────────── */
@@ -53,17 +53,32 @@
   margin-top: var(--s-5);
 }
 
-/* 장: 위 2px 먹 괘선 + 머리. 장 사이 72 */
+/* 장: 솟은 칸 한 장. 장 안의 장은 솟지 않고 괘선으로만 나눈다 */
 .d-chapter {
-  border-top: 2px solid var(--rule-strong);
-  padding-top: var(--s-4);
+  padding: var(--s-5);
+  background: var(--paper);
+  border-radius: var(--r-4);
+  box-shadow: var(--up-2);
 }
 .d-chapter + .d-chapter,
 .d-chapter-gap {
-  margin-top: var(--s-8);
+  margin-top: 28px;
 }
-.d-chapter--small {
-  border-top-width: 1px;
+.d-chapter .d-chapter,
+.d-chapter--flat {
+  padding: var(--s-4) 0 0;
+  border-radius: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  box-shadow: none;
+}
+/* 폰: 칸이 화면 폭을 더 쓰게 양옆으로 조금 나간다 */
+@media (max-width: 760px) {
+  .d-chapter:not(.d-chapter .d-chapter, .d-chapter--flat) {
+    margin-inline: calc(-1 * var(--s-2));
+    padding: 20px var(--s-4);
+    border-radius: 26px;
+  }
 }
 .d-chapter__head {
   display: flex;
@@ -103,7 +118,7 @@ button.d-row__line {
   transition: opacity var(--m-quick);
 }
 button.d-row__line:active {
-  opacity: 0.6;
+  opacity: 0.7;
 }
 .d-row__lead {
   flex: none;
@@ -156,6 +171,7 @@ button.d-row__line:active {
 .d-row.d-fresh {
   margin: 0 calc(-1 * var(--s-3));
   padding: 0 var(--s-3);
+  border-radius: var(--r-2);
 }
 .d-row--mine {
   background: var(--seal-wash);
@@ -183,6 +199,7 @@ button.d-row__line:active {
   align-items: center;
   padding: 0 var(--s-4);
   background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .d-swipe__under--right {
   justify-content: flex-end;
@@ -313,10 +330,12 @@ button.d-row__line:active {
   font-weight: 600;
   letter-spacing: 0.01em;
   cursor: pointer;
-  transition: transform var(--m-quick), opacity var(--m-quick);
+  transition: transform var(--m-quick), box-shadow var(--m-quick), opacity var(--m-quick);
+  box-shadow: var(--main-up);
 }
 .d-button:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
+  box-shadow: var(--main-in);
 }
 .d-button:disabled {
   opacity: 0.5;
@@ -435,6 +454,7 @@ button.d-row__line:active {
   border-bottom: 1px solid var(--rule);
   color: var(--ink);
   animation: d-rise var(--m-rise) both;
+  border-radius: var(--r-2);
 }
 .d-receipt + .d-receipt {
   border-top: 0;
@@ -500,27 +520,27 @@ button.d-row__line:active {
 .d-field {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--s-2);
 }
 .d-field__input {
   width: 100%;
   min-height: var(--hit);
-  padding: var(--s-2) 0;
+  padding: 10px var(--s-4);
   border: 0;
-  border-bottom: 1px solid var(--rule-strong);
-  border-radius: 0;
-  background: transparent;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
   color: var(--ink);
   outline: none;
   resize: vertical;
-  transition: border-color var(--m-quick);
+  transition: outline-color var(--m-quick);
+  box-shadow: var(--in);
 }
 .d-field__input::placeholder {
   color: var(--ink-3);
 }
 .d-field__input:focus {
-  border-bottom-color: var(--seal);
-  box-shadow: 0 1px 0 var(--seal);
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
 }
 
 /* ── 표시 ─────────────────────────────────────────── */
@@ -549,24 +569,28 @@ button.d-row__line:active {
 .d-progress__track {
   position: relative;
   flex: 1;
-  height: 2px;
-  background: linear-gradient(var(--rule), var(--rule)) 0 50% / 100% 1px no-repeat;
+  height: 9px;
+  background: var(--paper-sunk);
+  border-radius: 9px;
+  box-shadow: var(--in);
+  overflow: hidden;
 }
 .d-progress__fill {
   position: absolute;
-  inset: 0;
+  inset: 2px;
   background: var(--rule-strong);
   transform-origin: left;
   transition: transform var(--m-settle);
+  border-radius: 5px;
 }
 .d-progress--done .d-progress__fill {
   background: var(--pine);
 }
 .d-progress__ticks i {
   position: absolute;
-  top: -3px;
+  top: 0;
   width: 1px;
-  height: 8px;
+  height: 100%;
   background: var(--paper);
 }
 .d-progress__count {
@@ -574,9 +598,10 @@ button.d-row__line:active {
   font-family: var(--font-serif);
   font-size: 1.5rem;
   line-height: 2rem;
-  font-weight: 400;
+  font-weight: 650;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.03em;
 }
 .d-progress--done .d-progress__count {
   color: var(--pine);
@@ -607,11 +632,12 @@ button.d-row__line:active {
   width: 10px;
   height: 10px;
   border-radius: var(--r-round);
-  box-shadow: inset 0 0 0 1px var(--ink-3);
+  box-shadow: inset 1px 1px 2px var(--lo), 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
+  background: var(--paper-sunk);
 }
 .d-dots__dot--on {
   background: var(--ink);
-  box-shadow: none;
+  box-shadow: 1px 1px 3px var(--lo);
 }
 .d-dots__dot--soft {
   background: radial-gradient(circle, var(--ink-3) 0 2px, transparent 2.5px);
@@ -682,7 +708,7 @@ button.d-row__line:active {
   height: var(--dot);
   flex: none;
   border-radius: var(--r-round);
-  background: var(--seal);
+  background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / .5), transparent 55%), var(--seal);
 }
 .d-otto--square .d-otto__dot {
   border-radius: 2px;
@@ -764,15 +790,19 @@ button.d-row__line:active {
 /* ── 낱말 줄·눈금 ─────────────────────────────────── */
 .d-rail {
   display: flex;
-  gap: var(--s-5);
+  gap: 0;
   overflow-x: auto;
   scrollbar-width: none;
-  margin: 0 calc(-1 * var(--gutter));
-  padding: 0 var(--gutter);
-  border-bottom: 1px solid var(--rule);
-  scroll-padding-inline: var(--gutter);
+  margin: 0;
+  padding: 4px;
+  scroll-padding-inline: var(--s-4);
   scroll-snap-type: x proximity;
   overscroll-behavior-x: contain;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--r-round);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .d-rail::-webkit-scrollbar {
   display: none;
@@ -780,50 +810,42 @@ button.d-row__line:active {
 .d-rail__item {
   position: relative;
   flex: none;
-  min-height: var(--hit);
-  padding: 0;
+  min-height: 40px;
+  padding: 0 var(--s-4);
   border: 0;
   background: none;
-  color: var(--ink-3);
+  color: var(--ink-2);
   white-space: nowrap;
   cursor: pointer;
   scroll-snap-align: start;
-  transition: color var(--m-quick);
+  transition: color var(--m-quick), background-color var(--m-settle), box-shadow var(--m-settle);
+  border-radius: var(--r-round);
 }
 .d-rail__item[aria-selected="true"] {
   color: var(--ink);
   font-weight: 600;
+  background: var(--paper-raised);
+  box-shadow: var(--up-in);
 }
-.d-rail__item[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 4px;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: var(--r-round);
-  background: var(--seal);
+.d-rail__item:focus-visible {
+  outline-offset: -3px;
 }
 .d-rail__item--dot::before {
   content: "";
   position: absolute;
   top: 8px;
-  right: -7px;
+  right: 6px;
   width: 5px;
   height: 5px;
   border-radius: var(--r-round);
   background: var(--seal);
 }
-/* 폰 누름 칸(O-49): 렌즈 낱말은 간격 24 를 반씩 나눠 이웃과 맞닿게, 한 글자 낱말(「돈」)도 44 를 채운다(그 낱말만 글자 사이가 몇 px 넓어진다) */
+/* 폰 누름 칸(O-49): 한 글자 낱말(「돈」)도 44 를 채운다 */
 @media (pointer: coarse), (max-width: 760px) {
   .d-rail__item {
     min-width: var(--hit);
-    padding-inline: 12px;
-    margin-inline: -12px;
-  }
-  .d-rail__item--dot::before {
-    right: 5px;
+    min-height: var(--hit);
+    padding-inline: 14px;
   }
 }
 
@@ -912,9 +934,9 @@ button.d-row__line:active {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  background: var(--paper-raised);
+  background: var(--paper);
   color: var(--ink);
-  border-radius: var(--r-3) var(--r-3) 0 0;
+  border-radius: var(--r-4) var(--r-4) 0 0;
   box-shadow: var(--lift-sheet);
   outline: none;
   /* backwards: 오르는 동안만 애니메이션이 transform 을 쥔다. both 였을 때는 끝난 뒤에도 「transform: none」이 남아
@@ -951,10 +973,11 @@ button.d-row__line:active {
   cursor: grab;
 }
 .d-sheet__grip span {
-  width: 36px;
-  height: 4px;
+  width: 44px;
+  height: 7px;
   border-radius: var(--r-round);
-  background: var(--rule);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .d-sheet__head {
   display: flex;
@@ -1029,4 +1052,10 @@ button.d-row__line:active {
   .d-receipt {
     animation-name: d-fade;
   }
+}
+
+/* 칸의 맨 끝 줄은 괘선을 그리지 않는다(칸 가장자리가 끝을 말한다) */
+.d-chapter > :is(ul, ol):last-child > li:last-child,
+.d-chapter > .d-row:last-child {
+  border-bottom: 0;
 }

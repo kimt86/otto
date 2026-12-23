@@ -177,7 +177,7 @@ describe("데스크(§4.2)", () => {
     expect(h.indexOf("shell-desk__card")).toBeGreaterThan(h.indexOf("돈·먹은 것에 넣었어요"));
     const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
     // 면·모서리·그림자는 장 하나에만, 안쪽 카드·영수증은 맨면
-    expect(css).toMatch(/\.shell-desk--float \.shell-desk__sheet \{[^}]*background: var\(--paper-raised\);[^}]*border-radius: var\(--r-3\);[^}]*box-shadow: var\(--lift-desk\);[^}]*overflow: hidden/);
+    expect(css).toMatch(/\.shell-desk--float \.shell-desk__sheet \{[^}]*background: var\(--paper-raised\);[^}]*border-radius: var\(--r-4\);[^}]*box-shadow: var\(--lift-desk\);[^}]*overflow: hidden/);
     expect(css).toMatch(/\.shell-desk--float \.shell-desk__card,[^{]*\{[^}]*background: transparent;[^}]*box-shadow: none/);
     // 틈 0 · 괘선 하나
     expect(css).toMatch(/\.shell-desk--float \.shell-desk__above \{[^}]*gap: 0;[^}]*margin-bottom: 0;[^}]*border-bottom: 1px solid var\(--rule\)/);
@@ -315,13 +315,13 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(rec).toContain("min-width: 0");
     expect(rec).toContain("max-width: 100%");
     expect(css).toMatch(/\.shell-desk__above \.d-receipt__what > \.t-ui \{[^}]*text-overflow: ellipsis/);
-    // 여백 단 OTTO 줄은 상자 없음(위 괘선만)
-    expect(css).toMatch(/\.shell-desk--dock \.shell-desk__card \{[^}]*border-radius: 0;[^}]*box-shadow: none;[^}]*border-top: 1px solid var\(--rule\)/);
+    // 여백 단 OTTO 줄은 패인 홈(O-88)
+    expect(css).toMatch(/\.shell-desk--dock \.shell-desk__card \{[^}]*background: var\(--paper-sunk\);[^}]*box-shadow: var\(--in\)/);
   });
 
-  it("넓은 화면 CSS: 목차 단 232 · 여백 단 360(토큰 변수, 색 값 직접 쓰기 없음)", () => {
+  it("넓은 화면 CSS: 목차 단 248 · 여백 단 360(토큰 변수, 색 값 직접 쓰기 없음)", () => {
     const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
-    expect(css).toContain("--contents-w: 232px");
+    expect(css).toContain("--contents-w: 248px");
     expect(css).toContain("--margin-w: 360px");
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).not.toMatch(/font-weight:\s*(700|800|900|bold)/);
@@ -544,7 +544,7 @@ describe("자리 바꿈 전환(J5-2) — 본문 단 한 장이 통째로, 판 �
 });
 
 describe("늘 보이는 사용량(O-40)", () => {
-  const m = (percent: number, stage: "ok" | "warn") => ({ percent, stage, text: "5시간 42% · 7일 61%", reset: "초기화 17:20 · 목 9:00", short: "5시간 84%", title: "사용량 5시간 42%, 17:20 초기화" });
+  const m = (percent: number, stage: "ok" | "warn") => ({ percent, stage, text: "5시간 42% · 7일 61%", reset: "초기화 17:20 · 목 9:00", short: "5시간 84%", title: "사용량 5시간 42%, 17:20 초기화", windows: [{ label: "5시간", text: "42%", percent: 42, stage: "ok" as const }, { label: "7일", text: `${percent}%`, percent, stage }] });
   it("목차 단 한 줄: 작업실 사용량으로, 막대 폭 = 높은 쪽, 80% 넘으면 data-high", () => {
     const h = renderToStaticMarkup(<UsageLine m={m(61, "ok")} />);
     expect(h).toContain('href="#/workshop/usage"');

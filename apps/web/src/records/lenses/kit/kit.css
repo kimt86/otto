@@ -185,7 +185,7 @@
 }
 .lens-table th {
   padding: var(--s-2) 0;
-  border-bottom: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
   text-align: left;
   font-family: var(--font-sans);
   font-size: 0.6875rem;

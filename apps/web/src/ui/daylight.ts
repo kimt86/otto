@@ -224,32 +224,32 @@ const round3 = (x: number) => Math.round(x * 1000) / 1000;
 // ── 토큰 표 ─────────────────────────────────────────────
 /** 시간 따라 섞는 토큰의 낮·밤 두 벌 — design/tokens.css 의 밝은·어두운 값과 같다(시험이 본다) */
 export const PALETTE: Record<string, readonly [light: string, dark: string]> = {
-  "--paper": ["#F5F2EA", "#151411"],
-  "--paper-raised": ["#FCFAF5", "#25221D"],
-  "--paper-sunk": ["#ECE8DD", "#0E0D0B"],
-  "--paper-note": ["#E8DFCC", "#332D23"],
-  "--rule": ["#DDD7C9", "#34302A"],
-  "--seal-wash": ["#F1DFD6", "#3A221A"],
-  "--ink": ["#1B1915", "#ECE7DB"],
-  "--ink-2": ["#575249", "#A9A294"],
-  "--ink-3": ["#6E685D", "#958F82"],
-  "--rule-strong": ["#1B1915", "#ECE7DB"],
-  "--seal": ["#B4391E", "#EC7653"],
-  "--on-seal": ["#FFFFFF", "#151411"],
-  "--pine": ["#2F5D4A", "#86BBA0"],
-  "--grain-money": ["#8A6414", "#D9B45A"],
-  "--grain-body": ["#1F6E73", "#6CC5C9"],
-  "--grain-food": ["#A14A24", "#E59A6F"],
-  "--grain-words": ["#6A4C7D", "#C3A3D9"],
-  "--grain-read": ["#44568F", "#9DB0EA"],
-  "--grain-place": ["#3A6549", "#8FBF9F"],
-  "--grain-seen": ["#8C3B5E", "#E594B6"],
+  "--paper": ["#E6E7E2", "#212428"],
+  "--paper-raised": ["#EEEFEA", "#2A2D32"],
+  "--paper-sunk": ["#DADBD5", "#191B1F"],
+  "--paper-note": ["#E3D0BF", "#3D342E"],
+  "--rule": ["#CBCCC5", "#383C42"],
+  "--seal-wash": ["#F0DAD0", "#45291F"],
+  "--ink": ["#25272A", "#EDEDE9"],
+  "--ink-2": ["#45484C", "#BDC0C4"],
+  "--ink-3": ["#54575B", "#A6A9AE"],
+  "--rule-strong": ["#25272A", "#EDEDE9"],
+  "--seal": ["#A93412", "#FF8560"],
+  "--on-seal": ["#FFFFFF", "#24100A"],
+  "--pine": ["#23563F", "#8ECFAB"],
+  "--grain-money": ["#76540C", "#E0BC63"],
+  "--grain-body": ["#17636A", "#76CCD0"],
+  "--grain-food": ["#93401B", "#EDA379"],
+  "--grain-words": ["#65477A", "#CBAEE0"],
+  "--grain-read": ["#3E5391", "#A6B8F2"],
+  "--grain-place": ["#2F5B40", "#97C9A7"],
+  "--grain-seen": ["#853556", "#EA9DBC"],
 };
 
 /** 넘어가는 자리(dusk 1)의 빛. 저녁빛은 호박색 종이 → 붉은 갈색 먹지, 새벽빛은 푸른 잿빛 종이 → 남색 먹지 */
 export const TINT = {
-  dusk: { light: "#E7C08E", dark: "#3E2722" },
-  dawn: { light: "#C0CDE4", dark: "#1A2233" },
+  dusk: { light: "#E9C49B", dark: "#43302A" },
+  dawn: { light: "#C6D0E3", dark: "#1F2838" },
 } as const;
 /** 넘어가는 자리에서 얼마나 가나. 면은 종이가 빛 쪽으로 가는 만큼 같이 옮겨(면 사이 차이는 그대로), 글자는 먹 쪽으로 — 종이가 낮아지는 만큼 대비를 지킨다.
  *  값은 daylight.test.ts 의 대비 시험(모든 단계 4.5 이상)이 통과하는 안에서 골랐다 */

@@ -14,21 +14,21 @@
   display: block;
   width: 100%;
   min-height: calc(2.625rem + var(--s-2) + var(--s-3));
-  padding: var(--s-2) calc(var(--hit) + var(--s-2)) var(--s-3) 0;
+  padding: 14px calc(var(--hit) + var(--s-3)) 14px 20px;
   border: 0;
-  border-bottom: 1px solid var(--rule-strong);
-  border-radius: 0;
-  background: transparent;
+  border-radius: var(--r-3);
+  background: var(--paper-sunk);
   color: var(--ink);
   font-family: var(--font-serif);
   font-size: 2.125rem;
   line-height: 2.625rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   resize: none;
   outline: none;
   word-break: keep-all;
   transition: border-color var(--m-quick);
+  box-shadow: var(--in);
 }
 .errand-ask__input::placeholder {
   color: var(--ink-3);
@@ -36,7 +36,8 @@
 }
 .errand-ask__input:focus {
   border-bottom-color: var(--seal);
-  box-shadow: 0 1px 0 var(--seal);
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
 }
 /* 글칸은 마우스로 눌러도 :focus-visible 이라 base.css 의 인주 네모 고리가 밑줄과 겹쳐 떴다(2026-12-11). 초점은 밑줄 인주로 보인다 */
 .errand-ask__input:focus-visible {

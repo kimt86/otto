@@ -43,7 +43,7 @@
   gap: var(--s-3);
   margin: 0;
   padding-bottom: var(--s-2);
-  border-bottom: 2px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
 }
 .bcast-bunch__name {
   min-width: 0;
@@ -204,21 +204,22 @@
   max-height: 30dvh;
   field-sizing: content;
   margin: 0;
-  padding: var(--s-2) 0;
+  padding: 10px var(--s-4);
   border: 0;
-  border-bottom: 1px solid var(--rule-strong);
-  border-radius: 0;
-  background: none;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
   color: var(--ink);
   resize: none;
   outline: none;
   transition: border-color var(--m-quick);
+  box-shadow: var(--in);
 }
 .bcast-say__input::placeholder {
   color: var(--ink-3);
 }
 .bcast-say__input:focus {
-  border-bottom-color: var(--seal);
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
 }
 
 @media (min-width: 1100px) {

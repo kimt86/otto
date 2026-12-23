@@ -1,14 +1,14 @@
 /* 움직임 — docs/design.md §2.4. transform·opacity 만 움직인다. 값은 spring.ts 의 MOTION 과 같다(시험이 본다).
    --m-이름 = 「지속 곡선」 한 덩어리(transition: transform var(--m-settle)), --m-이름-d·-e 는 따로 쓸 때. */
 :root {
-  --m-quick-d: 120ms;
-  --m-quick-e: cubic-bezier(.2, 0, 0, 1);
-  --m-settle-d: 260ms;
-  --m-settle-e: cubic-bezier(.2, 0, 0, 1);
-  --m-rise-d: 440ms;
-  --m-rise-e: cubic-bezier(.16, 1, .3, 1);
-  --m-land-d: 600ms;
-  --m-land-e: cubic-bezier(.34, 1.3, .64, 1);
+  --m-quick-d: 150ms;
+  --m-quick-e: cubic-bezier(.3, 0, .2, 1);
+  --m-settle-d: 300ms;
+  --m-settle-e: cubic-bezier(.3, 0, .1, 1);
+  --m-rise-d: 480ms;
+  --m-rise-e: cubic-bezier(.2, .9, .25, 1);
+  --m-land-d: 560ms;
+  --m-land-e: cubic-bezier(.34, 1.45, .6, 1);
   --m-turn-d: 700ms;
   --m-turn-e: cubic-bezier(.65, 0, .35, 1);
   --m-breathe-d: 2.4s;

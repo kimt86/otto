@@ -6,21 +6,32 @@ import { WORKSHOP_USAGE_HASH } from "../nav.ts";
 import type { GlanceModel } from "../usage.ts";
 import { useT } from "../i18n.ts";
 
-const high = (m: GlanceModel) => m.stage === "warn" || m.stage === "stop";
-const scale = (m: GlanceModel) => ({ transform: `scaleX(${Math.max(0, Math.min(100, m.percent ?? 0)) / 100})` });
+const high = (m: Pick<GlanceModel, "stage">) => m.stage === "warn" || m.stage === "stop";
+const scale = (m: Pick<GlanceModel, "percent">) => ({ transform: `scaleX(${Math.max(0, Math.min(100, m.percent ?? 0)) / 100})` });
 
-/** 목차 단 한 줄: 「사용량 5시간 42% · 7일 61%」 + 괘선 막대 */
+/** 목차 단: 칸마다 「5시간 42%」 + 차오르는 홈(O-88). 아직 모르면 한 줄 글과 빈 홈 하나 */
 export function UsageLine({ m, onPick }: { m: GlanceModel; onPick?: () => void }) {
   const t = useT();
   return (
     <a className="shell-use" href={WORKSHOP_USAGE_HASH} data-stage={m.stage} data-high={high(m) || undefined} title={m.title} aria-label={m.title} onClick={onPick}>
-      <span className="shell-use__text">
-        <span className="shell-use__name">{t("shell.usage")}</span> {m.text}
-      </span>
+      {m.windows.length > 0 ? (
+        <span className="shell-use__wins">
+          {m.windows.map((w) => (
+            <span key={w.label} className="shell-use__win" data-high={high(w) || undefined}>
+              {w.label} <b>{w.text}</b>
+              <span className="shell-use__track" aria-hidden="true">
+                <span className="shell-use__fill" style={scale(w)} />
+              </span>
+            </span>
+          ))}
+        </span>
+      ) : (
+        <span className="shell-use__text">
+          {t("shell.usage")} {m.text}
+          <span className="shell-use__track" aria-hidden="true" />
+        </span>
+      )}
       {m.reset && <span className="shell-use__reset">{m.reset}</span>}
-      <span className="shell-use__track" aria-hidden="true">
-        <span className="shell-use__fill" style={scale(m)} />
-      </span>
     </a>
   );
 }

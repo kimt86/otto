@@ -176,6 +176,8 @@ importers:
         specifier: ^5.0.4
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(terser@5.51.4)(yaml@2.9.1))
 
+  apps/cli: {}
+
   apps/core:
     dependencies:
       '@anthropic-ai/claude-agent-sdk':
@@ -261,12 +263,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@fontsource-variable/newsreader':
-        specifier: 5.3.1
-        version: 5.3.1
-      '@fontsource-variable/noto-serif-kr':
-        specifier: 5.3.2
-        version: 5.3.2
       '@fontsource/nanum-gothic-coding':
         specifier: 5.3.0
         version: 5.3.0
@@ -990,12 +986,6 @@ packages:
     cpu: [x64]
     os: [win32]
     hasBin: true
-
-  '@fontsource-variable/newsreader@5.3.1':
-    resolution: {integrity: sha512-4Q0C5ZKVhL2s6H89ZGsbqdSkA7mc4mcbjw1281TLggSU5ukNrCmF4Ut+4FQmirV/uXzqJ8bw68oe6xRs+tDf3A==}
-
-  '@fontsource-variable/noto-serif-kr@5.3.2':
-    resolution: {integrity: sha512-RCOCMgGz5szw5oFrBRpJPhbdSENMnneBDXJaM88a0fMgp2Totv01Frnh+MwMPU9MONR3JY5CeJmLCzdFGZzUUA==}
 
   '@fontsource/nanum-gothic-coding@5.3.0':
     resolution: {integrity: sha512-1xUOE+ro+F1J5lYw+0WwMbhesK85JCjbAP3/rOGHB3DbZI2/s0dR4WHSuTcag1uJAfT8ozH9B50L88tMn4eFkw==}
@@ -4174,10 +4164,6 @@ snapshots:
 
   '@evenrealities/sim-win32-x64@0.9.5':
     optional: true
-
-  '@fontsource-variable/newsreader@5.3.1': {}
-
-  '@fontsource-variable/noto-serif-kr@5.3.2': {}
 
   '@fontsource/nanum-gothic-coding@5.3.0': {}
 

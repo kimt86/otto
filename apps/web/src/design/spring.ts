@@ -2,10 +2,10 @@
 // MOTION 은 motion.css 의 --m-* 와 같은 값이다(design/design.test.ts 가 본다). JS 로 움직일 때(Web Animations·스프링) 여기 값을 쓴다.
 
 export const MOTION = {
-  quick: { ms: 120, ease: "cubic-bezier(.2, 0, 0, 1)" },
-  settle: { ms: 260, ease: "cubic-bezier(.2, 0, 0, 1)" },
-  rise: { ms: 440, ease: "cubic-bezier(.16, 1, .3, 1)" },
-  land: { ms: 600, ease: "cubic-bezier(.34, 1.3, .64, 1)" },
+  quick: { ms: 150, ease: "cubic-bezier(.3, 0, .2, 1)" },
+  settle: { ms: 300, ease: "cubic-bezier(.3, 0, .1, 1)" },
+  rise: { ms: 480, ease: "cubic-bezier(.2, .9, .25, 1)" },
+  land: { ms: 560, ease: "cubic-bezier(.34, 1.45, .6, 1)" },
   turn: { ms: 700, ease: "cubic-bezier(.65, 0, .35, 1)" },
   breathe: { ms: 2400, ease: "ease-in-out" },
 } as const;

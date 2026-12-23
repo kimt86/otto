@@ -45,7 +45,7 @@
 }
 .ws-group__label {
   padding-bottom: var(--s-3);
-  border-bottom: 2px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
 }
 .ws-group .ws-group__label--seal {
   color: var(--seal);
@@ -308,7 +308,7 @@
 .ws-band {
   scroll-margin-top: calc(var(--hit) + var(--s-4));
   margin-top: var(--s-6);
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
   padding-top: var(--s-3);
 }
 .ws-band + .ws-band {
@@ -654,8 +654,9 @@ a.ws-line__in:hover .ws-line__title {
   border-bottom: 1px solid var(--rule);
 }
 .ws-inbox__card--focus {
-  box-shadow: inset 2px 0 0 var(--seal);
-  padding-left: var(--s-4);
+  box-shadow: 0 0 0 1.5px var(--seal);
+  border-radius: var(--r-2);
+  padding-inline: var(--s-4);
 }
 /* 작업실 코드 칸 낱말 줄(승인함·사용량·자료실 위) */
 .ccs-wnav {

@@ -23,9 +23,10 @@
 .doc-frame {
   /* 높이는 문서가 알린 그대로 — 괘선은 그 밖에(안에 두면 2px 모자라 굴림대가 생긴다) */
   box-sizing: content-box;
-  border-block: 1px solid var(--rule);
   background: var(--paper-raised);
   overflow: hidden;
+  border-radius: var(--r-2);
+  box-shadow: var(--in);
 }
 .doc-frame__in {
   display: block;

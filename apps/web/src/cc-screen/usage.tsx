@@ -482,10 +482,10 @@ function Meter({ value, today, label }: { value: number | null; today: number | 
   const past = t === null ? v : v - t;
   return (
     <div className="ccu-meter" role="img" aria-label={label}>
-      <svg className="ccu-meter__svg" viewBox="0 0 100 6" preserveAspectRatio="none" height="6" aria-hidden="true">
-        <rect className="ccu-meter__track" x="0" y="2.5" width="100" height="1" />
-        {past > 0 && <rect className={t === null ? "ccu-meter__fill" : "ccu-meter__past"} x="0" y="2" width={past} height="2" />}
-        {t !== null && t > 0 && <rect className="ccu-meter__fill" x={past} y="2" width={t} height="2" />}
+      <svg className="ccu-meter__svg" viewBox="0 0 100 6" preserveAspectRatio="none" height="16" aria-hidden="true">
+        <rect className="ccu-meter__track" x="0" y="0" width="100" height="6" />
+        {past > 0 && <rect className={t === null ? "ccu-meter__fill" : "ccu-meter__past"} x="0" y="0" width={past} height="6" />}
+        {t !== null && t > 0 && <rect className="ccu-meter__fill" x={past} y="0" width={t} height="6" />}
       </svg>
       <span className="ccu-meter__warn" aria-hidden="true" />
       <span className="ccu-meter__scale t-caption" aria-hidden="true">

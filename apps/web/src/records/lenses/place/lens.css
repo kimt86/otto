@@ -22,6 +22,7 @@
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums lining-nums;
   margin-bottom: var(--s-3);
+  font-weight: 650;
 }
 .place-next__dl {
   font-style: italic;

@@ -58,7 +58,7 @@
 .sart-group__head {
   align-items: baseline;
   padding-top: var(--s-3);
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
 }
 .sart-grid {
   display: grid;
@@ -286,7 +286,7 @@
   width: 100%;
   height: 72vh;
   border: 0;
-  border-radius: var(--r-1);
+  border-radius: var(--r-2);
   background: var(--paper-raised);
 }
 .sart-file__frame--text {
@@ -312,7 +312,7 @@
 
 /* ── 세션 칸 목록 ── */
 .sart-side__head {
-  border-bottom: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
 }
 .sart-side__label {
   margin: 0;

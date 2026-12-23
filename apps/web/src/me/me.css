@@ -296,23 +296,51 @@
   gap: var(--s-4);
   width: 100%;
   min-height: var(--hit);
-  padding: 0;
+  padding: 0 72px 0 0;
   background: none;
   border: 0;
   color: var(--ink-2);
   text-align: left;
   cursor: pointer;
+  position: relative;
 }
 .me-switch__word {
   color: var(--ink-3);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-  text-decoration-color: var(--rule);
 }
 .me-switch[aria-checked="true"] .me-switch__word {
   color: var(--ink);
-  text-decoration-color: var(--rule-strong);
+}
+/* 스위치: 홈 하나에 돌 하나. 켜면 홈이 인주로 찬다 */
+.me-switch::before,
+.me-switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  border-radius: var(--r-round);
+  transform: translateY(-50%);
+}
+.me-switch::before {
+  right: 1px;
+  width: 56px;
+  height: 32px;
+  background: var(--paper-sunk);
+  box-shadow: var(--in), 0 0 0 1px var(--ink-3);
+  transition: background-color var(--m-settle);
+}
+.me-switch::after {
+  right: 28px;
+  width: 25px;
+  height: 25px;
+  background: var(--paper-raised);
+  box-shadow: 2px 3px 6px var(--lo), 0 0 0 1px var(--ink-3);
+  transition: transform var(--m-land);
+}
+.me-switch[aria-checked="true"]::before {
+  background: var(--seal);
+  box-shadow: var(--in);
+}
+.me-switch[aria-checked="true"]::after {
+  transform: translate(24px, -50%);
 }
 
 /* 기다리는 중 */
@@ -354,42 +382,30 @@
 .me-choices {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-6);
+  gap: var(--s-3);
 }
 .me-choice {
   position: relative;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--s-2);
   min-height: var(--hit);
-  padding: 0;
-  background: none;
+  padding: 0 18px;
+  background: var(--paper-raised);
   border: 0;
-  color: var(--ink-3);
+  color: var(--ink-2);
   cursor: pointer;
-  transition: color var(--m-quick);
-}
-.me-choice::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 2px;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
+  transition: color var(--m-quick), box-shadow var(--m-settle), background-color var(--m-settle);
   border-radius: var(--r-round);
-  background: var(--seal);
-  transform: scale(0);
-  transition: transform var(--m-settle);
+  box-shadow: var(--up-1);
 }
 .me-choice[aria-checked="true"] {
   color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--in), 0 0 0 1.5px var(--seal);
 }
 .me-choice[aria-checked="true"] .me-choice__label {
   font-weight: 600;
-}
-.me-choice[aria-checked="true"]::after {
-  transform: scale(1);
 }
 .me-textsample {
   font-family: var(--font-serif);
@@ -458,7 +474,7 @@
   font-family: var(--font-serif);
   font-size: 2.125rem;
   line-height: 2.75rem;
-  font-weight: 400;
+  font-weight: 650;
   letter-spacing: -0.02em;
   text-align: center;
   color: var(--ink);
@@ -484,6 +500,7 @@
   font-size: 2.125rem;
   line-height: 2.75rem;
   color: var(--ink-3);
+  font-weight: 650;
 }
 .me-dial__unit {
   align-self: center;
@@ -557,18 +574,20 @@
 .me-kinds {
   display: flex;
   flex-wrap: wrap;
-  column-gap: var(--s-4);
   margin: var(--s-2) 0 0;
+  gap: 10px;
 }
 .me-kind {
   position: relative;
   min-height: var(--hit);
-  padding: 0;
-  background: none;
+  padding: 0 14px;
+  background: var(--paper-raised);
   border: 0;
-  color: var(--ink-3);
+  color: var(--ink-2);
   cursor: pointer;
   transition: color var(--m-quick);
+  border-radius: var(--r-round);
+  box-shadow: var(--up-1);
 }
 .me-kind .me-num {
   font-family: var(--font-serif);
@@ -578,23 +597,6 @@
 .me-kind[aria-checked="true"] {
   color: var(--ink);
   font-weight: 600;
-}
-.me-kind::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 4px;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-  transform: scale(0);
-  transition: transform var(--m-settle);
-}
-.me-kind[aria-pressed="true"]::after,
-.me-kind[aria-checked="true"]::after {
-  transform: scale(1);
 }
 .me-facts__add {
   padding-top: var(--s-3);
@@ -769,6 +771,7 @@
   line-height: 2rem;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 650;
 }
 .me-usage__pct.t-seal {
   color: var(--seal);
@@ -776,16 +779,19 @@
 .me-usage__track {
   position: relative;
   display: block;
-  height: 2px;
-  background: var(--rule);
+  height: 10px;
+  background: var(--paper-sunk);
   overflow: hidden;
+  border-radius: 10px;
+  box-shadow: var(--in);
 }
 .me-usage__fill {
   position: absolute;
-  inset: 0;
+  inset: 2px;
   background: var(--rule-strong);
   transform-origin: left;
   transition: transform var(--m-settle);
+  border-radius: 6px;
 }
 .me-usage__fill--seal {
   background: var(--seal);
@@ -892,10 +898,6 @@
 .shell[data-layout="phone"] .me-chapter .d-chapter__head {
   margin-bottom: 0;
 }
-.shell[data-layout="phone"] .me-chapter.d-chapter {
-  padding-top: var(--s-2);
-}
-
 /* ── 에이전트·계정(O-55) ── 상자 없이 단계 제목(caption) + 명령 줄. 명령은 줄바꿈해 390 폭에서도 넘치지 않는다 */
 .me-agents-say {
   list-style: none;
@@ -995,4 +997,10 @@
 .me-notify-room__voice,
 .me-notify-recent__result {
   color: var(--ink-3);
+}
+
+.me-kind[aria-pressed="true"],
+.me-kind[aria-checked="true"] {
+  background: var(--paper);
+  box-shadow: var(--in), 0 0 0 1.5px var(--seal);
 }

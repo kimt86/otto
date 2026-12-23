@@ -1,5 +1,5 @@
 /* 글자 단계 — docs/design.md §2.2. 클래스 .t-이름, 폰 기준. 넓은 화면(≥1100px)은 numeral-xl·display·lead 만 커진다.
-   굵기는 400·500·600 셋만(700 이상 금지). 크기는 rem(글자 크기 설정 「크게」는 html font-size 18px). */
+   한 글꼴이라 굵기로 가른다: 400·450·500·600·650(700 이상 금지). 크기는 rem(글자 크기 설정 「크게」는 html font-size 18px). */
 
 /* 바탕(여백 0 등)은 :where 로 무게 0 — 화면 CSS 가 이 파일보다 먼저 묶여도(main.tsx 가 Root 를 먼저 import) 화면이 준 여백이 이긴다.
    (전에는 이 줄이 뒤에 와서 .t-* 에 준 margin 이 모두 0 이 됐다 — D2-5 「label 이 표제에 붙음」「문단 사이 여백 없음」의 뿌리) */
@@ -12,34 +12,33 @@
 
 .t-numeral-xl {
   font-family: var(--font-serif);
-  font-size: 4.5rem;
-  line-height: 4.5rem;
-  font-weight: 400;
-  letter-spacing: -0.03em;
-  font-variation-settings: "opsz" 72;
+  font-size: 3.875rem;
+  line-height: 4rem;
+  font-weight: 650;
+  letter-spacing: -0.045em;
 }
 .t-display {
   font-family: var(--font-serif);
   font-size: 2.125rem;
   line-height: 2.625rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 .t-title {
   font-family: var(--font-serif);
   font-size: 1.5rem;
   line-height: 2rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 .t-lead {
   font-family: var(--font-serif);
   font-size: 1.1875rem;
   line-height: 1.9375rem;
-  font-weight: 400;
-  letter-spacing: -0.005em;
+  font-weight: 450;
+  letter-spacing: -0.015em;
   text-wrap: pretty;
 }
 .t-body {
@@ -82,7 +81,6 @@
   .t-numeral-xl {
     font-size: 6rem;
     line-height: 6rem;
-    font-variation-settings: "opsz" 72;
   }
   .t-display {
     font-size: 2.75rem;

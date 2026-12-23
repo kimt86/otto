@@ -42,6 +42,7 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--m-quick);
+  box-shadow: var(--main-up);
 }
 .heard-listen__button:active {
   transform: scale(0.97);
@@ -180,7 +181,7 @@
 /* 접힌 한 줄(O-48): 「마이크 · 안경 ›」 — 2px 괘선 아래 44px 누름 줄. 펼치면 › 가 아래로 돈다 */
 .heard-mics__title {
   margin: 0;
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
   font: inherit;
 }
 .heard-mics__sum {
@@ -388,7 +389,7 @@
   justify-content: space-between;
   gap: var(--s-4);
   padding-top: var(--s-3);
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
 }
 .heard-today__head .t-label {
   color: var(--ink);
@@ -1028,13 +1029,13 @@
   flex-direction: column;
   height: 30dvh;
   min-height: 220px;
-  background: var(--paper-raised);
-  border-top: 1px solid var(--rule);
-  border-radius: var(--r-3) var(--r-3) 0 0;
+  background: var(--paper);
+  border-radius: var(--r-4) var(--r-4) 0 0;
   transform: translateY(var(--leaf-dy, 0px));
   transition:
     height var(--m-settle),
     transform var(--m-settle);
+  box-shadow: var(--lift-sheet);
 }
 .heard-leaf--tall {
   height: 62dvh;
@@ -1154,7 +1155,7 @@
   align-items: baseline;
   justify-content: space-between;
   padding-bottom: var(--s-2);
-  border-bottom: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
   color: var(--ink);
 }
 .heard-side__n {
@@ -1193,7 +1194,7 @@
 }
 .heard-set__head {
   padding-top: var(--s-3);
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
   color: var(--ink);
 }
 .heard-set__sub {
@@ -1341,6 +1342,9 @@
     width: 112px;
     height: 112px;
   }
+.heard-listen__button:active:not(:disabled) {
+  box-shadow: var(--main-in);
+}
   .heard-talk__title {
     font-size: 1.3125rem;
     line-height: 1.875rem;

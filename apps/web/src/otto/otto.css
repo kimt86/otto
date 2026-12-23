@@ -54,7 +54,7 @@
   bottom: 0;
   z-index: 1;
   padding-bottom: var(--s-2);
-  background: var(--paper-raised);
+  background: var(--paper);
 }
 .otto-peek-foot[data-over]::before {
   content: "";
@@ -72,17 +72,17 @@
 .otto-peek-foot .otto-receipts {
   margin-top: 0;
 }
-/* 「더 보기」는 페이드 띠 위가 아니라 영수증 괘선 바로 위 자기 줄(오른쪽 맞춤, paper-raised 꽉 채움) — 답 글자를 반쯤 가리지 않는다 */
+/* 「더 보기」는 페이드 띠 위가 아니라 영수증 괘선 바로 위 자기 줄(오른쪽 맞춤, 시트 바탕으로 꽉 채움) — 답 글자를 반쯤 가리지 않는다 */
 .otto-peek-foot__morerow {
   display: flex;
   justify-content: flex-end;
-  background: var(--paper-raised);
+  background: var(--paper);
 }
 .otto-peek-foot__more {
   min-height: 28px;
   padding: 0 0 0 var(--s-4);
   border: 0;
-  background: var(--paper-raised);
+  background: var(--paper);
   color: var(--ink-2);
   text-decoration: underline;
   text-decoration-color: var(--rule-strong);
@@ -182,9 +182,9 @@
 .otto-me__chip {
   margin: 0;
   max-width: min(82%, 30rem);
-  padding: 9px 14px 10px;
-  border-radius: var(--r-2);
-  background: var(--paper-sunk);
+  padding: 10px 18px;
+  border-radius: 22px 22px 7px 22px;
+  background: var(--paper-note);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 0.9375rem;
@@ -553,8 +553,12 @@
   border-top: 0;
 }
 .otto-receipt[data-state="asked"] {
-  padding: 0 var(--s-3);
+  padding: 0 var(--s-4);
   background: var(--seal-wash);
+  margin: var(--s-1) 0;
+  border: 0;
+  border-radius: var(--r-2);
+  box-shadow: var(--up-1);
 }
 /* 단추가 실패한 영수증: 그 줄 아래 인주 label + caption 한 줄(상자·빨강 없음) */
 .otto-receipt__fail {
@@ -965,11 +969,16 @@
   display: flex;
   align-items: flex-end;
   gap: var(--s-4);
-  border-bottom: 1px solid var(--rule-strong);
   transition: border-color var(--m-quick);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .otto-find__bar:focus-within {
-  border-bottom-color: var(--seal);
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
 }
 .otto-find__input {
   flex: 1;
@@ -1166,29 +1175,8 @@
 }
 
 /* ── PC 대화 한 장: 답이 곧 지면(O-81) ───────────────────
-   내 말은 괘선 위 작은 한 줄, 답은 그 아래 크게. 짧은 답은 제목처럼, 긴 답은 두 단. 폰과 여백 단은 그대로 */
+   내 말은 오른쪽 종이 쪽지(O-88), 답은 그 아래 크게. 짧은 답은 제목처럼, 긴 답은 두 단. 폰과 여백 단은 그대로 */
 .shell[data-talk]:is([data-layout="mid"], [data-layout="wide"]) {
-  .otto-turn--me {
-    align-items: stretch;
-    padding-top: var(--s-3);
-    border-top: 2px solid var(--ink);
-  }
-  .otto-me {
-    align-items: baseline;
-    justify-content: flex-start;
-    gap: var(--s-3);
-  }
-  .otto-me__at {
-    margin: 0;
-    font-size: 0.75rem;
-  }
-  .otto-me__chip {
-    max-width: 52rem;
-    padding: 0;
-    border-radius: 0;
-    background: none;
-    color: var(--ink-2);
-  }
   .otto-says-wrap {
     grid-template-columns: minmax(0, 1fr);
   }

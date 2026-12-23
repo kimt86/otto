@@ -88,6 +88,7 @@
   font-family: var(--font-serif);
   font-size: 1.5rem;
   color: inherit;
+  font-weight: 650;
 }
 .ccu-hero__left:not(.t-seal) .ccu-num {
   color: var(--ink);
@@ -118,15 +119,19 @@
 .ccu-meter {
   position: relative;
   margin-top: var(--s-4);
-  padding-bottom: 22px;
+  padding-bottom: 24px;
 }
 .ccu-meter__svg {
   display: block;
   width: 100%;
-  overflow: visible;
+  overflow: hidden;
+  padding: 3px;
+  border-radius: 16px;
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .ccu-meter__track {
-  fill: var(--rule);
+  fill: none;
 }
 .ccu-meter__fill {
   fill: var(--ink);
@@ -136,7 +141,7 @@
 }
 .ccu-meter__warn {
   position: absolute;
-  top: 0;
+  top: 5px;
   left: 80%;
   width: 6px;
   height: 6px;
@@ -149,7 +154,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 10px;
+  top: 20px;
   color: var(--ink-3);
 }
 .ccu-meter__scale > span {
@@ -352,6 +357,7 @@
   line-height: 2.625rem;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 650;
 }
 .ccu-note {
   margin: var(--s-6) 0 0;

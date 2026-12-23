@@ -4,7 +4,7 @@
 .daily {
   margin: 0 0 var(--s-7);
   padding-top: var(--s-4);
-  border-top: 1px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
   max-width: var(--measure);
 }
 .daily__eyebrow {
@@ -82,11 +82,15 @@
 .daily-choice {
   min-height: var(--hit);
   padding: 0 var(--s-4);
-  border: 1px solid var(--rule);
+  border: 0;
   border-radius: var(--r-round);
-  background: transparent;
+  background: var(--paper-raised);
   color: var(--ink);
   cursor: pointer;
+  box-shadow: var(--up-1);
+}
+.daily-choice:active {
+  box-shadow: var(--in);
 }
 .daily-choice:hover {
   border-color: var(--seal);
@@ -136,7 +140,11 @@
   align-items: center;
   gap: var(--s-2);
   margin: var(--s-4) 0 0;
-  border-bottom: 1px solid var(--ink);
+  padding: 0 var(--s-2) 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .daily-answer__input {
   flex: 1;
@@ -255,7 +263,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
 }
 .diary-line {
   display: grid;

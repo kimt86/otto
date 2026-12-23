@@ -17,21 +17,25 @@
   font-size: 1.5rem;
   line-height: 2rem;
   font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 650;
 }
 .higgs__track {
   position: relative;
   display: block;
-  height: 2px;
+  height: 10px;
   margin-bottom: var(--s-1);
-  background: var(--rule);
+  background: var(--paper-sunk);
   overflow: hidden;
+  border-radius: 10px;
+  box-shadow: var(--in);
 }
 .higgs__fill {
   position: absolute;
-  inset: 0;
+  inset: 2px;
   background: var(--rule-strong);
   transform-origin: left;
   transition: transform var(--m-settle);
+  border-radius: 6px;
 }
 .higgs__fill--seal {
   background: var(--seal);

@@ -79,7 +79,7 @@ describe("작업실 사용량(J1-4 지면 한 장)", () => {
     const h = html(cycle);
     has(h, ["7일 한도에서 씀", 'aria-label="92%"', "8%</span> 남음", "80 경고", "오늘 오후 11:00에 0%로", "· 11시간 남음", "어디에 썼나", "새로 처리 101M", "세션 13개", "60%", "30%", "기록 없는 사용", "그 밖 2개", "tiny, oc"]);
     // 진척 선(화면 읽기)에 프로젝트 몫, 쓴 만큼이 먹(ccu-meter__fill) — 92 칸
-    has(h, ["7일 한도 100% 중 92% 사용 — sample 60%, otto 30%", 'class="ccu-meter__fill" x="0" y="2" width="92"', "ccu-meter__warn"]);
+    has(h, ["7일 한도 100% 중 92% 사용 — sample 60%, otto 30%", 'class="ccu-meter__fill" x="0" y="0" width="92"', "ccu-meter__warn"]);
     // 남은 몫이 경고(80 넘음)면 인주
     expect(h).toContain('class="ccu-hero__left t-seal"');
     // 나눠 보기는 LensRail(밑줄 세그먼트 탭 없음), 초록·빨강 점 없음
@@ -117,7 +117,7 @@ describe("작업실 사용량(J1-4 지면 한 장)", () => {
     const h = html({ range: "today", tokens: { ...tokens, range: "today", from: "2026-11-18" }, sub: todaySub, cycleTokens: tokens, cycleSub: sub });
     // 선 아래 한 줄이 선의 뜻을 말한다(큰 숫자 4.1% 와 선의 끝 92% 가 어긋나 보이지 않게)
     has(h, ["이번 주기 92% 가운데", "오늘 4.1%"]);
-    has(h, ['aria-label="4.1%"', "오늘 쓴 몫 · 추정", "어제까지 88%", "8%</span> 남음", "11/11(수) 23:00 시작", 'class="ccu-meter__past"', 'class="ccu-meter__fill" x="87.9" y="2" width="4.1"']);
+    has(h, ['aria-label="4.1%"', "오늘 쓴 몫 · 추정", "어제까지 88%", "8%</span> 남음", "11/11(수) 23:00 시작", 'class="ccu-meter__past"', 'class="ccu-meter__fill" x="87.9" y="0" width="4.1"']);
   });
 
   it("30일: 큰 토큰 수 + 주기마다 끝 % 와 그 % 의 선, 표본 전 주기는 「% 기록 없음」", () => {

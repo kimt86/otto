@@ -242,10 +242,10 @@ describe("테마", () => {
     const { doc, attrs, metas } = fakeDoc();
     applyTheme("dark", doc);
     expect(attrs.get("data-theme")).toBe("dark");
-    expect(metas.map((m) => m.content)).toEqual(["#151411", "#151411"]);
+    expect(metas.map((m) => m.content)).toEqual(["#212428", "#212428"]);
     applyTheme("system", doc);
     expect(attrs.has("data-theme")).toBe(false);
-    expect(metas.map((m) => m.content)).toEqual(["#F5F2EA", "#151411"]);
-    expect(themeColors("light")).toEqual({ light: "#F5F2EA", dark: "#F5F2EA" });
+    expect(metas.map((m) => m.content)).toEqual(["#E6E7E2", "#212428"]);
+    expect(themeColors("light")).toEqual({ light: "#E6E7E2", dark: "#E6E7E2" });
   });
 });

@@ -51,7 +51,7 @@
   overflow: auto;
   padding: var(--s-5) var(--s-6) var(--s-6);
   background: var(--paper-raised);
-  border-radius: var(--r-3);
+  border-radius: var(--r-4);
   box-shadow: var(--lift-sheet), 0 0 0 1px var(--rule);
   outline: none;
 }
@@ -64,7 +64,7 @@
   justify-content: space-between;
   gap: var(--s-4);
   padding-bottom: var(--s-2);
-  border-bottom: 2px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
 }
 .keysheet__title {
   margin: 0;

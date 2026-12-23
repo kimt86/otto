@@ -6,11 +6,8 @@ import { Root } from "./root.tsx";
 import { rememberSunPlace, startDaylight } from "./ui/daylight.ts";
 import { watchSystemTheme } from "./ui/theme.ts";
 import { checkAfterReload, dropFreshParam } from "./version.ts";
-// 글꼴은 이 앱 안에 둔 것만(바깥 CDN 없음, 셋 다 SIL OFL 1.1 — public/fonts/*-LICENSE.txt, docs/design.md §2.2).
-// 셋 다 글자 범위별 조각 woff2 라 화면에 나온 글자의 조각만 받는다.
-// Noto Serif KR: 한글 명조(표제·OTTO 문장) · Newsreader: 로마자·숫자 명조(큰 숫자·날짜) · Wanted Sans: 고딕(본문·조작).
-import "@fontsource-variable/noto-serif-kr/wght.css";
-import "@fontsource-variable/newsreader/opsz.css";
+// 글꼴은 이 앱 안에 둔 것만(바깥 CDN 없음, SIL OFL 1.1 — public/fonts/*-LICENSE.txt, docs/design.md §2.2).
+// Wanted Sans 한 벌(O-88). 글자 범위별 조각 woff2 라 화면에 나온 글자의 조각만 받는다.
 import "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css";
 // 디자인 토큰·글자 단계·움직임·바탕·부품(design/). 옛 전역 CSS(모모 styles.css 를 옮긴 것)와 옛 변수 다리는 D2-9 에서 지웠다.
 import "./design/design.css";

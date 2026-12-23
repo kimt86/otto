@@ -75,9 +75,9 @@ describe("지면 뼈: Page·Masthead·Chapter", () => {
     expect(h).toContain("모두 보기");
     expect(html(<Chapter small title="빈 자리" />)).toContain('class="t-label d-chapter__title"');
   });
-  it("장 머리는 2px 먹 괘선, 장 사이 72", () => {
-    expect(css).toMatch(/\.d-chapter \{\s*border-top: 2px solid var\(--rule-strong\)/);
-    expect(css).toMatch(/\.d-chapter \+ \.d-chapter,[^{]*\{\s*margin-top: var\(--s-8\)/);
+  it("장은 솟은 칸, 칸 안의 칸은 납작하다(O-88)", () => {
+    expect(css).toMatch(/\.d-chapter \{[^}]*box-shadow: var\(--up-2\)/);
+    expect(css).toMatch(/\.d-chapter \.d-chapter,[^{]*\{[^}]*box-shadow: none/);
   });
 });
 
@@ -170,15 +170,15 @@ describe("낱말·단추·OTTO 문장", () => {
 });
 
 describe("입력", () => {
-  it("Field: 이름표와 입력이 이어지고 밑줄형(아래 먹 괘선, 초점 인주)", () => {
+  it("Field: 이름표와 입력이 이어지고 패인 홈(초점 인주 고리)", () => {
     const h = html(<Field label="이번 주 목표" value="달리기" onChange={() => {}} serif note="세 번이면 달성" />);
     const id = /<label class="t-label d-field__label" for="([^"]+)">이번 주 목표<\/label>/.exec(h)?.[1];
     expect(id).toBeTruthy();
     expect(h).toContain(`id="${id}" class="d-field__input t-lead" type="text" value="달리기"`);
     expect(h).toContain('<p class="t-caption d-field__note">세 번이면 달성</p>');
     expect(html(<Field label="메모" hideLabel multiline value="" onChange={() => {}} />)).toContain('<label class="d-sr"');
-    expect(css).toMatch(/\.d-field__input \{[^}]*border: 0;[^}]*border-bottom: 1px solid var\(--rule-strong\)/);
-    expect(css).toMatch(/\.d-field__input:focus \{[^}]*border-bottom-color: var\(--seal\)/);
+    expect(css).toMatch(/\.d-field__input \{[^}]*border: 0;[^}]*box-shadow: var\(--in\)/);
+    expect(css).toMatch(/\.d-field__input:focus \{[^}]*outline: 2px solid var\(--seal\)/);
   });
 });
 
@@ -384,8 +384,8 @@ describe("J3-1 렌즈 줄 끝", () => {
 });
 
 describe("D1-F1 다듬기", () => {
-  it("LensRail 은 처음·끝 낱말을 본문 여백에 맞춘다(scroll-padding)", () => {
-    expect(css).toMatch(/\.d-rail \{[^}]*padding: 0 var\(--gutter\);[^}]*scroll-padding-inline: var\(--gutter\)/);
+  it("LensRail 은 패인 홈 안에서 굴리고 끝 낱말이 가장자리에 붙지 않는다(scroll-padding)", () => {
+    expect(css).toMatch(/\.d-rail \{[^}]*padding: 4px;[^}]*scroll-padding-inline: var\(--s-4\)[^}]*box-shadow: var\(--in\)/);
   });
   it("OttoDot countdown 은 고리 지름만큼 자리를 잡는다", () => {
     expect(css).toMatch(/\.d-otto\[data-state="countdown"\] \{[^}]*width: calc\(var\(--dot\) \* 2\)/);

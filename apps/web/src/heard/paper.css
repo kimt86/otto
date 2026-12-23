@@ -235,7 +235,11 @@
   gap: var(--s-3);
   min-height: 52px;
   margin-top: var(--s-3);
-  border-bottom: 1px solid var(--rule-strong);
+  padding: 0 var(--s-2) 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .hp-ask .d-icon {
   flex: none;
@@ -292,9 +296,7 @@
   padding-bottom: var(--s-2);
 }
 .hp-folio__rules {
-  border-top: 2px solid var(--rule-strong);
-  border-bottom: 1px solid var(--rule-strong);
-  height: 4px;
+  border-top: 1px solid var(--rule);
 }
 .hp-folio__date {
   margin-top: var(--s-4) !important;
@@ -332,7 +334,7 @@
 .hp-lead {
   margin-top: var(--s-5);
   padding-bottom: var(--s-4);
-  border-bottom: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
   scroll-margin-top: var(--s-7);
 }
 .hp-lead__head {
@@ -514,7 +516,7 @@
 /* ── 장(고를 것·찾은 곳·답) ────────────────────────── */
 .hp-sect {
   margin-top: var(--s-7);
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
   padding-top: var(--s-3);
 }
 .hp-sect__head {
@@ -629,7 +631,7 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: var(--s-3);
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
   padding-top: var(--s-2);
 }
 .hp-hits {
@@ -1017,7 +1019,7 @@
   row-gap: var(--s-2);
   margin-top: var(--s-5) !important;
   padding-top: var(--s-3);
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
 }
 .hp-box dt {
   font-size: 0.6875rem;
@@ -1154,7 +1156,7 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--s-4);
   margin-top: var(--s-6);
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
   padding-top: var(--s-3);
 }
 .hp-nextprev a {

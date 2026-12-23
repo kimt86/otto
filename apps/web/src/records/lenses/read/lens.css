@@ -86,6 +86,7 @@
 .read-year__num {
   font-family: var(--font-serif);
   font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 650;
 }
 .read-year__n {
   font-size: 1.75rem;

@@ -124,6 +124,9 @@ describe("모든 단계 글자 대비 4.5 이상(가운데에서 흐려지지 �
     ["--ink-3", "--paper-raised"],
     ["--ink-3", "--paper-sunk"],
     ["--seal", "--paper-raised"],
+    ["--seal", "--paper-sunk"],
+    ["--pine", "--paper-sunk"],
+    ["--ink-3", "--seal-wash"],
     ["--ink", "--paper-note"],
     ["--ink-2", "--paper-note"],
     ["--on-seal", "--seal"],
@@ -212,8 +215,8 @@ describe("tokens.css 의 시간 따라 블록", () => {
     expect(tokens).toContain(':root:not([data-theme]) {');
   });
   it("oklab 섞기 끝점: 0 이면 그대로, 1 이면 상대", () => {
-    expect(mixOklab("#F5F2EA", "#151411", 0)).toBe("#F5F2EA");
-    expect(mixOklab("#F5F2EA", "#151411", 1)).toBe("#151411");
+    expect(mixOklab("#E6E7E2", "#212428", 0)).toBe("#E6E7E2");
+    expect(mixOklab("#E6E7E2", "#212428", 1)).toBe("#212428");
   });
 });
 
@@ -298,7 +301,7 @@ describe("고르기 우선순위 · 칠하기", () => {
     expect(f.attrs.has("data-daylight")).toBe(false);
     expect(f.style.has("--side")).toBe(false);
     expect(isDarkNow(f.doc)).toBe(false);
-    expect(themeColors("time")).toEqual({ light: "#F5F2EA", dark: "#151411" });
+    expect(themeColors("time")).toEqual({ light: "#E6E7E2", dark: "#212428" });
   });
   it("미리 보기 시각: HH:MM 은 오늘(KST), 날짜를 붙이면 그날", () => {
     const now = kst("2026-12-11T09:00");

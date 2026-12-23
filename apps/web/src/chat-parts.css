@@ -88,11 +88,12 @@
   padding: 3px 9px;
   border-radius: var(--r-round);
   background: var(--paper);
-  border: 1px solid var(--rule);
+  border: 0;
   font-size: 0.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  box-shadow: var(--ring);
 }
 .ccs-reply {
   display: flex;
@@ -176,11 +177,12 @@
   align-self: stretch;
   min-width: 0;
   margin-left: calc(-1 * var(--reply-indent));
-  border: 1px solid var(--rule);
-  border-radius: var(--r-1);
+  border: 0;
+  border-radius: var(--r-2);
   background: var(--paper-sunk);
   color: var(--ink);
   overflow: hidden;
+  box-shadow: var(--in);
 }
 /* 답의 첫 조각이면 얼굴과 겹치지 않게 얼굴 옆에서 시작 */
 .ccs-reply__body > .ccs-attach:first-child,
@@ -288,9 +290,10 @@
 .ccs-ask {
   align-self: stretch;
   padding: 10px 14px;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-1);
+  border: 0;
+  border-radius: var(--r-3);
   background: var(--paper-raised);
+  box-shadow: var(--up-1);
 }
 p.ccs-ask--waiting {
   display: flex;
@@ -345,10 +348,11 @@ p.ccs-ask--waiting {
 
 .cb {
   margin: 0 0 0.8em;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-1);
-  background: var(--paper);
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
   overflow: hidden;
+  box-shadow: var(--in);
 }
 .cb__bar {
   display: flex;

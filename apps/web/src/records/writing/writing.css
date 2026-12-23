@@ -234,7 +234,7 @@
   line-height: 2rem;
   margin: var(--s-8) 0 var(--s-4);
   padding-top: var(--s-5);
-  border-top: 1px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
 }
 .reading-md h3 {
   font-size: 1.25rem;

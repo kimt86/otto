@@ -1,9 +1,9 @@
 // 첫 그리기 전에 테마를 정한다(깜빡임 방지). src/ui/theme.ts · src/ui/daylight.ts 와 같은 규칙 — 인라인 script 는 CSP 에 걸려 파일로 둔다.
-// 밝은(종이 #F5F2EA)·어두운(먹지 #151411) 두 벌 + 시간 따라(기본, O-44) + 기기 따름(docs/design.md §2.1). 값은 design/tokens.css 와 같다(시험이 본다).
+// 밝은(종이 #E6E7E2)·어두운(먹지 #212428) 두 벌 + 시간 따라(기본, O-44) + 기기 따름(docs/design.md §2.1). 값은 design/tokens.css 와 같다(시험이 본다).
 // 시간 따라: 주인 자리 해 고도(NOAA 식)로 --side·--dusk 를 단다. daylight.ts lightAt 과 같은 값인지 daylight.test.ts 가 본다.
 // 자리는 웹이 써 둔 localStorage['otto.sun'](「위도,경도」 — daylight.ts rememberSunPlace), 없으면 서울. ?light= 의 시각은 localStorage['otto.tz'](주인 시간대) 벽시계.
 (function () {
-  var BG = ["#F5F2EA", "#151411"];
+  var BG = ["#E6E7E2", "#212428"];
   var v = null;
   try {
     v = localStorage.getItem("otto.theme");

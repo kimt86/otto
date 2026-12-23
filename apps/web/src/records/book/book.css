@@ -235,7 +235,7 @@
   gap: var(--s-4);
   padding: var(--s-4) 0 var(--s-2);
   background: var(--paper);
-  border-bottom: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
 }
 /* 붙은 날 머리 아래 종이 자락(J2-6): 흐름을 내릴 때 줄 괘선이 먹 괘선 바로 밑을 지나며 괘선 두 줄로 겹쳐 보이지 않게
    먹 괘선 아래 14px 은 종이로 덮고 16px 까지 걷힌다. 붙지 않았을 때는 첫 줄의 위 안쪽 여백(16) 안이라 보이지 않는다.
@@ -618,6 +618,7 @@
   letter-spacing: -0.03em;
   color: var(--ink);
   font-variant-numeric: lining-nums;
+  font-weight: 650;
 }
 
 /* ── 해 줌 ────────────────────────────────────────── */
@@ -632,7 +633,7 @@
   grid-template-columns: repeat(31, minmax(0, 1fr));
   margin: 0 28px var(--s-1) 26px;
   padding-bottom: var(--s-1);
-  border-bottom: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
   font-family: var(--font-serif);
   font-size: 0.625rem;
   line-height: 1rem;

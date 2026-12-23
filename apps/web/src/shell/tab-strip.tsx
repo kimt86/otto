@@ -307,6 +307,7 @@ export function TabStrip({
                 </span>
                 <TabTail state={state} />
               </a>
+              {on && <span className="tabs__foot" aria-hidden="true" />}
               {closable && (
                 <button type="button" className="tabs__close" aria-label={t("shell.tabCloseLabel", { name })} title={t("shell.tabClose")} onClick={() => onClose(x.id)}>
                   <Icon name="close" size={14} />

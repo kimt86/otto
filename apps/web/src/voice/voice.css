@@ -176,7 +176,21 @@
 /* 목차 단: 「설정」 줄 오른쪽 끝 */
 .shell-contents__foot .voice-toggle {
   margin-left: auto;
-  margin-right: calc(-1 * var(--s-2));
+  margin-right: 0;
+  min-height: 36px;
+  padding: 0 14px;
+  gap: 8px;
+  background: var(--paper-raised);
+  box-shadow: var(--up-1);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+.shell-contents__foot .voice-toggle:active,
+.shell-contents__foot .voice-toggle--on {
+  background: var(--paper);
+  box-shadow: var(--in);
+  color: var(--seal);
+  font-weight: 600;
 }
 /* 폰 데스크 OTTO 줄(O-46): 마이크 왼쪽 44×44 고리 점(낱말 없음 — 이름은 aria-label). 마이크와 8px 띄운다(O-49).
    꺼짐 ink-3 빈 고리 10px · 켜짐 인주 점 + 옅은 인주 고리 30px(숨쉼) — 받아쓰기 마이크(아이콘)와 다른 꼴. */

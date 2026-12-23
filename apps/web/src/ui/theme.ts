@@ -8,7 +8,7 @@ import { t } from "../i18n.ts";
 export type ThemeChoice = "time" | "system" | "light" | "dark";
 export const THEME_KEY = "otto.theme";
 /** 주소창·상태 막대 색 = 종이(--paper). design/tokens.css 와 같은 값(시험이 본다) */
-export const THEME_COLOR = { light: "#F5F2EA", dark: "#151411" } as const;
+export const THEME_COLOR = { light: "#E6E7E2", dark: "#212428" } as const;
 export const THEME_CHOICES: { id: ThemeChoice; label: string; icon: "clock" | "monitor" | "sun" | "moon" }[] = [
   { id: "time", get label() { return t("common.themeTime"); }, icon: "clock" },
   { id: "light", get label() { return t("common.themeLight"); }, icon: "sun" },

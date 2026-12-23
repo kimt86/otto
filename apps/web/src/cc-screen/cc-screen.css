@@ -68,9 +68,9 @@
   grid-template-columns: minmax(0, 1fr);
   min-height: 0;
 }
-/* 넓은 화면: 대화 | 손잡이 9px | 옆 판(손잡이로 고른 폭 --side-w, 없으면 기본 — side-width.ts) */
+/* 넓은 화면: 대화 | 손잡이 13px | 옆 판(손잡이로 고른 폭 --side-w, 없으면 기본 — side-width.ts) */
 .ccs-session--wide .ccs-session__body {
-  grid-template-columns: minmax(0, 1fr) 9px var(--side-w, clamp(300px, 26vw, 380px));
+  grid-template-columns: minmax(0, 1fr) 13px var(--side-w, clamp(320px, 27vw, 392px));
 }
 .ccs-main,
 .ccs-pane {
@@ -92,7 +92,11 @@
   overscroll-behavior: contain;
 }
 .ccs-pane--info {
-  padding: var(--s-5) var(--s-5) var(--s-7);
+  padding: var(--s-3);
+  margin: var(--s-2);
+  border-radius: 26px;
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .ccs-errband {
   flex: none;
@@ -110,7 +114,7 @@
   margin: var(--s-3) 0 0;
 }
 
-/* 폭 손잡이: 평소엔 옆 판의 1px 괘선만, 손을 대면 인주 선 */
+/* 폭 손잡이: 솟은 막대 하나. 손을 대면 길어진다 */
 .ccs-resizer {
   position: relative;
   min-height: 0;
@@ -121,14 +125,17 @@
 .ccs-resizer::before {
   content: "";
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 1px;
-  background: var(--rule);
-  transition: background var(--m-quick), width var(--m-quick);
+  inset: 50% auto auto 50%;
+  width: 5px;
+  background: var(--paper-raised);
+  transition: height var(--m-settle);
+  height: 52px;
+  border-radius: 5px;
+  box-shadow: 1px 1px 3px var(--lo), 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent);
+  transform: translate(-50%, -50%);
 }
 .ccs-resizer:is(:hover, :focus-visible, .ccs-resizer--drag)::before {
-  width: 2px;
-  background: var(--seal);
+  height: 84px;
 }
 .ccs-resizer__grip {
   display: none;
@@ -670,21 +677,21 @@ button.ccs-head__set:hover {
 }
 .ccs-prose code {
   padding: 1px 5px;
-  border-radius: var(--r-1);
+  border-radius: 6px;
   font-family: var(--font-mono);
   font-size: 0.875em;
-  background: var(--paper-raised);
+  background: var(--paper-sunk);
 }
 .ccs-prose a.ccs-pathlink > code {
   color: var(--seal);
 }
-/* 코드 블록: 상자 없이 위아래 괘선, 머리는 언어 caption + 복사 */
+/* 코드 블록: 패인 홈 한 칸, 머리는 언어 caption + 복사 */
 .ccs-prose .cb {
   border: 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
-  border-radius: 0;
-  background: none;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  padding: 2px var(--s-4) 0;
+  box-shadow: var(--in);
 }
 .ccs-prose .cb__bar {
   padding: var(--s-1) 0 0;
@@ -748,7 +755,7 @@ button.ccs-head__set:hover {
 .ccs-prose th {
   font-weight: 600;
   text-align: left;
-  border-bottom: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
 }
 .ccs-prose :is(th, td) {
   padding: var(--s-2) var(--s-4) var(--s-2) 0;
@@ -928,9 +935,10 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-pend__card {
   padding: var(--s-2) var(--s-5) 0;
-  border-radius: var(--r-3);
+  border-radius: var(--r-4);
   background: var(--paper-raised);
-  box-shadow: 0 0 0 1px var(--rule);
+  box-shadow: var(--up-2);
+  margin: 0 2px var(--s-3);
 }
 .ccs-pend__card + .ccs-pend__card {
   margin-top: var(--s-2);
@@ -1005,9 +1013,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   gap: var(--s-2);
   min-height: 52px;
   padding: 0 var(--s-4) 0 0;
-  border-radius: var(--r-3) var(--r-3) 0 0;
-  background: var(--paper-raised);
-  box-shadow: 0 0 0 1px var(--rule);
+  border-radius: var(--r-3);
+  background: var(--seal-wash);
+  box-shadow: var(--up-1);
 }
 .ccs-fold__open {
   display: flex;
@@ -1104,7 +1112,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 
 /* ═══ 세션에게 말하는 줄 ═══════════════════════════════════════════════
-   데스크처럼 둥근 한 장(--paper-raised, 모서리 24). 왼쪽 네모 ■ · 첨부 · 입력(자리표시 명조 한 줄) · 마이크 · 보내기.
+   글 넣는 곳이라 패인 홈 한 줄(O-88). 안의 단추만 솟는다. 왼쪽 네모 ■ · 첨부 · 입력(자리표시 명조 한 줄) · 마이크 · 보내기.
    지면이 위에 있으면 둘이 한 장으로 붙는다(위 모서리만 지면이, 아래 모서리만 줄이 둥글다). */
 .ccs-composer {
   flex: none;
@@ -1112,7 +1120,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   background: none;
 }
 .ccs-dockcard + .ccs-composer {
-  padding-top: 0;
+  padding-top: var(--s-2);
 }
 .ccs-composer--off {
   padding: var(--s-4) var(--s-5) calc(var(--s-4) + env(safe-area-inset-bottom));
@@ -1130,21 +1138,18 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   max-width: 680px;
   margin: 0 auto;
   /* 왼쪽 끝은 첨부 클립(O-43 — 네모를 걷음) · 오른쪽 끝은 보내기: 좌우 여백을 같게 */
-  padding: var(--s-1) var(--s-2);
-  border-radius: var(--r-3);
-  background: var(--paper-raised);
-  box-shadow: 0 0 0 1px var(--rule);
+  padding: 6px var(--s-2);
+  border-radius: var(--r-4);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
   transition: box-shadow var(--m-quick);
 }
-.ccs-dockcard + .ccs-composer .ccs-composer__box {
-  border-top: 1px solid var(--rule);
-  border-radius: 0 0 var(--r-3) var(--r-3);
-}
 .ccs-composer__box:focus-within {
-  box-shadow: 0 0 0 1px var(--ink-3);
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
 }
 .ccs-composer__box--drop {
-  box-shadow: 0 0 0 1px var(--seal);
+  outline: 2px solid var(--seal);
 }
 .ccs-composer__drop {
   position: absolute;
@@ -1195,7 +1200,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   resize: none;
 }
 .ccs-composer textarea::placeholder {
-  font-family: var(--font-serif);
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
@@ -1249,28 +1253,34 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   display: none;
 }
 /* 보내기: 글이 없으면 흐린 원, 글이 생기면 인주 원 ↑ */
-/* 누름 칸 44, 보이는 원 36(O-46): 바탕을 content-box 로 잘라 안쪽 4px 는 투명한 누름 칸 — 원의 자리는 옛날(36 + 왼쪽 4)과 같다 */
+/* 누름 칸 = 보이는 돌 44(O-88) */
 .ccs-composer__send {
   flex: none;
   display: grid;
   place-items: center;
   width: var(--hit);
   height: var(--hit);
-  margin: 0 calc(-1 * var(--s-1)) 0 0;
-  padding: var(--s-1);
+  margin: 0;
+  padding: 0;
   border: 0;
   border-radius: var(--r-round);
   color: var(--ink-3);
-  background: var(--rule) content-box;
+  background: var(--paper-raised);
   cursor: pointer;
-  transition: background-color var(--m-quick), color var(--m-quick), transform var(--m-quick);
+  transition: background-color var(--m-quick), color var(--m-quick), box-shadow var(--m-quick), transform var(--m-quick);
+  box-shadow: var(--up-1);
 }
 .ccs-composer__send--on {
   color: var(--on-seal);
   background-color: var(--seal);
+  box-shadow: var(--main-up);
 }
 .ccs-composer__send:active:not(:disabled) {
   transform: scale(0.94);
+  box-shadow: var(--in);
+}
+.ccs-composer__send--on:active:not(:disabled) {
+  box-shadow: var(--main-in);
 }
 .ccs-composer__send:disabled {
   cursor: default;
@@ -1536,7 +1546,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-slash__opt:hover,
 .ccs-slash__opt--on {
-  background: var(--seal-wash);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 .ccs-slash__top {
   display: flex;
@@ -1603,45 +1613,84 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   border-radius: var(--r-3);
 }
 
-/* ═══ 옆 판(≥1100px) — 낱말 줄 + 작은 장 ═══════════════════════════════════ */
+/* ═══ 옆 판(≥1100px) — 서랍(O-88): 패인 칸에 조각 줄 + 장마다 솟은 카드 ═══════════════════════════════════ */
 
 .ccs-side {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--paper);
+  background: var(--paper-sunk);
+  margin: 12px 14px 14px 0;
+  padding: var(--s-2);
+  border-radius: 26px;
+  box-shadow: var(--in);
+  overflow: hidden;
 }
-/* 낱말 줄: 늘 한 줄, 낱말 사이 16. 판이 좁아 다 못 들면 가로로 밀고 오른쪽 끝이 흐려진다(머리가 두 층이 되지 않게) */
+/* 조각 줄: 여섯 칸 같은 폭, 켜진 칸으로 솟은 조각이 미끄러진다. 판이 좁아도 낱말이 칸 안에 든다 */
 .ccs-sidetabs {
   flex: none;
   container-type: inline-size;
-  padding: var(--s-3) 0 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 0;
 }
 .ccs-sidetabs .d-rail {
-  flex-wrap: nowrap;
-  gap: 0 var(--s-4);
-  margin: 0;
-  padding: 0 var(--s-5);
-  scroll-padding-inline: var(--s-5);
-  border-bottom: 0;
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+  padding: 4px;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
 }
-/* 낱말 여섯(정보…사용량)이 다 들지 않는 폭(약 336px 아래) */
-@container (max-width: 340px) {
-  .ccs-sidetabs .d-rail {
-    padding-right: var(--s-7);
-    mask-image: linear-gradient(to right, black calc(100% - var(--s-6)), transparent);
-  }
+.ccs-sidetabs .d-rail::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc((100% - 8px) / var(--n, 6));
+  border-radius: 16px;
+  background: var(--paper-raised);
+  box-shadow: var(--up-in);
+  transform: translateX(calc(var(--at, 0) * 100%));
+  transition: transform var(--m-land);
 }
-/* 영어 낱말(Info·Terminal…Usage)은 길어 약 400px 아래에서 넘친다 — 간격을 줄이고, 넘치면 끝을 흐리게(한국어 CSS 는 그대로) */
-:lang(en) .ccs-sidetabs .d-rail {
-  gap: 0 var(--s-3);
+.ccs-sidetabs .d-rail:has(> :nth-child(5):last-child) {
+  --n: 5;
 }
-@container (max-width: 400px) {
-  :lang(en) .ccs-sidetabs .d-rail {
-    padding-right: var(--s-7);
-    mask-image: linear-gradient(to right, black calc(100% - var(--s-6)), transparent);
-  }
+.ccs-sidetabs .d-rail:has(> :nth-child(7):last-child) {
+  --n: 7;
+}
+.ccs-sidetabs .d-rail:has(> :nth-child(2)[aria-selected="true"]) {
+  --at: 1;
+}
+.ccs-sidetabs .d-rail:has(> :nth-child(3)[aria-selected="true"]) {
+  --at: 2;
+}
+.ccs-sidetabs .d-rail:has(> :nth-child(4)[aria-selected="true"]) {
+  --at: 3;
+}
+.ccs-sidetabs .d-rail:has(> :nth-child(5)[aria-selected="true"]) {
+  --at: 4;
+}
+.ccs-sidetabs .d-rail:has(> :nth-child(6)[aria-selected="true"]) {
+  --at: 5;
+}
+.ccs-sidetabs .d-rail:has(> :nth-child(7)[aria-selected="true"]) {
+  --at: 6;
+}
+.ccs-sidetabs .d-rail__item {
+  min-width: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.ccs-sidetabs .d-rail__item[aria-selected="true"] {
+  background: none;
+  box-shadow: none;
+}
+:lang(en) .ccs-sidetabs .d-rail__item {
+  font-size: 0.75rem;
+  letter-spacing: -0.01em;
 }
 .ccs-side__body {
   flex: 1;
@@ -1650,6 +1699,13 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   min-height: 0;
   overflow: hidden;
 }
+/* 터미널·파일·메모: 서랍 안의 판 한 장 */
+.ccs-side:is(.ccs-side--memo, .ccs-side--docs, .ccs-side--term, .ccs-side--files) .ccs-side__body {
+  margin: 10px 4px 4px;
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 2px 3px 7px var(--lo), inset 0 1.5px 0 var(--hi), var(--ring);
+}
 .ccs-side--info .ccs-side__body,
 .ccs-side--art .ccs-side__body,
 .ccs-side--usage .ccs-side__body {
@@ -1657,17 +1713,18 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   overscroll-behavior: contain;
 }
 .ccs-side--info .ccs-side__body {
-  padding: var(--s-5) var(--s-5) var(--s-7);
+  padding: 10px 4px 6px;
 }
 
-/* 작은 장 한 흐름: 장 사이 32(옆 판은 좁아 72 대신) */
-.ccs-side__body > .ccs-pn:first-child,
-.ccs-pane--info > .ccs-pn:first-child {
-  padding-top: 0;
-  border-top: 0;
+/* 장마다 솟은 카드 한 장. 서랍 안이라 바깥 빛 없이 윗날만 */
+.ccs-pn.d-chapter {
+  margin-inline: 0;
+  padding: var(--s-4) var(--s-4) 14px;
+  border-radius: 20px;
+  box-shadow: 2px 3px 7px var(--lo), inset 0 1.5px 0 var(--hi), var(--ring);
 }
 .ccs-pn.d-chapter + .ccs-pn.d-chapter {
-  margin-top: var(--s-6);
+  margin-top: 14px;
 }
 .ccs-pn .d-chapter__head {
   margin-bottom: var(--s-3);
@@ -1688,7 +1745,11 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   transform: translateY(-3px);
 }
 .ccs-pn__prompt {
-  margin-top: var(--s-4);
+  margin-top: var(--s-3);
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .ccs-pn__src {
   margin: 0 0 var(--s-1);
@@ -1706,7 +1767,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   margin: 0;
   color: var(--ink-3);
 }
-/* 장 안 줄: 왼쪽 44px 칸(시각·점) + 제목 / 보조 caption. 줄 사이 1px 괘선 */
+/* 장 안 줄: 왼쪽 44px 칸(시각·점) + 제목 / 보조 caption. 흐름은 홈에 꿴 구슬, 마지막 구슬이 지금 */
 .ccs-pn__rows {
   margin: 0;
   padding: 0;
@@ -1716,11 +1777,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
   align-items: baseline;
-  padding: var(--s-2) 0;
-  border-bottom: 1px solid var(--rule);
-}
-.ccs-pn__row:last-child {
-  border-bottom: 0;
+  padding: 7px 0;
 }
 .ccs-pn__when {
   font-size: 0.75rem;
@@ -1730,6 +1787,38 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-pn__row--now .ccs-pn__when {
   color: var(--seal);
+}
+.ccs-pn--flow .ccs-pn__rows {
+  position: relative;
+}
+.ccs-pn--flow .ccs-pn__rows::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 16px;
+  left: 50px;
+  width: 6px;
+  border-radius: 6px;
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+}
+.ccs-pn--flow .ccs-pn__row {
+  position: relative;
+  grid-template-columns: 70px minmax(0, 1fr);
+}
+.ccs-pn--flow .ccs-pn__row::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: 46px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-round);
+  background: var(--paper-raised);
+  box-shadow: 1px 2px 3px var(--lo), 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+.ccs-pn--flow .ccs-pn__row--now::before {
+  background: var(--bead), var(--seal);
 }
 .ccs-pn__body {
   display: grid;
@@ -1805,7 +1894,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   min-width: 0;
   padding: 6px 0;
   overflow: hidden;
-  border-top: 1px solid var(--rule);
   font-size: 0.8125rem;
   line-height: 1.25rem;
   color: var(--ink-2);
@@ -1873,7 +1961,11 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--s-3);
-  padding: var(--s-5);
+  padding: var(--s-4);
+  margin: 10px 4px 6px;
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 2px 3px 7px var(--lo), inset 0 1.5px 0 var(--hi), var(--ring);
 }
 .ccs-usagetab .ccs-info {
   width: 100%;
@@ -1895,14 +1987,10 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 /* 아직 안 열었으면: 정보 렌즈와 같은 안 여백(24)에서 위부터 시작하는 작은 장 하나 */
 .ccs-term--empty {
   display: block;
-  padding: var(--s-5) var(--s-5) var(--s-7);
+  padding: 10px 4px;
   overflow-y: auto;
   border-top: 0;
   background: none;
-}
-.ccs-term--empty > .d-chapter {
-  padding-top: 0;
-  border-top: 0;
 }
 .ccs-term__note {
   max-width: 34em;
@@ -1916,11 +2004,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   min-height: var(--hit);
   padding: 0 var(--s-2) 0 var(--s-1);
 }
-.ccs-side--memo .ccs-side__body,
-.ccs-side--docs .ccs-side__body {
-  background: var(--paper);
-}
-
 /* 공통 대화 부품(chat-parts) — 판 위에서는 얼굴·말풍선 상자·화살표를 걷는다 */
 .ws-stage .ccs-avatar,
 .ws-stage .ccs-tools__chev {
@@ -1941,7 +2024,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: 10px var(--s-4);
   border: 0;
   border-radius: var(--r-2);
-  background: var(--paper-raised);
+  background: var(--paper-note);
 }
 .ws-stage .ccs-tools__chip {
   display: flex;

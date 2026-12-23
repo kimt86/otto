@@ -91,7 +91,7 @@ function loadCodingFont(): Promise<boolean> {
     .catch(() => false);
 }
 
-/** ANSI 16색 — 종이 위(밝은 테마)는 먹·인주 계열로 눌러 종이(#F5F2EA)에서 읽히게, 먹지 위(어두운 테마)는 밝게.
+/** ANSI 16색 — 종이 위(밝은 테마)는 먹·인주 계열로 눌러 종이(#E6E7E2)에서 읽히게, 먹지 위(어두운 테마)는 밝게.
  *  흰색(white·brightWhite)은 종이 위에서 사라지므로 밝은 쪽에서는 회색 먹으로 바꾼다 */
 // 색판은 term-palette.ts(다른 에이전트 화면 보기가 xterm 없이 같이 쓴다 — O-55)
 export { termTheme };

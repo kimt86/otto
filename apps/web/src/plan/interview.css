@@ -221,8 +221,8 @@
 .plan-iv-proposal {
   margin: 0;
   padding: var(--s-4) var(--s-4) var(--s-3);
-  border-left: 3px solid var(--rule-strong);
   background: var(--paper-note);
+  border-radius: var(--r-3);
 }
 .plan-iv-proposal__text {
   margin: 0;
@@ -249,7 +249,7 @@
   list-style: none;
   margin: 0 0 var(--s-2);
   padding: var(--s-4) 0;
-  border-top: 1px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
 }
 .plan-iv-summary li {
@@ -297,13 +297,14 @@
   min-height: var(--row-min);
   padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
   border: 0;
-  border-bottom: 1px solid var(--rule);
-  border-left: 2px solid transparent;
-  background: transparent;
+  background: var(--paper-raised);
   color: var(--ink);
   text-align: left;
   cursor: pointer;
   transition: background-color var(--m-quick), border-color var(--m-quick);
+  margin-bottom: var(--s-3);
+  border-radius: var(--r-3);
+  box-shadow: var(--up-1);
 }
 .plan-iv-choice:hover {
   background: var(--paper-sunk);
@@ -327,8 +328,10 @@
   width: auto;
   min-height: var(--hit);
   padding: var(--s-2) var(--s-4);
-  border: 1px solid var(--rule);
+  border: 0;
   border-radius: var(--r-round);
+  background: var(--paper-raised);
+  box-shadow: var(--up-1);
 }
 .plan-iv-choices--multi .plan-iv-choice--on {
   border-color: var(--seal);
@@ -364,8 +367,9 @@
 .plan-iv-recap {
   margin: 0 0 var(--s-6);
   padding: var(--s-4) var(--s-5);
-  border-left: 2px solid var(--seal);
   background: var(--paper-raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--up-1);
 }
 .plan-iv-recap ul {
   list-style: none;
@@ -472,12 +476,13 @@
   align-self: flex-start;
   min-height: 32px;
   padding: 0 var(--s-3);
-  border: 1px solid var(--rule);
+  border: 0;
   border-radius: var(--r-round);
-  background: var(--paper);
+  background: var(--paper-raised);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums lining-nums;
   cursor: pointer;
+  box-shadow: var(--up-1);
 }
 .plan-answer__mic {
   flex: none;
@@ -550,11 +555,12 @@
   align-self: flex-start;
   min-height: 32px;
   padding: 0 var(--s-3);
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--r-round);
-  background: none;
+  background: var(--paper-raised);
   color: var(--ink);
   cursor: pointer;
+  box-shadow: var(--up-1);
 }
 .plan-iv-item__drop {
   min-height: 32px;
@@ -595,11 +601,12 @@
   width: 36px;
   min-height: 36px;
   margin-top: var(--s-3);
-  border: 1px solid var(--rule);
+  border: 0;
   border-radius: var(--r-round);
-  background: none;
+  background: var(--paper-raised);
   color: var(--ink-2);
   cursor: pointer;
+  box-shadow: var(--up-1);
 }
 .plan-iv-goalrow__up:disabled {
   opacity: 0.3;

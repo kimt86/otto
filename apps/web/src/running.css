@@ -1,4 +1,4 @@
-/* 지금 도는 세션 표시 — 한 모양(running.tsx, decisions O-78). 줄: 소나무 물 바탕 + 왼쪽 소나무 괘 3px. --ask-bleed 를 같이 쓴다(asking.css). */
+/* 지금 도는 세션 표시 — 한 모양(running.tsx, decisions O-78). 줄: 바탕 없이 도는 고리와 솔 글자만(O-88 — 물든 판은 답을 기다리는 줄에만). --ask-bleed 를 같이 쓴다(asking.css). */
 .run-hl {
   position: relative;
   isolation: isolate;
@@ -8,9 +8,10 @@
   position: absolute;
   inset: 0 calc(-1 * var(--ask-bleed, 0px));
   z-index: -1;
-  background: color-mix(in oklab, var(--pine) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--pine);
+  background: none;
+  box-shadow: none;
   pointer-events: none;
+  border-radius: var(--r-2);
 }
 .run-mark.t-label {
   flex: none;

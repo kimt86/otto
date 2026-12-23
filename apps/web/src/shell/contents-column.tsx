@@ -243,7 +243,7 @@ export function ContentsColumn({
             </a>
           ))}
           {/* 말로 조작 켜기(O-43): 앱 전체를 조작하니 늘 보이는 이 묶음에 — 세션 화면에서도 보인다 */}
-          <VoiceToggle keyHint compact />
+          <VoiceToggle keyHint />
         </div>
       </div>
     </nav>

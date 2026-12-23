@@ -255,7 +255,7 @@
 :is(.plan, .plan-full) .plan-count {
   flex: none;
   font-family: var(--font-serif);
-  font-weight: 400;
+  font-weight: 650;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
@@ -772,9 +772,9 @@
   margin: 0 0 var(--s-5);
 }
 :is(.plan, .plan-full) .plan-letter {
-  padding: var(--s-6) 0 var(--s-4);
-  border-top: 2px solid var(--rule-strong);
-  border-bottom: 1px solid var(--rule);
+  padding: var(--s-5);
+  border-radius: var(--r-4);
+  box-shadow: var(--up-2);
 }
 :is(.plan, .plan-full) .plan-letter__to {
   margin: 0 0 var(--s-4);
@@ -833,7 +833,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 2px solid var(--rule-strong);
+  border-top: 1px solid var(--rule);
 }
 :is(.plan, .plan-full) .plan-rv-missed,
 :is(.plan, .plan-full) .plan-rv-next,
@@ -978,9 +978,9 @@
   width: 100%;
   min-height: 56px;
   padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
-  background: var(--paper-raised);
-  border-radius: var(--r-3);
-  box-shadow: var(--lift-desk);
+  background: var(--paper-sunk);
+  border-radius: 28px;
+  box-shadow: var(--in);
 }
 :is(.plan, .plan-full) .plan-answer__dot {
   flex: none;
@@ -1025,14 +1025,17 @@
   color: var(--on-seal);
   cursor: pointer;
   transition: transform var(--m-quick), background-color var(--m-quick);
+  box-shadow: var(--main-up);
 }
 :is(.plan, .plan-full) .plan-answer__send:active {
   transform: scale(0.94);
+  box-shadow: var(--main-in);
 }
 :is(.plan, .plan-full) .plan-answer__send:disabled {
-  background: var(--paper-sunk);
+  background: var(--paper-raised);
   color: var(--ink-3);
   cursor: default;
+  box-shadow: var(--up-1);
 }
 :is(.plan, .plan-full) .plan-iv-draft__title {
   margin: var(--s-3) 0 var(--s-7);
@@ -1162,4 +1165,14 @@
 }
 .plan-reset__wait {
   color: var(--ink-3);
+}
+
+/* 계획의 장은 솟지 않는다: 줄기(해 → 달 → 주)가 장을 가로질러 이어지므로 한 판에 둔다(O-88) */
+:is(.plan, .plan-full) .d-chapter.d-chapter:not(.d-sheet *) {
+  margin-inline: 0;
+  padding: var(--s-5) 0 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }

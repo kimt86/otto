@@ -164,21 +164,21 @@ describe("돈 렌즈 — 대표 자리", () => {
     expect(text(a)).not.toContain("곧 계정");
   });
   it("큰 숫자는 읽는 폭에 맞춰 줄인다 — 숫자 폭(--fig-em)을 흐름·자산 모두에 싣는다(8~10자리)", () => {
-    expect([figureEm("853,900"), figureEm("1,767,150"), figureEm("13,176,878"), figureEm("−22,517,450")]).toEqual([3.62, 4.44, 5, 5.6]);
-    // 390px 폰 읽는 폭 282px − 단위 24px = 258px: 다섯 자리는 72px 그대로, 여섯 자리 71px, 여덟 자리 52px, 열 자리 40px
+    expect([figureEm("853,900"), figureEm("1,767,150"), figureEm("13,176,878"), figureEm("−22,517,450")]).toEqual([3.96, 4.82, 5.44, 6.06]);
+    // 390px 폰 읽는 폭 282px − 단위 24px = 258px: 다섯 자리는 72px 그대로, 여섯 자리 65px, 여덟 자리 47px, 열 자리 37px
     const px = (t: string) => Math.min(72, 258 / figureEm(t));
     expect(px("85,390")).toBe(72);
-    expect(Math.round(px("853,900"))).toBe(71);
-    expect(Math.round(px("13,176,878"))).toBe(52);
-    expect(Math.round(px("1,317,687,800"))).toBe(40);
+    expect(Math.round(px("853,900"))).toBe(65);
+    expect(Math.round(px("13,176,878"))).toBe(47);
+    expect(Math.round(px("1,317,687,800"))).toBe(37);
     const big = (amount: number) => renderToStaticMarkup(<MoneyHeadBody rows={[L("2026-12-02", "expense", amount, { category: "주거·통신" })]} month="2026-12" today="2026-12-09" view="flow" />);
-    expect(big(13_176_878)).toContain("--fig-em:5");
-    expect(big(131_768_780)).toContain("--fig-em:5.56");
-    expect(big(1_317_687_800)).toContain("--fig-em:6.38");
+    expect(big(13_176_878)).toContain("--fig-em:5.44");
+    expect(big(131_768_780)).toContain("--fig-em:6.06");
+    expect(big(1_317_687_800)).toContain("--fig-em:6.92");
     const assets = (amount: number) => renderToStaticMarkup(<MoneyHeadBody rows={[L("2026-10-01", "transfer", amount, { category: "은행 통장", method: "기초 잔액" })]} month="2026-12" today="2026-12-09" view="assets" />);
-    expect(assets(22_517_450)).toContain("--fig-em:5");
-    expect(assets(222_517_450)).toContain("--fig-em:5.56");
-    expect(assets(2_225_174_500)).toContain("--fig-em:6.38");
+    expect(assets(22_517_450)).toContain("--fig-em:5.44");
+    expect(assets(222_517_450)).toContain("--fig-em:6.06");
+    expect(assets(2_225_174_500)).toContain("--fig-em:6.92");
   });
   it("좌우 밀기: 한 번 만든 밀기로 누름 → 여러 번 움직임 → 놓기면 달이 바뀌고 밀린 거리는 0 으로 돌아온다", () => {
     const xs: number[] = [];

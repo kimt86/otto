@@ -1,6 +1,6 @@
 /* 승인 한 건(approvals.tsx, 접두 apv-)과 승인함 지면(cc-screen/approvals-pane.tsx, 접두 apx-).
    J1-4 다듬기(2026-12-09)에서 design 부품(Row · Lead · WordLinks · Receipt) 위에 처음부터 다시 씀.
-   상자·배지·색 판 없음. 줄 머리(때 · 세션) → lead 명조 질문 → 명령은 왼쪽 2px 괘선 mono → 인주 caption 경고 → 주 단추 + 낱말.
+   명령은 패인 홈, 고를 것은 솟은 칸(O-88). 줄 머리(때 · 세션) → lead 명조 질문 → 명령은 왼쪽 2px 괘선 mono → 인주 caption 경고 → 주 단추 + 낱말.
    색은 토큰만. */
 
 /* ═══ 한 건 ═══════════════════════════════════════════════ */
@@ -9,8 +9,7 @@
   min-width: 0;
 }
 .apv--focus {
-  box-shadow: inset 2px 0 0 var(--seal);
-  padding-left: var(--s-4);
+  padding-left: 0;
 }
 .apv .d-row:last-child {
   border-bottom: 0;
@@ -61,19 +60,21 @@ a.apv-who:hover {
   padding-left: 0;
 }
 
-/* 명령: 왼쪽 2px 괘선 + mono. 길면 일곱 줄에서 굴린다 */
+/* 명령: 패인 홈 + mono. 길면 일곱 줄에서 굴린다 */
 .apv-cmd {
-  max-height: 10.5em;
+  max-height: 13em;
   margin: var(--s-3) 0 0;
-  padding: 0 0 0 var(--s-3);
+  padding: 12px var(--s-4);
   overflow: auto;
-  border-left: 2px solid var(--rule-strong);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--ink-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
 .apv-detail {
   margin: var(--s-3) 0 0;
@@ -171,7 +172,8 @@ a.apv-who:hover {
   color: var(--ink-2);
 }
 .apv-opts {
-  border-top: 1px solid var(--rule);
+  display: grid;
+  gap: var(--s-3);
 }
 .apv-opt {
   position: relative;
@@ -179,30 +181,37 @@ a.apv-who:hover {
   align-items: flex-start;
   gap: var(--s-3);
   min-height: var(--row-min);
-  padding: var(--s-3) 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 14px 18px;
   cursor: pointer;
+  border-radius: var(--r-3);
+  background: var(--paper-raised);
+  box-shadow: var(--up-1);
+  transition: box-shadow var(--m-settle), background-color var(--m-settle);
+}
+.apv-opt--on {
+  background: var(--paper);
+  box-shadow: var(--in), 0 0 0 1.5px var(--seal);
 }
 .apv-opt__input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
-/* 점 칸: 비면 가는 고리, 고르면 먹 점(여럿 고르기는 네모) */
+/* 점 칸: 패인 홈에 고르면 인주 구슬이 들어온다(여럿 고르기는 네모) */
 .apv-opt__mark {
   flex: none;
-  width: 10px;
-  height: 10px;
-  margin-top: 0.45rem;
+  width: 20px;
+  height: 20px;
+  margin-top: 0.15rem;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--ink-3);
+  box-shadow: var(--in), 0 0 0 1px var(--ink-3);
+  background: var(--paper-sunk);
 }
 .apv-opt__mark--multi {
-  border-radius: 2px;
+  border-radius: 7px;
 }
 .apv-opt--on .apv-opt__mark {
-  background: var(--ink);
-  box-shadow: none;
+  background: radial-gradient(circle, var(--seal) 0 5.5px, transparent 6px), var(--paper-sunk);
 }
 .apv-opt__input:focus-visible + .apv-opt__mark {
   outline: 2px solid var(--seal);
@@ -233,19 +242,19 @@ a.apv-who:hover {
   box-sizing: border-box;
   width: 100%;
   margin-top: var(--s-3);
-  padding: var(--s-2) 0;
+  padding: 10px var(--s-4);
   border: 0;
-  border-bottom: 1px solid var(--rule-strong);
-  border-radius: 0;
-  background: none;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
   color: var(--ink);
   font: inherit;
   font-size: 0.9375rem;
   resize: vertical;
+  box-shadow: var(--in);
 }
 .apv-write:focus {
-  outline: none;
-  border-bottom-color: var(--seal);
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
 }
 .apv-write::placeholder {
   color: var(--ink-3);

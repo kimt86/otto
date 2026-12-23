@@ -30,26 +30,26 @@ const darkManual = vars(blockAfter(tokens, ':root[data-theme="dark"],'));
 
 // docs/design.md §2.1 표 그대로
 const TABLE: Record<string, [string, string]> = {
-  "--paper": ["#F5F2EA", "#151411"],
-  "--paper-raised": ["#FCFAF5", "#25221D"],
-  "--paper-sunk": ["#ECE8DD", "#0E0D0B"],
-  "--paper-note": ["#E8DFCC", "#332D23"],
-  "--ink": ["#1B1915", "#ECE7DB"],
-  "--ink-2": ["#575249", "#A9A294"],
-  "--ink-3": ["#6E685D", "#958F82"],
-  "--rule": ["#DDD7C9", "#34302A"],
-  "--rule-strong": ["#1B1915", "#ECE7DB"],
-  "--seal": ["#B4391E", "#EC7653"],
-  "--on-seal": ["#FFFFFF", "#151411"],
-  "--seal-wash": ["#F1DFD6", "#3A221A"],
-  "--pine": ["#2F5D4A", "#86BBA0"],
-  "--grain-money": ["#8A6414", "#D9B45A"],
-  "--grain-body": ["#1F6E73", "#6CC5C9"],
-  "--grain-food": ["#A14A24", "#E59A6F"],
-  "--grain-words": ["#6A4C7D", "#C3A3D9"],
-  "--grain-read": ["#44568F", "#9DB0EA"],
-  "--grain-place": ["#3A6549", "#8FBF9F"],
-  "--grain-seen": ["#8C3B5E", "#E594B6"],
+  "--paper": ["#E6E7E2", "#212428"],
+  "--paper-raised": ["#EEEFEA", "#2A2D32"],
+  "--paper-sunk": ["#DADBD5", "#191B1F"],
+  "--paper-note": ["#E3D0BF", "#3D342E"],
+  "--ink": ["#25272A", "#EDEDE9"],
+  "--ink-2": ["#45484C", "#BDC0C4"],
+  "--ink-3": ["#54575B", "#A6A9AE"],
+  "--rule": ["#CBCCC5", "#383C42"],
+  "--rule-strong": ["#25272A", "#EDEDE9"],
+  "--seal": ["#A93412", "#FF8560"],
+  "--on-seal": ["#FFFFFF", "#24100A"],
+  "--seal-wash": ["#F0DAD0", "#45291F"],
+  "--pine": ["#23563F", "#8ECFAB"],
+  "--grain-money": ["#76540C", "#E0BC63"],
+  "--grain-body": ["#17636A", "#76CCD0"],
+  "--grain-food": ["#93401B", "#EDA379"],
+  "--grain-words": ["#65477A", "#CBAEE0"],
+  "--grain-read": ["#3E5391", "#A6B8F2"],
+  "--grain-place": ["#2F5B40", "#97C9A7"],
+  "--grain-seen": ["#853556", "#EA9DBC"],
 };
 
 const lum = (hex: string) => {
@@ -67,7 +67,7 @@ describe("색 토큰(§2.1)", () => {
       expect(light.get(k), k).toBe(l);
       expect(darkSystem.get(k), k).toBe(d);
     }
-    expect(light.get("--stage")).toBe("#0E0D0B");
+    expect(light.get("--stage")).toBe("#17191C");
   });
   it("어두운 값은 시스템 다크와 손으로 고른 다크(.d-dark 같이) 두 곳에 같은 값", () => {
     expect(Object.fromEntries(darkManual)).toEqual(Object.fromEntries(darkSystem));
@@ -76,6 +76,7 @@ describe("색 토큰(§2.1)", () => {
     for (const i of [0, 1] as const) {
       const t = (k: string) => TABLE[k]![i];
       for (const fg of ["--ink", "--ink-2", "--ink-3", "--seal", "--pine"]) expect(contrast(t(fg), t("--paper")), `${fg} ${i}`).toBeGreaterThanOrEqual(4.5);
+      for (const bg of ["--paper-sunk", "--seal-wash"]) for (const fg of ["--ink", "--ink-2", "--ink-3", "--seal"]) expect(contrast(t(fg), t(bg)), `${fg} ${bg} ${i}`).toBeGreaterThanOrEqual(4.5);
       for (const fg of ["--ink", "--ink-3", "--seal"]) expect(contrast(t(fg), t("--paper-raised")), `${fg} raised ${i}`).toBeGreaterThanOrEqual(4.5);
       // 내 말 칩(덧댄 쪽지): 칩 안 글(먹·먹 2단)은 4.5 이상, 칩 면은 종이와 1.15 이상 벌어져 보인다
       for (const fg of ["--ink", "--ink-2"]) expect(contrast(t(fg), t("--paper-note")), `${fg} note ${i}`).toBeGreaterThanOrEqual(4.5);
@@ -92,9 +93,12 @@ describe("색 토큰(§2.1)", () => {
     const phone = vars(blockAfter(tokens, '.shell[data-layout="phone"] {'));
     expect(["--s-7", "--s-8", "--s-9"].map((k) => phone.get(k))).toEqual(["32px", "48px", "64px"]);
     expect([...phone.keys()]).toEqual(["--s-7", "--s-8", "--s-9"]);
-    expect([light.get("--r-1"), light.get("--r-2"), light.get("--r-3")]).toEqual(["4px", "14px", "24px"]);
-    expect(light.get("--lift-desk")).toMatch(/0 6px 24px/);
-    expect(light.get("--font-serif")).toBe('"Newsreader Variable", "Noto Serif KR Variable", serif');
+    expect([light.get("--r-1"), light.get("--r-2"), light.get("--r-3"), light.get("--r-4")]).toEqual(["10px", "16px", "22px", "30px"]);
+    // 재질(O-88): 그림자는 .d-dark 안에서도 그 자리의 빛·그늘로 다시 셈한다
+    const stuff = vars(blockAfter(tokens, ":root,\n.d-dark {"));
+    for (const k of ["--up-1", "--up-2", "--up-in", "--in", "--lift-desk", "--lift-sheet"]) expect(stuff.get(k), k).toMatch(/var\(--lo\)/);
+    for (const m of [light, darkSystem]) for (const k of ["--lo", "--hi"]) expect(m.get(k), k).toBeTruthy();
+    expect(light.get("--font-serif")).toMatch(/^"Wanted Sans Variable"/);
     expect(light.get("--font-sans")).toMatch(/^"Wanted Sans Variable"/);
   });
 });
@@ -182,22 +186,22 @@ describe("테마가 바뀌는 순간(얼룩 없음)", () => {
 
 describe("글꼴(§2.2)", () => {
   const pkg = JSON.parse(readFileSync(join(WEB, "package.json"), "utf8")) as { dependencies: Record<string, string> };
-  it("세 패키지를 정한 판으로 묶고 Pretendard·Gowun Batang 은 뺐다", () => {
-    expect(pkg.dependencies["@fontsource-variable/noto-serif-kr"]).toBe("5.3.2");
-    expect(pkg.dependencies["@fontsource-variable/newsreader"]).toBe("5.3.1");
+  it("Wanted Sans 한 벌만 묶고 옛 글꼴은 뺐다", () => {
+    expect(pkg.dependencies["@fontsource-variable/noto-serif-kr"]).toBeUndefined();
+    expect(pkg.dependencies["@fontsource-variable/newsreader"]).toBeUndefined();
     expect(pkg.dependencies["wanted-sans"]).toBe("1.0.3");
     expect(pkg.dependencies.pretendard).toBeUndefined();
     expect(pkg.dependencies["@fontsource/gowun-batang"]).toBeUndefined();
   });
   it("라이선스(SIL OFL 1.1)를 함께 내고, 낡은 글꼴 라이선스는 지웠다", () => {
     const dir = join(WEB, "public", "fonts");
-    for (const n of ["NotoSerifKR", "Newsreader", "WantedSans", "NanumGothicCoding"])
+    for (const n of ["WantedSans", "NanumGothicCoding"])
       expect(readFileSync(join(dir, `${n}-LICENSE.txt`), "utf8"), n).toContain("SIL Open Font License, Version 1.1");
-    expect(readdirSync(dir).filter((f) => /Pretendard|Gowun/.test(f))).toEqual([]);
+    expect(readdirSync(dir).filter((f) => /Pretendard|Gowun|NotoSerif|Newsreader/.test(f))).toEqual([]);
   });
-  it("main.tsx 가 세 글꼴 CSS 와 design.css 를 불러온다", () => {
+  it("main.tsx 가 글꼴 CSS 와 design.css 를 불러온다", () => {
     const main = readFileSync(join(SRC, "main.tsx"), "utf8");
-    for (const s of ["@fontsource-variable/noto-serif-kr/wght.css", "@fontsource-variable/newsreader/opsz.css", "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css", "./design/design.css"])
+    for (const s of ["wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css", "./design/design.css"])
       expect(main, s).toContain(`import "${s}"`);
     expect(main).not.toMatch(/pretendard|gowun/i);
   });
@@ -205,11 +209,11 @@ describe("글꼴(§2.2)", () => {
 
 describe("글자 단계·움직임", () => {
   const type = readFileSync(join(import.meta.dirname, "type.css"), "utf8");
-  it("단계 아홉, 굵기는 400·500·600 만", () => {
+  it("단계 아홉, 굵기는 400·450·500·600·650 만", () => {
     for (const t of ["numeral-xl", "display", "title", "lead", "body", "body-strong", "ui", "caption", "label"]) expect(type, t).toContain(`.t-${t} {`);
     const weights = new Set([...type.matchAll(/font-weight:\s*(\d+)/g)].map((m) => m[1]));
-    expect([...weights].sort()).toEqual(["400", "500", "600"]);
-    expect(blockAfter(type, ".t-numeral-xl {")).toContain("font-size: 4.5rem");
+    expect([...weights].sort()).toEqual(["400", "450", "500", "600", "650"]);
+    expect(blockAfter(type, ".t-numeral-xl {")).toContain("font-size: 3.875rem");
     expect(blockAfter(type, ".t-display {")).toContain("font-size: 2.125rem");
   });
   it("design/ 의 CSS 에 700 이상 굵기가 없다", () => {

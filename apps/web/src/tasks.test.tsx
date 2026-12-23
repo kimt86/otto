@@ -367,10 +367,10 @@ describe("tasks.css — 새 얼굴 약속", () => {
     expect(crumb.decl.margin).toBe("-15px calc(-1 * var(--s-2))");
     expect(find(tasks, ".tasks-code")[0]!.decl.resize).toBe("none");
   });
-  it("옛 화면 꼴 없음: 떠 있는 단추(position: fixed)·테두리 상자·그림자 없음", () => {
+  it("옛 화면 꼴 없음: 떠 있는 단추(position: fixed)·테두리 상자 없음, 그림자는 재질 토큰만(O-88)", () => {
     for (const r of tasks) {
       expect(r.decl.position === "fixed").toBe(false);
-      expect(r.decl["box-shadow"] && !r.decl["box-shadow"].includes("var(--seal)")).toBeFalsy();
+      if (r.decl["box-shadow"]) expect(r.decl["box-shadow"]).toMatch(/var\(--(seal|in|up-1|up-2|main-up|main-in)\)|^none$/);
       if (r.decl.border) expect(r.decl.border).toBe("0");
     }
   });
