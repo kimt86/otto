@@ -3,7 +3,7 @@
 //   arrangeTabs — 같은 묶음을 붙여 세운다: 보통 화면 · 대시보드와 문서 · 프로젝트마다. 묶음의 차례는 처음 나온 탭의 차례라서 사용자가 옮길 수 있다.
 //   저장하는 차례는 그대로 두고 그릴 때 세운다 — 세션이 어느 프로젝트인지는 나중에 읽히고 바뀌기도 한다.
 import type { CcSession } from "../api.ts";
-import { parseHash } from "../nav.ts";
+import { parseHash, TALK_HASH } from "../nav.ts";
 import { sessionKey } from "../sessions.tsx";
 import type { TabItem } from "./tabs.ts";
 import { targetKey, targetOf, vaultView } from "./view-target.ts";
@@ -80,13 +80,41 @@ export function placeTab(ids: readonly string[], keys: readonly string[], id: st
   return out;
 }
 
-/** 줄에 그릴 묶음의 머리: 탭마다 「앞에 선을 긋나 · 이름을 적나」. 혼자인 탭끼리는 선이 없고, 프로젝트 화면이 있으면 그 탭이 이름이라 따로 적지 않는다 */
-export function groupHeads(groups: readonly TabGroup[]): { rule: boolean; label: string }[] {
-  const size = (key: string) => groups.filter((g) => g.key === key).length;
+/** 줄에 그릴 꼴: box 는 프로젝트·워크스페이스 묶음의 바탕(처음·끝에서 모서리를 굴린다), gap 은 묶음이 바뀌는 자리, label 은 묶음 첫 탭 위에 얹는 이름, size 는 묶음의 탭 수 */
+export interface GroupShape {
+  box: "one" | "first" | "mid" | "last" | null;
+  gap: boolean;
+  label: string;
+  size: number;
+}
+export function groupShapes(groups: readonly TabGroup[]): GroupShape[] {
   return groups.map((g, i) => {
-    const before = groups[i - 1];
-    if (before?.key === g.key) return { rule: false, label: "" };
-    const n = size(g.key);
-    return { rule: !!before && (n > 1 || size(before.key) > 1), label: n > 1 && !g.lead ? g.label : "" };
+    const first = groups[i - 1]?.key !== g.key;
+    const last = groups[i + 1]?.key !== g.key;
+    const size = groups.filter((x) => x.key === g.key).length;
+    return {
+      box: !g.label ? null : first && last ? "one" : first ? "first" : last ? "last" : "mid",
+      gap: first && i > 0,
+      // 프로젝트 화면 하나뿐이면 탭 이름이 곧 묶음 이름이다
+      label: first && !(g.lead && size === 1) ? g.label : "",
+      size,
+    };
+  });
+}
+
+/**
+ * 저절로 닫을 겹친 탭(순수). 화면마다 하나만 남긴다 — 켜진 탭, 없으면 앞의 것.
+ * pair 면 OTTO 탭을 켜 둔 동안 하나 더 남긴다: `+` 는 새 OTTO 탭을 열고 거기서 다른 화면으로 가는 길이라, 옮겨 간 뒤에 닫는다.
+ */
+export function extraTabs(tabs: readonly Pick<TabItem, "id" | "hash">[], active: string, pair: boolean): string[] {
+  const on = tabs.find((x) => x.id === active);
+  if (!on) return [];
+  const kept = new Set(pair && on.hash === TALK_HASH ? [] : [screenKey(on.hash)]);
+  return tabs.flatMap((x) => {
+    if (x === on) return [];
+    const key = screenKey(x.hash);
+    if (kept.has(key)) return [x.id];
+    kept.add(key);
+    return [];
   });
 }

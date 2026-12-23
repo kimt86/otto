@@ -7,7 +7,7 @@ import { useT } from "../i18n.ts";
 import { TALK_HASH } from "../nav.ts";
 import { TabCard, TabLead, TabTail } from "./tab-mark.tsx";
 import type { TabState } from "./tab-state.ts";
-import { groupHeads, placeTab, type TabGroup } from "./tab-group.ts";
+import { groupShapes, placeTab, type TabGroup } from "./tab-group.ts";
 import { dragIndex, type TabItem } from "./tabs.ts";
 import "./tabs.css";
 
@@ -207,7 +207,7 @@ export function TabStrip({
   const fresh = useFresh(tabs);
   const ids = tabs.map((x) => x.id);
   const groups = tabs.map(groupOf);
-  const heads = groupHeads(groups);
+  const shapes = groupShapes(groups);
   const place = (id: string, to: number) => {
     const next = placeTab(ids, groups.map((g) => g.key), id, to);
     if (next.some((x, i) => x !== ids[i])) onOrder(next);
@@ -250,7 +250,7 @@ export function TabStrip({
 
   return (
     <nav className="tabs" aria-label={t("shell.tabsLabel")}>
-      <ul className="tabs__list" ref={list} data-dragging={drag ? "" : undefined} onScroll={close}>
+      <ul className="tabs__list" ref={list} data-grouped={shapes.some((x) => x.label) ? "" : undefined} data-dragging={drag ? "" : undefined} onScroll={close}>
         {tabs.map((x, i) => {
           const on = x.id === active;
           const name = nameOf(x);
@@ -263,8 +263,9 @@ export function TabStrip({
               data-on={on ? "" : undefined}
               data-fresh={fresh.has(x.id) ? "" : undefined}
               data-drag={drag?.id === x.id ? "" : undefined}
-              data-rule={heads[i]!.rule ? "" : undefined}
-              style={styleOf(i)}
+              data-gap={shapes[i]!.gap ? "" : undefined}
+              data-box={shapes[i]!.box ?? undefined}
+              style={{ ...styleOf(i), "--n": shapes[i]!.size } as CSSProperties}
               onPointerEnter={(e) => e.pointerType === "mouse" && !drag && (hasCard ? show(x.id, e.currentTarget, card ? 0 : CARD_IN_MS) : close())}
               onPointerLeave={leave}
               onPointerDown={(e) => {
@@ -280,7 +281,7 @@ export function TabStrip({
               onMouseDown={(e) => e.button === 1 && e.preventDefault()}
               onAuxClick={(e) => onAux(e, x.id)}
             >
-              {heads[i]!.label && <span className="tabs__group">{heads[i]!.label}</span>}
+              {shapes[i]!.label && <span className="tabs__group">{shapes[i]!.label}</span>}
               {/* 주소가 아니라 탭을 고른다 — 같은 화면을 연 탭이 둘일 수 있다. data-tab-link: ⌘클릭 새 탭에서 뺀다 */}
               <a
                 className="tabs__link"

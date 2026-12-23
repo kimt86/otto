@@ -5,7 +5,7 @@
 // 폰은 탭 줄이 없다(enabled=false) — 목록을 읽기만 하고 아무것도 적지 않는다. 폰에서 옮겨 다닌 것이 PC 의 탭을 바꾸지 않게.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { TALK_HASH } from "../nav.ts";
-import { screenKey } from "./tab-group.ts";
+import { extraTabs, screenKey } from "./tab-group.ts";
 import { closeTab, goTab, neighborTab, openTab, setActiveTab, storedHash, tabStore, useTabStore, type TabItem } from "./tabs.ts";
 
 const isMac = (): boolean => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -18,15 +18,12 @@ export const wantsNewTab = (e: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey"
 export const firstTab = (tabs: readonly TabItem[], stored: string | null, hash: string): string | null =>
   tabs.find((x) => x.id === stored)?.id ?? tabs.find((x) => x.hash === hash)?.id ?? null;
 
-/** 주소가 바뀌었을 때 켤 탭(순수, O-85): 켜진 탭이 보던 화면 그대로면 null, 다른 탭에 이미 열린 화면이면 그 탭. drop: 그때 닫을 탭 — `+` 로 연 뒤 옮겨 간 겹친 OTTO 탭 */
-export function jumpTo(tabs: readonly TabItem[], active: string, hash: string): { id: string; drop: string | null } | null {
+/** 주소가 바뀌었을 때 켤 다른 탭(순수, O-85): 켜진 탭이 보던 화면 그대로거나 처음 여는 화면이면 null */
+export function jumpTo(tabs: readonly TabItem[], active: string, hash: string): string | null {
   const cur = tabs.find((x) => x.id === active);
   const key = screenKey(hash);
   if (!cur || screenKey(cur.hash) === key) return null;
-  const other = tabs.find((x) => screenKey(x.hash) === key);
-  if (!other) return null;
-  const twin = cur.hash === TALK_HASH && tabs.some((x) => x.id !== active && x.hash === TALK_HASH);
-  return { id: other.id, drop: twin ? active : null };
+  return tabs.find((x) => screenKey(x.hash) === key)?.id ?? null;
 }
 
 export function useTabNav(o: {
@@ -49,6 +46,7 @@ export function useTabNav(o: {
   const ref = useRef(o);
   ref.current = o;
   const before = useRef<string[]>([]);
+  const tidied = useRef(false);
   const fail = useCallback((e: unknown) => ref.current.onError(e), []);
 
   const select = useCallback((id: string) => {
@@ -85,8 +83,11 @@ export function useTabNav(o: {
       return;
     }
     if (active && ids.includes(active)) return;
+    // 겹친 탭이라 다른 창이 닫았으면 보던 화면의 남은 탭으로, 아니면 옆 탭으로
+    const here = active && was.includes(active) ? tabs.find((x) => screenKey(x.hash) === screenKey(location.hash)) : undefined;
     const next = neighborTab(was, ids, active ?? "");
-    if (next) select(next);
+    if (here) setActiveTab(here.id);
+    else if (next) select(next);
     else add();
   }, [o.enabled, tabs, active, select, add, fail]);
 
@@ -97,16 +98,24 @@ export function useTabNav(o: {
     if (!o.enabled || !loaded || !active) return;
     const all = tabStore().tabs ?? [];
     const jump = jumpTo(all, active, storedHash(location.hash));
-    const cur = all.find((x) => x.id === (jump?.id ?? active));
+    const cur = all.find((x) => x.id === (jump ?? active));
     if (!cur) return;
-    if (jump) {
-      setActiveTab(jump.id);
-      if (jump.drop) closeTab(jump.drop).catch(fail);
-    }
+    if (jump) setActiveTab(jump);
     if (cur.hash !== storedHash(location.hash) || cur.title !== o.title) goTab(cur.id, location.hash, o.title).catch(fail);
     const was = history.state as { ottoTab?: string } | null;
     if (was?.ottoTab !== cur.id) history.replaceState({ ...was, ottoTab: cur.id }, "");
   }, [o.enabled, loaded, active, o.route, o.title, fail]);
+
+  // 겹친 탭은 닫는다. 이 창이 탭을 읽었을 때와 켜진 탭을 바꿨을 때만 본다 — 다른 창이 막 `+` 로 연 탭을 이 창이 닫지 않게
+  useEffect(() => {
+    if (!o.enabled || !loaded || !active) return;
+    const all = tabStore().tabs ?? [];
+    if (!all.some((x) => x.id === active)) return;
+    // 처음 읽었을 때는 이 창에서 `+` 를 누른 적이 없으니 OTTO 탭도 하나만
+    const pair = tidied.current;
+    tidied.current = true;
+    for (const id of extraTabs(all, active, pair)) closeTab(id).catch(fail);
+  }, [o.enabled, loaded, active, fail]);
 
   useEffect(() => {
     if (!o.enabled) return;

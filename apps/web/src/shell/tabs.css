@@ -60,28 +60,42 @@
   display: flex;
   align-items: center;
 }
-/* 묶음 사이의 선 · 묶음 이름(O-85) */
-.tabs__item[data-rule] {
+/* 묶음(O-85·O-86): 프로젝트 묶음은 바탕 한 장 + 위 2px 선, 이름은 첫 탭 위에 얹어 가로 폭을 쓰지 않는다. 다른 묶음은 틈으로만 가른다 */
+.tabs__item[data-gap] {
   margin-left: var(--s-3);
 }
-.tabs__item[data-rule]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 13px;
-  bottom: 13px;
-  width: 1px;
-  background: var(--rule);
+.tabs__item[data-box] {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  box-shadow: inset 0 2px 0 var(--ink-3);
+}
+.tabs__item[data-box="first"],
+.tabs__item[data-box="one"] {
+  border-top-left-radius: var(--r-1);
+}
+.tabs__item[data-box="last"],
+.tabs__item[data-box="one"] {
+  border-top-right-radius: var(--r-1);
 }
 .tabs__group {
-  flex: none;
-  max-width: 140px;
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  left: var(--s-3);
+  /* 첫 탭보다 길면 같은 묶음의 옆 탭 위로 이어진다 */
+  max-width: calc(100% * var(--n) - 2 * var(--s-3));
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  padding-left: var(--s-3);
-  color: var(--ink-3);
-  font-size: 0.75rem;
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 14px;
+  pointer-events: none;
+}
+/* 이름이 얹힌 줄은 모든 탭의 이름을 같은 높이로 조금 내린다(줄 높이 44 그대로) */
+.tabs__list[data-grouped] .tabs__link,
+.tabs__list[data-grouped] .tabs__close {
+  padding-top: 13px;
 }
 .tabs__item[data-on]::after,
 .tabs__item[data-fresh]::after {
@@ -105,7 +119,7 @@
   cursor: grabbing;
 }
 .tabs__list[data-dragging] .tabs__item[data-drag] {
-  z-index: 1;
+  z-index: 2;
   background: var(--paper-raised);
   box-shadow: var(--lift-desk);
   transition: none;

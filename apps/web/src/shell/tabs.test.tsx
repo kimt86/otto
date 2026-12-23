@@ -11,7 +11,7 @@ import { filterPages } from "../pages/pages-screen.tsx";
 import { homeHash, isBlankHash, isDeep, parentHash, parseHash } from "../nav.ts";
 import { askContext, joinLine } from "./line-events.ts";
 import { screenTitle, tabTitle } from "./screen-title.ts";
-import { arrangeTabs, groupHeads, groupOf, placeTab, screenKey } from "./tab-group.ts";
+import { arrangeTabs, extraTabs, groupOf, groupShapes, placeTab, screenKey } from "./tab-group.ts";
 import { firstTab, jumpTo, wantsNewTab } from "./tab-nav.ts";
 import { askLines, tabState } from "./tab-state.ts";
 import { TabCard } from "./tab-mark.tsx";
@@ -93,17 +93,19 @@ describe("같은 화면은 있는 탭으로(O-85)", () => {
   });
   it("다른 탭에 열려 있으면 그 탭, 켜진 탭 안에서 옮긴 것과 처음 여는 화면은 그대로", () => {
     const l = [tab({ hash: "#/plan" }), tab({ id: "b", hash: `${S("s1")}/files` }), tab({ id: "c", hash: "#/records/money" })];
-    expect(jumpTo(l, "a", S("s1"))).toEqual({ id: "b", drop: null });
+    expect(jumpTo(l, "a", S("s1"))).toBe("b");
     expect(jumpTo(l, "c", "#/records/money/month/2026-11")).toBeNull();
     expect(jumpTo(l, "a", "#/inbox")).toBeNull();
     expect(jumpTo(l, "없음", "#/plan")).toBeNull();
   });
-  it("`+` 로 연 겹친 OTTO 탭에서 있는 화면으로 가면 빈 탭은 남기지 않는다", () => {
-    const l = [tab({}), tab({ id: "b", hash: "#/plan" }), tab({ id: "c" })];
-    expect(jumpTo(l, "c", "#/plan")).toEqual({ id: "b", drop: "c" });
-    expect(jumpTo([l[0]!, l[1]!], "a", "#/plan")).toEqual({ id: "b", drop: null });
-    // 이미 같은 화면을 켜 두었으면 겹친 탭이 있어도 옮기지 않는다
-    expect(jumpTo(l, "c", "#/otto")).toBeNull();
+  it("겹친 탭은 켜진 것만 남기고 닫는다. `+` 로 연 OTTO 탭은 켜 둔 동안만 둘", () => {
+    const l = [tab({}), tab({ id: "b", hash: S("s1") }), tab({ id: "c", hash: `${S("s1")}/files` }), tab({ id: "d" }), tab({ id: "e", hash: "#/plan" }), tab({ id: "f" })];
+    expect(extraTabs(l, "e", true)).toEqual(["c", "d", "f"]);
+    expect(extraTabs(l, "c", true)).toEqual(["b", "d", "f"]);
+    expect(extraTabs(l, "f", true)).toEqual(["c", "d"]);
+    expect(extraTabs(l, "없음", true)).toEqual([]);
+    expect(extraTabs([tab({}), tab({ id: "b" })], "b", true)).toEqual([]);
+    expect(extraTabs([tab({}), tab({ id: "b" })], "b", false)).toEqual(["a"]);
   });
 });
 
@@ -122,11 +124,11 @@ describe("탭 묶음(O-85)", () => {
     expect(placeTab(ids, keys, "a", -1)).toEqual(ids);
     expect(placeTab(ids, keys, "e", 5)).toEqual(ids);
   });
-  it("머리: 둘 이상인 묶음 앞뒤에만 선, 이름은 프로젝트 탭이 없을 때만", () => {
-    const heads = (l: string[]) => groupHeads(l.map((h) => groupOf(h, G))).map((h) => `${h.rule ? "|" : ""}${h.label}`);
-    expect(heads(["#/otto", "#/records", S("s1"), S("s2"), S("w1")])).toEqual(["", "", "|별빛앱", "", "|"]);
-    expect(heads(["#/otto", "#/workshop/projects/p1", S("s1")])).toEqual(["", "|", ""]);
-    expect(heads([S("s1")])).toEqual([""]);
+  it("꼴: 프로젝트·워크스페이스 묶음만 바탕, 이름은 첫 탭에. 프로젝트 화면 하나뿐이면 이름을 겹쳐 적지 않는다", () => {
+    const shapes = (l: string[]) => groupShapes(l.map((h) => groupOf(h, G))).map((x) => `${x.gap ? "|" : ""}${x.box ?? "-"}${x.label && `:${x.label}`}`);
+    expect(shapes(["#/otto", "#/plan", "#/records", S("s1"), S("s2"), S("w1")])).toEqual(["-", "-", "|-", "|first:별빛앱", "last", "|one:실험"]);
+    expect(shapes(["#/workshop/projects/p1", S("s1"), S("s2")])).toEqual(["first:별빛앱", "mid", "last"]);
+    expect(shapes(["#/workshop/projects/p1", S("모름")])).toEqual(["one", "|-"]);
   });
 });
 
