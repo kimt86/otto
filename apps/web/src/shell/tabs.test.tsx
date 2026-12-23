@@ -1,4 +1,5 @@
 // 하나의 OTTO(O-77) 화면 쪽: 주소·대상·맥락(비밀 보관함 제외) · 위쪽 탭(O-79) · 문서가 보낸 말 검사
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "../api.ts";
@@ -15,7 +16,7 @@ import { arrangeTabs, extraTabs, groupOf, groupShapes, placeTab, screenKey, shor
 import { firstTab, jumpTo, wantsNewTab } from "./tab-nav.ts";
 import { askLines, tabState } from "./tab-state.ts";
 import { TabCard } from "./tab-mark.tsx";
-import { TabStrip } from "./tab-strip.tsx";
+import { EDGE_FADE, edgeFade, TabStrip } from "./tab-strip.tsx";
 import { closeTab, dragIndex, dropKey, goTab, moveKey, neighborTab, openTab, refreshTabs, setActiveTab, storedHash, tabStore, type TabItem } from "./tabs.ts";
 import { hashOfTarget, rememberName, targetKey, targetOf } from "./view-target.ts";
 
@@ -362,5 +363,22 @@ describe("파일·시안을 보던 탭", () => {
     expect(skip).toBeLessThan(root.indexOf("fileLinkOf(a.getAttribute"));
     expect(skip).toBeLessThan(root.indexOf("draftLinkId(a?.getAttribute"));
     expect(readFileSync(new URL("./tab-strip.tsx", import.meta.url), "utf8")).toMatch(/className="tabs__link"\s+href=\{x\.hash\}\s+data-tab-link=""/);
+  });
+});
+
+describe("굴린 탭 줄의 끝(O-102)", () => {
+  it("가려진 쪽만, 굴린 만큼 옅어진다", () => {
+    const at = (scrollLeft: number) => edgeFade({ scrollLeft, scrollWidth: 1000, clientWidth: 600 });
+    expect(at(0)).toEqual({ left: 0, right: EDGE_FADE });
+    expect(at(5)).toEqual({ left: 5, right: EDGE_FADE });
+    expect(at(200)).toEqual({ left: EDGE_FADE, right: EDGE_FADE });
+    expect(at(400)).toEqual({ left: EDGE_FADE, right: 0 });
+    // 고무줄처럼 넘어간 자리와 다 보이는 줄
+    expect(at(-20).left).toBe(0);
+    expect(edgeFade({ scrollLeft: 0, scrollWidth: 600, clientWidth: 600 })).toEqual({ left: 0, right: 0 });
+  });
+  it("켜진 탭은 옅은 끝 안쪽에 선다", () => {
+    const css = readFileSync(new URL("./tabs.css", import.meta.url), "utf8");
+    expect(css).toContain(`scroll-margin-inline: ${EDGE_FADE}px`);
   });
 });

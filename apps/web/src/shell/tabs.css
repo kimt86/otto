@@ -51,6 +51,14 @@
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   align-self: stretch;
+  /* 굴려서 가려진 쪽은 끝에서 옅어진다(O-102). 왼쪽 끝은 홈의 둥근 모서리(--r-3)라 색실이 닿기 전에 다 사라진다. 폭은 tab-strip.tsx 의 edgeFade */
+  mask-image: linear-gradient(
+    to right,
+    transparent calc(var(--fade-left, 0px) * 0.3),
+    black var(--fade-left, 0px),
+    black calc(100% - var(--fade-right, 0px)),
+    transparent 100%
+  );
 }
 .tabs__list::-webkit-scrollbar {
   display: none;
@@ -125,9 +133,19 @@
   content: "";
   position: absolute;
   top: 4px;
-  /* 폭이 소수라 이웃과 실금이 생기지 않게 1px 겹친다 */
-  left: 0;
-  right: -1px;
+  /* 이음매가 보이지 않게(O-102): 양옆으로 4px 더 길게 그리고 제 칸만큼만 보인다 — 옆 칸의 그림자가 이 칸 끝을 덮지 않고, 제 그림자도 끝에서 옅어지지 않는다.
+     폭이 소수라 이웃과 실금이 생기지 않게 오른쪽은 1px 겹친다(그림자는 겹치면 짙어져 빼 둔다) */
+  left: -4px;
+  right: -5px;
+  --from: 4px;
+  clip-path: polygon(
+    var(--from) 0,
+    calc(100% - 4px) 0,
+    calc(100% - 4px) 100%,
+    calc(100% - 5px) 100%,
+    calc(100% - 5px) calc(100% + 6px),
+    var(--from) calc(100% + 6px)
+  );
   height: 5px;
   background: var(--bead), var(--hue);
   pointer-events: none;
@@ -135,10 +153,12 @@
 }
 .tabs__item[data-edge="first"]::after {
   left: 6px;
+  --from: -4px;
   border-radius: var(--r-round) 0 0 var(--r-round);
 }
 .tabs__item[data-edge="last"]::after {
   right: 6px;
+  clip-path: inset(0 -4px -6px 4px);
   border-radius: 0 var(--r-round) var(--r-round) 0;
 }
 /* 이름 하나는 굵기도 하나다(LINE Seed 는 두 굵기라 섞으면 두 낱말로 보인다). 켜진 탭은 색도 하나 */

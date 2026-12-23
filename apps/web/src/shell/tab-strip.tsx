@@ -1,7 +1,7 @@
 // 위쪽 탭 줄(O-79) — docs/design.md §4.4. 브라우저 탭과 같다: 누르면 고르기 · × 나 가운데 단추로 닫기 · + 로 새 탭 · 끌어서 차례 바꾸기(묶음 밖으로 끌면 묶음이 통째로 간다, 탭이 손을 따라오고 옆 탭이 비켜선다. Esc 는 되돌리기).
 //   자판: ←→ 초점, Enter 고르기, Delete 닫기, Alt+←→ 차례 바꾸기.
 //   사용자가 시켜 OTTO 가 연 탭도 보통 탭이다 — 막 열렸을 때만 잠깐 인주 밑줄 + 화면 읽기 한 줄(보던 화면은 넘어가지 않는다).
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import { Icon } from "../design/icon.tsx";
 import { useT } from "../i18n.ts";
 import { TALK_HASH } from "../nav.ts";
@@ -32,6 +32,13 @@ function useFresh(tabs: readonly TabItem[]): ReadonlySet<string> {
     return () => clearTimeout(h);
   }, [fresh]);
   return fresh;
+}
+
+/** 굴려서 가려진 탭이 있는 쪽 끝을 옅게 하는 폭(O-102). 굴린 만큼 늘어 처음에 튀지 않는다. 켜진 탭의 scroll-margin 과 같아 켜진 탭은 옅어지지 않는다 */
+export const EDGE_FADE = 32;
+export function edgeFade(at: { scrollLeft: number; scrollWidth: number; clientWidth: number }): { left: number; right: number } {
+  const cut = (n: number) => Math.min(EDGE_FADE, Math.max(0, Math.round(n) || 0));
+  return { left: cut(at.scrollLeft), right: cut(at.scrollWidth - at.clientWidth - at.scrollLeft) };
 }
 
 /** 올려 둔 뒤 카드가 나오기까지 · 탭에서 카드로 건너가는 동안 기다리는 시간 */
@@ -223,6 +230,22 @@ export function TabStrip({
     list.current?.querySelector?.(".tabs__item[data-on]")?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   }, [active, activeAt, tabs.length]);
 
+  const fade = useCallback(() => {
+    const ul = list.current;
+    if (!ul?.style?.setProperty) return;
+    const { left, right } = edgeFade(ul);
+    ul.style.setProperty("--fade-left", `${left}px`);
+    ul.style.setProperty("--fade-right", `${right}px`);
+  }, []);
+  // 탭 수·이름이 바뀌면 넘치는 폭도 바뀐다
+  useLayoutEffect(fade);
+  useEffect(() => {
+    if (!list.current || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(fade);
+    watch.observe(list.current);
+    return () => watch.disconnect();
+  }, [fade]);
+
   const onKey = (e: KeyboardEvent<HTMLAnchorElement>, id: string) => {
     const links = [...(list.current?.querySelectorAll<HTMLElement>("a.tabs__link") ?? [])];
     const i = links.indexOf(e.currentTarget);
@@ -252,7 +275,10 @@ export function TabStrip({
 
   return (
     <nav className="tabs" aria-label={t("shell.tabsLabel")}>
-      <ul className="tabs__list" ref={list} data-dragging={drag ? "" : undefined} onScroll={close}>
+      <ul className="tabs__list" ref={list} data-dragging={drag ? "" : undefined} onScroll={() => {
+          close();
+          fade();
+        }}>
         {tabs.map((x, i) => {
           const on = x.id === active;
           const name = nameOf(x);
