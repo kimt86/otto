@@ -176,11 +176,11 @@ export function MoneyBars({ data, today, label, height = 72 }: { data: number[];
 /** 잘라 그린 막대 설명 — 「1일 710,550원은 줄여 그렸어요」 */
 export const cutNote = (cut: number[], data: number[]) => tr("records.moneyCutNote", { days: cut.map((i) => tr("records.moneyCutDay", { d: i + 1, amount: wonText(plain(data[i]!)) })).join(" · ") });
 
-/** 큰 숫자의 폭(글자 크기 배수) — Wanted Sans 650 숫자는 한 자리 0.613em, 쉼표 0.235em, 부호 0.613em(390px 폰에서 잰 값 — 조금 올려 잡는다).
+/** 큰 숫자의 폭(글자 크기 배수) — LINE Seed 700 에서 자간 -0.045em 을 뺀 값: 1 은 0.39em, 다른 숫자는 0.63em, 쉼표 0.23em, 부호 0.56em(글꼴 파일의 글자 폭).
  *  CSS 가 이 값으로 「읽는 폭 ÷ 폭」과 72px 중 작은 쪽을 고른다 — 자릿수가 많으면 줄어 단위 「원」까지 화면 안에 든다 */
 export function figureEm(text: string): number {
   let em = 0;
-  for (const ch of text) em += /\d/.test(ch) ? 0.62 : ch === "," ? 0.24 : 0.62;
+  for (const ch of text) em += ch === "1" ? 0.39 : /\d/.test(ch) ? 0.63 : ch === "," ? 0.23 : 0.56;
   return Math.round(em * 100) / 100;
 }
 const Figure = ({ text, children }: { text: string; children: React.ReactNode }) => (

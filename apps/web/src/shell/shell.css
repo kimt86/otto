@@ -1538,68 +1538,114 @@ div.shell-me__row {
   padding: 0 var(--s-3) calc(var(--s-1) + env(safe-area-inset-bottom));
 }
 
-/* ── 왼쪽 단: 큰 메뉴 넷 + 지금 볼 것(O-78) ─────────────────── */
+/* ── 왼쪽 단: 큰 메뉴 다섯 「돌과 한 줄」(O-91) ─────────────────── */
 .shell-big {
-  margin: 0;
+  margin: 0 0 var(--s-3);
   padding: 0;
   list-style: none;
 }
 .shell-big__in {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--s-3);
-  min-height: var(--hit);
-  color: var(--ink-3);
+  gap: var(--s-2);
+  min-height: 54px;
+  padding: 0 12px 0 7px;
+  border-radius: var(--r-round);
+  color: var(--ink);
   text-decoration: none;
-  transition: background-color var(--m-settle), box-shadow var(--m-settle), color var(--m-quick);
-  padding: 0 14px;
-  border-radius: var(--r-2);
+  transition: background-color var(--m-settle), box-shadow var(--m-settle);
 }
-/* 메뉴가 다섯이라 마우스 화면에서는 줄을 좁혀 「도는 중」이 한 화면에 들게 한다 */
-@media (pointer: fine) {
-  .shell-big__in {
-    min-height: 40px;
-  }
+.shell-big__stone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: var(--s-1);
+  border-radius: 15px;
+  background-color: var(--paper-raised);
+  color: var(--ink-2);
+  box-shadow: var(--up-1);
+  transition: border-radius var(--m-land), color var(--m-settle), background-color var(--m-settle), box-shadow var(--m-settle);
+}
+.shell-big__bead {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-round);
+  background: var(--bead), var(--seal);
+  box-shadow: 1px 2px 4px var(--lo);
+}
+.shell-big__text {
+  min-width: 0;
+  margin-right: auto;
+}
+.shell-big__name,
+.shell-big__now {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .shell-big__name {
-  margin-right: auto;
-  font-family: var(--font-serif);
-  font-size: 1.3125rem;
-  line-height: 1.3;
-  letter-spacing: -0.005em;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.shell-big__now {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.35;
 }
 .shell-big__in:hover {
-  color: var(--ink);
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
-.shell-big__in--on,
-.shell-big__in:active {
-  color: var(--ink);
-  background: var(--paper);
+.shell-big__in:active .shell-big__stone {
   box-shadow: var(--in);
 }
-.shell-big__in--on .shell-big__name {
-  font-weight: 650;
+.shell-big__in--on,
+.shell-big__in--on:hover {
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
 }
-.shell-big__ask,
+.shell-big__in--on .shell-big__stone,
+.shell-big__in--on:active .shell-big__stone {
+  border-radius: 20px;
+  background: var(--bead), var(--seal);
+  color: var(--on-seal);
+  box-shadow: var(--main-up);
+}
+.shell-big__in--on .shell-big__bead {
+  background: var(--on-seal);
+  box-shadow: none;
+}
 .shell-big__run {
-  font-size: 0.875rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums lining-nums;
-}
-.shell-big__ask {
-  color: var(--seal);
-}
-.shell-big__run {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   color: var(--pine);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.shell-big__ask {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 6px;
+  border-radius: var(--r-round);
+  background: var(--bead), var(--seal);
+  color: var(--on-seal);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1;
 }
 .shell-big__dot {
-  width: 7px;
-  height: 7px;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
   border-radius: var(--r-round);
   background: var(--seal);
 }

@@ -66,6 +66,11 @@ export default {
   settingsLog: "기록",
   // 화면 이름(App.tsx 문서 제목·뒤로 줄)
   tools: "TOOL",
+  menuTalk: "대화",
+  menuErrands: "맡긴 일",
+  menuWorkshop: "작업 세션",
+  menuHeard: "들은 대화",
+  menuTools: "작은 도구",
   library: "자료실",
   inbox: "알림함",
   sessions: "세션",

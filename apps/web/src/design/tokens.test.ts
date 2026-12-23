@@ -98,8 +98,8 @@ describe("색 토큰(§2.1)", () => {
     const stuff = vars(blockAfter(tokens, ":root,\n.d-dark {"));
     for (const k of ["--up-1", "--up-2", "--up-in", "--in", "--lift-desk", "--lift-sheet"]) expect(stuff.get(k), k).toMatch(/var\(--lo\)/);
     for (const m of [light, darkSystem]) for (const k of ["--lo", "--hi"]) expect(m.get(k), k).toBeTruthy();
-    expect(light.get("--font-serif")).toMatch(/^"Wanted Sans Variable"/);
-    expect(light.get("--font-sans")).toMatch(/^"Wanted Sans Variable"/);
+    expect(light.get("--font-serif")).toMatch(/^"LINE Seed Sans KR", "Wanted Sans Variable"/);
+    expect(light.get("--font-sans")).toMatch(/^"LINE Seed Sans KR", "Wanted Sans Variable"/);
   });
 });
 
@@ -186,22 +186,23 @@ describe("테마가 바뀌는 순간(얼룩 없음)", () => {
 
 describe("글꼴(§2.2)", () => {
   const pkg = JSON.parse(readFileSync(join(WEB, "package.json"), "utf8")) as { dependencies: Record<string, string> };
-  it("Wanted Sans 한 벌만 묶고 옛 글꼴은 뺐다", () => {
+  it("LINE Seed 와 빈 기호를 맡는 Wanted Sans 만 묶고 옛 글꼴은 뺐다", () => {
     expect(pkg.dependencies["@fontsource-variable/noto-serif-kr"]).toBeUndefined();
     expect(pkg.dependencies["@fontsource-variable/newsreader"]).toBeUndefined();
+    expect(pkg.dependencies["@fontsource/line-seed-sans-kr"]).toBe("5.2.1");
     expect(pkg.dependencies["wanted-sans"]).toBe("1.0.3");
     expect(pkg.dependencies.pretendard).toBeUndefined();
     expect(pkg.dependencies["@fontsource/gowun-batang"]).toBeUndefined();
   });
   it("라이선스(SIL OFL 1.1)를 함께 내고, 낡은 글꼴 라이선스는 지웠다", () => {
     const dir = join(WEB, "public", "fonts");
-    for (const n of ["WantedSans", "NanumGothicCoding"])
+    for (const n of ["LINESeedKR", "WantedSans", "NanumGothicCoding"])
       expect(readFileSync(join(dir, `${n}-LICENSE.txt`), "utf8"), n).toContain("SIL Open Font License, Version 1.1");
     expect(readdirSync(dir).filter((f) => /Pretendard|Gowun|NotoSerif|Newsreader/.test(f))).toEqual([]);
   });
   it("main.tsx 가 글꼴 CSS 와 design.css 를 불러온다", () => {
     const main = readFileSync(join(SRC, "main.tsx"), "utf8");
-    for (const s of ["wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css", "./design/design.css"])
+    for (const s of ["@fontsource/line-seed-sans-kr/400.css", "@fontsource/line-seed-sans-kr/700.css", "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css", "./design/design.css"])
       expect(main, s).toContain(`import "${s}"`);
     expect(main).not.toMatch(/pretendard|gowun/i);
   });

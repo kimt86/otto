@@ -323,7 +323,7 @@ export function DesignGallery() {
             <p className="t-display">어디로 가고 싶으세요?</p>
             <p className="t-title">겨울호 원고</p>
             <p className="t-lead">저녁과 일기가 아직이에요. 오늘은 걸음이 많았어요.</p>
-            <p className="t-body">할 일과 기록 줄은 고딕 본문으로 적는다. Wanted Sans 16/26.</p>
+            <p className="t-body">할 일과 기록 줄은 고딕 본문으로 적는다. LINE Seed 16/26.</p>
             <p className="t-caption">14:10 회의에서 · 워치에서</p>
           </div>
         </Chapter>

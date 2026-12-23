@@ -41,8 +41,8 @@
   --hi: rgb(255 255 255 / .82);
 
   /* 글꼴(§2.2): 말랑은 한 글꼴이다. --font-serif 는 표제·큰 숫자 자리의 이름으로 남아 있다(O-88) */
-  --font-serif: "Wanted Sans Variable", system-ui, -apple-system, sans-serif;
-  --font-sans: "Wanted Sans Variable", system-ui, -apple-system, sans-serif;
+  --font-serif: "LINE Seed Sans KR", "Wanted Sans Variable", system-ui, -apple-system, sans-serif;
+  --font-sans: "LINE Seed Sans KR", "Wanted Sans Variable", system-ui, -apple-system, sans-serif;
   --font-mono: "Nanum Gothic Coding", ui-monospace, monospace;
 
   /* 간격(§2.3) */

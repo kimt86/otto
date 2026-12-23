@@ -270,7 +270,8 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
   it("왼쪽 단(O-79): 큰 메뉴 다섯 → 자주 가는 줄 넷 → 지금 → 맨 아래 드물게 가는 둘", () => {
     const h = renderToStaticMarkup(contents);
     const links = (cls: string) => [...h.matchAll(new RegExp(`<a class="${cls}[^"]*" href="([^"]+)"[^>]*>(?:<span[^>]*>)?([^<]+)`, "g"))].map((m) => [m[2], m[1]]);
-    expect(links("shell-big__in").map((x) => x[0])).toEqual(["OTTO", "ASIDE", "WORK", "LIVE", "TOOL"]);
+    const texts = (html: string, cls: string) => [...html.matchAll(new RegExp(`class="${cls}">([^<]+)`, "g"))].map((m) => m[1]);
+    expect(texts(h, "shell-big__name")).toEqual(["OTTO", "ASIDE", "WORK", "LIVE", "TOOL"]);
     expect(links("shell-often__in")).toEqual([["오늘", hashOf("today")], ["계획", hashOf("plan")], ["대시보드", hashOf("records")], ["알림함", "#/inbox"]]);
     expect(links("shell-seldom")).toEqual([["자료실", "#/workshop/drafts"], ["설정", "#/settings"]]);
     const order = ["shell-big", "shell-often", "shell-picks", "shell-contents__dock", "shell-seldom"].map((c) => h.indexOf(`class="${c}"`));
@@ -282,7 +283,9 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     // 볼 것이 없으면 묶음째 없다
     const empty = renderToStaticMarkup(<ContentsColumn here="talk" alerts={placeAlerts(none, { listening: true })} hashOf={hashOf as never} alert={false} />);
     expect(empty).not.toContain("shell-picks");
-    expect(empty).toContain('shell-big__dot shell-big__dot--breathe" aria-label="듣는 중"');
+    // 둘째 줄은 지금 상태, 없으면 그 자리의 우리말 이름(O-91)
+    expect(texts(empty, "shell-big__now")).toEqual(["대화", "맡긴 일", "작업 세션", "듣는 중", "작은 도구"]);
+    expect(empty).toContain("shell-big__dot shell-big__dot--breathe");
   });
   it("어느 줄이 켜지나: 자료실은 WORK 가 아니고, 주제 쪽은 기록, 문서는 아무 줄도 아니다", () => {
     const at = (x: string) => hereOf(route(x));

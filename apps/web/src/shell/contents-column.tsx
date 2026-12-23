@@ -1,11 +1,13 @@
 // 왼쪽 단(넓은 화면 232px) — docs/design.md §4.3(O-79). 위에서 아래로 「크게 다섯 → 자주 → 지금 → 드물게」.
 //   워드마크 ❛TT❛(O-36) + 찾기 → 큰 메뉴 다섯 「OTTO · ASIDE · WORK · LIVE · TOOL」 → 자주 가는 작은 줄 넷 「오늘 · 계획 · 기록 · 알림함」(오른쪽에 지금 값)
 //   → 「지금 볼 것」·「도는 중」(recommend.ts — 없으면 묶음째 없다) → 맨 아래 사용량 한 줄(O-40) · 한 줄에 「자료실 · 설정」 + 말로 조작 켜기(O-43).
-//   메뉴 오른쪽에는 사실만: 답 기다림 수(인주 숫자) · 도는 수(소나무 고리 + 수) · 듣는 중이면 숨쉬는 점. 아이콘 없음.
+//   큰 메뉴는 「돌과 한 줄」(O-91): 둥근 돌에 아이콘(OTTO 는 인주 구슬) + 이름 + 지금 상태 한 줄. 상태가 없으면 그 자리의 우리말 이름.
+//   오른쪽에는 사실만: 도는 고리 · 답 기다림 수(인주 알) · 듣는 중이면 숨쉬는 점. 켜진 줄은 패이고 돌이 인주로 찬다.
 //   모든 줄이 링크라 ⌘클릭하면 새 탭으로 열린다(tab-nav.ts).
 import { VoiceToggle } from "../voice/voice-toggle.tsx";
 import type { ReactNode } from "react";
 import { INBOX_HASH, SETTINGS_HASH, TABS, TALK_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, type Route, type TabId } from "../nav.ts";
+import { PlaceIcon, type PlaceIconId } from "../design/icon.tsx";
 import { Wordmark } from "../design/otto-dot.tsx";
 import { goKeyOf } from "./keys.ts";
 import type { PlaceAlert } from "./place-row.tsx";
@@ -16,6 +18,8 @@ import { RunMark, RunRing, runHl } from "../running.tsx";
 import type { SessionPick } from "./recommend.ts";
 
 const MENU: readonly TabId[] = ["errands", "workshop", "heard"];
+/** 상태가 없을 때 둘째 줄: 영문 이름이 무엇인지 우리말로 */
+const PLAIN = { talk: "shell.menuTalk", errands: "shell.menuErrands", workshop: "shell.menuWorkshop", heard: "shell.menuHeard", tools: "shell.menuTools" } as const;
 
 /** 왼쪽 단에서 켜지는 줄. 문서처럼 어느 줄도 아니면 null */
 export type Here = TabId | "talk" | "inbox" | "tools" | "library" | "settings" | null;
@@ -117,7 +121,7 @@ export function ContentsColumn({
   };
   const menu = [
     {
-      id: "talk",
+      id: "talk" as keyof typeof PLAIN,
       label: t("shell.talk"),
       href: TALK_HASH,
       to: TALK_HASH,
@@ -125,14 +129,14 @@ export function ContentsColumn({
       run: 0,
     },
     ...MENU.map((tab) => ({
-      id: tab as string,
+      id: tab as keyof typeof PLAIN,
       label: TABS.find((p) => p.tab === tab)!.label,
       href: hashOf(tab),
       to: tab as string,
       a: alerts[tab] ?? null,
       run: tab === "workshop" ? running.length : tab === "errands" ? errandsRunning : 0,
     })),
-    { id: "tools", label: t("shell.tools"), href: TOOLS_HASH, to: TOOLS_HASH, a: null as PlaceAlert, run: 0 },
+    { id: "tools" as keyof typeof PLAIN, label: t("shell.tools"), href: TOOLS_HASH, to: TOOLS_HASH, a: null as PlaceAlert, run: 0 },
   ];
   const often: { id: Here; label: string; href: string; to: string; note: string; seal?: boolean }[] = [
     { id: "today", label: t("shell.tabToday"), href: hashOf("today"), to: "today", note: todayNote },
@@ -163,24 +167,30 @@ export function ContentsColumn({
         <ul className="shell-big">
           {menu.map((m) => {
             const on = here === m.id;
+            const now = m.a?.label ?? (m.run > 0 ? t("common.runningN", { n: m.run }) : "");
             return (
               <li key={m.id}>
                 <a className={`shell-big__in${on ? " shell-big__in--on" : ""}`} href={m.href} aria-current={on ? "page" : undefined} title={keyTitle(m.label, m.to)} onClick={again(on, m.href)}>
-                  <span className="shell-big__name">{m.label}</span>
-                  {m.a?.kind === "count" && (
-                    <span className="shell-big__ask">
-                      <span aria-hidden="true">{m.a.n}</span>
-                      <span className="d-sr">{m.a.label}</span>
-                    </span>
-                  )}
-                  {(m.a?.kind === "dot" || m.a?.kind === "breathe") && <span className={`shell-big__dot${m.a.kind === "breathe" ? " shell-big__dot--breathe" : ""}`} aria-label={m.a.label} role="img" />}
+                  <span className="shell-big__stone" aria-hidden="true">
+                    {m.id === "talk" ? <span className="shell-big__bead" /> : <PlaceIcon name={m.id as PlaceIconId} size={20} />}
+                  </span>
+                  <span className="shell-big__text">
+                    <span className="shell-big__name">{m.label}</span>
+                    <span className="shell-big__now">{now || t(PLAIN[m.id])}</span>
+                  </span>
                   {m.run > 0 && (
                     <span className="shell-big__run">
-                      <RunRing size={13} />
-                      <span aria-hidden="true">{m.run}</span>
-                      <span className="d-sr">{t("common.runningN", { n: m.run })}</span>
+                      <RunRing size={14} />
+                      {m.run > 1 && <span aria-hidden="true">{m.run}</span>}
+                      {m.a && <span className="d-sr">{t("common.runningN", { n: m.run })}</span>}
                     </span>
                   )}
+                  {m.a?.kind === "count" && (
+                    <span className="shell-big__ask" aria-hidden="true">
+                      {m.a.n}
+                    </span>
+                  )}
+                  {(m.a?.kind === "dot" || m.a?.kind === "breathe") && <span className={`shell-big__dot${m.a.kind === "breathe" ? " shell-big__dot--breathe" : ""}`} aria-hidden="true" />}
                 </a>
               </li>
             );

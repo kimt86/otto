@@ -62,12 +62,12 @@ describe("vite build (임시 outDir)", () => {
 
   describe("디자인 토큰·글꼴이 묶음에 들어간다(docs/design.md §2)", () => {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
-    it("종이·인주 토큰과 글자 단계, Wanted Sans 가 css 에 있고 뺀 글꼴은 없다", () => {
+    it("종이·인주 토큰과 글자 단계, LINE Seed·Wanted Sans 가 css 에 있고 뺀 글꼴은 없다", () => {
       const css = walk(out).filter((f) => f.endsWith(".css")).map((f) => readFileSync(f, "utf8")).join("\n");
       expect(css).toMatch(/--paper:\s*#e6e7e2/i);
       expect(css).toMatch(/--seal:\s*#a93412/i);
       for (const t of [".t-numeral-xl", ".t-display", ".t-lead", ".t-label"]) expect(css, t).toContain(t);
-      expect(css).toContain("Wanted Sans Variable");
+      for (const f of ["LINE Seed Sans KR", "Wanted Sans Variable"]) expect(css, f).toContain(f);
       expect(css).not.toMatch(/Pretendard|Gowun Batang|Noto Serif KR|Newsreader/);
     });
     it("글꼴은 woff2 조각으로만 나온다", () => {

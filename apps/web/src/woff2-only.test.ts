@@ -15,7 +15,7 @@ describe("글꼴 woff2 만", () => {
   });
 
   it("앱이 쓰는 @fontsource CSS 전부: 지운 뒤 woff 0개, woff2 수는 그대로", () => {
-    for (const spec of ["@fontsource/nanum-gothic-coding/400.css", "@fontsource/nanum-gothic-coding/700.css"]) {
+    for (const spec of ["@fontsource/line-seed-sans-kr/400.css", "@fontsource/line-seed-sans-kr/700.css", "@fontsource/nanum-gothic-coding/400.css", "@fontsource/nanum-gothic-coding/700.css"]) {
       const css = read(spec);
       const woff2 = css.match(/\.woff2\)/g)?.length ?? 0;
       expect(woff2, spec).toBeGreaterThan(0);

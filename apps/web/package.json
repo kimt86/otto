@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/line-seed-sans-kr": "5.2.1",
     "@fontsource/nanum-gothic-coding": "5.3.0",
     "@otto/shared": "workspace:*",
     "@simplewebauthn/browser": "14.2.0",

@@ -263,6 +263,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource/line-seed-sans-kr':
+        specifier: 5.2.1
+        version: 5.2.1
       '@fontsource/nanum-gothic-coding':
         specifier: 5.3.0
         version: 5.3.0
@@ -986,6 +989,9 @@ packages:
     cpu: [x64]
     os: [win32]
     hasBin: true
+
+  '@fontsource/line-seed-sans-kr@5.2.1':
+    resolution: {integrity: sha512-YBlb2lGP0YrXHu1Ybn1r9PTWMgzNbQEchyPEXEvZeD2R+iUZWmbG2h4SMEXrGGnt9wZZPQQAi+qtiAPPsbf2vg==}
 
   '@fontsource/nanum-gothic-coding@5.3.0':
     resolution: {integrity: sha512-1xUOE+ro+F1J5lYw+0WwMbhesK85JCjbAP3/rOGHB3DbZI2/s0dR4WHSuTcag1uJAfT8ozH9B50L88tMn4eFkw==}
@@ -4164,6 +4170,8 @@ snapshots:
 
   '@evenrealities/sim-win32-x64@0.9.5':
     optional: true
+
+  '@fontsource/line-seed-sans-kr@5.2.1': {}
 
   '@fontsource/nanum-gothic-coding@5.3.0': {}
 

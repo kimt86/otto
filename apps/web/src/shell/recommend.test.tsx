@@ -41,7 +41,7 @@ describe("지금 볼 것(O-78)", () => {
     const h = renderToStaticMarkup(<ContentsColumn here="workshop" alerts={placeAlerts({ momo: null } as never)} hashOf={(x) => `#/${x}`} picks={picks} currentSession="mbp/a" alert={false} />);
     expect(h).toMatch(/<li class="shell-pick ask-hl" data-kind="question">[^]*data-ask-kind="question"/);
     expect(h).toMatch(/<li class="shell-pick run-hl" data-kind="running"><a class="shell-pick__in" href="#\/workshop\/session\/mbp\/a" aria-current="page"[^]*run-ring[^]*도는 중 12분/);
-    expect(h).toMatch(/shell-big__name">WORK<\/span><span class="shell-big__run">/);
+    expect(h).toMatch(/shell-big__name">WORK<\/span><span class="shell-big__now">도는 중 1<\/span><\/span><span class="shell-big__run">/);
     expect(h).toContain("도는 중 1");
   });
 });

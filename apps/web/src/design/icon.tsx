@@ -110,10 +110,19 @@ const PLACE: Record<string, ReactNode> = {
   ),
   // 들은 것 — 소리 물결
   heard: <path d="M3.25 9.25v1.5M6.25 6.75v6.5M9.25 4.25v11.5M12.25 7.25v5.5M15.25 5.75v8.5" />,
+  // 도구 — 조각 셋과 더하기
+  tools: (
+    <>
+      <rect x="3.25" y="3.25" width="5.75" height="5.75" rx="1.75" />
+      <rect x="3.25" y="11.25" width="5.75" height="5.75" rx="1.75" />
+      <rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.75" />
+      <path d="M14.1 3v6M11.1 6h6" />
+    </>
+  ),
   // 메뉴(자리 시트 열기)
   menu: <path d="M3.75 5.5h12.5M3.75 10h12.5M3.75 14.5h12.5" />,
 };
-export type PlaceIconId = "today" | "plan" | "records" | "errands" | "workshop" | "heard" | "menu";
+export type PlaceIconId = "today" | "plan" | "records" | "errands" | "workshop" | "heard" | "tools" | "menu";
 
 /** 자리 아이콘 하나(꾸밈 — 옆·아래 낱말이 이름을 맡는다) */
 export function PlaceIcon({ name, size = 20, className }: { name: PlaceIconId; size?: number; className?: string }) {
