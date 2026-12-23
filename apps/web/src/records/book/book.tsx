@@ -157,8 +157,8 @@ function useFlow(lenses: LensDef[], lens: string, until: string, rev: number, on
 }
 
 /** 한 구간(달·해·대표 자리)의 자료 */
-/** 기록장이 두 단으로 설 수 있는 가장 좁은 화면(book.css — 여백 단을 접은 넓은 화면 1333) */
-const SPLIT_MEDIA = "(min-width: 1333px)";
+/** 기록장이 두 단으로 설 수 있는 가장 좁은 화면(book.css — 여백 단을 접은 넓은 화면 1365) */
+const SPLIT_MEDIA = "(min-width: 1365px)";
 
 function useMedia(q: string): boolean {
   const has = typeof window !== "undefined" && typeof window.matchMedia === "function";
@@ -502,7 +502,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   // 대표 자리 구간이 비었으면 그 앞 마지막 줄 날짜(「아직 없어요」 대신 「마지막 10월 26일」)
   const headEmpty = !!lens && !lens.hidden && (!lens.Head || !!lens.quietWhenEmpty) && !!headData && !!headRange && headData.entries.length === 0;
   const last = useLastDate(lenses, lens, headEmpty && headRange ? addDays(headRange.from, -1) : null, rev);
-  // 전부 렌즈의 이번 달 한눈 — 두 단이 설 수 있는 폭(≥1333)에서만 읽는다(좁은 화면은 CSS 로도 숨는다)
+  // 전부 렌즈의 이번 달 한눈 — 두 단이 설 수 있는 폭(≥1365)에서만 읽는다(좁은 화면은 CSS 로도 숨는다)
   const wide = useMedia(SPLIT_MEDIA);
   const glanceRange: DateRange | null = wide && !lens && place.zoom === "day" && until === today ? { from: monthStart(monthOf(today)), to: today } : null;
   const glanceData = useRange(lenses, "all", glanceRange, rev);
@@ -733,7 +733,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
               const sit = daySituation(period.view, dayAt);
               return sit ? <SituationDay item={sit} /> : null;
             })()}
-            <ol className="book-rows period-dayrows d-enter" aria-label={dayHeadText(dayAt)}>
+            <ol className="book-rows d-plate period-dayrows d-enter" aria-label={dayHeadText(dayAt)}>
               {dayThings(
                 shown.entries.filter((e) => !queue.isHidden(e.id)),
                 (period.view?.kind === "day" && period.view.key === dayAt ? period.view.items : []).filter(isDayExtra),
@@ -817,7 +817,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
                   <span className="t-ui">{closedDay.line.replace(/\.$/, "")}</span>
                 </p>
               )}
-              <ol className="book-rows d-enter">
+              <ol className="book-rows d-plate d-enter">
                 {foldDay(d.date, d.entries, lenses, unfolded, fresh).map((p, i, ps) => {
                   if (p.kind === "fold") {
                     const l = lenses.find((x) => x.id === p.lens);

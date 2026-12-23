@@ -735,6 +735,9 @@ body:has(.shell) {
 .shell[data-layout="mid"],
 .shell[data-layout="wide"] {
   --desk-h: 88px;
+  /* 본문 시작선은 하나(O-93): 왼쪽 단 끝 + 32. 읽는 폭 720 */
+  --gutter: var(--page-x);
+  --measure: 720px;
   grid-template-columns: var(--contents-w) minmax(0, 1fr);
 }
 .shell[data-layout="wide"][data-margin] {
@@ -745,11 +748,9 @@ body:has(.shell) {
 .shell[data-layout="wide"] .shell-main {
   grid-column: 2;
 }
-/* 본문 단: 목차 단에서 72 띄워 시작, 읽는 폭 640 */
-/* 본문은 본문 단 가운데에 선다 — 왼쪽에 붙이면 넓은 화면에서 오른쪽이 통째로 빈다(2026-12-09 사용자 지적) */
-.shell[data-layout="wide"] .d-page,
-.shell[data-layout="wide"] .shell-back {
-  margin-left: auto;
+/* 본문은 모든 화면이 같은 선에서 시작한다(O-93). 가운데에 세우면 탭을 바꿀 때마다 제목이 좌우로 뛴다 — 폭은 화면마다 정한다 */
+.shell:is([data-layout="mid"], [data-layout="wide"]) :is(.shell-back, .shell-screen :is(.d-page, .ws-page, .plan, .bd-screen, .pages, .pages-read, .doc-screen)) {
+  margin-left: 0;
   margin-right: auto;
 }
 .shell[data-session] {
@@ -759,10 +760,10 @@ body:has(.shell) {
 /* 떠 있는 데스크(중간·여백 단 접은 넓은 화면): 본문 단 가운데 아래, 자리 줄 없이 OTTO 줄만 */
 .shell[data-layout="mid"] .shell-desk--float,
 .shell[data-layout="wide"] .shell-desk--float {
-  left: calc(var(--contents-w) + var(--s-6));
-  right: var(--s-6);
-  max-width: 640px;
-  margin: 0 auto;
+  left: calc(var(--contents-w) + var(--page-x));
+  right: var(--page-x);
+  max-width: var(--measure);
+  margin: 0;
   bottom: var(--s-5);
 }
 
@@ -1484,7 +1485,7 @@ div.shell-me__row {
   padding: 0 12px;
 }
 
-/* 대화 한 장(#/otto): 여백 단이 본문 자리까지 넓어진다. PC 는 답이 곧 지면(O-81, otto.css 끝) — 말은 1180, 줄은 760 */
+/* 대화 한 장(#/otto): 여백 단이 본문 자리까지 넓어진다. 말과 입력 칸이 같은 선에서 같은 폭(720)으로 선다(O-93). 두 단 답만 1180 까지(O-81, otto.css 끝) */
 .shell[data-talk] > .shell-main {
   display: none;
 }
@@ -1507,12 +1508,14 @@ div.shell-me__row {
 .shell[data-layout="wide"][data-talk] .shell-slip {
   right: var(--s-4);
 }
-.shell[data-talk] .otto-margin > .shell-desk {
-  padding-inline: max(var(--s-5), calc((100% - 760px) / 2));
+.shell[data-talk] :is(.otto-conv__head, .otto-margin__body) {
+  padding-inline: var(--gutter);
 }
-.shell[data-talk] .otto-conv__head,
-.shell[data-talk] .otto-margin__body {
-  padding-inline: max(var(--s-6), calc((100% - 1180px) / 2));
+.shell[data-talk] .otto-margin > .shell-desk {
+  padding-inline: var(--gutter) max(var(--gutter), calc(100% - var(--gutter) - var(--measure)));
+}
+.shell[data-talk] .otto-margin__body > * {
+  max-width: var(--measure);
 }
 .shell[data-talk] .otto-margin__body {
   padding-top: var(--s-6);

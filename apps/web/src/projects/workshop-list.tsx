@@ -68,6 +68,19 @@ export function goalLine(p: ProjectView, goals: GoalBrief[] | null): string {
   return names.length ? `↑ ${names.join(" · ")}` : "";
 }
 
+/** 차례를 바꾸지 않고 이어진 것끼리 나눈다: 카드로 서는 것(alone)은 하나씩, 나머지는 이어진 만큼 한 판 */
+export function plates<T>(items: T[], alone: (x: T) => boolean): T[][] {
+  const out: T[][] = [];
+  let open = false;
+  for (const x of items) {
+    const one = alone(x);
+    if (!one && open) out[out.length - 1]!.push(x);
+    else out.push([x]);
+    open = !one;
+  }
+  return out;
+}
+
 function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; goals: GoalBrief[] | null; current: boolean }) {
   const titleOf = useSessionTitle();
   const asks = useAsking();
@@ -77,18 +90,19 @@ function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; 
   const line = projectLine(p);
   // 도는 세션이 있는 줄(O-78): 이름 옆 고리 + 수. 아래 caption 에서는 같은 말을 되풀이하지 않는다
   const running = useRunning().count(p.sessions);
-  const meta = projectMeta({ ...p, counts: { ...p.counts, working: 0 } }, now);
+  const meta = projectMeta({ ...p, approvals: asking ? 0 : p.approvals, counts: { ...p.counts, working: 0 } }, now);
   const goal = goalLine(p, goals);
   return (
     <li className={`ws-proj${asking ? " ws-proj--ask" : ""}${askHl(asking)}${runHl(!asking && running > 0)}`} data-ask={asking ? "1" : "0"}>
       <a className="ws-proj__in" href={projectHash(p.id)} aria-current={current ? "page" : undefined}>
-        <span className="ws-proj__name t-title">
-          {p.name}
-          <AskMark kind={asking} />
+        <span className={`ws-proj__name ${asking ? "t-lead" : "t-body-strong"}`}>{p.name}</span>
+        <span className="ws-proj__side">
+          <AskMark kind={asking} n={p.approvals} />
           <RunMark n={running} />
+          {!asking && meta && <span className="ws-proj__meta t-caption">{meta}</span>}
         </span>
-        {line && <span className="ws-proj__line t-body">{line}</span>}
-        {meta && <span className="ws-proj__meta t-caption">{meta}</span>}
+        {line && <span className="ws-proj__line t-ui">{line}</span>}
+        {asking && meta && <span className="ws-proj__meta ws-proj__meta--under t-caption">{meta}</span>}
         {goal && <span className="ws-proj__goal t-caption">{goal}</span>}
       </a>
       <AskRow face={ask} />
@@ -164,11 +178,14 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
               <h2 className="t-label ws-group__label" id="ws-g-moving">
                 {t("workshop.workshopListMoving")}
               </h2>
-              <ul className="ws-group__list">
-                {g.moving.map((p) => (
-                  <ProjectLine key={p.id} p={p} now={now} goals={goals} current={p.id === current} />
-                ))}
-              </ul>
+              {/* 기다리는 줄은 저마다 카드, 이어진 조용한 줄은 한 판(O-93). 차례는 최근 순 그대로 */}
+              {plates(g.moving, (p) => !!asks.many(p.sessions)).map((run) => (
+                <ul key={run[0]!.id} className={`ws-group__list${asks.many(run[0]!.sessions) ? "" : " d-plate"}`}>
+                  {run.map((p) => (
+                    <ProjectLine key={p.id} p={p} now={now} goals={goals} current={p.id === current} />
+                  ))}
+                </ul>
+              ))}
             </section>
           )}
           {g.quiet.length > 0 && (

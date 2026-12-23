@@ -94,6 +94,44 @@
   margin-top: var(--s-1);
 }
 
+/* ── 조용한 줄 모음(O-93) ─────────────────────────────
+   이어진 줄들은 낮은 판 하나에 올리고 판 안에서만 실선으로 나눈다. 판 밖에 떠 있는 실선은 두지 않는다 */
+.d-plate {
+  margin: 0;
+  padding: var(--s-1) var(--s-5);
+  list-style: none;
+  background: var(--raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--up-1);
+}
+.d-plate.d-plate > * {
+  border-top: 0;
+  border-bottom: 0;
+}
+.d-plate.d-plate > * + * {
+  border-top: 1px solid var(--rule);
+}
+/* 판 안에서 답을 기다리는 줄(asking.css)은 저마다 떨어진 카드 */
+.d-plate.d-plate > .ask-hl {
+  margin-block: var(--s-2);
+}
+.d-plate.d-plate > .ask-hl,
+.d-plate.d-plate > .ask-hl + * {
+  border-top: 0;
+}
+/* 밀기 줄: 가만있을 때는 판이 비치고, 미는 동안만 밑의 낱말을 가린다 */
+.d-plate .d-swipe__top.d-swipe__top {
+  background: none;
+}
+.d-plate .d-swipe__under + .d-swipe__top.d-swipe__top {
+  background: var(--paper-raised);
+}
+@media (max-width: 760px) {
+  .d-plate {
+    padding-inline: var(--s-4);
+  }
+}
+
 /* ── 줄 ───────────────────────────────────────────── */
 .d-row {
   list-style: none;

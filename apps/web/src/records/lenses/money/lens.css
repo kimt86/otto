@@ -98,11 +98,6 @@
   margin: 0;
 }
 
-.money-cats {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .money-cats__row {
   display: grid;
   grid-template-columns: minmax(64px, 30%) minmax(0, 1fr) minmax(76px, auto);

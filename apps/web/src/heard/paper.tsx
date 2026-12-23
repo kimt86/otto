@@ -467,7 +467,7 @@ export interface PickCalls {
 export function PickRows({ items, busy, act, numbered = true }: { items: Candidate[]; busy: number | null; act: PickCalls; numbered?: boolean }) {
   useT();
   return (
-    <ol className={`hp-picks${numbered ? "" : " hp-picks--plain"}`} data-block="picks">
+    <ol className={`hp-picks d-plate${numbered ? "" : " hp-picks--plain"}`} data-block="picks">
       {items.map((c) => (
         <li key={c.id} className="hp-pick" data-candidate={c.id} data-kind={c.kind}>
           <p className="hp-pick__q">{pickQuestion(c)}</p>

@@ -4,7 +4,6 @@
 .daily {
   margin: 0 0 var(--s-7);
   padding-top: var(--s-4);
-  border-top: 1px solid var(--rule);
   max-width: var(--measure);
 }
 .daily__eyebrow {

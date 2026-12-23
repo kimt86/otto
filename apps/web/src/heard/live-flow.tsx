@@ -249,7 +249,7 @@ export function LiveFlow(p: LiveFlowProps) {
       )}
       {!past && p.justSlot}
       <div className={`lf-body${past ? " is-past" : ""}`}>
-        <div className="lf-hours" data-block="hours" aria-busy={!!data?.writing}>
+        <div className="lf-hours d-plate" data-block="hours" aria-busy={!!data?.writing}>
           {p.failed && !data ? (
             <p className="lf-error">
               {tr("heard.flowFailed")} <WordLink label={tr("heard.retry")} onClick={p.onReload} />

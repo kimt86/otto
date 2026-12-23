@@ -168,7 +168,6 @@
   justify-content: space-between;
   gap: var(--s-4);
   padding-bottom: var(--s-3);
-  border-bottom: 1px solid var(--rule);
 }
 .lens-head__section-title .t-caption {
   font-variant-numeric: tabular-nums;
@@ -177,10 +176,16 @@
   margin-top: var(--s-4);
 }
 
-/* 괘선만 있는 표(웨이트 세트·자산·종목별 무게) */
+/* 판 하나에 올린 표(웨이트 세트·자산·종목별 무게) */
 .lens-table {
   width: 100%;
-  border-collapse: collapse;
+  box-sizing: border-box;
+  border-collapse: separate;
+  border-spacing: 0;
+  padding: var(--s-2) var(--s-5);
+  background: var(--raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--up-1);
   font-variant-numeric: tabular-nums lining-nums;
 }
 .lens-table th {
@@ -200,6 +205,14 @@
   border-bottom: 1px solid var(--rule);
   color: var(--ink);
   vertical-align: middle;
+}
+.lens-table tr:last-child td {
+  border-bottom: 0;
+}
+@media (max-width: 760px) {
+  .lens-table {
+    padding-inline: var(--s-4);
+  }
 }
 .lens-table .lens-table__num {
   text-align: right;

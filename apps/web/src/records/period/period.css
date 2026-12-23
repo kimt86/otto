@@ -162,9 +162,8 @@
 }
 
 /* 하루 지면 */
-.period-dayrows {
+.period-dayrows.d-plate {
   margin-top: var(--s-5);
-  border-top: 1px solid var(--rule);
 }
 .period-extra .book-row__line {
   text-decoration: none;

@@ -488,14 +488,14 @@
 @media (min-width: 900px) {
   .shdock {
     inset: auto var(--s-5) var(--s-5) auto;
-    width: min(760px, calc(100vw - var(--contents-w, 232px) - var(--s-7)));
+    width: min(760px, calc(100vw - var(--contents-w, 264px) - var(--s-7)));
     height: min(540px, calc(100dvh - var(--s-7)));
     border-radius: var(--r-3);
     overflow: hidden;
     box-shadow: var(--lift-desk);
   }
   .shdock--large {
-    inset: var(--s-5) var(--s-5) var(--s-5) calc(var(--contents-w, 232px) + var(--s-5));
+    inset: var(--s-5) var(--s-5) var(--s-5) calc(var(--contents-w, 264px) + var(--s-5));
     width: auto;
     height: auto;
   }

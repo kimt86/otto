@@ -9,7 +9,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-4);
+  flex-wrap: wrap;
+  gap: 0 var(--s-4);
+  white-space: nowrap;
   min-height: var(--hit);
   margin-top: calc(-1 * var(--s-3));
 }
@@ -235,12 +237,8 @@
   gap: var(--s-4);
   padding: var(--s-4) 0 var(--s-2);
   background: var(--paper);
-  border-bottom: 1px solid var(--rule);
 }
-/* 붙은 날 머리 아래 종이 자락(J2-6): 흐름을 내릴 때 줄 괘선이 먹 괘선 바로 밑을 지나며 괘선 두 줄로 겹쳐 보이지 않게
-   먹 괘선 아래 14px 은 종이로 덮고 16px 까지 걷힌다. 붙지 않았을 때는 첫 줄의 위 안쪽 여백(16) 안이라 보이지 않는다.
-   붙은 것을 CSS 가 알 수 있는 브라우저(scroll-state)에서는 붙었을 때만 자락을 34px(종이 22 + 걷힘 12)로 늘려 밑을 지나는 글도 부드럽게 걷는다 */
-.book-day__head::after,
+/* 붙은 날 머리 아래 종이 자락: 붙었을 때만(scroll-state 를 아는 브라우저) 밑을 지나는 글을 부드럽게 걷는다. 붙지 않았을 때는 판의 윗날이 그대로 보인다(O-93) */
 .book-day__date::before {
   content: "";
   position: absolute;
@@ -249,16 +247,7 @@
   right: 0;
   pointer-events: none;
 }
-.book-day__head::after {
-  height: var(--s-4);
-  background: linear-gradient(var(--paper) 14px, transparent);
-}
 .book-day__date::before {
-  display: none;
-}
-/* 방금 넣은 줄이 맨 위면(J3-1) 자락을 걷는다 — 붙지 않은 날 머리 밑의 종이 14px 이 물든 바탕 위에 네모 틈으로 남았다.
-   fresh 가 풀리는 6초 동안만이고(useFreshFade — 6초 뒤 ::after 가 block 으로 돌아오는 것을 잼), 그사이 머리가 붙으면 아래 scroll-state 자락이 따로 덮는다 */
-.book-day__head:has(+ .book-rows > .book-row--fresh:first-child)::after {
   display: none;
 }
 @supports (container-type: scroll-state) {
@@ -305,11 +294,6 @@
 }
 
 /* 줄: 시각(44) · 결 점(14) · 내용 · 오른쪽 숫자 */
-.book-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
 .book-row {
   position: relative;
   border-bottom: 1px solid var(--rule);
@@ -819,7 +803,7 @@
     height: 7px;
   }
   .book-scale {
-    right: calc(-1 * var(--s-8));
+    right: -64px;
     width: var(--s-7);
   }
   .book-scale__label {
@@ -914,17 +898,18 @@
 }
 
 /* ── 아주 넓은 화면: 대표 자리 왼 단 · 흐름 오른 단(J5-3) ── */
-/* 본문 단이 1100 을 넘으면(목차 232 + 본문 단 1100 + OTTO 여백 단 360 → 화면 1693 부터, 여백 단을 접었으면 1333 부터)
+/* 본문 단이 1100 을 넘으면(목차 264 + 본문 단 1100 + OTTO 여백 단 360 → 화면 1725 부터, 여백 단을 접었으면 1365 부터)
    한 단 640 지면은 양옆에 약 360px 씩 빈 띠를 남겼다. 대표 자리(큰 숫자·막대·분류, 달·해 표제)를 왼 단에 붙여 두고
    흐름·달 한 장·해 격자를 오른 단에 둔다. 머리 줄과 렌즈 줄은 두 단을 가로질러 어느 렌즈·줌에서도 같은 높이.
    지면은 오늘처럼 최대 1180 + 좌우 72(오른쪽 72 는 날 줌 달 눈금 자리). .d-page 를 이기려고 .d-page.book 무게로 쓴다.
    화면 폭과 여백 단 유무 둘 다로 갈리므로 미디어 쿼리는 셸에 스위치 변수만 놓고, 규칙은 한 벌로 그 변수를 읽는다.
    container-type 은 쓰지 않는다 — 고정 위치인 문지름 글자·지우기 영수증의 기준 상자가 바뀔 수 있다. */
-@media (min-width: 1333px) {
+@media (min-width: 1365px) {
   .shell[data-layout="wide"]:not([data-margin]) {
     --book-split: grid;
-    --book-split-max: calc(1180px + 2 * var(--s-8));
+    --book-split-max: calc(1180px + var(--page-x) + var(--s-8));
     --book-split-pad: var(--s-8);
+    --book-split-start: var(--page-x);
     --book-split-stick: sticky;
     /* 여백 단을 접으면 데스크가 본문 단 아래에 떠 있다(--desk-h 88) — 왼 단 끝이 그 밑에 가리지 않게 그만큼 줄인다 */
     --book-split-maxh: calc(100dvh - 45px - var(--desk-h, 116px) - env(safe-area-inset-bottom) - var(--s-5));
@@ -934,11 +919,12 @@
     --book-split-fade: linear-gradient(black calc(100% - var(--s-5)), transparent);
   }
 }
-@media (min-width: 1693px) {
+@media (min-width: 1725px) {
   .shell[data-layout="wide"][data-margin] {
     --book-split: grid;
-    --book-split-max: calc(1180px + 2 * var(--s-8));
+    --book-split-max: calc(1180px + var(--page-x) + var(--s-8));
     --book-split-pad: var(--s-8);
+    --book-split-start: var(--page-x);
     --book-split-stick: sticky;
     --book-split-maxh: calc(100dvh - 45px);
     --book-split-ovf: hidden auto;
@@ -954,7 +940,7 @@
   column-gap: var(--s-8);
   align-items: start;
   max-width: var(--book-split-max, calc(var(--measure) + 2 * var(--gutter)));
-  padding-left: var(--book-split-pad, var(--gutter));
+  padding-left: var(--book-split-start, var(--gutter));
   padding-right: var(--book-split-pad, var(--gutter));
 }
 .d-page.book:has(> .book-top) > * {

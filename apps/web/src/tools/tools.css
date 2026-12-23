@@ -1,16 +1,10 @@
-/* 도구(O-39) — 접두 tools-. 상자 없음: 괘선 줄. 줄 = 이름(명조 title) · 한 줄 설명 · 사실 한 줄. 색은 토큰만 */
+/* 도구(O-39) — 접두 tools-. 줄은 판 하나(.d-plate, O-93). 줄 = 이름(명조 title) · 한 줄 설명 · 사실 한 줄. 색은 토큰만 */
 .tools-lead {
   margin: 0 0 var(--s-6);
   color: var(--ink-2);
 }
 .tools-list {
-  margin: 0;
-  padding: 0;
   list-style: none;
-  border-top: 1px solid var(--rule);
-}
-.tools-row {
-  border-bottom: 1px solid var(--rule);
 }
 .tools-row__in {
   display: grid;

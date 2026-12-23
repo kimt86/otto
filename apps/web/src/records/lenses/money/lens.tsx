@@ -270,7 +270,7 @@ export function MoneyHeadBody({
             <h3 className="t-label">{t("records.moneyByCategory")}</h3>
             <span className="t-caption">{t("records.moneyKinds", { count: cats.length })}</span>
           </div>
-          <ul className="money-cats">
+          <ul className="money-cats d-plate">
             {cats.map(([name, sum], i) => (
               <li key={name} className="money-cats__row" style={{ "--i": i } as CSSProperties}>
                 <span className="t-body money-cats__name">{name}</span>

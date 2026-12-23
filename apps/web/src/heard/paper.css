@@ -516,7 +516,6 @@
 /* ── 장(고를 것·찾은 곳·답) ────────────────────────── */
 .hp-sect {
   margin-top: var(--s-7);
-  border-top: 1px solid var(--rule);
   padding-top: var(--s-3);
 }
 .hp-sect__head {
@@ -539,8 +538,6 @@
 
 /* 오늘 고를 것 */
 .hp-picks {
-  list-style: none;
-  padding: 0;
   counter-reset: pick;
 }
 .hp-pick {

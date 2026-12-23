@@ -44,15 +44,9 @@
   margin-top: var(--s-7);
 }
 .ws-group__label {
-  padding-bottom: var(--s-3);
-  border-bottom: 1px solid var(--rule);
-}
-.ws-group .ws-group__label--seal {
-  color: var(--seal);
-  border-bottom-color: var(--seal);
+  margin-bottom: var(--s-3);
 }
 .ws-group__list,
-.ws-band__lines,
 .ws-quiet__list,
 .ws-tags {
   margin: 0;
@@ -60,15 +54,18 @@
   list-style: none;
 }
 
+.ws-group__list + .ws-group__list {
+  margin-top: 20px;
+}
 .ws-proj {
-  border-bottom: 1px solid var(--rule);
+  position: relative;
 }
 .ws-proj__in {
-  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-1);
-  padding: var(--s-5) 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-1) var(--s-4);
+  align-items: baseline;
+  padding: var(--s-4) 0;
   color: inherit;
   text-decoration: none;
   transition: opacity var(--m-quick);
@@ -77,26 +74,30 @@
   opacity: 0.6;
 }
 .ws-proj__name {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
+  min-width: 0;
   color: var(--ink);
-  padding-right: 72px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ws-proj .ws-proj__name {
+  font-weight: 700;
 }
 .ws-proj__in:hover .ws-proj__name {
   text-decoration: underline;
   text-decoration-thickness: 1px;
-  text-underline-offset: 6px;
+  text-underline-offset: 4px;
 }
-.ws-seal-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-round);
-  background: var(--seal);
+.ws-proj__side {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.ws-proj__line,
+.ws-proj__meta--under,
+.ws-proj__goal {
+  grid-column: 1 / -1;
 }
 .ws-proj__line {
-  margin-top: var(--s-1);
   color: var(--ink-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -105,25 +106,22 @@
   word-break: keep-all;
   text-wrap: pretty;
 }
-.ws-proj__meta {
-  margin-top: var(--s-2);
+.ws-proj__meta--under {
+  margin-top: var(--s-1);
 }
-.ws-proj__goal {
-  color: var(--ink-2);
+/* 질문·승인 카드를 기다리는 세션이 있는 프로젝트 줄(asking.css .ask-hl — li 전체, 아래 한 줄까지): 옅은 인주 카드 한 장 */
+.ws-proj.ask-hl {
+  padding: var(--s-1) var(--s-5) 0;
 }
-.ws-proj .ws-proj__turn {
-  position: absolute;
-  top: calc(var(--s-5) + 9px);
-  right: 0;
-  color: var(--seal);
+.ws-proj.ask-hl::before {
+  border-radius: var(--r-3);
 }
-/* 질문·승인 카드를 기다리는 세션이 있는 프로젝트 줄(asking.css .ask-hl — li 전체, 아래 한 줄까지): 인주 물이 좌우 여백까지 번진다 */
-.ws-proj.ask-hl,
-.ws-proj.run-hl {
-  --ask-bleed: var(--gutter);
+/* 표는 카드 오른쪽 위에 이미 있다 */
+.ws-proj .ws-ask-row .ask-mark {
+  display: none;
 }
-.ws-group--ask .ws-proj:last-child {
-  border-bottom-color: transparent;
+.ws-proj .ws-ask-row__title {
+  font-weight: 700;
 }
 
 /* 조용한 것: 이름만, ink-3, 한 줄에 흘린다 */
@@ -131,7 +129,6 @@
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--s-5);
-  padding-top: var(--s-2);
 }
 .ws-quiet__name {
   display: inline-flex;
@@ -150,9 +147,7 @@
 }
 
 .ws-list__foot {
-  margin-top: var(--s-8);
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--rule);
+  margin-top: var(--s-6);
 }
 
 /* ── 방 ───────────────────────────────────────────── */
@@ -308,7 +303,6 @@
 .ws-band {
   scroll-margin-top: calc(var(--hit) + var(--s-4));
   margin-top: var(--s-6);
-  border-top: 1px solid var(--rule);
   padding-top: var(--s-3);
 }
 .ws-band + .ws-band {
@@ -675,10 +669,6 @@ a.ws-line__in:hover .ws-line__title {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.ws-line--ask .ws-line__last--words {
-  color: var(--seal);
-}
-
 /* ── 폰 첫 화면 밀도(O-47, 2026-12-14) ──
    세션 목록 첫 줄이 y 433(기준선)이었다 — 제호 「Claude Code / 세션」 두 줄과 장 제목(명조 24)이 첫 화면을 먹었다.
    폰에서는 눈썹을 빼고 표제와 장마다 수를 한 줄로, 장 제목은 label 크기로. */
@@ -827,23 +817,8 @@ a.ws-line__in:hover .ws-line__title {
   /* 오른쪽 위 상태 점(44, 오른쪽 8)과 「+ 새 프로젝트」가 겹치지 않게(O-49) */
   padding-right: var(--hit);
 }
-.shell[data-layout="phone"] .ws-proj__in {
-  gap: 2px;
-  padding: var(--s-4) 0 var(--s-3);
-}
-.shell[data-layout="phone"] .ws-proj__name {
-  font-size: 1.25rem;
-  line-height: 1.625rem;
-}
-.shell[data-layout="phone"] .ws-proj__line {
-  margin-top: 0;
-}
-.shell[data-layout="phone"] .ws-proj__meta {
-  margin-top: var(--s-1);
-}
-.shell[data-layout="phone"] .ws-proj__line.t-body {
-  font-size: 0.875rem;
-  line-height: 1.375rem;
+.shell[data-layout="phone"] .ws-proj.ask-hl {
+  padding-inline: var(--s-4);
 }
 /* 「지금 상황」 접기: 넓은 화면은 늘 펼침(낱말 없음), 폰은 첫 문장만 + 「더 보기」 */
 .ws-brief__more {
@@ -887,4 +862,11 @@ a.ws-line__in:hover .ws-line__title {
 /* 작업실 지면의 낱말 링크는 짧아도 누름 칸 44 */
 .ws-page .d-word {
   min-width: var(--hit);
+}
+
+/* 세션 목록 장(이미 판) 안의 줄 묶음 */
+.ws-band__lines:not(.d-plate) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

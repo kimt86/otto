@@ -21,6 +21,11 @@
 .plan--loading {
   min-height: 60vh;
 }
+/* 넓은 화면: 줄기는 여백에 서고 글이 시작선(32)에 선다 */
+.shell:is([data-layout="mid"], [data-layout="wide"]) .plan {
+  --stem: var(--page-x);
+  padding-left: 0;
+}
 :is(.plan, .plan-full) .plan-paper {
   position: relative;
   min-width: 0;
@@ -154,9 +159,6 @@
   padding: var(--s-5) 0;
   background: var(--paper);
   transition: opacity var(--m-settle);
-}
-:is(.plan, .plan-full) .plan-goal--week {
-  border-bottom: 1px solid var(--rule);
 }
 :is(.plan, .plan-full) .plan-goal--month {
   padding: var(--s-6) 0;
@@ -1105,7 +1107,6 @@
 :is(.plan, .plan-full) .plan-upkeep {
   margin: var(--s-9) 0 0 var(--stem);
   padding-top: var(--s-4);
-  border-top: 1px solid var(--rule);
   max-width: 640px;
 }
 :is(.plan, .plan-full) .plan-upkeep__label {
@@ -1171,7 +1172,7 @@
 :is(.plan, .plan-full) .d-chapter.d-chapter:not(.d-sheet *) {
   margin-inline: 0;
   padding: var(--s-5) 0 0;
-  border-top: 1px solid var(--rule);
+  border-top: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;

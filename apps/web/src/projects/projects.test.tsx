@@ -17,7 +17,7 @@ import type { DispatchReply, DispatchResult, ProjectBoard, ProjectBrief, Project
 import { editOf, leavingSessions } from "./edit-project.tsx";
 import { BriefBlock, bandEmpty, ProjectRoomView, roomActions, type RoomActions } from "./room.tsx";
 import { askRowFace } from "./ask-row.tsx";
-import { groupProjects, ProjectListView, projectLine } from "./workshop-list.tsx";
+import { groupProjects, plates, ProjectListView, projectLine } from "./workshop-list.tsx";
 import { BANDS, projectHash, roomBands } from "./room-model.ts";
 
 const NOW = Date.parse("2026-12-08T03:00:00.000Z");
@@ -369,20 +369,27 @@ describe("프로젝트 목록과 보관", () => {
     quietOver30d: [proj("p3", "옛 일", { lastAt: NOW - 40 * 86_400_000 })],
     archived: [proj("p4", "보관한 일", { archivedAt: "2026-12-01T00:00:00.000Z" })],
   };
-  it("목록: display 「작업실」, 움직이는 것 → 조용한 것(「내 차례」 묶음 없음), 승인 기다림은 사실 caption, 조용한 것은 이름만, 보관한 것은 없음, ⌘K 문장 없음", () => {
+  it("목록: display 「작업실」, 움직이는 것 → 조용한 것(「내 차례」 묶음 없음), 승인 기다림은 카드의 표, 조용한 것은 이름만, 보관한 것은 없음, ⌘K 문장 없음", () => {
     const h = renderToStaticMarkup(<ProjectListView board={board} now={NOW} />);
     expect(h).toMatch(/<h1 class="t-display ws-list__title">WORK<\/h1>/);
     const order = [...h.matchAll(/<h2 class="t-label ws-group__label[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]!.trim());
     expect(order).toEqual(["움직이는 것", "조용한 것"]);
     expect(h).not.toContain("내 차례");
     expect(h).toMatch(/<li class="ws-proj ws-proj--ask ask-hl" data-ask="1"><a class="ws-proj__in" href="#\/workshop\/projects\/p1">/);
-    expect(h).toContain("승인 기다림 1");
+    // 기다림은 카드 오른쪽 위 표 하나로만 말한다(O-93)
+    expect(h).not.toContain("승인 기다림 1");
+    // 카드가 아닌 줄은 한 판에 모인다
+    expect(h).toMatch(/<ul class="ws-group__list"><li class="ws-proj ws-proj--ask[^]*<\/ul><ul class="ws-group__list d-plate"><li class="ws-proj"/);
     // 조용한 것은 이름만(요약·메타 없음)
     expect(h).toMatch(/<li class="ws-quiet__item"><a class="ws-quiet__name t-ui" href="#\/workshop\/projects\/p3">옛 일<\/a><\/li>/);
     expect(h).not.toContain("보관한 일");
     expect(h).not.toContain("⌘K");
     expect(h).toContain(">모든 세션<");
     expect(h).toContain(">보관함 1<");
+  });
+  it("판 나누기(O-93): 차례는 그대로, 카드는 하나씩, 이어진 조용한 줄은 한 판", () => {
+    expect(plates([1, 2, 10, 3, 4, 11, 12, 5], (x) => x >= 10)).toEqual([[1, 2], [10], [3, 4], [11], [12], [5]]);
+    expect(plates([], () => true)).toEqual([]);
   });
   it("묶음 나누기: 24시간 안 움직인 것(승인 기다림 포함, 최근 순) → 조용한 것(30일 조용 포함)", () => {
     const g = groupProjects(

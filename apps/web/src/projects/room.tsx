@@ -180,7 +180,7 @@ function BandChapter({ band, faces, action }: { band: Band; faces: LineFace[]; a
         )}
       </div>
       {faces.length > 0 && (
-        <ul className="ws-band__lines">
+        <ul className="ws-band__lines d-plate">
           {faces.map((f) => (
             <FaceLine key={f.id} f={f} />
           ))}

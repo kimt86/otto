@@ -545,18 +545,18 @@
   justify-content: space-between;
   gap: var(--s-3);
   min-height: var(--hit);
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
   animation: otto-in var(--m-rise) both;
+  padding: 0 var(--s-4);
+  background: var(--raised);
+  border-radius: var(--r-2);
+  box-shadow: var(--up-1);
 }
 .otto-receipt + .otto-receipt {
-  border-top: 0;
+  margin-top: var(--s-2);
 }
 .otto-receipt[data-state="asked"] {
-  padding: 0 var(--s-4);
   background: var(--seal-wash);
   margin: var(--s-1) 0;
-  border: 0;
   border-radius: var(--r-2);
   box-shadow: var(--up-ask);
 }
@@ -575,7 +575,7 @@
 .otto-receipt__fail .t-caption {
   color: var(--ink-2);
 }
-/* 방금 온 답의 영수증: 괘선은 다시 읽은 답과 같은 폭(OTTO 말 왼쪽 끝 ~ 여백 끝). 인주 물빛만 뒤 판(::before)으로 좌우 8px 번진다 */
+/* 방금 온 답의 영수증: 인주 물빛이 판 안에서 빠진다 */
 .otto-turn--otto[data-fresh] + .otto-receipts .otto-receipt[data-state="done"] {
   position: relative;
   isolation: isolate;
@@ -583,7 +583,8 @@
 .otto-turn--otto[data-fresh] + .otto-receipts .otto-receipt[data-state="done"]::before {
   content: "";
   position: absolute;
-  inset: 0 calc(var(--s-2) * -1);
+  inset: 0;
+  border-radius: inherit;
   z-index: -1;
   pointer-events: none;
   animation: d-wash 4s var(--m-settle-e) both;
@@ -1193,8 +1194,8 @@
     --says-size: 1.75rem;
     --says-line: 2.5rem;
   }
-  .otto-turn--otto[data-size="short"] .otto-says {
-    max-width: 60rem;
+  .otto-turn--otto[data-size="spread"] {
+    width: min(1180px, calc(100vw - var(--contents-w) - 2 * var(--page-x)));
   }
   .otto-turn--otto[data-size="spread"] .otto-says {
     max-width: none;

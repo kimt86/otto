@@ -31,13 +31,13 @@ export function useAsking(): { of: (s: AskTarget) => AskKind | null; many: (ss: 
 }
 
 /** 낱말 표: 인주 점 + 「질문」/「승인」(label, 인주). 같은 무게 — 낱말만 다르다 */
-export function AskMark({ kind, className }: { kind: AskKind | null | undefined; className?: string }) {
+export function AskMark({ kind, n = 0, className }: { kind: AskKind | null | undefined; n?: number; className?: string }) {
   const t = useT();
   if (!kind) return null;
   return (
-    <span className={`ask-mark t-label${className ? ` ${className}` : ""}`} data-ask-kind={kind} aria-label={kind === "question" ? t("common.askQuestionAria") : t("common.askApprovalAria")} role="img">
+    <span className={`ask-mark t-label${className ? ` ${className}` : ""}`} data-ask-kind={kind} aria-label={`${kind === "question" ? t("common.askQuestionAria") : t("common.askApprovalAria")}${n > 1 ? ` ${n}` : ""}`} role="img">
       <span className="ask-mark__dot" aria-hidden="true" />
-      <span aria-hidden="true">{kind === "question" ? t("common.askQuestion") : t("common.askApproval")}</span>
+      <span aria-hidden="true">{kind === "question" ? t("common.askQuestion") : t("common.askApproval")}{n > 1 ? ` ${n}` : ""}</span>
     </span>
   );
 }

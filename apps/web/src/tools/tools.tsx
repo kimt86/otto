@@ -21,7 +21,7 @@ export function ToolsHome({ tools, facts }: { tools: ToolDef[]; facts: Record<st
       {tools.length === 0 ? (
         <EmptyLine sentence={t("tools.empty")} />
       ) : (
-        <ul className="tools-list">
+        <ul className="tools-list d-plate">
           {tools.map((tool) => {
             const f = facts[tool.id];
             return (

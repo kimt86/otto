@@ -255,7 +255,7 @@ export function DayLine({
           <span className="t-ui">{plan.allDay.map((e) => e.title).join(" · ")}</span>
         </p>
       )}
-      <ol className="today-day__list">
+      <ol className="today-day__list d-plate">
         {items(plan.before)}
         <li className="today-now" data-now={clock(nowMin)} aria-label={t("today.nowAt", { time: clock(nowMin) })}>
           <span className="t-label today-now__label">{t("today.nowAt", { time: clock(nowMin) })}</span>

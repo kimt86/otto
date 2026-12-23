@@ -273,8 +273,6 @@
   gap: 0 var(--s-2);
   margin: 0;
   padding: var(--s-1) 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
 }
 .today-ladder__sep {
   align-self: center;
@@ -425,16 +423,10 @@
   gap: var(--s-3);
   margin: 0;
   padding: var(--s-3) 0;
-  border-bottom: 1px solid var(--rule);
 }
 .today-day__allday .t-label {
   width: 32px;
   flex: none;
-}
-.today-day__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .today-time {
   flex: none;
@@ -544,6 +536,11 @@
 .today-day__group {
   padding: var(--s-5) 0 var(--s-1) var(--today-time-w);
   border-bottom: 1px solid var(--rule);
+}
+/* 묶음 이름과 첫 줄은 한 덩어리다 — 실선은 묶음 위에만 */
+.today-day__list.d-plate > :is(.today-day__group, .today-now) + *,
+.today-day__list.d-plate > .today-now {
+  border-top: 0;
 }
 .today-now + .today-day__group {
   padding-top: var(--s-3);
@@ -784,7 +781,6 @@
   min-height: var(--row-min);
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--rule);
   background: none;
   color: var(--ink-3);
   text-align: left;
@@ -867,8 +863,6 @@ button.today-add:hover {
   min-height: var(--row-min);
   padding: var(--s-3) 0;
   border: 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
   background: none;
   color: var(--ink);
   text-align: left;
@@ -1173,4 +1167,9 @@ button.today-add:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--s-3);
+}
+
+/* 오른 단은 480 보다 좁다 — 큰 모서리(30)는 480 이상 칸과 시트에만(O-93) */
+.today__col--side > .d-chapter {
+  border-radius: var(--r-3);
 }

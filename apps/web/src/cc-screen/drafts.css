@@ -58,7 +58,6 @@
 .sart-group__head {
   align-items: baseline;
   padding-top: var(--s-3);
-  border-top: 1px solid var(--rule);
 }
 .sart-grid {
   display: grid;

@@ -536,7 +536,7 @@ button.bd-col {
   margin: 0 0 var(--s-3);
   padding: var(--s-5);
   background: var(--raised);
-  border-radius: var(--r-4);
+  border-radius: var(--r-3);
   box-shadow: var(--up-2);
 }
 .bd-card__title {
@@ -664,7 +664,7 @@ button.bd-col {
   text-decoration: none;
   word-break: keep-all;
   cursor: pointer;
-  border-radius: var(--r-4);
+  border-radius: var(--r-3);
   box-shadow: var(--up-2);
   transition: box-shadow var(--m-settle), transform var(--m-quick);
 }
