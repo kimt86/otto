@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AsideRoutine, TaskChat } from "./api.ts";
 import { ErrandsHome, ErrandsSpace } from "./errands.tsx";
-import { errandGroups, errandLine, errandSummary, errandExamples, errandTag, routineWhen } from "./errands-model.ts";
+import { seenByOpening, errandGroups, errandLine, errandSummary, errandExamples, errandTag, routineWhen } from "./errands-model.ts";
 import { ChatHead } from "./tasks-view.tsx";
 import { placeAlerts } from "./shell/place-row.tsx";
 import { errandItems } from "./palette.ts";
@@ -116,6 +116,17 @@ describe("대화 머리", () => {
     expect(h).toContain("확인 필요 · 승인 필요");
     expect(h).toContain("결제·보내기·로그인은 답을 보내야만 Aside 가 이어서 해요.");
     expect(h).not.toMatch(/>(허락|승인|결제)</);
+  });
+  it("실패는 열어 보면 확인한 것(O-96) — 까닭과 「이어서 말하기」는 남고 「확인 필요」는 사라진다", () => {
+    const h = renderToStaticMarkup(<ChatHead chat={chat("f", { status: "failed", state: "done", settled: true, why: "failed", error: "한 번에 30분을 넘겨 멈췄습니다" })} onSeen={() => {}} />);
+    expect(h).toContain("한 번에 30분을 넘겨 멈췄습니다");
+    expect(h).toContain("이어서 말하기");
+    expect(h).not.toContain("확인 필요");
+    expect(h).not.toContain(">확인함<");
+  });
+  it("열기만 해서 내려가는 것은 실패뿐 — 물음·승인 필요·끝남은 아니다", () => {
+    const of = (o: object) => seenByOpening(chat("x", o));
+    expect([of({ status: "failed", state: "check", why: "failed" }), of({ state: "check", why: "asks" }), of({ state: "check", why: "consent" }), of({ status: "failed", state: "done", settled: true, why: "failed" }), of({ state: "done" })]).toEqual([true, false, false, false, false]);
   });
   it("끝났으면 결과 한 줄이 표제 아래 lead", () => {
     const h = renderToStaticMarkup(<ChatHead chat={chat("d", { state: "done", result: "세 곳을 찾았어요" })} />);

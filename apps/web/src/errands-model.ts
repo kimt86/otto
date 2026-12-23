@@ -22,6 +22,9 @@ export type ErrandGroup = keyof typeof GROUP_WORD;
 /** 대화 → 심부름 상태(core state 가 없으면 status: 실패는 확인 필요) */
 export const errandState = (c: Pick<TaskChat, "status" | "state">): ErrandState => c.state ?? (c.status === "failed" ? "check" : c.status);
 
+/** 열어 보면 확인한 것이 되는가: 실패만. 물음·승인 필요는 Aside 가 답을 기다리므로 답하거나 「확인함」을 눌러야 내려간다 */
+export const seenByOpening = (c: Pick<TaskChat, "status" | "state" | "why">): boolean => errandState(c) === "check" && (c.why ?? "failed") === "failed";
+
 /** 대화 → 묶음(멈춤은 끝남 묶음) */
 export const groupOf = (c: Pick<TaskChat, "status" | "state">): ErrandGroup => {
   const s = errandState(c);

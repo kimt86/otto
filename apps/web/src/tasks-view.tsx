@@ -21,7 +21,7 @@ import { MD_PLUGINS } from "./markdown-links.ts";
 import { DictateButton } from "./dictate-button.tsx";
 import { drafts, useDraft } from "./drafts.ts";
 import { TASKS_HASH, TASKS_NEW_HASH, taskChatHash, taskScriptHash } from "./tasks-nav.ts";
-import { CHECK_WORD, errandState } from "./errands-model.ts";
+import { CHECK_WORD, seenByOpening, errandState } from "./errands-model.ts";
 import { ago } from "./sessions.tsx";
 import {
   asideImageSrc,
@@ -772,8 +772,10 @@ export function ChatHead({ chat, profiles, onStop, onJump, onSeen, tools }: { ch
   const running = chat.status === "running";
   const state = chatState(chat);
   const gone = isGoneChat(chat);
-  const why = state === "check" ? (chat.why === "failed" || !chat.why ? chat.error : chat.ask) : null;
-  const word = state === "check" && chat.why ? CHECK_WORD[chat.why] : undefined;
+  // 실패는 열어 보면 확인한 것이 된다(O-96) — 그래도 까닭과 「이어서 말하기」는 그 자리에 남는다
+  const failedSeen = state === "done" && !!chat.settled && chat.why === "failed";
+  const why = failedSeen ? chat.error : state === "check" ? (chat.why === "failed" || !chat.why ? chat.error : chat.ask) : null;
+  const word = state === "check" && chat.why ? `${TASK_WORD.check} · ${CHECK_WORD[chat.why]}` : failedSeen ? CHECK_WORD.failed : undefined;
   return (
     <Head
       eyebrow={join([profileLabel(profiles, chat.account), SOURCE_WORD[chat.source]])}
@@ -782,10 +784,10 @@ export function ChatHead({ chat, profiles, onStop, onJump, onSeen, tools }: { ch
       below={
         <>
           <p className="tasks-head__state">
-            {!running && <StateText state={state}>{word ? `${TASK_WORD.check} · ${word}` : undefined}</StateText>}
+            {!running && <StateText state={state}>{word}</StateText>}
             <span className="t-caption">{t("errands.startedAt", { when: dayTime(chat.createdAt) })}</span>
             {running && <WordLink label={t("errands.stop")} {...(onStop ? { onClick: onStop } : {})} />}
-            {state === "check" && !gone && <WordLink label={chat.why === "failed" || !chat.why ? t("errands.continue") : t("errands.reply")} {...(onJump ? { onClick: onJump } : {})} />}
+            {(state === "check" || failedSeen) && !gone && <WordLink label={chat.why === "failed" || !chat.why ? t("errands.continue") : t("errands.reply")} {...(onJump ? { onClick: onJump } : {})} />}
             {state === "check" && onSeen && <WordLink label={t("errands.seen")} ariaLabel={t("errands.seenLabel")} onClick={onSeen} />}
           </p>
           {why && <p className={`t-body tasks-head__why${chat.why === "asks" || chat.why === "consent" ? " tasks-head__why--ask" : ""}`}>{why}</p>}
@@ -818,6 +820,21 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
       });
   }, [id]);
   useEffect(() => load(), [load, signal]);
+  // 실패한 일은 열어 보는 것이 확인이다(O-96) — 따로 「확인함」을 누르지 않아도 자리의 수가 내려간다. 화면이 보일 때만, 같은 차례는 한 번
+  const seenAt = useRef("");
+  const fresh = data && seenByOpening(data.chat) ? data.chat.updatedAt : "";
+  useEffect(() => {
+    if (!fresh) return;
+    const see = () => {
+      if (document.visibilityState !== "visible" || seenAt.current === fresh) return;
+      seenAt.current = fresh;
+      // 못 적었으면(끊김) 다음에 열 때 다시 — 수가 그대로인 것으로 보인다
+      api.errandSeen(id).catch(() => (seenAt.current = ""));
+    };
+    see();
+    document.addEventListener("visibilitychange", see);
+    return () => document.removeEventListener("visibilitychange", see);
+  }, [fresh, id]);
   // 새 말이 오면 끝(입력 줄)이 보이게. 처음 열 때도 끝(최신 말 + 입력 줄)에서 연다
   const count = data ? data.messages.length + (data.chat.progress ? 1 : 0) : 0;
   useScrollOnMore(end, count, true);
