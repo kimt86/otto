@@ -11,7 +11,7 @@ import { filterPages } from "../pages/pages-screen.tsx";
 import { homeHash, isBlankHash, isDeep, parentHash, parseHash } from "../nav.ts";
 import { askContext, joinLine } from "./line-events.ts";
 import { screenTitle, tabTitle } from "./screen-title.ts";
-import { arrangeTabs, extraTabs, groupOf, groupShapes, placeTab, screenKey } from "./tab-group.ts";
+import { arrangeTabs, extraTabs, groupOf, groupShapes, placeTab, screenKey, shortNames } from "./tab-group.ts";
 import { firstTab, jumpTo, wantsNewTab } from "./tab-nav.ts";
 import { askLines, tabState } from "./tab-state.ts";
 import { TabCard } from "./tab-mark.tsx";
@@ -124,11 +124,29 @@ describe("탭 묶음(O-85)", () => {
     expect(placeTab(ids, keys, "a", -1)).toEqual(ids);
     expect(placeTab(ids, keys, "e", 5)).toEqual(ids);
   });
-  it("꼴: 프로젝트·워크스페이스 묶음만 바탕, 이름은 첫 탭에. 프로젝트 화면 하나뿐이면 이름을 겹쳐 적지 않는다", () => {
-    const shapes = (l: string[]) => groupShapes(l.map((h) => groupOf(h, G))).map((x) => `${x.gap ? "|" : ""}${x.box ?? "-"}${x.label && `:${x.label}`}`);
-    expect(shapes(["#/otto", "#/plan", "#/records", S("s1"), S("s2"), S("w1")])).toEqual(["-", "-", "|-", "|first:별빛앱", "last", "|one:실험"]);
-    expect(shapes(["#/workshop/projects/p1", S("s1"), S("s2")])).toEqual(["first:별빛앱", "mid", "last"]);
-    expect(shapes(["#/workshop/projects/p1", S("모름")])).toEqual(["one", "|-"]);
+  const look = (l: string[]) => groupShapes(l.map((h) => groupOf(h, G)));
+  it("꼴: 탭이 둘 이상인 프로젝트만 색실, 하나뿐이면 조용하다", () => {
+    const shapes = (l: string[]) => look(l).map((x) => `${x.gap ? "|" : ""}${x.edge ?? "-"}${x.hue === null ? "" : "~"}`);
+    expect(shapes(["#/otto", "#/plan", "#/records", S("s1"), S("s2"), S("w1")])).toEqual(["-", "-", "|-", "|first~", "last~", "|-"]);
+    expect(shapes(["#/workshop/projects/p1", S("s1"), S("s2")])).toEqual(["first~", "mid~", "last~"]);
+    expect(shapes(["#/workshop/projects/p1", S("모름")])).toEqual(["-", "-"]);
+  });
+  it("색: 묶음의 차례를 바꿔도 그대로, 넷까지는 서로 다르다", () => {
+    const g = (k: string) => [0, 1].map(() => ({ key: `project:${k}`, label: k, lead: false }));
+    const hue = (ks: string[]) => Object.fromEntries(ks.map((k, i) => [k, groupShapes(ks.flatMap(g))[i * 2]!.hue]));
+    expect(hue(["가", "나", "다", "라"])).toEqual(hue(["라", "나", "가", "다"]));
+    expect(new Set(Object.values(hue(["가", "나", "다", "라"]))).size).toBe(4);
+    expect(Object.values(hue(["가", "나", "다", "라", "마"])).every((h) => h !== null)).toBe(true);
+  });
+  it("이름: 되풀이되는 묶음 이름은 처음 한 번만 보인다", () => {
+    const short = (label: string, names: string[]) => {
+      const gs = names.map(() => ({ key: "project:x", label, lead: false }));
+      return shortNames(names, gs, groupShapes(gs)).map((x) => (x.hide ? "" : x.head && `(${x.head})`) + x.rest);
+    };
+    expect(short("pocoling", ["pocoling-app", "pocoling-lab", "Pocoling production"])).toEqual(["(pocoling-)app", "lab", "production"]);
+    expect(short("pocoling", ["pocoling", "pocoling-lab"])).toEqual(["pocoling", "lab"]);
+    expect(short("otto", ["화면 점검", "otto-web", "ottoman", "otto-"])).toEqual(["화면 점검", "(otto-)web", "ottoman", "otto-"]);
+    expect(short("pocoling", ["pocoling-app"])).toEqual(["pocoling-app"]);
   });
 });
 

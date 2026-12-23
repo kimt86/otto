@@ -27,7 +27,7 @@
   --on-stage: #ECE7DB;
   --overlay: rgb(27 25 21 / .28);
 
-  /* 삶의 결 — 기록 종류의 6px 점과 그 종류의 차트 선에만(면을 칠하지 않는다) */
+  /* 삶의 결 — 기록 종류의 6px 점과 그 종류의 차트 선에만(면을 칠하지 않는다). 예외: 위쪽 탭 줄의 색실이 words·money·body·seen 넷을 빌려 쓴다(O-87) */
   --grain-money: #8A6414;
   --grain-body: #1F6E73;
   --grain-food: #A14A24;

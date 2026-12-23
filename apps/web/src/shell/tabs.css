@@ -1,11 +1,12 @@
-/* 위쪽 탭 줄(O-79, design.md §4.4) — 상자 없음: 아래 1px 괘선, 켜진 탭만 인주 밑줄. 높이 44 */
+/* 위쪽 탭 줄(O-79·O-87 「색실」, design.md §4.4) — 한 단 가라앉은 바탕 위에 켜진 탭만 종이 한 장으로 아래 화면과 이어진다. 높이 44 */
 .shell-tabs {
   grid-column: 1 / -1;
   grid-row: 1;
   min-width: 0;
   z-index: 5;
-  background: var(--paper);
-  border-bottom: 1px solid var(--rule);
+  background: var(--paper-sunk);
+  /* 테두리가 아니라 안쪽 선: 켜진 탭의 종이가 이 선을 덮는다 */
+  box-shadow: inset 0 -1px 0 var(--rule);
 }
 .shell[data-tabs] {
   grid-template-rows: auto minmax(0, 1fr);
@@ -60,55 +61,69 @@
   display: flex;
   align-items: center;
 }
-/* 묶음(O-85·O-86): 프로젝트 묶음은 바탕 한 장 + 위 2px 선, 이름은 첫 탭 위에 얹어 가로 폭을 쓰지 않는다. 다른 묶음은 틈으로만 가른다 */
 .tabs__item[data-gap] {
   margin-left: var(--s-3);
 }
-.tabs__item[data-box] {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  box-shadow: inset 0 2px 0 var(--ink-3);
+/* 탭의 종이: 위 7px 을 비우고 바닥까지. 켜진 탭·막 열린 탭·끄는 탭에만 보인다 */
+.tabs__item {
+  z-index: 0;
 }
-.tabs__item[data-box="first"],
-.tabs__item[data-box="one"] {
-  border-top-left-radius: var(--r-1);
-}
-.tabs__item[data-box="last"],
-.tabs__item[data-box="one"] {
-  border-top-right-radius: var(--r-1);
-}
-.tabs__group {
-  position: absolute;
-  z-index: 1;
-  top: 4px;
-  left: var(--s-3);
-  /* 첫 탭보다 길면 같은 묶음의 옆 탭 위로 이어진다 */
-  max-width: calc(100% * var(--n) - 2 * var(--s-3));
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--ink-2);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  line-height: 14px;
-  pointer-events: none;
-}
-/* 이름이 얹힌 줄은 모든 탭의 이름을 같은 높이로 조금 내린다(줄 높이 44 그대로) */
-.tabs__list[data-grouped] .tabs__link,
-.tabs__list[data-grouped] .tabs__close {
-  padding-top: 13px;
-}
-.tabs__item[data-on]::after,
-.tabs__item[data-fresh]::after {
+.tabs__item::before {
   content: "";
   position: absolute;
-  left: var(--s-3);
-  right: var(--s-3);
-  bottom: 0;
-  height: 2px;
-  background: var(--seal);
+  z-index: -1;
+  inset: 7px 0 0;
+  border-radius: var(--r-1) var(--r-1) 0 0;
 }
-.tabs__item[data-fresh] {
+.tabs__item[data-on]::before {
+  background: var(--paper);
+  box-shadow: inset 1px 0 0 var(--rule), inset -1px 0 0 var(--rule), inset 0 1px 0 var(--rule);
+}
+/* 색실(O-87): 탭이 둘 이상인 프로젝트·워크스페이스 위에 색 한 줄. 상태의 색(인주·솔·파랑)은 쓰지 않는다 */
+[data-hue="0"] {
+  --hue: var(--grain-words);
+}
+[data-hue="1"] {
+  --hue: var(--grain-money);
+}
+[data-hue="2"] {
+  --hue: var(--grain-body);
+}
+[data-hue="3"] {
+  --hue: var(--grain-seen);
+}
+.tabs__item[data-hue]::before {
+  border-radius: 0;
+}
+.tabs__item[data-hue]::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  /* 폭이 소수라 이웃과 실금이 생기지 않게 1px 겹친다 */
+  left: 0;
+  right: -1px;
+  height: 3px;
+  background: var(--hue);
+  pointer-events: none;
+}
+.tabs__item[data-edge="last"]::after {
+  right: 0;
+}
+/* 묶음 안 탭 사이의 가는 선 — 켜진 탭의 양옆에는 종이의 옆선이 있다 */
+.tabs__item[data-edge="mid"]:not([data-on]),
+.tabs__item[data-edge="last"]:not([data-on]) {
+  background: linear-gradient(color-mix(in srgb, var(--hue) 40%, transparent) 0 0) 0 19px / 1px 14px no-repeat;
+}
+.tabs__item[data-on] + .tabs__item[data-edge] {
+  background: none;
+}
+.tabs__head {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.tabs__item[data-fresh]::before {
   background: var(--seal-wash);
+  box-shadow: inset 0 -2px 0 var(--seal);
 }
 /* 끄는 동안: 끄는 탭은 종이 한 장으로 떠서 손을 따라오고, 옆 탭은 비켜선다. 놓으면 제자리(움직임 없이 — 차례가 이미 바뀌었다) */
 .tabs__list[data-dragging] .tabs__item {
@@ -120,9 +135,12 @@
 }
 .tabs__list[data-dragging] .tabs__item[data-drag] {
   z-index: 2;
+  background: none;
+  transition: none;
+}
+.tabs__list[data-dragging] .tabs__item[data-drag]::before {
   background: var(--paper-raised);
   box-shadow: var(--lift-desk);
-  transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .tabs__list[data-dragging] .tabs__item {
@@ -133,9 +151,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  box-sizing: border-box;
   min-height: var(--hit);
   max-width: 280px;
-  padding: 0 0 0 var(--s-3);
+  padding: 7px 0 0 var(--s-3);
   color: var(--ink-2);
   font-family: var(--font-sans);
   font-size: 0.875rem;
@@ -182,7 +201,7 @@
   place-items: center;
   width: 28px;
   height: var(--hit);
-  padding: 0;
+  padding: 7px 0 0;
   border: 0;
   background: none;
   color: var(--ink-3);
@@ -204,7 +223,7 @@
   place-items: center;
   width: var(--hit);
   height: var(--hit);
-  padding: 0;
+  padding: 7px 0 0;
   border: 0;
   background: none;
   color: var(--ink-2);
@@ -273,6 +292,20 @@
 .tab-card__word {
   color: var(--mark);
   font-weight: 700;
+}
+.tab-card__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.tab-card__group::before {
+  content: "";
+  width: 14px;
+  height: 3px;
+  background: var(--hue);
 }
 .tab-card .tab-card__name {
   margin-top: var(--s-2);

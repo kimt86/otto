@@ -7,7 +7,7 @@ import { useT } from "../i18n.ts";
 import { TALK_HASH } from "../nav.ts";
 import { TabCard, TabLead, TabTail } from "./tab-mark.tsx";
 import type { TabState } from "./tab-state.ts";
-import { groupShapes, placeTab, type TabGroup } from "./tab-group.ts";
+import { groupShapes, placeTab, shortNames, type TabGroup } from "./tab-group.ts";
 import { dragIndex, type TabItem } from "./tabs.ts";
 import "./tabs.css";
 
@@ -208,6 +208,7 @@ export function TabStrip({
   const ids = tabs.map((x) => x.id);
   const groups = tabs.map(groupOf);
   const shapes = groupShapes(groups);
+  const parts = shortNames(tabs.map(nameOf), groups, shapes);
   const place = (id: string, to: number) => {
     const next = placeTab(ids, groups.map((g) => g.key), id, to);
     if (next.some((x, i) => x !== ids[i])) onOrder(next);
@@ -245,12 +246,13 @@ export function TabStrip({
   };
   const { card, show, hold, leave, close } = useTabCard();
   const cardTab = card && !drag ? tabs.find((x) => x.id === card.id) : undefined;
+  const cardAt = cardTab ? tabs.indexOf(cardTab) : -1;
   const cardState = cardTab ? states[cardTab.id] : null;
   const said = tabs.filter((x) => fresh.has(x.id)).at(-1);
 
   return (
     <nav className="tabs" aria-label={t("shell.tabsLabel")}>
-      <ul className="tabs__list" ref={list} data-grouped={shapes.some((x) => x.label) ? "" : undefined} data-dragging={drag ? "" : undefined} onScroll={close}>
+      <ul className="tabs__list" ref={list} data-dragging={drag ? "" : undefined} onScroll={close}>
         {tabs.map((x, i) => {
           const on = x.id === active;
           const name = nameOf(x);
@@ -264,8 +266,9 @@ export function TabStrip({
               data-fresh={fresh.has(x.id) ? "" : undefined}
               data-drag={drag?.id === x.id ? "" : undefined}
               data-gap={shapes[i]!.gap ? "" : undefined}
-              data-box={shapes[i]!.box ?? undefined}
-              style={{ ...styleOf(i), "--n": shapes[i]!.size } as CSSProperties}
+              data-hue={shapes[i]!.hue ?? undefined}
+              data-edge={shapes[i]!.edge ?? undefined}
+              style={styleOf(i)}
               onPointerEnter={(e) => e.pointerType === "mouse" && !drag && (hasCard ? show(x.id, e.currentTarget, card ? 0 : CARD_IN_MS) : close())}
               onPointerLeave={leave}
               onPointerDown={(e) => {
@@ -281,7 +284,6 @@ export function TabStrip({
               onMouseDown={(e) => e.button === 1 && e.preventDefault()}
               onAuxClick={(e) => onAux(e, x.id)}
             >
-              {shapes[i]!.label && <span className="tabs__group">{shapes[i]!.label}</span>}
               {/* 주소가 아니라 탭을 고른다 — 같은 화면을 연 탭이 둘일 수 있다. data-tab-link: ⌘클릭 새 탭에서 뺀다 */}
               <a
                 className="tabs__link"
@@ -299,7 +301,10 @@ export function TabStrip({
                 onKeyDown={(e) => onKey(e, x.id)}
               >
                 <TabLead state={state} />
-                <span className="tabs__name">{name}</span>
+                <span className="tabs__name">
+                  {parts[i]!.head && <span className={parts[i]!.hide ? "d-sr" : "tabs__head"}>{parts[i]!.head}</span>}
+                  {parts[i]!.rest}
+                </span>
                 <TabTail state={state} />
               </a>
               {closable && (
@@ -323,7 +328,7 @@ export function TabStrip({
           onPointerLeave={leave}
           onClick={close}
         >
-          <TabCard name={nameOf(cardTab)} state={cardState} />
+          <TabCard name={nameOf(cardTab)} state={cardState} group={shapes[cardAt]?.hue == null ? undefined : { label: groups[cardAt]!.label, hue: shapes[cardAt]!.hue! }} />
         </div>
       )}
       <p className="d-sr" role="status">

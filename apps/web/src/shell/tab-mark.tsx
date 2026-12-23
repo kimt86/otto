@@ -98,7 +98,7 @@ function Word({ row }: { row: TabRow }) {
 }
 
 /** 탭에 올리면 나오는 상세. 누르면 그 세션(⌘클릭은 새 탭)이라 자판 차례에는 넣지 않는다 — 같은 것이 프로젝트 화면에 있다 */
-export function TabCard({ name, state }: { name: string; state: Exclude<TabState, { kind: "asks" }> }) {
+export function TabCard({ name, state, group }: { name: string; state: Exclude<TabState, { kind: "asks" }>; group?: { label: string; hue: number } | undefined }) {
   const t = useT();
   if (state.kind === "session") {
     const r = state.row;
@@ -109,6 +109,11 @@ export function TabCard({ name, state }: { name: string; state: Exclude<TabState
           <TabGlyph mark={markOf(r.kind)} size={16} />
           <Word row={r} />
           {r.when && <span className="t-caption">{r.when}</span>}
+          {group && (
+            <span className="tab-card__group" data-hue={group.hue}>
+              {group.label}
+            </span>
+          )}
         </p>
         <p className="tab-card__name">{name}</p>
         {r.line && <p className="tab-card__line">{r.kind === "rest" || r.kind === "ended" ? t("shell.tabLastAsk", { text: r.line }) : r.line}</p>}

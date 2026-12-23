@@ -80,25 +80,66 @@ export function placeTab(ids: readonly string[], keys: readonly string[], id: st
   return out;
 }
 
-/** 줄에 그릴 꼴: box 는 프로젝트·워크스페이스 묶음의 바탕(처음·끝에서 모서리를 굴린다), gap 은 묶음이 바뀌는 자리, label 은 묶음 첫 탭 위에 얹는 이름, size 는 묶음의 탭 수 */
+/** 색실의 색(tabs.css 의 data-hue). 인주·솔·파랑은 상태의 색이라 쓰지 않는다 */
+export const HUES = 4;
+
+/** 줄에 그릴 꼴: hue 는 탭이 둘 이상인 프로젝트·워크스페이스 묶음의 색실(하나뿐이면 null), edge 는 묶음의 처음·끝, gap 은 앞을 띄우는 자리 */
 export interface GroupShape {
-  box: "one" | "first" | "mid" | "last" | null;
+  hue: number | null;
+  edge: "first" | "mid" | "last" | null;
   gap: boolean;
-  label: string;
-  size: number;
 }
 export function groupShapes(groups: readonly TabGroup[]): GroupShape[] {
+  const size = new Map<string, number>();
+  for (const g of groups) size.set(g.key, (size.get(g.key) ?? 0) + 1);
+  const many = (g: TabGroup | undefined) => !!g?.label && size.get(g.key)! > 1;
+  // 색은 묶음 이름이 정한다 — 탭을 옮겨도 그대로다. 겹치면 다음 빈 색, 넷이 다 찼으면 제 색을 다시 쓴다
+  const hues = new Map<string, number>();
+  const used = new Set<number>();
+  for (const key of [...size.keys()].filter((k) => many(groups.find((g) => g.key === k))).sort()) {
+    const own = [...key].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % HUES;
+    const free = Array.from({ length: HUES }, (_, i) => (own + i) % HUES).find((h) => !used.has(h)) ?? own;
+    used.add(free);
+    hues.set(key, free);
+  }
+  // 탭 하나짜리 프로젝트·세션끼리는 띄우지 않는다
+  const lone = (g: TabGroup) => !many(g) && g.key !== "screens" && g.key !== "kept";
   return groups.map((g, i) => {
-    const first = groups[i - 1]?.key !== g.key;
+    const before = groups[i - 1];
+    const first = before?.key !== g.key;
     const last = groups[i + 1]?.key !== g.key;
-    const size = groups.filter((x) => x.key === g.key).length;
     return {
-      box: !g.label ? null : first && last ? "one" : first ? "first" : last ? "last" : "mid",
-      gap: first && i > 0,
-      // 프로젝트 화면 하나뿐이면 탭 이름이 곧 묶음 이름이다
-      label: first && !(g.lead && size === 1) ? g.label : "",
-      size,
+      hue: hues.get(g.key) ?? null,
+      edge: !many(g) ? null : first ? "first" : last ? "last" : "mid",
+      gap: first && !!before && !(lone(g) && lone(before)),
     };
+  });
+}
+
+/** 탭 이름을 묶음 이름과 나머지로 가른 것. hide 면 묶음 이름은 화면 읽기에만 남긴다 */
+export interface NameParts {
+  head: string;
+  rest: string;
+  hide: boolean;
+}
+/** 색실 묶음에서 되풀이되는 묶음 이름을 줄인다: 「pocoling-app · pocoling-lab」 → 「pocoling-app · lab」. 묶음 이름은 처음 한 번만 보인다 */
+export function shortNames(names: readonly string[], groups: readonly TabGroup[], shapes: readonly GroupShape[]): NameParts[] {
+  const shown = new Set<string>();
+  return names.map((name, i) => {
+    const { key, label } = groups[i]!;
+    const whole = { head: "", rest: name, hide: false };
+    if (shapes[i]!.hue === null) return whole;
+    const same = name.toLowerCase().startsWith(label.toLowerCase());
+    const cut = same ? /^[-_/:·\s]+(?=\S)/.exec(name.slice(label.length)) : null;
+    if (same && (cut || name.length === label.length)) {
+      const hide = shown.has(key);
+      shown.add(key);
+      if (cut) {
+        const at = label.length + cut[0].length;
+        return { head: name.slice(0, at), rest: name.slice(at), hide };
+      }
+    }
+    return whole;
   });
 }
 
