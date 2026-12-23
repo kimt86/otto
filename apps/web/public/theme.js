@@ -110,10 +110,10 @@
     var ha = ((((utc + eqt + 4 * lon) % 1440) + 1440) % 1440) / 4 - 180;
     var cz = Math.sin(lat * D) * Math.sin(decl) + Math.cos(lat * D) * Math.cos(decl) * Math.cos(ha * D);
     var elev = 90 - Math.acos(Math.max(-1, Math.min(1, cz))) / D;
-    var u = Math.max(0, Math.min(1, (elev - -10) / (8 - -10)));
+    var u = Math.max(0, Math.min(1, (elev - -14) / (12 - -14)));
     var d = u * u * (3 - 2 * u);
     var s = d >= 0.5 ? 1 : 0;
     var raw = s ? 2 * (1 - d) : 2 * d;
-    return { side: s, dusk: Math.round(raw * 1000) / 1000, tint: ha > 0 ? "dusk" : "dawn" };
+    return { side: s, dusk: Math.round(raw * 10000) / 10000, tint: ha > 0 ? "dusk" : "dawn" };
   }
 })();

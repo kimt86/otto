@@ -430,6 +430,8 @@ export function ShellView({
       cursorStyle: "bar",
       customGlyphs: true,
       theme: termTheme(),
+      // 해 질 녘 가운데 색 바탕에서도 ANSI 색이 읽히게 xterm 이 글자색을 맞춘다(O-89)
+      minimumContrastRatio: 4.5,
       // 맥: Option+끌기는 셸 안 프로그램(Claude Code·vim)이 마우스를 잡고 있어도 글을 고른다(ttyd -t macOptionClickForcesSelection=true)
       macOptionClickForcesSelection: true,
       // Unicode 11 글자 폭(addon-unicode11 — 아직 제안 API)

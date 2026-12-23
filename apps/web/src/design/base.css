@@ -114,3 +114,9 @@ body:has(> .d-sheet-layer.d-dark) {
 :root[data-theme-flip] *::after {
   transition: none !important;
 }
+
+/* 안내 글: 브라우저 기본 회색은 해 질 녘 가운데 색 바탕에 묻힌다(O-89) */
+::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}

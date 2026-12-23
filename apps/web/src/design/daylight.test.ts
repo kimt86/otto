@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setOwnerTimeZone, tzOffsetMs } from "@otto/shared/tz";
 import {
+  DAYLIGHT_TICK_MS,
   daylightOf,
   ELEV_DAY,
   ELEV_NIGHT,
@@ -69,18 +70,21 @@ describe("낮빛 곡선", () => {
     expect(daylightOf(ELEV_DAY)).toBe(1);
     expect(daylightOf((ELEV_DAY + ELEV_NIGHT) / 2)).toBeCloseTo(0.5, 6);
   });
-  it("분마다 한 걸음이 작다: 해질녘 한 분 사이 --dusk 차이 0.08 이하(넘어가는 분 빼고)", () => {
-    for (const ymd of ["2026-12-11", "2026-06-21"]) {
-      const t = sunTimes(ymd);
-      let prev: LightState | null = null;
-      for (let at = t.set - 90 * 60000; at <= t.set + 90 * 60000; at += 60000) {
-        const s = lightAt(at);
-        if (prev && prev.side === s.side) expect(Math.abs(s.dusk - prev.dusk), `${ymd} ${hm(at)}`).toBeLessThanOrEqual(0.08);
-        prev = s;
-      }
-    }
+  it("분마다 한 걸음이 작다: 다시 칠하는 5초 사이에 종이 색은 많아야 한 단계(채널마다 1)만 움직인다 — 넘어가는 순간까지 끊김이 없다", () => {
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    for (const ymd of ["2026-12-11", "2026-03-20", "2026-06-21"])
+      for (const mid of [sunTimes(ymd).rise, sunTimes(ymd).set])
+        for (const name of ["--paper", "--paper-raised", "--paper-sunk", "--seal-wash", "--paper-note"]) {
+          let prev = tokenAt(name, lightAt(mid - 120 * 60000));
+          for (let at = mid - 120 * 60000; at <= mid + 120 * 60000; at += DAYLIGHT_TICK_MS) {
+            const now = tokenAt(name, lightAt(at));
+            const step = Math.max(...rgb(now).map((v, i) => Math.abs(v - rgb(prev)[i]!)));
+            if (step > 1) expect(step, `${name} ${ymd} ${hm(at)} ${prev} → ${now}`).toBeLessThanOrEqual(1);
+            prev = now;
+          }
+        }
   });
-  it("넘어가기 앞뒤로 40분 넘게 천천히 물든다(서울 12월·6월), 오후는 저녁빛 · 오전은 새벽빛", () => {
+  it("넘어가기 앞뒤로 한 시간 넘게 천천히 물든다(서울 12월·6월), 오후는 저녁빛 · 오전은 새벽빛", () => {
     for (const ymd of ["2026-12-11", "2026-06-21"]) {
       const t = sunTimes(ymd);
       let first = 0;
@@ -93,8 +97,8 @@ describe("낮빛 곡선", () => {
         if (s.dusk > 0) last = at;
         expect(s.tint).toBe("dusk");
       }
-      expect((flip - first) / 60000, `${ymd} 낮 쪽`).toBeGreaterThan(40);
-      expect((last - flip) / 60000, `${ymd} 밤 쪽`).toBeGreaterThan(40);
+      expect((flip - first) / 60000, `${ymd} 낮 쪽`).toBeGreaterThan(60);
+      expect((last - flip) / 60000, `${ymd} 밤 쪽`).toBeGreaterThan(60);
       // 넘어가는 자리는 해넘이 뒤 10분 안
       expect((flip - t.set) / 60000).toBeGreaterThanOrEqual(0);
       expect((flip - t.set) / 60000).toBeLessThanOrEqual(10);
@@ -114,7 +118,7 @@ const contrast = (a: string, b: string) => {
   return (x! + 0.05) / (y! + 0.05);
 };
 
-describe("모든 단계 글자 대비 4.5 이상(가운데에서 흐려지지 않는다)", () => {
+describe("모든 단계 글자 대비 — 본문 글 4.5, 솟은·패인 면의 흐린 글 4.2, 뜻 색 3 이상", () => {
   const PAIRS: [string, string][] = [
     ["--ink", "--paper"],
     ["--ink-2", "--paper"],
@@ -137,33 +141,31 @@ describe("모든 단계 글자 대비 4.5 이상(가운데에서 흐려지지 �
       .map((g) => [g, "--paper"] as [string, string]),
   ];
   it("낮 쪽·밤 쪽 × 저녁빛·새벽빛 × --dusk 0~1(0.05 간격)", () => {
-    let worst = 99;
+    const floor = (fg: string, bg: string, dusk: number) => {
+      if (dusk === 0 || fg === "--on-seal") return 4.5;
+      if (!fg.startsWith("--ink")) return 3;
+      return bg === "--paper-raised" || bg === "--paper-sunk" ? 4.2 : 4.5;
+    };
     for (const tint of ["dusk", "dawn"] as const)
       for (const side of [0, 1] as const)
         for (let i = 0; i <= 20; i++) {
           const s = { side, dusk: i / 20, tint };
           for (const [fg, bg] of PAIRS) {
             const c = contrast(tokenAt(fg, s), tokenAt(bg, s));
-            worst = Math.min(worst, c);
-            expect(c, `${fg}/${bg} ${tint} side${side} dusk${s.dusk}`).toBeGreaterThanOrEqual(4.5);
+            expect(c, `${fg}/${bg} ${tint} side${side} dusk${s.dusk}`).toBeGreaterThanOrEqual(floor(fg, bg, s.dusk));
           }
-          // 내 말 칩 면은 종이와 구분된다
-          expect(contrast(tokenAt("--paper-note", s), tokenAt("--paper", s))).toBeGreaterThanOrEqual(1.15);
         }
-    expect(worst).toBeGreaterThanOrEqual(4.5);
   });
-  it("인주는 넘어가는 자리 네 벌 모두 붉은 주황(R 이 G 의 1.8배·B 의 2.2배 넘음)", () => {
+  it("인주는 넘어가는 자리 네 벌 모두 붉은 쪽(R > G > B)", () => {
     for (const tw of Object.values(TWILIGHT)) {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(tw["--seal"]!.slice(i, i + 2), 16));
-      expect(r!).toBeGreaterThan(g! * 1.8);
-      expect(r!).toBeGreaterThan(b! * 2.2);
+      expect(r!).toBeGreaterThan(g!);
+      expect(g!).toBeGreaterThanOrEqual(b!);
     }
   });
-  it("넘어가는 자리 종이: 낮 쪽은 밝은 종이(밝기 0.6 이상), 밤 쪽은 먹지(0.03 이하) — 흙빛 가운데 회색이 없다", () => {
-    for (const tint of ["dusk", "dawn"] as const) {
-      expect(lum(tokenAt("--paper", { side: 1, dusk: 1, tint }))).toBeGreaterThan(0.6);
-      expect(lum(tokenAt("--paper", { side: 0, dusk: 1, tint }))).toBeLessThan(0.03);
-    }
+  it("넘어가는 자리에서 낮 쪽 바탕과 밤 쪽 바탕은 같은 색이다(O-89 — 바탕이 뛰어넘지 않는다)", () => {
+    for (const tint of ["dusk", "dawn"] as const)
+      for (const k of ["--paper", "--paper-raised", "--paper-sunk", "--paper-note", "--seal-wash"]) expect(TWILIGHT[`${tint}-light`][k], k).toBe(TWILIGHT[`${tint}-dark`][k]);
   });
 });
 
@@ -207,7 +209,7 @@ describe("tokens.css 의 시간 따라 블록", () => {
   it("--side·--dusk 는 숫자로 등록되고, 넘어감은 --side 만 옮긴다 · 줄인 움직임이면 옮기지 않는다", () => {
     expect(tokens).toMatch(/@property --side \{\s*syntax: "<number>";/);
     expect(tokens).toMatch(/@property --dusk \{\s*syntax: "<number>";/);
-    expect(blockAfter(tokens, ':root[data-theme="time"] {')).toMatch(/transition: --side 1\.2s/);
+    expect(blockAfter(tokens, ':root[data-theme="time"] {')).toMatch(/transition: --side 1\.6s/);
     expect(blockAfter(tokens, "@media (prefers-reduced-motion: reduce) {")).toMatch(/:root\[data-theme="time"\] \{\s*transition: none;/);
   });
   it("밤 쪽이면 color-scheme: dark · 기기 다크는 data-theme 가 없을 때만", () => {

@@ -3,10 +3,10 @@
 // public/theme.js 가 첫 그리기 전에 같은 계산을 한다(인라인 script 는 CSP 에 걸려 파일로 둔다). 둘이 같은 값을 내는지 design/daylight.test.ts 가 본다.
 //
 // 그리는 법: <html data-theme="time"> 에 세 값을 단다.
-//   --side   1(낮 쪽) | 0(밤 쪽). 넘어가는 그 분에만 CSS 가 1.2s 로 옮긴다(@property 등록 — 모든 토큰이 한 값에서 나와 얼룩이 없다).
-//   --dusk   0~1. 낮 한가운데·밤 한가운데 0, 넘어가는 자리 1. 종이는 저녁(dusk)·새벽(dawn) 빛 쪽으로, 글자는 대비를 지키는 쪽으로 간다.
+//   --side   1(낮 쪽) | 0(밤 쪽). 글자 벌(먹 ↔ 흰)만 정한다. 넘어가는 순간 CSS 가 1.6s 로 옮긴다(@property 등록 — 모든 토큰이 한 값에서 나와 얼룩이 없다).
+//   --dusk   0~1. 낮 한가운데·밤 한가운데 0, 넘어가는 자리 1. 바탕은 낮 쪽도 밤 쪽도 같은 「가운데 색」으로 가서 만난다 — 끊기는 데가 없다(O-89).
 //   data-daylight="day|night" · data-daylight-tint="dusk|dawn"  — color-scheme·xterm ANSI 처럼 반드시 한쪽으로 정해야 하는 것은 이것을 본다.
-// 글자 대비 AA(4.5)는 모든 단계에서 지킨다: 가운데(종이·먹이 같은 밝기)를 지나지 않고, 넘어가는 자리에서 글자 벌이 한 번에 바뀐다.
+// 가운데 색의 밝기는 검은 글자와 흰 글자의 대비가 같아지는 자리(상대 휘도 0.179, 둘 다 4.58)다. 거기서만 글자 벌을 바꾸므로 본문 글은 끝까지 4.5 를 지킨다.
 import { DEFAULT_TIME_ZONE, localDay, ownerTimeZone, tzOffsetMs, zonedMs } from "@otto/shared/tz";
 
 export const SEOUL = { lat: 37.5665, lon: 126.978 } as const;
@@ -139,11 +139,10 @@ export function rememberSunFor(tz: string, storage: Pick<Storage, "getItem" | "s
     // 저장소를 못 쓰면 첫 그리기만 서울 자리(곧 paintDaylight 가 바로잡는다)
   }
 }
-/** 해 고도(도) 이 구간에서 낮 ↔ 밤이 넘어간다. 위 끝 = 낮이 기울기 시작, 아래 끝 = 밤이 다 내려앉음.
- *  서울에서 넘어가기 앞 44~55분 · 뒤 43~54분(2026-12-11·03-20·06-21 해돋이·해넘이를 분 단위로 계산한 출력).
+/** 해 고도(도) 이 구간에서 낮 ↔ 밤이 넘어간다. 위 끝 = 낮이 기울기 시작, 아래 끝 = 밤이 다 내려앉음(O-89 에서 +8/-10 → +12/-14 로 넓혀 더 천천히).
  *  넘어가는 자리(daylight 0.5)는 고도 -1° — 해넘이 0~1분 뒤, 해돋이 0~1분 앞 */
-export const ELEV_DAY = 8;
-export const ELEV_NIGHT = -10;
+export const ELEV_DAY = 12;
+export const ELEV_NIGHT = -14;
 const DEG = Math.PI / 180;
 
 function solar(ms: number) {
@@ -217,9 +216,9 @@ export function lightAt(ms: number): LightState {
   const daylight = daylightOf(elevation);
   const side = daylight >= 0.5 ? 1 : 0;
   const raw = side ? 2 * (1 - daylight) : 2 * daylight;
-  return { daylight, side, dusk: round3(raw), tint: hourAngle > 0 ? "dusk" : "dawn" };
+  return { daylight, side, dusk: round4(raw), tint: hourAngle > 0 ? "dusk" : "dawn" };
 }
-const round3 = (x: number) => Math.round(x * 1000) / 1000;
+const round4 = (x: number) => Math.round(x * 10000) / 10000;
 
 // ── 토큰 표 ─────────────────────────────────────────────
 /** 시간 따라 섞는 토큰의 낮·밤 두 벌 — design/tokens.css 의 밝은·어두운 값과 같다(시험이 본다) */
@@ -246,17 +245,21 @@ export const PALETTE: Record<string, readonly [light: string, dark: string]> = {
   "--grain-seen": ["#853556", "#EA9DBC"],
 };
 
-/** 넘어가는 자리(dusk 1)의 빛. 저녁빛은 호박색 종이 → 붉은 갈색 먹지, 새벽빛은 푸른 잿빛 종이 → 남색 먹지 */
-export const TINT = {
-  dusk: { light: "#E9C49B", dark: "#43302A" },
-  dawn: { light: "#C6D0E3", dark: "#1F2838" },
-} as const;
-/** 넘어가는 자리에서 얼마나 가나. 면은 종이가 빛 쪽으로 가는 만큼 같이 옮겨(면 사이 차이는 그대로), 글자는 먹 쪽으로 — 종이가 낮아지는 만큼 대비를 지킨다.
- *  값은 daylight.test.ts 의 대비 시험(모든 단계 4.5 이상)이 통과하는 안에서 골랐다 */
-export const REACH = { surface: 0.6, wash: 0.3, soft: { light: 0.35, dark: 0.15 }, accent: { light: 0.15, dark: 0.05 } } as const;
-const SOFT = ["--ink-2", "--ink-3"];
+/** 넘어가는 자리(dusk 1)의 빛 — oklab 색상각(도)과 채도. 저녁빛은 노을 진 흙빛, 새벽빛은 푸른 잿빛. 낮 쪽과 밤 쪽이 같은 색에서 만난다 */
+export const TINT = { dusk: { hue: 58, chroma: 0.034 }, dawn: { hue: 262, chroma: 0.036 } } as const;
+/** 가운데 색의 상대 휘도. 종이 0.179 에서 검은 글자와 흰 글자의 대비가 같다(4.58). 솟은·패인 면은 그 둘레에서 조금만 벌린다 */
+export const MID = {
+  "--paper": { lum: 0.179 },
+  "--paper-raised": { lum: 0.193 },
+  "--paper-sunk": { lum: 0.166 },
+  "--paper-note": { lum: 0.179, hue: 58, chroma: 0.075 },
+  "--seal-wash": { lum: 0.179, hue: 36, chroma: 0.085 },
+} as Record<string, { lum: number; hue?: number; chroma?: number }>;
+/** 글자 쪽 가운데 값의 휘도: 낮 쪽은 어두운 색, 밤 쪽은 밝은 색(대비 3 넘게 — 뜻 색은 작은 글에 쓰되 늘 낱말과 함께 선다) */
+const ACCENT_LUM = { light: 0.018, dark: 0.7 } as const;
+const RULE_LUM = { light: 0.125, dark: 0.25 } as const;
+const INK = ["--ink", "--ink-2", "--ink-3", "--rule-strong"];
 const ACCENT = ["--seal", "--pine", "--grain-money", "--grain-body", "--grain-food", "--grain-words", "--grain-read", "--grain-place", "--grain-seen"];
-const SURFACE = ["--paper", "--paper-raised", "--paper-sunk", "--paper-note", "--rule", "--seal-wash"];
 export type Twilight = "dusk-light" | "dusk-dark" | "dawn-light" | "dawn-dark";
 
 // ── 색 계산(oklab 섞기 — CSS color-mix(in oklab, …) 와 같은 식) ─────────────
@@ -287,24 +290,40 @@ export function mixOklab(a: string, b: string, p: number): string {
   return fromOklab([0, 1, 2].map((i) => x[i]! + (y[i]! - x[i]!) * p) as Lab);
 }
 
-/** 넘어가는 자리의 토큰 값(네 벌). tokens.css 의 --tw-* 값과 같다(시험이 본다) */
+/** 상대 휘도(WCAG) */
+export function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => toLin(parseInt(hex.slice(i, i + 2), 16) / 255)) as Lab;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+/** 색상각·채도는 두고 휘도만 맞춘 색(반씩 좁혀 찾는다) */
+function atLuminance(a: number, b: number, lum: number): string {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const L = (lo + hi) / 2;
+    if (luminance(fromOklab([L, a, b])) < lum) lo = L;
+    else hi = L;
+  }
+  return fromOklab([hi, a, b]);
+}
+
+/** 넘어가는 자리의 토큰 값(네 벌). tokens.css 의 --tw-* 값과 같다(시험이 본다). 바탕은 낮 쪽·밤 쪽이 같은 값이다 */
 export const TWILIGHT: Record<Twilight, Record<string, string>> = (() => {
   const out = {} as Record<Twilight, Record<string, string>>;
   for (const tint of ["dusk", "dawn"] as const)
     for (const tone of ["light", "dark"] as const) {
-      const i = tone === "light" ? 0 : 1;
-      const paper = toOklab(PALETTE["--paper"]![i]);
-      const to = toOklab(TINT[tint][tone]);
+      const at = (lum: number, hue: number = TINT[tint].hue, chroma: number = TINT[tint].chroma) => atLuminance(chroma * Math.cos(hue * DEG), chroma * Math.sin(hue * DEG), lum);
+      const ink = tone === "light" ? "#000000" : "#FFFFFF";
       const row: Record<string, string> = {};
       for (const [k, pair] of Object.entries(PALETTE)) {
-        const base = pair[i];
-        const ink = PALETTE["--ink"]![i];
-        if (SURFACE.includes(k)) {
-          const p = k === "--seal-wash" ? REACH.wash : REACH.surface;
-          const x = toOklab(base);
-          row[k] = fromOklab([0, 1, 2].map((j) => x[j]! + (to[j]! - paper[j]!) * p) as Lab);
-        } else if (SOFT.includes(k)) row[k] = mixOklab(base, ink, REACH.soft[tone]);
-        else if (ACCENT.includes(k)) row[k] = mixOklab(base, ink, REACH.accent[tone]);
+        const base = pair[tone === "light" ? 0 : 1];
+        const mid = MID[k];
+        if (mid) row[k] = at(mid.lum, mid.hue, mid.chroma);
+        else if (k === "--rule") row[k] = at(RULE_LUM[tone]);
+        else if (ACCENT.includes(k)) {
+          const [, a, b] = toOklab(base);
+          row[k] = atLuminance(a * 0.7, b * 0.7, ACCENT_LUM[tone]);
+        } else if (INK.includes(k)) row[k] = ink;
         else row[k] = base;
       }
       out[`${tint}-${tone}`] = row;
@@ -354,9 +373,13 @@ export function readLightAt(win: Pick<Window, "location" | "localStorage"> | nul
 }
 
 // ── 화면에 걸기 ─────────────────────────────────────────────
-/** 빛이 바뀌면(분마다, 값이 달라졌을 때만) window 에 쏜다 — xterm 처럼 CSS 변수를 못 읽는 것이 듣는다 */
+/** 빛이 바뀌면(종이 색이나 글자 벌이 달라졌을 때만) window 에 쏜다 — xterm 처럼 CSS 변수를 못 읽는 것이 듣는다 */
 export const DAYLIGHT_EVENT = "otto:daylight";
 const ATTRS = ["data-daylight", "data-daylight-tint"] as const;
+/** 문서마다 마지막으로 알린 빛 */
+const lastSign = new WeakMap<Document, string>();
+/** 다시 칠하는 간격. 한 시간 넘게 걸리는 길이라 한 걸음이 화면 색 한 단계보다 작다 — 눈에는 이어진 그라데이션이다 */
+export const DAYLIGHT_TICK_MS = 5000;
 
 /** <html data-theme="time"> 이면 그 시각의 빛을 단다(React 를 거치지 않고 변수만). 아니면 떼고 null */
 export function paintDaylight(doc: Document = document, at: number = readLightAt() ?? Date.now()): LightState | null {
@@ -367,27 +390,38 @@ export function paintDaylight(doc: Document = document, at: number = readLightAt
     for (const a of ATTRS) root.removeAttribute(a);
     root.style.removeProperty("--side");
     root.style.removeProperty("--dusk");
+    lastSign.delete(doc);
     return null;
   }
   const s = lightAt(at);
-  const before = `${root.style.getPropertyValue("--side")}|${root.style.getPropertyValue("--dusk")}|${root.getAttribute("data-daylight-tint")}`;
-  root.style.setProperty("--side", String(s.side));
-  root.style.setProperty("--dusk", String(s.dusk));
-  root.setAttribute("data-daylight", s.side ? "day" : "night");
-  root.setAttribute("data-daylight-tint", s.tint);
+  // 달라진 것만 쓴다 — 한낮·한밤에는 몇 초마다 불려도 화면을 다시 그리지 않는다
+  const put = (k: string, v: string) => {
+    if (root.style.getPropertyValue(k) !== v) root.style.setProperty(k, v);
+  };
+  const mark = (k: string, v: string) => {
+    if (root.getAttribute(k) !== v) root.setAttribute(k, v);
+  };
+  put("--side", String(s.side));
+  put("--dusk", String(s.dusk));
+  mark("data-daylight", s.side ? "day" : "night");
+  mark("data-daylight-tint", s.tint);
   const paper = tokenAt("--paper", s);
-  for (const m of doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) m.content = paper;
-  if (before !== `${s.side}|${s.dusk}|${s.tint}`) doc.defaultView?.dispatchEvent(new Event(DAYLIGHT_EVENT));
+  const sign = `${s.side}|${paper}`;
+  for (const m of doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) if (m.content !== paper) m.content = paper;
+  if (lastSign.get(doc) !== sign) {
+    lastSign.set(doc, sign);
+    doc.defaultView?.dispatchEvent(new Event(DAYLIGHT_EVENT));
+  }
   return s;
 }
 
-/** 분이 바뀔 때마다·앱으로 돌아올 때 다시 칠한다. 끄개를 돌려준다 */
+/** DAYLIGHT_TICK_MS 마다·앱으로 돌아올 때 다시 칠한다. 끄개를 돌려준다 */
 export function startDaylight(win: Window = window): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tick = () => {
-    paintDaylight(win.document);
-    const now = Date.now();
-    timer = setTimeout(tick, 60000 - (now % 60000) + 50);
+    // 숨은 화면은 쉬고, 돌아올 때 onVisible 이 바로 칠한다
+    if (win.document.visibilityState !== "hidden") paintDaylight(win.document);
+    timer = setTimeout(tick, DAYLIGHT_TICK_MS);
   };
   const onVisible = () => {
     if (win.document.visibilityState === "visible") paintDaylight(win.document);

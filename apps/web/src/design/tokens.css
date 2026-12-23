@@ -156,9 +156,9 @@
   color-scheme: dark;
 }
 
-/* 「시간 따라」(O-44, design.md §2.1-1): <html data-theme="time"> — ui/daylight.ts 가 서울 해 고도로 --side(1 낮 쪽 · 0 밤 쪽)와
-   --dusk(0 한낮·한밤 → 1 넘어가는 자리)를 분마다 단다. 토큰 = 낮/밤 값과 넘어가는 자리 값(--tw-*)을 oklab 으로 --dusk 만큼 섞은 것.
-   글자 대비는 모든 단계 4.5 이상(design/daylight.test.ts). 넘어가는 그 분에만 --side 가 1.2s 로 옮긴다(아래 @property). */
+/* 「시간 따라」(O-44 · O-89, design.md §2.1-1): <html data-theme="time"> — ui/daylight.ts 가 주인 자리 해 고도로 --side(1 낮 쪽 · 0 밤 쪽)와
+   --dusk(0 한낮·한밤 → 1 넘어가는 자리)를 5초마다 단다. 토큰 = 낮/밤 값과 넘어가는 자리 값(--tw-*)을 oklab 으로 --dusk 만큼 섞은 것.
+   바탕의 --tw-*-l 과 --tw-*-d 는 같은 값이라 --side 가 바뀌어도 바탕은 그대로다. 그 순간 바뀌는 것은 글자 벌뿐이고 1.6s 로 옮긴다. */
 @property --side {
   syntax: "<number>";
   inherits: true;
@@ -193,8 +193,8 @@
   --grain-seen: color-mix(in oklab, color-mix(in oklab, #853556, var(--tw-grain-seen-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, #EA9DBC, var(--tw-grain-seen-d) calc(var(--dusk) * 100%)));
   --overlay: color-mix(in srgb, rgb(44 46 42 / .46) calc(var(--side) * 100%), rgb(0 0 0 / .58));
   --lo: color-mix(in srgb, color-mix(in srgb, color-mix(in oklab, var(--paper) 48%, #1D1C15) 46%, transparent) calc(var(--side) * 100%), rgb(0 0 0 / .5));
-  --hi: color-mix(in srgb, rgb(255 255 255 / .82) calc(var(--side) * 100%), rgb(255 255 255 / .055));
-  transition: --side 1.2s cubic-bezier(.65, 0, .35, 1);
+  --hi: color-mix(in srgb, color-mix(in srgb, rgb(255 255 255 / .82), rgb(255 255 255 / .2) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in srgb, rgb(255 255 255 / .055), rgb(255 255 255 / .2) calc(var(--dusk) * 100%)));
+  transition: --side 1.6s cubic-bezier(.65, 0, .35, 1);
 }
 :root[data-theme="time"][data-daylight="night"] {
   color-scheme: dark;
@@ -204,91 +204,91 @@
     transition: none;
   }
 }
-/* 저녁빛: 호박색 종이 → 붉은 갈색 먹지 */
+/* 저녁빛: 종이 → 노을 진 흙빛 → 먹지 */
 :root[data-theme="time"]:not([data-daylight-tint="dawn"]) {
-  --tw-paper-l: #E8D2B8;
-  --tw-paper-d: #352B29;
-  --tw-paper-raised-l: #F0DAC0;
-  --tw-paper-raised-d: #3F3534;
-  --tw-paper-sunk-l: #DCC6AB;
-  --tw-paper-sunk-d: #2D2220;
-  --tw-paper-note-l: #E4BB94;
-  --tw-paper-note-d: #523B2E;
-  --tw-rule-l: #CDB89C;
-  --tw-rule-d: #4E4444;
-  --tw-seal-wash-l: #F1CFBB;
-  --tw-seal-wash-d: #4F2C1F;
-  --tw-ink-l: #25272A;
-  --tw-ink-d: #EDEDE9;
-  --tw-ink-2-l: #393C40;
-  --tw-ink-2-d: #C4C7C9;
-  --tw-ink-3-l: #434649;
-  --tw-ink-3-d: #B0B3B7;
-  --tw-rule-strong-l: #25272A;
-  --tw-rule-strong-d: #EDEDE9;
-  --tw-seal-l: #95351C;
-  --tw-seal-d: #FF8B67;
+  --tw-paper-l: #867263;
+  --tw-paper-d: #867263;
+  --tw-paper-raised-l: #8A7667;
+  --tw-paper-raised-d: #8A7667;
+  --tw-paper-sunk-l: #826E5F;
+  --tw-paper-sunk-d: #826E5F;
+  --tw-paper-note-l: #996C4A;
+  --tw-paper-note-d: #996C4A;
+  --tw-rule-l: #736051;
+  --tw-rule-d: #9B8576;
+  --tw-seal-wash-l: #A46655;
+  --tw-seal-wash-d: #A46655;
+  --tw-ink-l: #000000;
+  --tw-ink-d: #FFFFFF;
+  --tw-ink-2-l: #000000;
+  --tw-ink-2-d: #FFFFFF;
+  --tw-ink-3-l: #000000;
+  --tw-ink-3-d: #FFFFFF;
+  --tw-rule-strong-l: #000000;
+  --tw-rule-strong-d: #FFFFFF;
+  --tw-seal-l: #510300;
+  --tw-seal-d: #FFD1B5;
   --tw-on-seal-l: #FFFFFF;
   --tw-on-seal-d: #24100A;
-  --tw-pine-l: #254F3C;
-  --tw-pine-d: #93D1AE;
-  --tw-grain-money-l: #694D18;
-  --tw-grain-money-d: #E1BF6B;
-  --tw-grain-body-l: #1E5A60;
-  --tw-grain-body-d: #7DCED1;
-  --tw-grain-food-l: #823D21;
-  --tw-grain-food-d: #EDA77F;
-  --tw-grain-words-l: #5B426D;
-  --tw-grain-words-d: #CDB1E1;
-  --tw-grain-read-l: #3A4C81;
-  --tw-grain-read-d: #A9BBF2;
-  --tw-grain-place-l: #2E533D;
-  --tw-grain-place-d: #9BCBAA;
-  --tw-grain-seen-l: #76344F;
-  --tw-grain-seen-d: #EBA1BE;
+  --tw-pine-l: #092B1C;
+  --tw-pine-d: #B8E5CA;
+  --tw-grain-money-l: #352100;
+  --tw-grain-money-d: #F1D89C;
+  --tw-grain-body-l: #002A2E;
+  --tw-grain-body-d: #ABE5E7;
+  --tw-grain-food-l: #471300;
+  --tw-grain-food-d: #FFD1B3;
+  --tw-grain-words-l: #2F1D3C;
+  --tw-grain-words-d: #E7D3F7;
+  --tw-grain-read-l: #162349;
+  --tw-grain-read-d: #CCDAFF;
+  --tw-grain-place-l: #0D2A19;
+  --tw-grain-place-d: #BFE3CA;
+  --tw-grain-seen-l: #441227;
+  --tw-grain-seen-d: #FFCDE2;
 }
-/* 새벽빛: 푸른 잿빛 먹지 → 푸른 잿빛 종이 */
+/* 새벽빛: 먹지 → 푸른 잿빛 → 종이 */
 :root[data-theme="time"][data-daylight-tint="dawn"] {
-  --tw-paper-l: #D3D9E3;
-  --tw-paper-d: #202632;
-  --tw-paper-raised-l: #DBE1EB;
-  --tw-paper-raised-d: #29303C;
-  --tw-paper-sunk-l: #C7CDD6;
-  --tw-paper-sunk-d: #181D28;
-  --tw-paper-note-l: #D0C3C0;
-  --tw-paper-note-d: #3C3739;
-  --tw-rule-l: #B8BFC6;
-  --tw-rule-d: #373F4C;
-  --tw-seal-wash-l: #E6D3D1;
-  --tw-seal-wash-d: #452B25;
-  --tw-ink-l: #25272A;
-  --tw-ink-d: #EDEDE9;
-  --tw-ink-2-l: #393C40;
-  --tw-ink-2-d: #C4C7C9;
-  --tw-ink-3-l: #434649;
-  --tw-ink-3-d: #B0B3B7;
-  --tw-rule-strong-l: #25272A;
-  --tw-rule-strong-d: #EDEDE9;
-  --tw-seal-l: #95351C;
-  --tw-seal-d: #FF8B67;
+  --tw-paper-l: #6A768C;
+  --tw-paper-d: #6A768C;
+  --tw-paper-raised-l: #6E7B90;
+  --tw-paper-raised-d: #6E7B90;
+  --tw-paper-sunk-l: #667287;
+  --tw-paper-sunk-d: #667287;
+  --tw-paper-note-l: #996C4A;
+  --tw-paper-note-d: #996C4A;
+  --tw-rule-l: #586478;
+  --tw-rule-d: #7D8A9F;
+  --tw-seal-wash-l: #A46655;
+  --tw-seal-wash-d: #A46655;
+  --tw-ink-l: #000000;
+  --tw-ink-d: #FFFFFF;
+  --tw-ink-2-l: #000000;
+  --tw-ink-2-d: #FFFFFF;
+  --tw-ink-3-l: #000000;
+  --tw-ink-3-d: #FFFFFF;
+  --tw-rule-strong-l: #000000;
+  --tw-rule-strong-d: #FFFFFF;
+  --tw-seal-l: #510300;
+  --tw-seal-d: #FFD1B5;
   --tw-on-seal-l: #FFFFFF;
   --tw-on-seal-d: #24100A;
-  --tw-pine-l: #254F3C;
-  --tw-pine-d: #93D1AE;
-  --tw-grain-money-l: #694D18;
-  --tw-grain-money-d: #E1BF6B;
-  --tw-grain-body-l: #1E5A60;
-  --tw-grain-body-d: #7DCED1;
-  --tw-grain-food-l: #823D21;
-  --tw-grain-food-d: #EDA77F;
-  --tw-grain-words-l: #5B426D;
-  --tw-grain-words-d: #CDB1E1;
-  --tw-grain-read-l: #3A4C81;
-  --tw-grain-read-d: #A9BBF2;
-  --tw-grain-place-l: #2E533D;
-  --tw-grain-place-d: #9BCBAA;
-  --tw-grain-seen-l: #76344F;
-  --tw-grain-seen-d: #EBA1BE;
+  --tw-pine-l: #092B1C;
+  --tw-pine-d: #B8E5CA;
+  --tw-grain-money-l: #352100;
+  --tw-grain-money-d: #F1D89C;
+  --tw-grain-body-l: #002A2E;
+  --tw-grain-body-d: #ABE5E7;
+  --tw-grain-food-l: #471300;
+  --tw-grain-food-d: #FFD1B3;
+  --tw-grain-words-l: #2F1D3C;
+  --tw-grain-words-d: #E7D3F7;
+  --tw-grain-read-l: #162349;
+  --tw-grain-read-d: #CCDAFF;
+  --tw-grain-place-l: #0D2A19;
+  --tw-grain-place-d: #BFE3CA;
+  --tw-grain-seen-l: #441227;
+  --tw-grain-seen-d: #FFCDE2;
 }
 
 /* 글자 크기 설정 「크게」: html 의 font-size 만 바꾸고 글자 단계는 rem 으로 쓴다(§2.2) */
