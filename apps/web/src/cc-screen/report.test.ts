@@ -4,7 +4,7 @@ import ko from "@otto/shared/i18n/ko/relay";
 import { describe, expect, it } from "vitest";
 import type { TranscriptItem } from "../api.ts";
 import { joinDraft } from "./composer.tsx";
-import { beadsOf, chipNames, digestOf, editOf, errorLines, fatesOf, filesOf, firstLine, foldActs, foldSteps, isInterrupted, lineDiff, lineOfStep, reportOf, sayUnderLine, waitOf, worksOn } from "./report.ts";
+import { beadsOf, chipNames, digestOf, editOf, errorLines, fatesOf, filesOf, firstLine, foldActs, foldSteps, isInterrupted, lineDiff, lineOfStep, reportOf, waitOf, worksOn } from "./report.ts";
 import { stripMark, stripScroll, stripText, stripWhen, stripWord, tipLeft } from "./turn-strip.tsx";
 import { reuseTurns, toTurns, type ToolStep } from "./turns.ts";
 
@@ -35,13 +35,6 @@ describe("단계와 결론", () => {
       { kind: "thought", text: "됐다" },
     ]);
     expect(r.conclusion).toHaveLength(1);
-  });
-
-  it("펼친 단계는 줄에 보인 첫 문단을 되풀이하지 않는다. 링크·목록·여러 줄 문단은 그대로 둔다", () => {
-    const under = (text: string) => sayUnderLine(reportOf(one(say("a", text), call("t"), back("t"), say("b", "끝"))).steps[0]!).map((p) => p.text);
-    expect(under("봅니다.")).toEqual([]);
-    expect(under("**봅니다.**\n\n1. 하나\n2. 둘")).toEqual(["1. 하나\n2. 둘"]);
-    for (const text of ["[여기](https://a.b)를 봅니다", "- 하나\n- 둘", "첫 줄\n이어진 줄", "# 제목\n\n글", "가".repeat(300)]) expect(under(text)).toEqual([text]);
   });
 
   it("알림은 그것만의 줄 — 뒤의 도구가 달라붙지 않는다", () => {

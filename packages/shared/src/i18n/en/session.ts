@@ -969,6 +969,8 @@ export default {
   reportSoFar: "{time} so far",
   reportOpenAll: "Expand all",
   reportCloseAll: "Collapse all",
+  reportCloseStep: "Close",
+  reportCloseStepAria: "Close · {text}",
   reportFixed: "{count} failed · fixed",
   reportMoved: "{count} failed · moved on",
   reportUnfixed: "{count} failed · not fixed",

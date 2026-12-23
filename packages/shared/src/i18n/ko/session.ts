@@ -967,6 +967,8 @@ export default {
   reportSoFar: "{time}째",
   reportOpenAll: "모두 펼치기",
   reportCloseAll: "모두 접기",
+  reportCloseStep: "접기",
+  reportCloseStepAria: "접기 · {text}",
   reportFixed: "실패 {count} · 고쳐짐",
   reportMoved: "실패 {count} · 넘어감",
   reportUnfixed: "실패 {count} · 안 고쳐짐",

@@ -20,7 +20,7 @@ import { bubbleTime } from "../chat-parts.tsx";
 import { t, useT } from "../i18n.ts";
 import { durationText } from "./activity.ts";
 import { artifactUrl, baseName, inputText, noAskCard, splitAttachments, toolName, toolSummary, type ToolStep, type Turn } from "./turns.ts";
-import { beadsOf, chipNames, digestOf, editOf, errorLines, foldActs, foldSteps, lineOfStep, sayUnderLine, picturesIn, reportOf, searchText, type Act, type AskPart as AskPartOf, type ChangedFile, type Fate, type Look, type Report, type SayPart, type ToolAct, type WorkStep } from "./report.ts";
+import { beadsOf, chipNames, digestOf, editOf, errorLines, foldActs, foldSteps, lineOfStep, picturesIn, reportOf, searchText, type Act, type AskPart as AskPartOf, type ChangedFile, type Fate, type Look, type Report, type SayPart, type ToolAct, type WorkStep } from "./report.ts";
 
 export { bubbleTime };
 
@@ -383,27 +383,34 @@ function StepLine({ step, open, onOpen, askCard, now }: { step: WorkStep; open: 
   return (
     <>
       <details className="ccs-step" {...detailsProps(open, onOpen)}>
-        <summary className="ccs-step__line" onClick={summaryClick(open, onOpen)}>
-          <Beads acts={step.acts} />
-          <span className="ccs-step__say" data-kind={line.kind}>
-            {line.kind === "thought" && <span className="ccs-step__label t-label">{tr("session.acpThought")}</span>}
-            {line.kind === "tools" && only ? <ToolWords step={only.step} plain /> : line.kind === "tools" && asked ? tr("session.turnAskDone") : line.text}
-          </span>
-          <span className="ccs-step__flags">
-            {!open && pictures > 0 && <span className="ccs-flag ccs-flag--soft">{tr("session.reportPictures", { count: pictures })}</span>}
-            {!open && answers.length > 0 && <span className="ccs-flag ccs-flag--soft ccs-flag--answer">{tr("session.reportAnswer", { text: answers.join(", ") })}</span>}
-            {fails.fixed + fails.moved + fails.open > 0 && (
-              <span className={`ccs-flag${fails.open ? " ccs-flag--seal" : ""}`}>{tr("session.turnFailedN", { count: fails.fixed + fails.moved + fails.open })}</span>
-            )}
-            {!open && waiting && <span className="ccs-flag ccs-flag--seal">{waiting.kind === "ask" ? tr("session.reportAnswerWait") : tr("session.reportWaiting")}</span>}
-            {!open && running && !waiting && <span className="ccs-flag ccs-flag--seal">{tr("session.turnRunning")}</span>}
-            {pages.map((u) => (
-              <a key={u} className="ccs-tl__open" href={u} target="_blank" rel="noreferrer" title={u} onClick={(e) => e.stopPropagation()}>
-                {tr("session.turnOpenPage")}
-              </a>
-            ))}
-          </span>
-        </summary>
+        {/* 펼치면 줄은 물러나고 「접기」만 남는다: 말 전체와 도구 줄은 아래 본문이 한 덩어리로 보인다(O-108) */}
+        {open ? (
+          <summary className="ccs-step__line ccs-step__line--open" aria-label={tr("session.reportCloseStepAria", { text: line.text })} onClick={summaryClick(open, onOpen)}>
+            <span className="ccs-word">{tr("session.reportCloseStep")}</span>
+          </summary>
+        ) : (
+          <summary className="ccs-step__line" onClick={summaryClick(open, onOpen)}>
+            <Beads acts={step.acts} />
+            <span className="ccs-step__say" data-kind={line.kind}>
+              {line.kind === "thought" && <span className="ccs-step__label t-label">{tr("session.acpThought")}</span>}
+              {line.kind === "tools" && only ? <ToolWords step={only.step} plain /> : line.kind === "tools" && asked ? tr("session.turnAskDone") : line.text}
+            </span>
+            <span className="ccs-step__flags">
+              {pictures > 0 && <span className="ccs-flag ccs-flag--soft">{tr("session.reportPictures", { count: pictures })}</span>}
+              {answers.length > 0 && <span className="ccs-flag ccs-flag--soft ccs-flag--answer">{tr("session.reportAnswer", { text: answers.join(", ") })}</span>}
+              {fails.fixed + fails.moved + fails.open > 0 && (
+                <span className={`ccs-flag${fails.open ? " ccs-flag--seal" : ""}`}>{tr("session.turnFailedN", { count: fails.fixed + fails.moved + fails.open })}</span>
+              )}
+              {waiting && <span className="ccs-flag ccs-flag--seal">{waiting.kind === "ask" ? tr("session.reportAnswerWait") : tr("session.reportWaiting")}</span>}
+              {running && !waiting && <span className="ccs-flag ccs-flag--seal">{tr("session.turnRunning")}</span>}
+              {pages.map((u) => (
+                <a key={u} className="ccs-tl__open" href={u} target="_blank" rel="noreferrer" title={u} onClick={(e) => e.stopPropagation()}>
+                  {tr("session.turnOpenPage")}
+                </a>
+              ))}
+            </span>
+          </summary>
+        )}
         {open ? <StepBody step={step} askCard={askCard} now={now} solo={!!only} /> : <pre className="ccs-step__find">{searchText(step)}</pre>}
       </details>
       {bad.slice(0, 3).map((a) => (
@@ -429,10 +436,11 @@ function StepBody({ step, askCard, now, solo }: { step: WorkStep; askCard: boole
   const tr = useT();
   const [whole, setWhole] = useState(false);
   const rows = whole ? step.acts.map((item) => ({ gap: false as const, item })) : foldActs(step.acts);
+  const thoughtOnly = lineOfStep(step).kind === "thought";
   return (
     <div className="ccs-step__body">
-      {sayUnderLine(step).map((p) => (
-        <Say key={p.id} p={p} />
+      {step.say.map((p) => (
+        <Say key={p.id} p={p} open={thoughtOnly} />
       ))}
       {rows.map((row) =>
         row.gap ? (
@@ -449,10 +457,10 @@ function StepBody({ step, askCard, now, solo }: { step: WorkStep; askCard: boole
   );
 }
 
-function Say({ p }: { p: SayPart }) {
+function Say({ p, open }: { p: SayPart; open: boolean }) {
   if (p.kind === "text") return <ReplyText text={p.text} />;
   if (p.kind === "notice") return <p className="ccs-cc__notice t-caption">{p.text}</p>;
-  return <ThoughtPart text={p.text} />;
+  return <ThoughtPart text={p.text} open={open} />;
 }
 
 /** 표는 본문 폭 안에서 가로로 굴린다 */
@@ -686,11 +694,11 @@ function AskPart({ p, askCard }: { p: AskPartOf; askCard: boolean }) {
 }
 
 /** 에이전트의 생각(ACP — O-58): 접힌 한 줄 「생각 · 첫 줄…」, 누르면 그 자리에서 펼친다(도구 줄과 같은 details) */
-function ThoughtPart({ text }: { text: string }) {
+function ThoughtPart({ text, open = false }: { text: string; open?: boolean }) {
   const tr = useT();
   const first = text.replace(/\s+/g, " ").trim();
   return (
-    <details className="ccs-thought">
+    <details className="ccs-thought" open={open}>
       <summary className="ccs-thought__line" aria-label={tr("session.acpThoughtAria")}>
         <span className="t-label ccs-thought__label">{tr("session.acpThought")}</span>
         <span className="ccs-thought__first">{first}</span>

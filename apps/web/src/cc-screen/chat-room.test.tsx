@@ -37,6 +37,13 @@ describe("한 일(홈)과 결론", () => {
     expect(html).not.toContain("ccs-foot");
   });
 
+  it("펼친 단계는 말 전체를 본문 한 덩어리로 보인다: 줄에는 「접기」만, 같은 글이 두 번 나오지 않는다(O-108)", () => {
+    const html = renderToStaticMarkup(<ReplyBlock turn={toTurns([user("u"), tool("t0", "Bash"), result("t0"), say("a", "네. **고정**돼 있습니다.\n\n1. 하나\n2. 둘")])[0]!} live last />);
+    expect(html).toContain('<summary class="ccs-step__line ccs-step__line--open" aria-label="접기 · 네. 고정돼 있습니다."><span class="ccs-word">접기</span></summary>');
+    expect(html).toContain("<p>네. <strong>고정</strong>돼 있습니다.</p>");
+    expect(html.match(/돼 있습니다\./g)).toHaveLength(2); // 이름표 하나, 본문 하나
+  });
+
   it("허락 기다림: 카드가 있으면 아래 지면을, 없으면 터미널을 가리킨다", () => {
     const turn = toTurns([user("u"), tool("t1", "Bash")])[0]!;
     expect(renderToStaticMarkup(<ReplyBlock turn={turn} last waitKind="approval" card />)).toContain("아래 지면에서 허락하면");
