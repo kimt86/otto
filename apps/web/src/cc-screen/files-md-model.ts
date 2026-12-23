@@ -1,6 +1,6 @@
 // 파일 탭 마크다운·뷰어의 순수 계산(옛 docs-model.ts 에서 옮겨 다듬음 — O-24).
 // 주소 바꾸기는 레포 안 상대 경로만(relPathShape), `.git` 안·비밀 이름 파일은 링크로 만들지 않는다.
-import { extOf, FILES_CSV_COLS, FILES_CSV_ROWS, inGitDir, isSecretFile, relPathShape, scratchPathShape, scratchSecret } from "@otto/shared/files";
+import { extOf, FILES_CSV_COLS, FILES_CSV_ROWS, homeBlocked, homePathShape, inGitDir, isHomePath, isSecretFile, relPathShape, scratchPathShape, scratchSecret } from "@otto/shared/files";
 
 export const baseOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
@@ -23,6 +23,8 @@ export function resolveRelative(src: string, docPath: string): string | null {
       out.pop();
     } else out.push(seg);
   }
+  // 홈 문서(`~/…`, O-97)의 상대 주소가 홈 위로 넘치면 레포 경로로 잘못 풀리지 않게 버린다
+  if (isHomePath(docPath) && out[0] !== "~") return null;
   return out.length ? out.join("/") : null;
 }
 
@@ -35,6 +37,10 @@ export function repoTarget(p: string | null): string | null {
   if (p.startsWith("/")) {
     const sc = scratchPathShape(p);
     return sc.ok && !scratchSecret(sc.parts) ? p : null;
+  }
+  if (isHomePath(p)) {
+    const h = homePathShape(p);
+    return h.ok && h.parts.length > 0 && !homeBlocked(h.parts) ? p : null;
   }
   const sh = relPathShape(p);
   if (!sh.ok || inGitDir(sh.parts) || isSecretFile(p)) return null;

@@ -45,6 +45,30 @@
   gap: var(--s-2);
   padding: 0 var(--s-3) var(--s-2);
 }
+/* 어디를 볼지(프로젝트 | 홈 폴더)와 홈의 위치 표시(O-97) */
+.files-places,
+.files-crumbs {
+  margin: 0;
+  padding: 0 var(--s-3) var(--s-2);
+  font-size: 0.875rem;
+  color: var(--ink-3);
+}
+.files-crumbs {
+  overflow-wrap: anywhere;
+}
+/* 홈에서 파일을 고르기 전에는 목록이 칸을 다 쓴다 */
+.files-tab--side.files-tab--folder {
+  grid-template-columns: minmax(0, 1fr);
+}
+.files-tab--folder .files-tree {
+  flex: 1;
+  max-height: none;
+  border: 0;
+}
+.files-row:disabled {
+  cursor: default;
+  background: transparent;
+}
 .files-find {
   flex: 1;
   min-width: 0;

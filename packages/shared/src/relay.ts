@@ -55,7 +55,7 @@ import type { TokenRecord } from "./cc-tokens.ts";
 import { TRUST_COUNT_MAX, TRUST_ID_RE, TRUST_OUTCOMES, TRUST_SETTINGS_FILES, type TrustAsk, type TrustSpot } from "./cc-trust.ts";
 import { MEMO_LIST_MAX, MEMO_MAX, MemoItemSchema, MemoName } from "./cc-memo.ts";
 import { DOC_PATH_MAX, DOC_READ_MAX, FILE_DIR_MAX, FILE_NAME_MAX, type DirEntry } from "./cc-docs.ts";
-import { EDIT_MAX, EDIT_TEXT_MAX, FILES_CHUNK_B64_MAX, FILES_DIR_MAX, FILES_FIND_MAX, FILES_NAME_MAX, FILES_PATH_MAX, FILES_QUERY_MAX, FILES_RAW_MAX, FILES_READ_MAX, RESOLVE_MAX, RESOLVE_PATH_MAX, relPathShape, scratchPathShape, type FileEntry } from "./files.ts";
+import { EDIT_MAX, EDIT_TEXT_MAX, FILES_CHUNK_B64_MAX, FILES_DIR_MAX, FILES_FIND_MAX, FILES_NAME_MAX, FILES_PATH_MAX, FILES_QUERY_MAX, FILES_RAW_MAX, FILES_READ_MAX, RESOLVE_MAX, RESOLVE_PATH_MAX, homePathShape, relPathShape, scratchPathShape, type FileEntry } from "./files.ts";
 
 export const RELAY_PROTOCOL = 1;
 
@@ -293,6 +293,8 @@ export const CAP_FILES_TAB = "files.tab";
  * 이것으로 RELAY_CAPS 가 옛 core 의 hello caps 상한 20 에 닿았다. core 는 O-55 부터 40 까지 받는다 — 21번째부터는 core 를 먼저 올린다.
  */
 export const CAP_FILES_SCRATCH = "files.scratch";
+/** 홈 폴더 둘러보기(O-97, 2026-12-23): files 명령의 home.list·home.read·home.raw(`~/…` — 읽기만)를 아는 relay. 없으면 보내지 않고 409 old_relay */
+export const CAP_FILES_HOME = "files.home";
 /**
  * 폴더 둘러보기·만들기(dirs → dirs.result, 2026-12-17 새 프로젝트 시트): 홈 아래 폴더만 — 숨긴 폴더 빼고, 만들기는 한 칸 이름만.
  * core 는 이 caps 가 있을 때만 dirs 를 보낸다(옛 core 의 hello caps 상한 20 을 넘긴다 — core 를 먼저 올린다).
@@ -396,6 +398,8 @@ void dirEntrySame;
 const FileRel = z.string().min(1).max(FILES_PATH_MAX).refine((p) => relPathShape(p).ok);
 /** 스크래치 파일 절대 경로(O-50 — 모양만, uid·실제 경로는 relay 가 본다) */
 const ScratchAbs = z.string().min(1).max(FILES_PATH_MAX).refine((p) => scratchPathShape(p).ok);
+/** 홈 아래 경로(O-97 — 모양·막는 이름. 실제 경로는 relay 가 본다) */
+const HomePath = z.string().min(1).max(FILES_PATH_MAX).refine((p) => homePathShape(p).ok);
 const Iso = z.string().max(40);
 const B64 = z.string().max(FILES_CHUNK_B64_MAX).regex(/^[A-Za-z0-9+/]*={0,2}$/);
 /** core → relay 파일 명령 하나. fresh: 색인 캐시를 비우고 다시 훑기. auto: 사람이 직접 누른 것이 아닌 자동 흐름(열쇠 보기 — 비밀 이름 막기 + git 이 보는 파일만) */
@@ -414,6 +418,10 @@ export const FilesOp = z.discriminatedUnion("op", [
   /** 스크래치 파일 글 읽기·원본(O-50, relay caps files.scratch 일 때만). 답 모양은 read·raw 와 같다 */
   z.object({ op: z.literal("scratch.read"), path: ScratchAbs }),
   z.object({ op: z.literal("scratch.raw"), path: ScratchAbs, offset: z.number().int().nonnegative().max(FILES_RAW_MAX) }),
+  /** 홈 폴더(O-97, relay caps files.home 일 때만). 답 모양은 list·read·raw 와 같다(경로는 `~/…`) */
+  z.object({ op: z.literal("home.list"), dir: HomePath }),
+  z.object({ op: z.literal("home.read"), path: HomePath }),
+  z.object({ op: z.literal("home.raw"), path: HomePath, offset: z.number().int().nonnegative().max(FILES_RAW_MAX) }),
   /** 대화 글 경로 후보 → 레포 파일(자동 흐름 규칙) */
   z.object({ op: z.literal("resolve"), paths: z.array(z.string().min(1).max(RESOLVE_PATH_MAX)).max(RESOLVE_MAX) }),
 ]);
@@ -432,24 +440,26 @@ export const FileEntrySchema = z.object({
 const Denied = z.object({ status: z.literal("denied"), reason: z.string().max(500) });
 const Missing = z.object({ status: z.literal("missing") });
 const TooLarge = z.object({ status: z.literal("too-large"), size: z.number().int().nonnegative() });
+const ListResult = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("ok"),
+    list: z.object({
+      root: FolderPath,
+      git: z.boolean(),
+      dir: z.string().max(FILES_PATH_MAX),
+      entries: z.array(FileEntrySchema).max(FILES_DIR_MAX),
+      truncated: z.boolean(),
+      walk: z.literal(true).optional(),
+      partial: z.literal(true).optional(),
+    }),
+  }),
+  Missing,
+  Denied,
+]);
 /** op 마다 files.result 의 r 모양 */
 export const FilesResultOf = {
-  list: z.discriminatedUnion("status", [
-    z.object({
-      status: z.literal("ok"),
-      list: z.object({
-        root: FolderPath,
-        git: z.boolean(),
-        dir: z.string().max(FILES_PATH_MAX),
-        entries: z.array(FileEntrySchema).max(FILES_DIR_MAX),
-        truncated: z.boolean(),
-        walk: z.literal(true).optional(),
-        partial: z.literal(true).optional(),
-      }),
-    }),
-    Missing,
-    Denied,
-  ]),
+  list: ListResult,
+  "home.list": ListResult,
   find: z.discriminatedUnion("status", [
     z.object({ status: z.literal("ok"), root: FolderPath, matches: z.array(FileEntrySchema).max(FILES_FIND_MAX), truncated: z.boolean(), partial: z.literal(true).optional() }),
     Denied,
@@ -477,7 +487,18 @@ export const FilesResultOf = {
     Missing,
     Denied,
   ]),
+  "home.read": z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), text: z.string().max(FILES_READ_MAX), size: z.number().int().nonnegative(), mtime: Iso, truncated: z.boolean(), kind: z.enum(["text", "pdf", "image", "binary"]) }),
+    Missing,
+    Denied,
+  ]),
   "scratch.raw": z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), chunk: B64, size: z.number().int().nonnegative(), mtime: Iso, done: z.boolean() }),
+    Missing,
+    Denied,
+    TooLarge,
+  ]),
+  "home.raw": z.discriminatedUnion("status", [
     z.object({ status: z.literal("ok"), chunk: B64, size: z.number().int().nonnegative(), mtime: Iso, done: z.boolean() }),
     Missing,
     Denied,
@@ -516,7 +537,7 @@ const trustAskSame: Same<z.infer<typeof TrustAskSchema>, TrustAsk> = true;
 void trustSpotSame;
 void trustAskSame;
 /** 이 relay 가 hello 로 알리는 기능 전부 */
-export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH, CAP_DIRS];
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH, CAP_DIRS, CAP_FILES_HOME];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
 export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS, CORE_CAP_ACP];
 export const PDF_MIME = "application/pdf";

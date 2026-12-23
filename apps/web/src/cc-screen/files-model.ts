@@ -73,6 +73,28 @@ export function ancestorsOf(path: string): string[] {
 }
 export const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
+// ── 홈 폴더(O-97): 주소의 경로가 `~/…/` 로 끝나면 그 폴더, 아니면 그 파일 ──
+/** 주소의 홈 경로 → 보이는 폴더와 고른 파일. 파일이면 보던 폴더(last)가 그 위일 때 그대로 둔다 */
+export function homeSpot(path: string, last: string | null): { dir: string; file: string | null } {
+  if (path === "~" || path.endsWith("/")) return { dir: path.replace(/\/+$/, "") || "~", file: null };
+  return { dir: last !== null && path.startsWith(`${last}/`) ? last : parentOf(path), file: path };
+}
+/** 폴더 경로 → 위치 표시 조각들(`~` 부터) */
+export function homeCrumbs(dir: string): { name: string; dir: string }[] {
+  const parts = dir.split("/");
+  return parts.map((name, i) => ({ name, dir: parts.slice(0, i + 1).join("/") }));
+}
+/** 적은 경로(`~/…`·절대 경로) → 홈 경로. 경로 꼴이 아니면 null, 홈 밖이면 "outside" */
+export function typedHome(text: string, home: string | null): string | "outside" | null {
+  const s = text.trim();
+  if (!/^[~/]/.test(s)) return null;
+  const t = s.replace(/\/+$/, "");
+  if (t === "~" || t.startsWith("~/")) return t;
+  if (home && t === home) return "~";
+  if (home && t.startsWith(`${home}/`)) return `~${t.slice(home.length)}`;
+  return "outside";
+}
+
 /** 개요: 맨 위 폴더 수·파일 수, README(.md) 경로 */
 export function overviewOf(root: FilesList): { name: string; dirs: number; files: number; readme: string | null } {
   const name = root.root.slice(root.root.lastIndexOf("/") + 1) || root.root;

@@ -226,7 +226,9 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
     if (ids) {
       const [host, sessionId] = ids as [string, string];
       if (!ses[3]) return { route: { view: "session", host, sessionId }, canonical: legacy ? withQuery(sessionHash(host, sessionId), q) : null };
-      const file = ses[5] ? decodeParts(ses[5].split("/"))?.join("/") : "";
+      const named = ses[5] ? decodeParts(ses[5].split("/"))?.join("/") : "";
+      // 홈 폴더(O-97)의 `~/…/` 는 끝의 `/` 로 폴더와 파일을 가른다 — 위에서 뗀 것을 되붙인다
+      const file = named && /^~(\/|$)/.test(named) && h.split("?")[0]!.endsWith("/") ? `${named}/` : named;
       // 깨진 경로는 파일 탭 개요로
       if (file === undefined) return { route: { view: "session", host, sessionId, file: "" }, canonical: filesHash(host, sessionId) };
       const l = Number(q.get("l") ?? "");

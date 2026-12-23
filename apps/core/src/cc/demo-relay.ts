@@ -205,7 +205,10 @@ function demoFiles(d: DemoRepo | undefined, op: FilesOp, now: () => number): Rep
     }
     case "scratch.read":
     case "scratch.raw":
-      // 시연 장비에는 스크래치 폴더가 없다(O-50)
+    case "home.list":
+    case "home.read":
+    case "home.raw":
+      // 시연 장비에는 스크래치 폴더(O-50)도 홈(O-97)도 없다
       return { ok: true, r: { status: "missing" } };
     case "edit": {
       const f = d.files.get(op.path);

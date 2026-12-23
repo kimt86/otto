@@ -29,6 +29,7 @@ import {
   CAP_SHELL_BIN,
   CAP_FILES_TAB,
   CAP_FILES_SCRATCH,
+  CAP_FILES_HOME,
   CAP_AGENTS,
   CAP_ACP,
   type AcpPerm,
@@ -400,6 +401,9 @@ export class RelayHub {
     // 스크래치 파일(O-50): 옛 relay 는 모르는 op 가 든 files 명령을 통째로 버린다 — 보내지 않고 oldRelay
     if ((op.op === "scratch.read" || op.op === "scratch.raw") && this.conns.has(host) && !this.hasCap(host, CAP_FILES_SCRATCH))
       return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayFiles", { host, what: t("coreWork.ccOwScratch") }) });
+    // 홈 폴더(O-97)도 같다
+    if ((op.op === "home.list" || op.op === "home.read" || op.op === "home.raw") && this.conns.has(host) && !this.hasCap(host, CAP_FILES_HOME))
+      return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayFiles", { host, what: t("coreWork.ccOwHome") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `files:${cmdId}`, { t: "files", cmdId, cwd, op }, op.op === "edit" ? 30_000 : DOCS_WAIT_MS);
   }

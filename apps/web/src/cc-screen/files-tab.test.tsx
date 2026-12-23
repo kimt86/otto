@@ -7,7 +7,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FilesError, keyViewUrl } from "./files-api.ts";
 import { HtmlPreview } from "./files-html.tsx";
-import { agoText, ancestorsOf, failView, fileWindowHash, fileWindowOf, lineCountOf, overviewOf, parentOf, treeKey, treeRows } from "./files-model.ts";
+import { agoText, ancestorsOf, failView, fileWindowHash, homeCrumbs, homeSpot, typedHome, fileWindowOf, lineCountOf, overviewOf, parentOf, treeKey, treeRows } from "./files-model.ts";
+import { filesHash, parseHash } from "../nav.ts";
+import { imageTarget, linkTarget } from "./files-md-model.ts";
 import { FilesTab } from "./files-tab.tsx";
 
 const f = (p: string, o: Partial<FileEntry> = {}): FileEntry => ({ name: p.slice(p.lastIndexOf("/") + 1), path: p, type: "file", ...o });
@@ -143,5 +145,37 @@ describe("스크래치 파일(O-50)", () => {
     const { parseHash, filesHash } = await import("../nav.ts");
     const h = filesHash("mbp", "s1", `${SC}/report.md`, 4);
     expect(parseHash(h)).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1", file: `${SC}/report.md`, line: 4 }, canonical: null });
+  });
+});
+
+describe("홈 폴더(O-97)", () => {
+  it("주소: `/` 로 끝나면 폴더, 아니면 파일. 보던 폴더 아래 파일이면 폴더를 그대로 둔다", () => {
+    expect(homeSpot("~/", null)).toEqual({ dir: "~", file: null });
+    expect(homeSpot("~/Projects/a/", "~")).toEqual({ dir: "~/Projects/a", file: null });
+    expect(homeSpot("~/Projects/a/b.md", null)).toEqual({ dir: "~/Projects/a", file: "~/Projects/a/b.md" });
+    expect(homeSpot("~/Projects/a/b.md", "~/Projects")).toEqual({ dir: "~/Projects", file: "~/Projects/a/b.md" });
+    expect(homeSpot("~/Projects/a/b.md", "~/Proj")).toMatchObject({ dir: "~/Projects/a" });
+    expect(parseHash(filesHash("mbp", "s1", "~/한 글/")).route).toMatchObject({ view: "session", file: "~/한 글/" });
+    expect(homeCrumbs("~/a/b")).toEqual([{ name: "~", dir: "~" }, { name: "a", dir: "~/a" }, { name: "b", dir: "~/a/b" }]);
+  });
+  it("적은 경로: ~/… · 홈 아래 절대 경로만", () => {
+    expect(typedHome("~/a/", "/Users/demo")).toBe("~/a");
+    expect(typedHome("/Users/demo/a/b.md", "/Users/demo")).toBe("~/a/b.md");
+    expect(typedHome("/Users/demo", "/Users/demo")).toBe("~");
+    expect(typedHome("/Users/demo2/a", "/Users/demo")).toBe("outside");
+    expect(typedHome("메모", "/Users/demo")).toBeNull();
+  });
+  it("홈 문서의 상대 링크: 홈 안은 홈 경로로, 홈 위·비밀·점 폴더는 링크가 아니다", () => {
+    expect(linkTarget("../b.md", "~/a/x.md")).toBe("~/b.md");
+    expect(linkTarget("../../b.md", "~/a/x.md")).toBeNull();
+    expect(linkTarget("../.ssh/config", "~/a/x.md")).toBeNull();
+    expect(imageTarget("img/a.png", "~/a/x.md")).toBe("~/a/img/a.png");
+  });
+  it("프로젝트와 홈 사이를 오가는 줄이 양쪽에 있다", () => {
+    for (const p of ["", "~/"]) {
+      const h = renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={p} />);
+      expect(h).toContain("프로젝트");
+      expect(h).toContain("홈 폴더");
+    }
   });
 });

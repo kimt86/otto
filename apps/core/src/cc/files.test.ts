@@ -448,3 +448,48 @@ describe("CSP 함수", () => {
     expect(keyViewCsp("https://o/v/k/", "https://o")).toContain("style-src https://o/v/k/ 'unsafe-inline' https:");
   });
 });
+
+describe("홈 폴더(O-97)", () => {
+  const CAPS3 = [...CAPS, "files.home"];
+  const q = encodeURIComponent;
+  const ok = (op: FilesOp): unknown => {
+    if (op.op === "home.list") return { status: "ok", list: { root: "/Users/demo", git: false, dir: op.dir, entries: [{ name: "a.md", path: "~/a.md", type: "file" }], truncated: false } };
+    if (op.op === "home.read") return { status: "ok", text: "글", size: 3, mtime: MT, truncated: false, kind: "text" };
+    if (op.op === "home.raw") return { status: "ok", chunk: Buffer.from("abc").subarray(op.offset).toString("base64"), size: 3, mtime: MT, done: true };
+    return undefined;
+  };
+
+  it("목록·글·원본은 home.* 로 묻고, 읽은 파일만 감사에 남는다(경로만)", async () => {
+    const got = await relay(ok, CAPS3);
+    expect(await (await app().request(`${B}?dir=${q("~")}`)).json()).toMatchObject({ dir: "~", entries: [{ path: "~/a.md" }] });
+    expect(await (await app().request(`${B}/file?path=${q("~/a.md")}`)).json()).toMatchObject({ path: "~/a.md", text: "글" });
+    expect(await (await app().request(`${B}/raw?path=${q("~/a.md")}`)).text()).toBe("abc");
+    expect(got.map((m) => m.op)).toEqual([{ op: "home.list", dir: "~" }, { op: "home.read", path: "~/a.md" }, { op: "home.raw", path: "~/a.md", offset: 0 }]);
+    const rows = repo.db.prepare("SELECT action, detail FROM audit_log WHERE action LIKE 'files.%'").all();
+    expect(rows).toEqual(["file", "raw"].map((via) => ({ action: "files.home.read", detail: JSON.stringify({ path: "~/a.md", via }) })));
+  });
+
+  it("막는 이름은 relay 에 묻지 않고 403, 틀린 모양은 400, 편집은 열리지 않는다", async () => {
+    const got = await relay(ok, CAPS3);
+    for (const p of ["~/.ssh/config", "~/.claude/x.json", "~/Library/a.txt", "~/p/.env", "~/p/.git/config", "~/p/id_rsa"]) {
+      expect((await app().request(`${B}/file?path=${q(p)}`)).status, p).toBe(403);
+      expect((await app().request(`${B}/raw?path=${q(p)}`)).status, p).toBe(403);
+    }
+    expect((await app().request(`${B}?dir=${q("~/.ssh")}`)).status).toBe(403);
+    for (const p of ["~/../x", "~//x", "~/a/./b"]) expect((await app().request(`${B}/file?path=${q(p)}`)).status, p).toBe(400);
+    expect(got).toHaveLength(0);
+    // 바로 보기·편집은 홈을 모른다: relay 에는 레포 상대 경로로만 묻는다(home.* 가 아님)
+    void app().request(`${B}/view/~/a.svg`);
+    void app().request(`${B}/edit-map?path=${q("~/a.html")}`);
+    await sleep(50);
+    expect(got.every((m) => !m.op.op.startsWith("home."))).toBe(true);
+  });
+
+  it("옛 relay 면 묻지 않고 409 old_relay", async () => {
+    const got = await relay(ok);
+    const r = await app().request(`${B}?dir=${q("~")}`);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ error: "old_relay" });
+    expect(got).toHaveLength(0);
+  });
+});

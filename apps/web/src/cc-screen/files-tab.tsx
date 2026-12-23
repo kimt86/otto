@@ -7,8 +7,10 @@
 // 파일 글은 React 글 노드로만 넣는다(HTML 로 해석하지 않음). 마크다운 렌더러는 원시 HTML 을 요소로 만들지 않는다.
 // 스크래치 파일(O-50): 경로가 Claude Code 스크래치 절대 경로(/tmp/claude-<uid>/…)면 트리 없이 그 파일 하나만 읽기로 보인다(ScratchPane).
 //   목록을 받지 않으므로 종류는 확장자로 정하고(그림·PDF·그 밖은 글), HTML·SVG 는 원문, 소리·영상은 원본(20MB 까지)을 받아 튼다(O-90 — 바로 보기·열쇠 보기 길은 스크래치를 받지 않는다).
+// 홈 폴더(O-97): 경로가 `~/…` 면 프로젝트 밖 — HomeFilesTab 이 폴더를 하나씩 보인다(읽기만). `…/` 로 끝나면 폴더, 아니면 파일.
+//   보기는 스크래치와 같은 규칙(HTML·SVG 는 원문, 소리·영상은 받아 튼다 — 바로 보기·열쇠 보기 길은 홈을 받지 않는다).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { FILES_NARROW_PX, FILES_RAW_MAX, FULL_VIEWS, TEXT_VIEWS, extOf, isHtmlPath, isScratchPath, isSecretFile, sizeText, viewKindOf, type FileEntry, type FilesList, type ViewKind } from "@otto/shared/files";
+import { FILES_NARROW_PX, FILES_RAW_MAX, FULL_VIEWS, TEXT_VIEWS, extOf, isHomePath, isHtmlPath, isScratchPath, isSecretFile, sizeText, viewKindOf, type FileEntry, type FilesList, type ViewKind } from "@otto/shared/files";
 import { filesHash } from "../nav.ts";
 import { WordLink } from "../design/index.ts";
 import { toast } from "../ui/index.ts";
@@ -21,6 +23,8 @@ import {
   cachedDir,
   failView,
   forgetDirs,
+  homeCrumbs,
+  homeSpot,
   lineCountOf,
   loadTreeHidden,
   overviewOf,
@@ -29,6 +33,7 @@ import {
   saveTreeHidden,
   treeKey,
   treeRows,
+  typedHome,
   type FailView,
 } from "./files-model.ts";
 import { CodeView, CsvView, DocxView, DownloadWord, ImageView, JsonView, MarkdownView, MediaView, NotebookView, Unviewable, XlsxView } from "./files-viewers.tsx";
@@ -239,7 +244,10 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
   const got = useEntry(host, sessionId, path, nonce);
   const entry = got && "entry" in got ? got.entry : null;
   const scratch = isScratchPath(path);
-  const kind = entry ? (scratch ? scratchViewKind(viewKindOf(entry)) : viewKindOf(entry)) : null;
+  const home = isHomePath(path);
+  /** 프로젝트 밖(스크래치·홈): 읽기만, 보기 주소 없이 */
+  const outside = scratch || home;
+  const kind = entry ? (outside ? scratchViewKind(viewKindOf(entry)) : viewKindOf(entry)) : null;
   // 줄을 가리키면 마크다운도 원문(줄 띠)으로
   const [mode, setMode] = useState<"view" | "code">(line && kind === "markdown" ? "code" : "view");
   useEffect(() => setMode(line ? "code" : "view"), [path, line]);
@@ -247,7 +255,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
   const wantText = !!kind && TEXT_VIEWS.has(kind) && !(kind === "html" && mode === "view") && !(kind === "svg" && mode === "view");
   const text = useText(host, sessionId, path, entry?.mtime, wantText, !!kind && FULL_VIEWS.has(kind) && mode === "view", nonce);
   const tooBig = !!entry?.size && entry.size > FILES_RAW_MAX;
-  const bytes = useBytes(host, sessionId, path, (kind === "xlsx" || kind === "docx" || (scratch && (kind === "audio" || kind === "video"))) && !tooBig, nonce);
+  const bytes = useBytes(host, sessionId, path, (kind === "xlsx" || kind === "docx" || (outside && (kind === "audio" || kind === "video"))) && !tooBig, nonce);
   const [lineMissing, setLineMissing] = useState<number | null>(null);
   useEffect(() => setLineMissing(null), [path, line]);
   const now = Date.now();
@@ -335,7 +343,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
         break;
       case "audio":
       case "video":
-        body = !scratch ? (
+        body = !outside ? (
           <MediaView src={filesViewUrl(host, sessionId, path)} kind={k} />
         ) : !bytes ? (
           <p className="files-wait">{tr("session.filesTabDownloading")}</p>
@@ -395,7 +403,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
     }
 
   const size = entry?.size ?? (loaded ? loaded.size : undefined);
-  const meta = [scratch ? tr("session.filesTabScratch") : null, KIND_LABEL[k], size !== undefined ? sizeText(size) : null, lines !== null && TEXT_VIEWS.has(k) ? tr("session.filesTabLines", { count: lines, n: lines.toLocaleString() }) : null, agoText(entry?.mtime ?? loaded?.mtime, now)].filter(Boolean);
+  const meta = [scratch ? tr("session.filesTabScratch") : home ? tr("session.filesTabHomeNote") : null, KIND_LABEL[k], size !== undefined ? sizeText(size) : null, lines !== null && TEXT_VIEWS.has(k) ? tr("session.filesTabLines", { count: lines, n: lines.toLocaleString() }) : null, agoText(entry?.mtime ?? loaded?.mtime, now)].filter(Boolean);
   return (
     <article className="files-file" aria-label={tr("session.filesTabFileAria", { path })}>
       <header className="files-file__head">
@@ -463,6 +471,7 @@ const skippedWhy = (e: FileEntry) => (e.locked ? tr("session.filesTabLockedLink"
 
 /** 파일 탭: 스크래치 파일(O-50)이면 그 파일 하나만, 아니면 레포 트리 + 보기 */
 export function FilesTab(p: { host: string; sessionId: string; path: string; line?: number | undefined }) {
+  if (isHomePath(p.path)) return <HomeFilesTab {...p} />;
   return isScratchPath(p.path) ? <ScratchPane {...p} /> : <RepoFilesTab {...p} />;
 }
 
@@ -477,6 +486,195 @@ function ScratchPane({ host, sessionId, path, line }: { host: string; sessionId:
       <div className="files-view">
         <FileView key={path} host={host} sessionId={sessionId} path={path} line={line} />
       </div>
+    </div>
+  );
+}
+
+/** 어디를 볼지: 프로젝트 | 홈 폴더 */
+function Places({ host, sessionId, at }: { host: string; sessionId: string; at: "repo" | "home" }) {
+  const tr = useT();
+  const go = (path: string) => {
+    if (confirmLeaveFiles()) location.hash = filesHash(host, sessionId, path);
+  };
+  return (
+    <p className="files-places">
+      <WordLink label={tr("session.filesTabPlaceRepo")} current={at === "repo"} onClick={() => at !== "repo" && go("")} />
+      <span aria-hidden="true"> · </span>
+      <WordLink label={tr("session.filesTabPlaceHome")} current={at === "home"} onClick={() => at !== "home" && go("~/")} />
+    </p>
+  );
+}
+
+/** 홈 폴더(O-97): 폴더 하나의 목록 + 위치 표시 + 보기. 폴더를 누르면 그 안으로 들어간다(뒤로 가기로 돌아온다) */
+function HomeFilesTab({ host, sessionId, path, line }: { host: string; sessionId: string; path: string; line?: number | undefined }) {
+  const tr = useT();
+  const box = useRef<HTMLDivElement>(null);
+  const side = useWide(box, SIDE_BY_SIDE_PX);
+  const last = useRef<string | null>(null);
+  const { dir, file } = homeSpot(path, last.current);
+  last.current = dir;
+  const [nonce, setNonce] = useState(0);
+  const [st, setSt] = useState<{ dir: string; list: FilesList } | { dir: string; fail: FailView } | null>(null);
+  const [q, setQ] = useState("");
+  const [outside, setOutside] = useState(false);
+  const [treeHidden, setTreeHidden] = useState(loadTreeHidden);
+  const [listOpen, setListOpen] = useState(false);
+  const home = useRef<string | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
+
+  useEffect(() => {
+    let on = true;
+    const hit = nonce === 0 ? cachedDir(host, sessionId, dir) : null;
+    if (hit) {
+      home.current = hit.root;
+      setSt({ dir, list: hit });
+      return;
+    }
+    setSt(null);
+    filesApi
+      .list(host, sessionId, dir)
+      .then((list) => {
+        rememberDir(host, sessionId, list);
+        home.current = list.root;
+        if (on) setSt({ dir, list });
+      })
+      .catch((e: unknown) => on && setSt({ dir, fail: failView(e) }));
+    return () => {
+      on = false;
+    };
+  }, [host, sessionId, dir, nonce]);
+  // 다른 폴더로 가면 찾던 글을 비우고, 파일을 고르면 좁은 배치의 목록을 접는다
+  useEffect(() => {
+    setQ("");
+    setOutside(false);
+  }, [dir]);
+  useEffect(() => setListOpen(false), [path]);
+
+  const go = (p: string) => {
+    if (confirmLeaveFiles()) location.hash = filesHash(host, sessionId, p);
+  };
+  const typed = typedHome(q, null) !== null;
+  const goTyped = async () => {
+    const to = typedHome(q, home.current);
+    if (to === null) return;
+    if (to === "outside") return setOutside(true);
+    // 폴더인지 파일인지는 목록을 받아 보고 안다. 폴더가 아니면 파일로 연다(없으면 보기 칸이 알린다)
+    const isDir = await filesApi.list(host, sessionId, to).then(
+      (l) => (rememberDir(host, sessionId, l), true),
+      () => false,
+    );
+    if (alive.current) go(isDir || to === "~" ? `${to}/` : to);
+  };
+  const refresh = () => {
+    if (!confirmLeaveFiles()) return;
+    forgetDirs(host, sessionId);
+    setNonce((n) => n + 1);
+  };
+  const hideTree = (v: boolean) => {
+    setTreeHidden(v);
+    saveTreeHidden(v);
+  };
+  const onKey = (e: ReactKeyboardEvent<HTMLUListElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    const i = all.indexOf(document.activeElement as HTMLButtonElement);
+    const next = all[i + (e.key === "ArrowDown" ? 1 : -1)];
+    if (i < 0 || !next) return;
+    e.preventDefault();
+    next.focus();
+  };
+
+  const now = st?.dir === dir ? st : null;
+  const list = now && "list" in now ? now.list : null;
+  const want = typed ? "" : q.trim().toLowerCase();
+  const rows = list ? (want ? list.entries.filter((e) => e.name.toLowerCase().includes(want)) : list.entries) : [];
+  const crumbs = homeCrumbs(dir);
+  const showTree = side ? !treeHidden || !file : listOpen || !file;
+  return (
+    <div className={`files-tab${side ? " files-tab--side" : " files-tab--stack"}${showTree ? "" : " files-tab--notree"}${file ? "" : " files-tab--folder"}`} data-files-stay="" ref={box}>
+      {showTree ? (
+        <nav className="files-tree" aria-label={tr("session.filesTabTreeAria")}>
+          <Places host={host} sessionId={sessionId} at="home" />
+          <div className="files-tree__head">
+            <input
+              className="files-find"
+              type="search"
+              placeholder={tr("session.filesTabHomeFind")}
+              aria-label={tr("session.filesTabHomeFindAria")}
+              value={q}
+              maxLength={1000}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setOutside(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setQ("");
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) void goTyped();
+              }}
+            />
+            <WordLink label="↻" ariaLabel={tr("session.filesTabReloadList")} onClick={refresh} />
+            {side && file && <WordLink label={tr("session.filesTabCollapse")} ariaLabel={tr("session.filesTabCollapseAria")} onClick={() => hideTree(true)} />}
+          </div>
+          {outside && (
+            <p className="files-band files-band--warn" role="alert">
+              {tr("session.filesTabHomeOutside")}
+            </p>
+          )}
+          <p className="files-crumbs" aria-label={tr("session.filesTabHomeWhere")}>
+            {crumbs.map((c, i) => (
+              <span key={c.dir}>
+                {i > 0 && <span aria-hidden="true"> / </span>}
+                <WordLink label={c.name === "~" ? tr("session.filesTabHomeRoot") : c.name} current={i === crumbs.length - 1} onClick={() => go(`${c.dir}/`)} />
+              </span>
+            ))}
+          </p>
+          {!now ? (
+            <p className="files-wait">{tr("session.filesTabListLoading")}</p>
+          ) : "fail" in now ? (
+            <Fail f={now.fail} onRetry={() => setNonce((n) => n + 1)} />
+          ) : rows.length === 0 ? (
+            <p className="files-empty">{want ? tr("session.filesTabNoMatches") : tr("session.filesTabNoFiles")}</p>
+          ) : (
+            <ul className="files-rows" onKeyDown={onKey}>
+              {rows.map((e) => (
+                <li key={e.path}>
+                  <button
+                    type="button"
+                    className={`files-row${e.path === file ? " files-row--on" : ""}${e.locked ? " files-row--locked" : ""}`}
+                    aria-current={e.path === file ? "true" : undefined}
+                    disabled={!!e.locked}
+                    title={e.locked ? tr("session.filesTabHomeLocked") : undefined}
+                    onClick={() => go(e.type === "dir" ? `${e.path}/` : e.path)}
+                  >
+                    <span className="files-row__mark" aria-hidden="true">
+                      {mark(e, false)}
+                    </span>
+                    <span className="files-row__name">{e.name}</span>
+                    {e.type === "file" && e.size !== undefined && <span className="files-row__size t-mono">{sizeText(e.size)}</span>}
+                  </button>
+                </li>
+              ))}
+              {list?.truncated && <li className="files-empty">{tr("session.filesTabDirTruncated")}</li>}
+            </ul>
+          )}
+        </nav>
+      ) : (
+        <p className="files-tab__reopen">
+          <WordLink label={side ? tr("session.filesTabExpandList") : tr("session.filesTabList")} onClick={() => (side ? hideTree(false) : setListOpen(true))} />
+        </p>
+      )}
+      {file && (
+        <div className="files-view">
+          <FileView key={file} host={host} sessionId={sessionId} path={file} line={line} onReloadList={refresh} />
+        </div>
+      )}
     </div>
   );
 }
@@ -628,12 +826,13 @@ function RepoFilesTab({ host, sessionId, path, line }: { host: string; sessionId
     saveTreeHidden(v);
   };
 
-  if (rootFail) return <div className="files-tab files-tab--fail"><Fail f={rootFail} onRetry={() => setNonce((n) => n + 1)} /></div>;
+  if (rootFail) return <div className="files-tab files-tab--fail"><Places host={host} sessionId={sessionId} at="repo" /><Fail f={rootFail} onRetry={() => setNonce((n) => n + 1)} /></div>;
 
   const partial = root?.partial || (found && "matches" in found && found.partial);
   const showTree = side ? !treeHidden : listOpen || !path;
   const tree = (
     <nav className="files-tree" aria-label={tr("session.filesTabTreeAria")}>
+      <Places host={host} sessionId={sessionId} at="repo" />
       <div className="files-tree__head">
         <input
           className="files-find"

@@ -1,5 +1,6 @@
 // 파일 탭 relay 쪽(O-24, 명세 2·4·6절): 뿌리 정하기·직접 훑기(상한·깊이·건너뜀·따로 된 레포·링크 잠금)·찾기·읽기·원본 조각·
 // 자동 흐름(비밀 이름·git 밖)·HTML 글자 편집 원자적 쓰기와 충돌·대화 글 경로 풀기. 합성 자료만.
+import type { FilesOp } from "@otto/shared";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -265,5 +266,77 @@ describe("스크래치 파일(O-50)", () => {
   it("상한은 저장소와 같다: 원본 20MB 넘음 too-large, 글은 앞부분만", async () => {
     expect((await ask({ op: "scratch.raw", path: `${S}/deep7-v2.jpg`, offset: 0 }, { rawMax: 3 })).r).toMatchObject({ status: "too-large", size: 6 });
     expect((await ask({ op: "scratch.read", path: `${S}/report.md` }, { readMax: 2 })).r).toMatchObject({ status: "ok", text: "# ", truncated: true });
+  });
+});
+
+describe("홈 폴더(O-97)", () => {
+  let home: string;
+  const ask = async (op: FilesOp, more: object = {}) => (await answerFiles({ t: "files", cmdId: "c", cwd: "/no/such/dir", op }, () => {}, { home, ...more })).r as { status: string; reason?: string; text?: string; list?: { root: string; dir: string; truncated: boolean; entries: { name: string; path: string; type: string; locked?: true; size?: number; kind?: string }[] } };
+  const read = (p: string) => ask({ op: "home.read", path: p });
+  const list = (p: string) => ask({ op: "home.list", dir: p });
+  beforeEach(() => {
+    home = path.join(tmp, "homedir");
+    put(path.join(home, "Projects/app/README.md"), "# app\n");
+    put(path.join(home, "Projects/app/.env"), "K=v");
+    put(path.join(home, "Projects/app/.git/config"), "x");
+    put(path.join(home, "Projects/app/.github/a.yml"), "a: 1");
+    put(path.join(home, "Downloads/보고 서.txt"), "hi");
+    put(path.join(home, "Downloads/server.pem"), "k");
+    put(path.join(home, "secrets/a.txt"), "x");
+    put(path.join(home, ".ssh/config"), "Host x");
+    put(path.join(home, ".config/gh/hosts.yml"), "t");
+    put(path.join(home, "Library/Mail/a.txt"), "m");
+    put(path.join(tmp, "homedir-other/a.txt"), "out");
+    symlinkSync(path.join(tmp, "homedir-other"), path.join(home, "outdir"));
+    symlinkSync(path.join(home, ".ssh"), path.join(home, "keys"));
+    symlinkSync(path.join(home, "Projects/app/.env"), path.join(home, "plain.txt"));
+    symlinkSync(path.join(home, "Projects"), path.join(home, "work"));
+  });
+
+  it("목록: 세션 폴더와 상관없이 폴더 하나, 점 이름·Library 는 빼고 비밀·밖 링크는 잠금", async () => {
+    const r = await list("~");
+    expect(FilesResultOf["home.list"].safeParse(r).success).toBe(true);
+    expect(r.list!.entries.map((e) => [e.path, e.type, !!e.locked])).toEqual([
+      ["~/Downloads", "dir", false],
+      ["~/Projects", "dir", false],
+      ["~/secrets", "dir", true],
+      ["~/work", "dir", false],
+      ["~/keys", "file", true],
+      ["~/outdir", "file", true],
+      ["~/plain.txt", "file", true],
+    ]);
+    const d = await list("~/Downloads");
+    expect(d.list!.entries).toMatchObject([{ path: "~/Downloads/server.pem", locked: true }, { path: "~/Downloads/보고 서.txt", size: 2, kind: "text" }]);
+    expect(d.list!.entries[0]).not.toHaveProperty("size");
+    // 프로젝트 안의 점 폴더는 보이고 .git·.env 는 잠금. 링크 폴더로도 들어간다
+    expect((await list("~/work/app")).list!.entries.map((e) => [e.name, !!e.locked])).toEqual([[".git", true], [".github", false], [".env", true], ["README.md", false]]);
+  });
+
+  it("읽기: 글·원본", async () => {
+    expect(await read("~/Projects/app/README.md")).toMatchObject({ status: "ok", text: "# app\n" });
+    expect(await ask({ op: "home.raw", path: "~/Downloads/보고 서.txt", offset: 0 })).toMatchObject({ status: "ok", size: 2, done: true });
+    expect(await read("~/Downloads")).toMatchObject({ status: "denied" });
+    expect(await read("~/none.txt")).toEqual({ status: "missing" });
+    expect(await list("~/Downloads/보고 서.txt")).toEqual({ status: "missing" });
+  });
+
+  it("막기: 점 폴더·Library·비밀 이름·.git·홈 밖(링크·..)", async () => {
+    for (const p of ["~/.ssh/config", "~/.config/gh/hosts.yml", "~/Library/Mail/a.txt", "~/library/Mail/a.txt", "~/Projects/app/.env", "~/Projects/app/.git/config", "~/secrets/a.txt", "~/keys/config", "~/plain.txt", "~/outdir/a.txt", "~/../homedir-other/a.txt", "~/Projects/../.ssh/config", "/etc/passwd"]) {
+      expect((await read(p)).status, p).toBe("denied");
+      expect((await ask({ op: "home.raw", path: p, offset: 0 })).status, p).toBe("denied");
+    }
+    for (const p of ["~/.ssh", "~/Library", "~/secrets", "~/keys", "~/outdir", "~/Projects/app/.git", "~/.."]) expect((await list(p)).status, p).toBe("denied");
+  });
+
+  it("많은 폴더는 잘리고, 권한이 없으면 까닭을 말한다", async () => {
+    expect((await ask({ op: "home.list", dir: "~" }, { dirMax: 2 })).list).toMatchObject({ truncated: true });
+    const shut = path.join(home, "shut");
+    mkdirSync(shut);
+    chmodSync(shut, 0o000);
+    try {
+      if (process.getuid!() !== 0) expect((await list("~/shut")).reason).toContain("개인정보 보호");
+    } finally {
+      chmodSync(shut, 0o700);
+    }
   });
 });

@@ -156,6 +156,29 @@ export const isScratchPath = (p: string) => scratchPathShape(p).ok;
 /** 스크래치 파일의 비밀 이름 검사 — 저장소보다 엄격하다: 사람이 직접 열어도 막는다(마지막 이름 isSecretFile + 조각 어디든 isSecretName) */
 export const scratchSecret = (parts: readonly string[]) => (parts.length > 0 && isSecretFile(parts[parts.length - 1]!)) || parts.some(isSecretName);
 
+// ── 홈 폴더(O-97) ──
+/** 홈 아래 경로 표기: `~` 또는 `~/…`(파일 탭 주소·API·relay 명령이 같은 꼴). 읽기만 — 목록·글·원본. 찾기·편집·보기 주소·자동 흐름에는 없다 */
+export const isHomePath = (p: string) => p === "~" || p.startsWith("~/");
+/** 홈 경로 모양 검사. parts 는 홈 아래 조각들(`~` 는 빈 배열) */
+export function homePathShape(p: unknown): PathShape {
+  if (p === "~") return { ok: true, parts: [] };
+  if (typeof p !== "string" || !isHomePath(p)) return { ok: false, reason: "홈 폴더 경로가 아닙니다" };
+  const s = relPathShape(p);
+  return s.ok ? { ok: true, parts: s.parts.slice(1) } : s;
+}
+/**
+ * 홈에서 열지 않는 것(사람이 직접 열어도). core·relay·web 이 같은 함수로 본다. relay 는 링크를 푼 실제 경로로 한 번 더 본다.
+ * - hidden: 홈 바로 아래의 점 이름(.ssh·.aws·.config·.claude … — 로그인 정보·설정)과 Library
+ * - secret: 조각 어디든 비밀 이름(isSecretFile·isSecretName)
+ * - git: `.git` 안
+ */
+export function homeBlocked(parts: readonly string[]): "hidden" | "secret" | "git" | null {
+  const top = parts[0]?.toLowerCase();
+  if (top !== undefined && (top.startsWith(".") || top === "library")) return "hidden";
+  if (inGitDir(parts)) return "git";
+  return parts.some((x) => isSecretFile(x) || isSecretName(x)) ? "secret" : null;
+}
+
 /** 폴더 경로: "" 는 뿌리, 그 밖은 relPathShape */
 export function dirShape(p: unknown): PathShape {
   if (p === "") return { ok: true, parts: [] };

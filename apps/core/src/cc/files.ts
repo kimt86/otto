@@ -4,6 +4,8 @@
 // 스크래치 파일(O-50): Claude Code 스크래치 폴더(/tmp/claude-<uid>/)의 절대 경로는 file()·open({ scratch: true })(원본 길)에서만 받는다 — 읽기만.
 //   모양(scratchPathShape)·비밀 이름(사람이 열어도 막음)을 여기서 보고 relay(scratch.read·scratch.raw, caps files.scratch)가 uid·실제 경로를 다시 본다.
 //   자동 흐름(열쇠 보기)·바로 보기·편집·목록·찾기·경로 풀기에는 스크래치가 없다. 감사 files.scratch.read(경로만 — 같은 경로·길은 10분에 한 줄).
+// 홈 폴더(O-97): `~/…` 는 list()·file()·open({ scratch: true })에서만 받는다 — 읽기만. 막는 이름(homeBlocked)을 여기서 보고 relay 가 실제 경로로 다시 본다.
+//   감사 files.home.read(경로만 — 스크래치와 같은 간격). 폴더 목록은 남기지 않는다.
 // HTML 글자 편집: 글 조각 표(html-text.ts — relay 와 같은 함수)로 받은 old 를 맞춰 보고 소스 범위 편집으로 바꿔 relay 에 보낸다. 저장되면 감사 file.edited(경로·바뀐 곳 수·크기만).
 import { createHash } from "node:crypto";
 import {
@@ -11,6 +13,9 @@ import {
   FILES_RAW_MAX,
   FilesResultOf,
   dirShape,
+  homeBlocked,
+  homePathShape,
+  isHomePath,
   inGitDir,
   isHtmlPath,
   isSecretFile,
@@ -88,6 +93,7 @@ export class FilesService {
   private readonly scratchSeen = new Map<string, number>();
   /** 스크래치 읽기 감사(경로만, 내용은 남기지 않는다) */
   private scratchRead(host: string, sessionId: string, path: string, via: "file" | "raw" | "download"): void {
+    const action = isHomePath(path) ? "files.home.read" : "files.scratch.read";
     const k = `${host}/${sessionId}\n${via}\n${path}`;
     const now = Date.now();
     const at = this.scratchSeen.get(k);
@@ -95,7 +101,7 @@ export class FilesService {
     this.scratchSeen.delete(k);
     this.scratchSeen.set(k, now);
     while (this.scratchSeen.size > SCRATCH_AUDIT_KEEP) this.scratchSeen.delete(this.scratchSeen.keys().next().value!);
-    this.o.repo.audit("me", "files.scratch.read", `${host}/${sessionId}`, { path, via });
+    this.o.repo.audit("me", action, `${host}/${sessionId}`, { path, via });
   }
 
   /** 스크래치 경로 검사(모양·비밀 이름). 스크래치 꼴이 아니면 null */
@@ -106,18 +112,33 @@ export class FilesService {
     return null;
   }
 
+  /** 홈 경로 검사(모양·막는 이름, O-97) */
+  private homeShape(path: string): FilesFail | null {
+    const shape = homePathShape(path);
+    if (!shape.ok) return { fail: "bad", message: shape.reason };
+    const b = homeBlocked(shape.parts);
+    if (!b) return null;
+    return { fail: "forbidden", message: b === "git" ? t("coreWork.ccNoGitDir") : b === "secret" ? t("coreWork.ccHomeSecret") : t("coreWork.ccHomeHidden") };
+  }
+
   private secretRead(host: string, sessionId: string, path: string, via: string): void {
     // 경로만 남기고 내용은 남기지 않는다
     this.o.repo.audit("me", "files.secret.read", `${host}/${sessionId}`, { path, via });
   }
 
   async list(host: string, sessionId: string, dir: string, fresh: boolean) {
-    const shape = dirShape(dir);
-    if (!shape.ok) return fail({ fail: "bad", message: shape.reason });
-    if (inGitDir(shape.parts)) return fail({ fail: "forbidden", message: t("coreWork.ccNoGitDir") });
+    const home = isHomePath(dir);
+    if (home) {
+      const bad = this.homeShape(dir);
+      if (bad) return fail(bad);
+    } else {
+      const shape = dirShape(dir);
+      if (!shape.ok) return fail({ fail: "bad", message: shape.reason });
+      if (inGitDir(shape.parts)) return fail({ fail: "forbidden", message: t("coreWork.ccNoGitDir") });
+    }
     const c = this.cwd(host, sessionId);
     if (!c.ok) return c;
-    const r = await this.ask(host, c.v, { op: "list", dir, ...(fresh ? { fresh: true } : {}) });
+    const r = await this.ask<"list" | "home.list">(host, c.v, home ? { op: "home.list", dir } : { op: "list", dir, ...(fresh ? { fresh: true } : {}) });
     if (!r.ok) return r;
     if (r.v.status === "missing") return fail({ fail: "missing", message: t("coreWork.ccFolderMissing") });
     if (r.v.status === "denied") return fail({ fail: "forbidden", message: r.v.reason });
@@ -145,7 +166,7 @@ export class FilesService {
   }
 
   async file(host: string, sessionId: string, path: string) {
-    if (path.startsWith("/")) return this.scratchFile(host, sessionId, path);
+    if (path.startsWith("/") || isHomePath(path)) return this.outsideFile(host, sessionId, path);
     const bad = this.fileShape(path);
     if (bad) return fail(bad);
     const c = this.cwd(host, sessionId);
@@ -159,15 +180,16 @@ export class FilesService {
     return { ok: true as const, v: { path, text: r.v.text, size: r.v.size, mtime: r.v.mtime, truncated: r.v.truncated }, secret };
   }
 
-  /** 스크래치 파일 글 읽기(O-50) */
-  private async scratchFile(host: string, sessionId: string, path: string) {
-    const bad = this.scratchShape(path);
+  /** 세션 폴더 밖 글 읽기: 스크래치(O-50)·홈(O-97) */
+  private async outsideFile(host: string, sessionId: string, path: string) {
+    const home = isHomePath(path);
+    const bad = home ? this.homeShape(path) : this.scratchShape(path);
     if (bad) return fail(bad);
     const c = this.cwd(host, sessionId);
     if (!c.ok) return c;
-    const r = await this.ask(host, c.v, { op: "scratch.read", path });
+    const r = await this.ask<"scratch.read" | "home.read">(host, c.v, { op: home ? "home.read" : "scratch.read", path });
     if (!r.ok) return r;
-    if (r.v.status === "missing") return fail({ fail: "missing", message: t("coreWork.ccScratchMissing") });
+    if (r.v.status === "missing") return fail({ fail: "missing", message: home ? t("coreWork.ccFileMissing") : t("coreWork.ccScratchMissing") });
     if (r.v.status === "denied") return fail({ fail: "forbidden", message: r.v.reason });
     this.scratchRead(host, sessionId, path, "file");
     return { ok: true as const, v: { path, text: r.v.text, size: r.v.size, mtime: r.v.mtime, truncated: r.v.truncated }, secret: false };
@@ -180,16 +202,17 @@ export class FilesService {
    */
   async open(host: string, sessionId: string, path: string, o: { auto?: boolean; start?: number; max?: number; scratch?: boolean } = {}) {
     const scratch = !!o.scratch && !o.auto && path.startsWith("/");
-    const bad = scratch ? this.scratchShape(path) : this.fileShape(path);
+    const home = !!o.scratch && !o.auto && isHomePath(path);
+    const bad = home ? this.homeShape(path) : scratch ? this.scratchShape(path) : this.fileShape(path);
     if (bad) return fail(bad);
     if (o.auto && isSecretFile(path)) return fail({ fail: "forbidden", message: t("coreWork.ccSecretAuto") });
     const c = this.cwd(host, sessionId);
     if (!c.ok) return c;
     const cwd = c.v;
     const start = o.start ?? 0;
-    type RawK = "raw" | "scratch.raw";
+    type RawK = "raw" | "scratch.raw" | "home.raw";
     const rawOp = (offset: number): Extract<FilesOp, { op: RawK }> =>
-      scratch ? { op: "scratch.raw", path, offset } : { op: "raw", path, offset, ...(o.auto ? { auto: true } : {}) };
+      home ? { op: "home.raw", path, offset } : scratch ? { op: "scratch.raw", path, offset } : { op: "raw", path, offset, ...(o.auto ? { auto: true } : {}) };
     const first = await this.ask<RawK>(host, cwd, rawOp(start));
     if (!first.ok) return first;
     const f = first.v;
@@ -221,8 +244,8 @@ export class FilesService {
       // i18n-ignore — 위와 같음
       if (at !== size) throw new Error("크기가 맞지 않음");
     }
-    const secret = !scratch && isSecretFile(path);
-    return { ok: true as const, v: { size, mtime, chunks, secret, scratch } };
+    const secret = !scratch && !home && isSecretFile(path);
+    return { ok: true as const, v: { size, mtime, chunks, secret, scratch: scratch || home } };
   }
 
   /** 파일 전체(편집용 — 5MB 까지) */

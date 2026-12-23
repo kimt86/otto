@@ -12,6 +12,8 @@
 // 스크래치(O-50): scratch.read·scratch.raw 는 Claude Code 스크래치 폴더(/tmp/claude-<이 relay 의 uid>/)의 파일 하나를 읽기만 한다 — checkScratch.
 //   모양(scratchPathShape) → uid 가 이 프로세스 것 → 비밀 이름(사람이 열어도 막음) → 뿌리가 내 소유·남이 못 쓰는 폴더 → realpath 가 뿌리 안·보통 파일 → 실제 경로 비밀 이름 다시.
 //   세션 폴더(filesRoot)와 상관없이 답한다(세션 폴더가 홈이라 파일 탭이 닫힌 세션도 스크래치는 열린다). 목록·찾기·편집은 없다.
+// 홈(O-97): home.list·home.read·home.raw 는 홈 아래(`~/…`)를 읽기만 한다 — checkHome. 세션 폴더와 상관없다.
+//   모양(homePathShape) → 막는 이름(homeBlocked) → realpath 가 홈 안 → 실제 경로로 막는 이름 다시. 폴더는 하나씩만 읽는다(훑지 않음). 찾기·편집은 없다.
 // 기록(log)에는 내용·경로를 남기지 않는다(종류·길이만).
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -41,6 +43,8 @@ import {
   isSecretFile,
   isSecretName,
   relPathShape,
+  homeBlocked,
+  homePathShape,
   scratchPathShape,
   scratchSecret,
   type FileEntry,
@@ -562,6 +566,107 @@ export async function readScratchRaw(abs: string, offset: number, o: FilesOption
   return readRawAt(c.real, offset, o);
 }
 
+// ── 홈 폴더(O-97) ──
+type HomeAt = { ok: true; real: string; home: string } | { ok: false; status: "missing" } | { ok: false; status: "denied"; reason: string };
+const homeWhy = (b: "hidden" | "secret" | "git"): string => (b === "git" ? tr("relay.insideGitDir") : b === "secret" ? tr("relay.homeSecret") : tr("relay.homeHidden"));
+/** 읽기 오류 → 답. 맥의 개인정보 보호(문서·데스크탑·다운로드)가 막으면 EPERM 이다 */
+const homeErr = (e: unknown): Extract<HomeAt, { ok: false }> => {
+  const c = code(e);
+  if (c === "ENOENT" || c === "ENOTDIR") return { ok: false, status: "missing" };
+  return { ok: false, status: "denied", reason: c === "EPERM" || c === "EACCES" ? tr("relay.homeOsDenied") : tr("relay.cantReadPath") };
+};
+
+/** `~/…` → 실제 경로(폴더·파일). 링크는 홈 안을 가리키고 막는 이름이 아니면 따라간다 */
+export async function checkHome(p: string, o: FilesOptions = {}): Promise<HomeAt> {
+  const shape = homePathShape(p);
+  if (!shape.ok) return { ok: false, status: "denied", reason: shape.reason };
+  const b = homeBlocked(shape.parts);
+  if (b) return { ok: false, status: "denied", reason: homeWhy(b) };
+  try {
+    const home = await realpath(o.home ?? os.homedir());
+    const real = await realpath(path.join(home, ...shape.parts));
+    if (!inside(real, home)) return { ok: false, status: "denied", reason: tr("relay.homeOutside") };
+    const rb = homeBlocked(path.relative(home, real).split(path.sep).filter(Boolean));
+    return rb ? { ok: false, status: "denied", reason: homeWhy(rb) } : { ok: true, real, home };
+  } catch (e) {
+    return homeErr(e);
+  }
+}
+
+/** 홈 목록의 파일 하나: 크기·시각·kind. 아직 내려받지 않은 클라우드 파일(크기는 있고 블록이 없음)은 앞부분을 읽지 않는다 — 목록만 봐도 내려받지 않게 */
+async function fillHome(e: FileEntry, real: string): Promise<FileEntry> {
+  try {
+    const st = await stat(real);
+    const base = { ...e, size: st.size, mtime: st.mtime.toISOString() };
+    if (st.size === 0 || st.blocks === 0) return { ...base, kind: fileKindOf(e.name, new Uint8Array()) };
+    const f = await openPlain(real);
+    if (!f.ok) return { ...base, locked: true };
+    try {
+      return { ...base, kind: fileKindOf(e.name, await readAt(f.fh, 0, Math.min(f.size, FILES_SNIFF_BYTES))) };
+    } finally {
+      await f.fh.close().catch(() => {});
+    }
+  } catch {
+    return { ...e, locked: true };
+  }
+}
+
+/** 홈 폴더 하나의 목록. 홈 바로 아래의 점 이름·Library 는 빼고, 비밀 이름·홈 밖 링크는 잠금으로 보인다 */
+export async function listHome(dir: string, o: FilesOptions = {}): Promise<FilesResult<"home.list">> {
+  const at = await checkHome(dir, o);
+  if (!at.ok) return at.status === "missing" ? { status: "missing" } : { status: "denied", reason: at.reason };
+  const max = o.dirMax ?? FILES_DIR_MAX;
+  const found: { e: FileEntry; real: string }[] = [];
+  let truncated = false;
+  try {
+    const d = await opendir(at.real);
+    try {
+      for await (const de of d as AsyncIterable<Dirent>) {
+        const p = `${dir}/${de.name}`;
+        // 이름에 제어 문자 따위가 든 항목(맥의 「Icon\r」)은 주소로 쓸 수 없어 뺀다
+        if (!relPathShape(p).ok) continue;
+        const blocked = homeBlocked(p.split("/").slice(1));
+        if (blocked === "hidden") continue;
+        if (found.length >= max) {
+          truncated = true;
+          break;
+        }
+        const real = path.join(at.real, de.name);
+        const e: FileEntry = { name: de.name, path: p, type: de.isDirectory() ? "dir" : "file" };
+        if (blocked) e.locked = true;
+        else if (de.isSymbolicLink()) {
+          const l = await checkHome(p, o);
+          const st = l.ok ? await stat(l.real).catch(() => null) : null;
+          if (st?.isDirectory()) e.type = "dir";
+          else if (!st?.isFile()) e.locked = true;
+          found.push({ e, real: l.ok ? l.real : real });
+          continue;
+        } else if (!de.isDirectory() && !de.isFile()) e.locked = true;
+        found.push({ e, real });
+      }
+    } finally {
+      await d.close().catch(() => {});
+    }
+  } catch (e) {
+    const x = homeErr(e);
+    return x.status === "missing" ? { status: "missing" } : { status: "denied", reason: x.reason };
+  }
+  const entries = await mapLimit(found, 16, ({ e, real }) => (e.type === "file" && !e.locked ? fillHome(e, real) : Promise.resolve(e)));
+  return { status: "ok", list: { root: at.home, git: false, dir, entries: sortEntries(entries), truncated } };
+}
+
+export async function readHomeText(p: string, o: FilesOptions = {}): Promise<FilesResult<"home.read">> {
+  const c = await checkHome(p, o);
+  if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
+  return readTextAt(c.real, o);
+}
+
+export async function readHomeRaw(p: string, offset: number, o: FilesOptions = {}): Promise<FilesResult<"home.raw">> {
+  const c = await checkHome(p, o);
+  if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
+  return readRawAt(c.real, offset, o);
+}
+
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 /** HTML 글자 편집 저장(원자적) */
@@ -656,6 +761,10 @@ export async function answerFiles(m: FilesCommand, log: (s: string) => void = ()
     // 스크래치(O-50)는 세션 폴더와 상관없이 그 파일 하나만 본다
     if (m.op.op === "scratch.read") return ok(await readScratchText(m.op.path, o));
     if (m.op.op === "scratch.raw") return ok(await readScratchRaw(m.op.path, m.op.offset, o));
+    // 홈(O-97)도 세션 폴더와 상관없다
+    if (m.op.op === "home.list") return ok(await listHome(m.op.dir, o));
+    if (m.op.op === "home.read") return ok(await readHomeText(m.op.path, o));
+    if (m.op.op === "home.raw") return ok(await readHomeRaw(m.op.path, m.op.offset, o));
     const root = await filesRoot(m.cwd, o);
     if (!root.ok) {
       if ("denied" in root) return ok(m.op.op === "resolve" ? { status: "ok", files: [] } : { status: "denied", reason: root.denied });
