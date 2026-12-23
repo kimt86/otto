@@ -36,14 +36,15 @@ const keyTitle = (label: string, to: string): string => {
   return k ? `${label} · ${k}` : label;
 };
 
-/** 「승인 기다림 2」의 수만 굵게 — 낱말과 수의 차례는 언어가 정한다(영어는 수가 앞) */
+/** 세 자리부터는 「99+」 — 1037 은 읽어도 할 일이 달라지지 않는다. 「승인 기다림 2」의 수만 굵게 — 낱말과 수의 차례는 언어가 정한다(영어는 수가 앞) */
+export const countText = (n: number): string => (n > 99 ? "99+" : String(n));
 function Counted({ text, n }: { text: string; n: number }) {
   const at = text.indexOf(String(n));
   if (at < 0) return <>{text}</>;
   return (
     <>
       {text.slice(0, at)}
-      <b>{n}</b>
+      <b>{countText(n)}</b>
       {text.slice(at + String(n).length)}
     </>
   );

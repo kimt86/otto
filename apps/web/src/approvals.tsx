@@ -111,10 +111,40 @@ export const DECIDE_REC_LABEL = "추천대로";
 
 /** 선택지 이름 → 보일 이름과 추천 여부(보내는 답은 원래 이름 그대로) */
 export function recommendedOf(label: string): { text: string; rec: boolean } {
-  if (label.trim() === DECIDE_REC_LABEL) return { text: label, rec: true };
+  if (label.trim() === DECIDE_REC_LABEL || label.trim() === "As recommended") return { text: label, rec: true };
   if (REC_MARK.test(label)) return { text: label.replace(REC_MARK, " ").replace(/\s+/g, " ").trim() || label, rec: true };
   return { text: label, rec: false };
 }
+
+// 결정 카드 보기(core cc/decisions.ts)의 두 언어 글 — 카드를 만든 뒤 언어가 바뀌어도 알아본다
+const YES = ["네", "Yes"]; // i18n-ignore — 비교용 값
+const NO = ["아니요", "No"]; // i18n-ignore — 비교용 값
+const LATER = ["나중에", "Later"]; // i18n-ignore — 비교용 값
+const YES_NO_HEAD = /^(?:(예|네|yes)|(아니요|아니오|no))(?=$|[\s,.:;(·—-])[\s,.:;·—-]*/i; // i18n-ignore — 추천 글 머리의 예·아니요
+
+/** 그려 줄 보기 하나. value 는 보내는 답(원래 이름), alias 는 합쳐져 사라진 보기의 이름(남겨 둔 답이 그 값일 수 있다) */
+export interface ShownOption {
+  value: string;
+  alias?: string;
+  text: string;
+  desc: string;
+  rec: boolean;
+}
+/**
+ * 보기 → 그릴 보기(순수). 「추천대로(예)」와 「네」처럼 같은 답은 하나로 합친다 — 보내는 값은 추천 쪽(까닭이 함께 간다).
+ * decide(결정 카드)면 「나중에」를 뺀다: 답하지 않은 질문이 곧 나중에다.
+ */
+export function shownOptions(q: AskQuestion, decide = false): ShownOption[] {
+  const all = q.options.filter((o) => !decide || !LATER.includes(o.label)).map((o): ShownOption => ({ value: o.label, desc: o.description ?? "", ...recommendedOf(o.label) }));
+  const rec = all.find((o) => o.value === DECIDE_REC_LABEL || o.value === "As recommended");
+  const m = rec && YES_NO_HEAD.exec(rec.desc.trim());
+  const same = m && all.find((o) => (m[1] ? YES : NO).includes(o.value));
+  if (!rec || !m || !same) return all;
+  return all.filter((o) => o !== rec).map((o) => (o === same ? { value: rec.value, alias: o.value, text: o.text, desc: rec.desc.trim().slice(m[0].length), rec: true } : o));
+}
+/** 짧은 보기는 한 줄에 단추로 나란히, 하나라도 설명이 길면 줄마다 하나씩(순수) */
+export const OPTION_INLINE_MAX = 30;
+export const optionsInline = (os: readonly ShownOption[]): boolean => os.every((o) => o.text.length + o.desc.length <= OPTION_INLINE_MAX);
 
 /** 머리 제목에 질문 글을 그대로 쓸 길이(넘으면 「Claude의 질문」 등 + 질문 글은 선택 칸에) */
 export const BRIEF_TITLE_MAX = 90;
@@ -270,7 +300,8 @@ export const writeAskDraft = (d: AskDraft): string =>
 
 /**
  * Claude 의 선택지 질문에 답하기. 하나 고르기 / 여러 개 고르기, 보기에 없으면 직접 쓰기(쓰면 그 질문의 선택을 해제).
- * 보기는 줄 하나씩(왼쪽 점 칸 + 이름 + caption 설명, 추천은 오른쪽 인주 label). 직접 쓰기는 밑줄 입력.
+ * 보기가 짧으면 한 줄에 단추로 나란히 놓고 직접 쓰기도 그 줄에 붙인다. 설명이 길면 줄 하나씩(점 칸 + 이름 + 설명). 추천은 인주 label.
+ * decide(세션 결정 카드): 하나라도 답하면 보낼 수 있고, 답하지 않은 질문은 「나중에」로 간다.
  * recommend(결정 브리프): 아무것도 고르지 않았고 모든 질문에 추천이 있으면 주 단추가 「추천대로 답하기」.
  */
 export function QuestionForm({
@@ -283,6 +314,7 @@ export function QuestionForm({
   skipLabel,
   blocked = false,
   recommend = false,
+  decide = false,
   onLater,
   soloLegend,
   draftKey,
@@ -299,6 +331,8 @@ export function QuestionForm({
   blocked?: boolean;
   /** 결정 브리프: 「추천대로 답하기」 · 직접 쓰기는 여러 줄 */
   recommend?: boolean;
+  /** 세션 결정 카드(claude_code.decide) */
+  decide?: boolean;
   /** 「나중에」(답하지 않고 접어 둠). 없으면 낱말 없음 */
   onLater?: () => void;
   /** 질문이 하나이고 그 글이 위 문장일 때: 질문 글 대신 이 이름표(「고를 길」) */
@@ -310,7 +344,7 @@ export function QuestionForm({
 }) {
   const t = useT();
   const [init] = useState(() => readAskDraft(draftKey ? drafts.get(draftKey) : "", questions));
-  const [picks, setPicks] = useState<string[][]>(init.picks);
+  const [picks, setPicks] = useState<string[][]>(decide ? init.picks.map((v) => v.filter((x) => !LATER.includes(x))) : init.picks);
   const [other, setOther] = useState<string[]>(init.other);
   useEffect(() => {
     if (draftKey) drafts.set(draftKey, writeAskDraft({ picks, other }));
@@ -320,7 +354,10 @@ export function QuestionForm({
   const recs = questions.map((q) => q.options.find((o) => recommendedOf(o.label).rec)?.label ?? null);
   const untouched = questions.every((_, i) => !answerOf(i));
   const byRec = recommend && untouched && recs.every((r) => r !== null);
-  const ready = byRec || questions.every((_, i) => answerOf(i));
+  const all = questions.every((_, i) => answerOf(i));
+  const ready = byRec || all || (decide && !untouched);
+  /** 답하지 않은 질문은 그 질문의 「나중에」 보기로 보낸다(core 는 모든 질문의 답을 받는다) */
+  const laterOf = (q: AskQuestion) => q.options.find((o) => LATER.includes(o.label))?.label ?? LATER[0]!;
   const solo = soloLegend !== undefined && questions.length === 1;
 
   const pick = (i: number, label: string, multi: boolean) => {
@@ -338,10 +375,12 @@ export function QuestionForm({
       onSubmit={(e) => {
         e.preventDefault();
         if (!ready || blocked) return;
-        onSubmit(Object.fromEntries(questions.map((q, i) => [q.question, byRec ? recs[i]! : answerOf(i)])));
+        onSubmit(Object.fromEntries(questions.map((q, i) => [q.question, byRec ? recs[i]! : answerOf(i) || laterOf(q)])));
       }}
     >
-      {questions.map((q, i) => (
+      {questions.map((q, i) => {
+        const opts = shownOptions(q, decide);
+        return (
         <fieldset key={i} className="apv-q" disabled={busy !== null}>
           <legend className={solo ? "t-label apv-q__legend" : "t-body-strong apv-q__legend"}>
             {q.header && !solo && <span className="t-label apv-q__header">{q.header}</span>}
@@ -353,32 +392,30 @@ export function QuestionForm({
             </p>
           )}
           {q.multiSelect && <p className="t-caption apv-q__detail">{t("workshop.approvalsMulti")}</p>}
-          <div className="apv-opts">
-            {q.options.map((o) => {
-              const on = picks[i]!.includes(o.label);
-              const r = recommendedOf(o.label);
+          <div className={`apv-opts${optionsInline(opts) ? " apv-opts--inline" : ""}`}>
+            {opts.map((o) => {
+              const on = picks[i]!.includes(o.value) || (o.alias !== undefined && picks[i]!.includes(o.alias));
               return (
-                <label key={o.label} className={`apv-opt${on ? " apv-opt--on" : ""}${r.rec ? " apv-opt--rec" : ""}`}>
-                  <input type={q.multiSelect ? "checkbox" : "radio"} name={`${id}-q${i}`} checked={on} onChange={() => pick(i, o.label, q.multiSelect)} className="apv-opt__input" />
+                <label key={o.value} className={`apv-opt${on ? " apv-opt--on" : ""}${o.rec ? " apv-opt--rec" : ""}`}>
+                  <input type={q.multiSelect ? "checkbox" : "radio"} name={`${id}-q${i}`} checked={on} onChange={() => pick(i, o.value, q.multiSelect)} className="apv-opt__input" />
                   <span className={`apv-opt__mark${q.multiSelect ? " apv-opt__mark--multi" : ""}`} aria-hidden="true" />
                   <span className="apv-opt__body">
-                    <span className="t-body apv-opt__label">{r.text}</span>
-                    {o.description && (
+                    <span className="t-body apv-opt__label">{o.text}</span>
+                    {o.desc && (
                       <span className="t-caption apv-opt__desc">
-                        <LinkText text={o.description} />
+                        <LinkText text={o.desc} />
                       </span>
                     )}
                   </span>
-                  {r.rec && <span className="t-label t-seal apv-opt__rec">{t("workshop.approvalsRec")}</span>}
+                  {o.rec && <span className="t-label t-seal apv-opt__rec">{t("workshop.approvalsRec")}</span>}
                 </label>
               );
             })}
-          </div>
-          <Dictate>
+          <Dictate className="apv-own">
             {recommend ? (
               <textarea
                 className="apv-write"
-                rows={2}
+                rows={1}
                 value={other[i]}
                 onChange={(e) => write(i, e.target.value, q.multiSelect)}
                 placeholder={q.multiSelect ? t("workshop.approvalsAddOther") : t("workshop.approvalsWriteOwn")}
@@ -394,8 +431,11 @@ export function QuestionForm({
               />
             )}
           </Dictate>
+          </div>
         </fieldset>
-      ))}
+        );
+      })}
+      {decide && !untouched && !all && <p className="t-caption apv-hint">{t("workshop.approvalsRestLater")}</p>}
       <div className="apv-acts">
         <Button type="submit" disabled={!ready || blocked} busy={busy === "approve"}>
           {byRec ? t("workshop.approvalsByRec") : (submitLabel ?? t("workshop.approvalsSubmit"))}
@@ -604,7 +644,8 @@ export function ApprovalCard({
   const face = (
     <div className="apv-face">
       <Lead state={busy ? "thinking" : "idle"}>{[bt.title]}</Lead>
-      <div className="apv-body">
+      {/* 맥락이 있는 질문은 넓으면 두 단: 왼쪽 까닭·근거, 오른쪽 질문 */}
+      <div className={`apv-body${ctx && questions ? " apv-body--split" : ""}`}>
         {parsed?.body && !questions ? <pre className="apv-cmd">{parsed.body}</pre> : !questions && !trust && a.detail ? <p className="t-body apv-detail"><LinkText text={a.detail} /></p> : null}
         {danger && !trust && <p className="t-caption t-seal apv-warn">{parsed?.dangerReason ? plainDanger(parsed.dangerReason) : t("workshop.approvalsMayBeHard")}</p>}
         {ctx && <BriefContext ctx={ctx} host={p.host ?? null} sessionId={p.sessionId ?? null} cwd={session?.cwd ?? null} />}
@@ -615,6 +656,7 @@ export function ApprovalCard({
             busy={busy}
             hint={null}
             recommend={isBrief(a)}
+            decide={a.action === CC_DECIDE_ACTION}
             onLater={later}
             {...(bt.questionInTitle ? { soloLegend: t("workshop.approvalsSoloLegend") } : {})}
             draftKey={askDraftKey(a.id)}
@@ -692,7 +734,7 @@ function BriefContext({ ctx, host, sessionId, cwd }: { ctx: ApprovalContext; hos
           <h4 className="t-label apv-ctx__h">{t("workshop.approvalsFound")}</h4>
           <ul className="apv-ctx__found">
             {ctx.found.map((f, i) => (
-              <li key={i} className="t-caption">
+              <li key={i} className="t-body">
                 {f}
               </li>
             ))}

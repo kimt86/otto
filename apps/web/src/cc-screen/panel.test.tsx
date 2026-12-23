@@ -277,7 +277,9 @@ describe("기록 맨 끝 카드: 긴 질문 카드(2026-12-11)", () => {
     expect(r).not.toMatch(/max-height|overflow/);
   });
   it("발은 기록 칸 아래에 붙는다", () => {
-    expect(rule(".ccs-pend__card .apv--pending .apv-acts")).toMatch(/position:\s*sticky[\s\S]*bottom:\s*0/);
+    expect(rule(".ccs-pend__card .apv--pending .apv-acts")).toMatch(/position:\s*sticky[\s\S]*bottom:\s*calc\(-1 \* var\(--log-foot, 0px\)\)/);
+    // 기록 칸 아래 여백과 같은 값이어야 그 틈으로 뒤 선택지가 비치지 않는다
+    expect(rule(".ccs-log")).toContain("var(--log-foot)");
   });
   it("머리 아래 위 칸(.ccs-top)·줄 위 지면(.ccs-rise) 규칙은 없다", () => {
     expect(css).not.toContain(".ccs-top");

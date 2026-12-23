@@ -48,6 +48,22 @@ a.apv-who:hover {
 /* 펼친 얼굴: Lead 아래 몸은 Lead 글줄에 맞춰 들여 쓴다(점 10 + 사이 12) */
 .apv-face {
   min-width: 0;
+  container-type: inline-size;
+}
+/* 넓은 카드: 왼쪽 까닭·근거, 오른쪽 질문과 답 — 한 줄이 길어지지 않고 카드가 낮아진다 */
+@container (min-width: 860px) {
+  .apv-body--split {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    column-gap: var(--s-7);
+  }
+  .apv-body--split > * {
+    grid-column: 2;
+  }
+  .apv-body--split > .apv-ctx {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+  }
 }
 .apv-face .d-lead__text {
   word-break: keep-all;
@@ -167,26 +183,70 @@ a.apv-who:hover {
   color: var(--ink-3);
   margin-bottom: var(--s-1);
 }
-.apv-q__detail {
-  margin: 0 0 var(--s-2);
+.apv-q .apv-q__detail {
+  max-width: 44em;
+  margin: 0 0 var(--s-3);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
   color: var(--ink-2);
 }
+/* 줄마다 하나(설명이 긴 보기) */
 .apv-opts {
   display: grid;
-  gap: var(--s-3);
+  gap: var(--s-2);
 }
 .apv-opt {
   position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--s-3);
-  min-height: var(--row-min);
-  padding: 14px 18px;
+  min-height: var(--hit);
+  padding: 9px 16px;
   cursor: pointer;
-  border-radius: var(--r-3);
+  border-radius: var(--r-2);
   background: var(--raised);
   box-shadow: var(--up-1);
   transition: box-shadow var(--m-settle), background-color var(--m-settle);
+}
+/* 한 줄에 나란히(짧은 보기): 단추만 한 칸, 남는 폭은 직접 쓰기 */
+.apv-opts--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.apv-opts--inline .apv-opt {
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 18px;
+  border-radius: var(--r-round);
+}
+.apv-opts--inline .apv-opt__body {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+.apv-opts--inline .apv-opt__mark:not(.apv-opt__mark--multi) {
+  display: none;
+}
+.apv-opts--inline .apv-opt__mark,
+.apv-opts--inline .apv-opt__rec {
+  margin-top: 0;
+}
+.apv-opts--inline .apv-opt__input:focus-visible ~ .apv-opt__body {
+  outline: 2px solid var(--seal);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.apv-own {
+  min-width: 0;
+}
+/* 마이크는 한 줄 칸의 가운데 */
+.apv-own .dict-wrap__btn.ui-btn {
+  top: 0;
+  height: var(--hit);
+}
+.apv-opts--inline .apv-own {
+  flex: 1 1 14rem;
 }
 .apv-opt--on {
   background: var(--paper);
@@ -240,16 +300,21 @@ a.apv-who:hover {
 }
 .apv-write {
   box-sizing: border-box;
+  display: block;
   width: 100%;
-  margin-top: var(--s-3);
-  padding: 10px var(--s-4);
+  min-height: var(--hit);
+  max-height: 12rem;
+  padding: 11px var(--s-4);
   border: 0;
   border-radius: var(--r-2);
   background: var(--paper-sunk);
   color: var(--ink);
   font: inherit;
   font-size: 0.875rem;
-  resize: vertical;
+  line-height: 1.375rem;
+  /* 한 줄로 시작해 쓰는 만큼 큰다 */
+  field-sizing: content;
+  resize: none;
   box-shadow: var(--in);
 }
 .apv-write:focus {
@@ -262,6 +327,8 @@ a.apv-who:hover {
 
 /* ═══ 맥락(왜 묻나 · 알아낸 것 · 근거) ═══════════════════ */
 .apv-ctx {
+  align-content: start;
+  max-width: 44em;
   display: grid;
   gap: var(--s-4);
   margin-top: var(--s-4);
@@ -275,6 +342,8 @@ a.apv-who:hover {
   color: var(--ink-2);
 }
 .apv-ctx__found {
+  display: grid;
+  gap: var(--s-1);
   margin: 0;
   padding-left: 1em;
   color: var(--ink-2);

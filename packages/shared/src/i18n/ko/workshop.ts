@@ -184,6 +184,7 @@ export default {
   approvalsArmed: "한 번 더 눌러 허락",
   approvalsDenying: "거절하는 중",
   approvalsAsked: "물은 때",
+  approvalsRestLater: "답하지 않은 질문은 나중으로 남겨요.",
   approvalsWhy: "왜 묻나",
   approvalsTimeLeft: "남은 때",
   approvalsFolder: "폴더",

@@ -179,6 +179,7 @@ export default {
   approvalsArmed: "Tap again to allow",
   approvalsDenying: "Denying",
   approvalsAsked: "Asked",
+  approvalsRestLater: "Unanswered questions stay for later.",
   approvalsWhy: "Why it asks",
   approvalsTimeLeft: "Time left",
   approvalsFolder: "Folder",

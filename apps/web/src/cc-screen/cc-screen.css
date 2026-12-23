@@ -272,7 +272,6 @@ body.resizing * {
 .ccs-head__proj {
   margin: 0;
   overflow: hidden;
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   line-height: 1.125rem;
   color: var(--ink-3);
@@ -401,7 +400,7 @@ body.resizing * {
   background: var(--seal);
 }
 
-/* 머리 아래 caption 한 줄(mono): git 묶음 · 모델 묶음(낱말마다 그 시트) · 컨텍스트 — 넘치면 옆으로 민다 */
+/* 머리 아래 caption 한 줄: git 묶음 · 모델 묶음(낱말마다 그 시트) · 컨텍스트 — 넘치면 옆으로 민다 */
 .ccs-head__meta {
   display: flex;
   align-items: center;
@@ -409,7 +408,6 @@ body.resizing * {
   margin: var(--s-1) 0 0;
   overflow-x: auto;
   scrollbar-width: none;
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   line-height: 1.5rem;
   color: var(--ink-3);
@@ -496,7 +494,8 @@ button.ccs-head__set:hover {
   -webkit-overflow-scrolling: touch;
   /* 보던 줄은 transcript.tsx 의 holdAnchor 가 붙든다 — 브라우저 것과 겹치면 두 번 민다 */
   overflow-anchor: none;
-  padding: var(--s-6) var(--talk-x) var(--s-5);
+  --log-foot: var(--s-5);
+  padding: var(--s-6) var(--talk-x) var(--log-foot);
 }
 .ccs-log__column {
   display: flex;
@@ -845,9 +844,12 @@ button.ccs-head__set:hover {
 }
 .ccs-pend__card .apv--pending .apv-acts {
   position: sticky;
-  bottom: 0;
+  /* 기록 칸의 아래 여백까지 내려 붙는다 — 0 이면 그 틈으로 뒤 선택지가 비친다 */
+  bottom: calc(-1 * var(--log-foot, 0px));
   z-index: 1;
-  padding-bottom: var(--s-4);
+  /* 선택지의 그림자·테두리까지 덮게 양옆으로 조금 넓힌다 */
+  margin-inline: calc(-1 * var(--s-2));
+  padding: var(--s-3) var(--s-2) var(--s-4);
   background: var(--paper-raised);
 }
 .ccs-pend__more {
@@ -2457,7 +2459,8 @@ button.ccs-head__set:hover {
     margin-left: calc(-1 * var(--s-3));
   }
   .ccs-log {
-    padding: var(--s-5) var(--s-5) var(--s-3);
+    --log-foot: var(--s-3);
+    padding: var(--s-5) var(--s-5) var(--log-foot);
   }
   .ccs-me {
     margin-left: 12%;
