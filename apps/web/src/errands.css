@@ -114,6 +114,7 @@
 .errands .tasks-chapters {
   margin-top: var(--s-6);
 }
+.errands .tasks-chapters ~ .tasks-chapters,
 .errands .tasks-ch + .tasks-ch {
   margin-top: var(--s-7);
 }
@@ -152,4 +153,51 @@
 }
 .errand .errand-tools {
   padding-bottom: var(--s-2);
+}
+
+/* ── 넓은 본문(O-105): 왼쪽에 시키는 칸과 맡긴 일, 오른쪽에 루틴. 좁으면 예전 차례 그대로 한 단 ── */
+.errands {
+  container: errands / inline-size;
+}
+@container errands (min-width: 900px) {
+  .errands-cols--two {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 34%);
+    /* 마지막 줄이 남는 높이를 받는다 — 루틴이 길어도 왼쪽 칸 사이가 벌어지지 않게 */
+    grid-template-rows: repeat(4, auto) 1fr;
+    column-gap: 28px;
+  }
+  .errands-cols--two > * {
+    grid-column: 1;
+  }
+  .errands-cols--two > .errands-now {
+    grid-row: 2;
+  }
+  .errands-cols--two > .errands-past {
+    grid-row: 3;
+  }
+  .errands-cols--two > .errands-foot {
+    grid-row: 4;
+  }
+  /* 머리 낱말 한 줄 아래, 계정 줄·시키는 칸과 같은 높이에서 시작 */
+  .errands-cols--two > .errands-side.errands-side {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    margin-top: calc(1rem + var(--s-3));
+    align-self: start;
+  }
+  .errands-side .errand__line {
+    font-size: 0.875rem;
+    line-height: 1.375rem;
+  }
+  /* 지난번 결과는 잘리지 않고 끝까지 */
+  .errands-side .tasks-line__last {
+    white-space: normal;
+    word-break: keep-all;
+    text-wrap: pretty;
+  }
+  /* 위에 칸이 없으면 끝난 일이 머리 바로 아래 선다 */
+  .errands-cols--two > .errands-side:nth-child(2) ~ .errands-past {
+    margin-top: var(--s-6);
+  }
 }

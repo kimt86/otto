@@ -520,9 +520,10 @@ body:has(.shell) {
 .shell[data-layout="mid"],
 .shell[data-layout="wide"] {
   --desk-h: 88px;
-  /* 본문 시작선은 하나(O-93): 왼쪽 단 끝 + 32. 읽는 폭 720 */
+  /* 좌우 여백 32. 읽는 폭 720, 목록 화면은 --fill 까지(O-105) */
   --gutter: var(--page-x);
   --measure: 720px;
+  --fill: 1180px;
   grid-template-columns: var(--contents-w) minmax(0, 1fr);
 }
 .shell[data-layout="wide"][data-margin] {
@@ -533,10 +534,10 @@ body:has(.shell) {
 .shell[data-layout="wide"] .shell-main {
   grid-column: 2;
 }
-/* 본문은 모든 화면이 같은 선에서 시작한다(O-93). 가운데에 세우면 탭을 바꿀 때마다 제목이 좌우로 뛴다 — 폭은 화면마다 정한다 */
-.shell:is([data-layout="mid"], [data-layout="wide"]) :is(.shell-back, .shell-screen :is(.d-page, .ws-page, .plan, .bd-screen, .pages, .pages-read, .doc-screen)) {
-  margin-left: 0;
-  margin-right: auto;
+/* 본문은 본문 단 가운데에 선다(O-105). 왼쪽에 붙이면 넓은 창에서 OTTO 대화 단까지 큰 빈 띠가 남았다.
+   읽는 화면·설정은 720, 목록 화면(ASIDE·WORK·세션·승인함·사용량·자료실·알림함)은 --fill 까지 폭을 채운다 */
+.shell:is([data-layout="mid"], [data-layout="wide"]) .shell-screen :is(.errands, .inbox, .ws-page:has(> .ws-list, > .ccs, > .ws-sessions)) {
+  max-width: calc(var(--fill) + 2 * var(--gutter));
 }
 .shell[data-session] {
   --desk-h: 0px;

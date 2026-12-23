@@ -146,6 +146,15 @@ describe("자리 줄 · 목차 · 찾기", () => {
     expect(it[0]!.keywords).toContain("결제할까요?");
     expect(it[1]).toMatchObject({ hint: "하는 중", tone: "working" });
   });
+  it("넓은 본문: 루틴은 오른쪽 단, 본문은 가운데, 목록 화면은 폭을 채운다(O-105)", () => {
+    const css = readFileSync(new URL("./errands.css", import.meta.url), "utf8");
+    expect(css).toMatch(/@container errands \(min-width: 900px\)/);
+    expect(css).toMatch(/\.errands-side\.errands-side \{\s*grid-column: 2;\s*grid-row: 1 \/ -1;/);
+    const shell = readFileSync(new URL("./shell/shell.css", import.meta.url), "utf8");
+    // 본문을 왼쪽에 붙이던 규칙(O-93)이 돌아오지 않게
+    expect(shell).not.toMatch(/\.shell-screen :is\([^{]*\{\s*margin-left: 0;/);
+    expect(shell).toMatch(/:is\(\.errands, \.inbox, [^{]*\{\s*max-width: calc\(var\(--fill\) \+ 2 \* var\(--gutter\)\);/);
+  });
   it("폰 아래 메뉴는 다섯 칸, 돌은 누름 칸 44 폭(O-100)", () => {
     const css = readFileSync(new URL("./shell/shell.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.shell-bar \{[^}]*repeat\(5, minmax\(0, 1fr\)\)/);

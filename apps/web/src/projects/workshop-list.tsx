@@ -174,7 +174,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
       ) : (
         <>
           {g.moving.length > 0 && (
-            <section className="ws-group" aria-labelledby="ws-g-moving">
+            <section className="ws-group ws-moving" aria-labelledby="ws-g-moving">
               <h2 className="t-label ws-group__label" id="ws-g-moving">
                 {t("workshop.workshopListMoving")}
               </h2>

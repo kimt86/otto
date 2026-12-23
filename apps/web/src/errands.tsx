@@ -280,83 +280,95 @@ export function ErrandsHome({
   };
   return (
     <article className="ws-page tasks errands" aria-label={t("errands.pageLabel")}>
-      <header className="errands-head">
-        <p className="t-label errands-head__eyebrow">{t("errands.eyebrow")}</p>
-        {rail && (
-          <LensRail
-            label={t("errands.railLabel")}
-            items={[
-              ...shown.map((x) => {
-                const n = profileName(x, shown);
-                return { id: x.account, label: join([n.name, n.handle]), dot: checks.has(x.account) && x.account !== mine };
-              }),
-              { id: ALL, label: t("errands.all") },
-            ]}
-            value={mine ?? ALL}
-            onChange={pickLens}
-          />
+      <div className={`errands-cols${routines.length > 0 ? " errands-cols--two" : ""}`}>
+        <header className="errands-head">
+          <p className="t-label errands-head__eyebrow">{t("errands.eyebrow")}</p>
+          {rail && (
+            <LensRail
+              label={t("errands.railLabel")}
+              items={[
+                ...shown.map((x) => {
+                  const n = profileName(x, shown);
+                  return { id: x.account, label: join([n.name, n.handle]), dot: checks.has(x.account) && x.account !== mine };
+                }),
+                { id: ALL, label: t("errands.all") },
+              ]}
+              value={mine ?? ALL}
+              onChange={pickLens}
+            />
+          )}
+          <ErrandInput text={text} setText={setText} area={area} list={data} projects={projects} onSent={onReload} onError={onError} />
+        </header>
+        {!data || !g ? (
+          <div className="tasks-wait" aria-busy="true" aria-label={t("errands.reading")} />
+        ) : empty ? (
+          <EmptyLine sentence={mineName ? t("errands.emptyMine", { who: mineName }) : t("errands.empty")} sub={t("errands.emptySub")} examples={errandExamples()} onExample={fill} />
+        ) : (
+          <>
+            {(pinned.length > 0 || g.check.length > 0 || g.running.length > 0) && (
+            <div className="tasks-chapters errands-now">
+            {pinned.length > 0 && (
+              <Chapter small title={t("errands.pinned")} className="tasks-ch">
+                {rows(pinned)}
+              </Chapter>
+            )}
+            {g.check.length > 0 && (
+              <Chapter id="errands-check" small title={`${GROUP_WORD.check} ${g.check.length}`} className="tasks-ch tasks-ch--check">
+                {rows(g.check)}
+              </Chapter>
+            )}
+            {g.running.length > 0 && (
+              <Chapter small title={`${GROUP_WORD.running} ${g.running.length}`} className="tasks-ch errands-ch--running">
+                {rows(g.running)}
+              </Chapter>
+            )}
+            </div>
+            )}
+            {routines.length > 0 && (
+              <div className="tasks-chapters errands-side">
+              <Chapter small title={t("errands.routines")} meta={t("errands.routinesMeta")} className="tasks-ch">
+                <ul className="tasks-lines">
+                  {routines.map((r) => (
+                    <RoutineRow key={r.id} r={r} now={now} who={whoOf(r.account)} />
+                  ))}
+                </ul>
+              </Chapter>
+              </div>
+            )}
+            {(g.done.length > 0 || scripts.length > 0) && (
+            <div className="tasks-chapters errands-past">
+            {g.done.length > 0 && (
+              <Chapter small title={GROUP_WORD.done} className="tasks-ch">
+                {rows(done)}
+                {g.done.length > done.length && (
+                  <p className="tasks-group__more">
+                    <WordLink label={t("errands.moreCount", { count: g.done.length - done.length })} onClick={() => setMore(true)} />
+                  </p>
+                )}
+              </Chapter>
+            )}
+            {scripts.length > 0 && (
+              <Chapter small title={t("errands.scripts")} meta={t("errands.scriptsMeta")} className="tasks-ch">
+                <ul className="tasks-lines">
+                  {scripts.map((s) => (
+                    <li key={s.id} className="tasks-line">
+                      <a className="tasks-line__in" href={taskScriptHash(s.id)}>
+                        <span className="tasks-line__top">
+                          <span className="tasks-line__title t-body-strong">{s.name}</span>
+                          {s.lastRun?.status === "running" ? <StateText state="running" /> : s.lastRun?.status === "failed" ? <StateText state="check" /> : null}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </Chapter>
+            )}
+            </div>
+            )}
+          </>
         )}
-        <ErrandInput text={text} setText={setText} area={area} list={data} projects={projects} onSent={onReload} onError={onError} />
-      </header>
-      {!data || !g ? (
-        <div className="tasks-wait" aria-busy="true" aria-label={t("errands.reading")} />
-      ) : empty ? (
-        <EmptyLine sentence={mineName ? t("errands.emptyMine", { who: mineName }) : t("errands.empty")} sub={t("errands.emptySub")} examples={errandExamples()} onExample={fill} />
-      ) : (
-        <div className="tasks-chapters">
-          {pinned.length > 0 && (
-            <Chapter small title={t("errands.pinned")} className="tasks-ch">
-              {rows(pinned)}
-            </Chapter>
-          )}
-          {g.check.length > 0 && (
-            <Chapter id="errands-check" small title={`${GROUP_WORD.check} ${g.check.length}`} className="tasks-ch tasks-ch--check">
-              {rows(g.check)}
-            </Chapter>
-          )}
-          {g.running.length > 0 && (
-            <Chapter small title={`${GROUP_WORD.running} ${g.running.length}`} className="tasks-ch errands-ch--running">
-              {rows(g.running)}
-            </Chapter>
-          )}
-          {routines.length > 0 && (
-            <Chapter small title={t("errands.routines")} meta={t("errands.routinesMeta")} className="tasks-ch">
-              <ul className="tasks-lines">
-                {routines.map((r) => (
-                  <RoutineRow key={r.id} r={r} now={now} who={whoOf(r.account)} />
-                ))}
-              </ul>
-            </Chapter>
-          )}
-          {g.done.length > 0 && (
-            <Chapter small title={GROUP_WORD.done} className="tasks-ch">
-              {rows(done)}
-              {g.done.length > done.length && (
-                <p className="tasks-group__more">
-                  <WordLink label={t("errands.moreCount", { count: g.done.length - done.length })} onClick={() => setMore(true)} />
-                </p>
-              )}
-            </Chapter>
-          )}
-          {scripts.length > 0 && (
-            <Chapter small title={t("errands.scripts")} meta={t("errands.scriptsMeta")} className="tasks-ch">
-              <ul className="tasks-lines">
-                {scripts.map((s) => (
-                  <li key={s.id} className="tasks-line">
-                    <a className="tasks-line__in" href={taskScriptHash(s.id)}>
-                      <span className="tasks-line__top">
-                        <span className="tasks-line__title t-body-strong">{s.name}</span>
-                        {s.lastRun?.status === "running" ? <StateText state="running" /> : s.lastRun?.status === "failed" ? <StateText state="check" /> : null}
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </Chapter>
-          )}
-        </div>
-      )}
-      {links.length > 0 && <WordLinks className="errands-foot" items={links} />}
+        {links.length > 0 && <WordLinks className="errands-foot" items={links} />}
+      </div>
     </article>
   );
 }
