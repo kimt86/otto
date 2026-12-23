@@ -20,7 +20,7 @@ import { bubbleTime } from "../chat-parts.tsx";
 import { t, useT } from "../i18n.ts";
 import { durationText } from "./activity.ts";
 import { artifactUrl, baseName, inputText, noAskCard, splitAttachments, toolName, toolSummary, type ToolStep, type Turn } from "./turns.ts";
-import { beadsOf, chipNames, digestOf, editOf, errorLines, foldActs, foldSteps, lineOfStep, picturesIn, reportOf, searchText, type Act, type AskPart as AskPartOf, type ChangedFile, type Fate, type Look, type Report, type SayPart, type ToolAct, type WorkStep } from "./report.ts";
+import { beadsOf, chipNames, digestOf, editOf, errorLines, foldActs, foldSteps, lineOfStep, sayUnderLine, picturesIn, reportOf, searchText, type Act, type AskPart as AskPartOf, type ChangedFile, type Fate, type Look, type Report, type SayPart, type ToolAct, type WorkStep } from "./report.ts";
 
 export { bubbleTime };
 
@@ -431,7 +431,7 @@ function StepBody({ step, askCard, now, solo }: { step: WorkStep; askCard: boole
   const rows = whole ? step.acts.map((item) => ({ gap: false as const, item })) : foldActs(step.acts);
   return (
     <div className="ccs-step__body">
-      {step.say.map((p) => (
+      {sayUnderLine(step).map((p) => (
         <Say key={p.id} p={p} />
       ))}
       {rows.map((row) =>

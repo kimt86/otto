@@ -433,6 +433,17 @@ export function lineOfStep(s: WorkStep): { kind: "say" | "thought" | "notice" | 
   return { kind: "tools", text: namesOf(s.acts) };
 }
 
+/** 펼친 단계에 보일 말. 줄에 이미 온전히 보이는 첫 문단은 뺀다(같은 글이 두 번 나오지 않게). 링크·목록·제목·여러 줄 문단이면 그대로 둔다 */
+export function sayUnderLine(s: WorkStep): WorkStep["say"] {
+  const line = lineOfStep(s);
+  if (line.kind !== "say") return s.say;
+  const at = s.say.findIndex((p) => p.kind === "text" && firstLine(p.text) !== "");
+  const p = s.say[at]!;
+  const [, para = "", rest = ""] = /^\s*([^\n]+)(?:\n\s*\n([\s\S]*))?\s*$/.exec(p.text) ?? [];
+  if (!para || para.trim().length >= 240 || /\]\(|^\s*(#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/.test(para) || firstLine(para) !== line.text) return s.say;
+  return rest.trim() ? s.say.map((q, i) => (i === at ? { ...q, text: rest } : q)) : s.say.filter((_, i) => i !== at);
+}
+
 /** 쓴 도구 이름(나온 차례, 겹치면 한 번) */
 export const namesOf = (acts: Act[]): string => [...new Set(acts.map((a) => (a.kind === "ask" ? "AskUserQuestion" : toolName(a.step.name))))].join(" · ");
 

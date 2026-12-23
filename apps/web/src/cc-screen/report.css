@@ -257,6 +257,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 펼치면 줄 글이 다 보인다 — 아래 본문은 그 다음부터(report.ts sayUnderLine) */
+.ccs-step[open] > .ccs-step__line > .ccs-step__say:not([data-kind="tools"]) {
+  overflow: visible;
+  padding-block: 7px;
+  white-space: normal;
+}
 .ccs-step__say[data-kind="tools"] {
   color: var(--ink-3);
 }
