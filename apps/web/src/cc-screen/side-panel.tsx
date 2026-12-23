@@ -206,7 +206,14 @@ export function FlowCard({ timeline, files, s, now }: { timeline: Timeline; file
             return (
               <li key={`${it.at}-${i}`} className={`ccs-pn__row${last ? " ccs-pn__row--now" : ""}`}>
                 <time className="ccs-pn__when" dateTime={it.at} title={new Date(it.at).toLocaleString(dateLocale())}>
-                  {flowTime(it.at, now)}
+                  {/* 날짜가 붙으면 두 줄: 한 줄로 두면 칸(44px)을 넘어 구슬 밑으로 들어간다 */}
+                  {flowTime(it.at, now)
+                    .split(" ")
+                    .map((x) => (
+                      <span key={x} className="ccs-pn__whenline">
+                        {x}
+                      </span>
+                    ))}
                 </time>
                 <span className="ccs-pn__body">
                   <span className="ccs-pn__title">{it.title}</span>

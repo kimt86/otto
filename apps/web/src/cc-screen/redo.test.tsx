@@ -235,6 +235,16 @@ describe("G5 오른쪽 패널 A", () => {
     expect(old).not.toContain("지금까지의 흐름");
     expect(renderToStaticMarkup(<FlowCard timeline={{ kind: "missing" }} files={[]} s={s} now={NOW} />)).toBe("");
   });
+  it("④ 흐름: 오늘이 아닌 기록은 날짜와 시각이 두 줄 — 44px 칸을 넘어 구슬 밑으로 들어가지 않게", () => {
+    const line = (at: string) => {
+      const h = renderToStaticMarkup(<FlowCard timeline={{ kind: "ok", items: [{ at, title: "일", detail: null }] }} files={[]} s={s} now={NOW} />);
+      return [...h.matchAll(/class="ccs-pn__whenline">([^<]+)</g)].map((m) => m[1]);
+    };
+    const past = new Date(NOW - 6 * 86_400_000).toISOString();
+    expect(line(past)).toEqual(flowTime(past, NOW).split(" "));
+    expect(line(past)).toHaveLength(2);
+    expect(line(new Date(NOW).toISOString())).toHaveLength(1);
+  });
   it("「OTTO 에게 요약」 단추가 어디에도 없다(세션 화면 넓은·폰)", () => {
     for (const layout of ["wide", "mid", "narrow"] as const) {
       const html = renderToStaticMarkup(

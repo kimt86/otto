@@ -1785,6 +1785,10 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
+.ccs-pn__whenline {
+  display: block;
+  white-space: nowrap;
+}
 .ccs-pn__row--now .ccs-pn__when {
   color: var(--seal);
 }
