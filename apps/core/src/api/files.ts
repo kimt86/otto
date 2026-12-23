@@ -6,7 +6,7 @@
 //   GET  …/files/file?path=           글 읽기(앞 256KB)                     404 · 403
 //   GET  …/files/raw?path=&download=1 원본 바이트(20MB)                     413 · 404 · 403
 //     file·raw 의 path 는 Claude Code 스크래치 절대 경로(/tmp/claude-<uid>/…)도 받는다(O-50 — 읽기만, 비밀 이름 403, 옛 relay 409 old_relay)
-//     dir·path 는 홈 아래 `~/…` 도 받는다(O-97 — 읽기만, 점 폴더·Library·비밀 이름 403). 찾기·보기 주소·편집은 받지 않는다
+//     dir·path 는 홈 아래 `~/…` 도 받는다(O-97 — 읽기만, Library·로그인 정보가 든 점 폴더·비밀 이름 403). 찾기·보기 주소·편집은 받지 않는다
 //   GET  …/files/view/<경로>          바로 보기(스크립트 없음, Range)       415 · 416 · 413
 //   POST …/files/view-token           보기 열쇠                            404
 //   GET  /v/<열쇠>/<경로>[?otto-edit=1] 열쇠 보기 / 편집 모드               404(열쇠 문제 모두)

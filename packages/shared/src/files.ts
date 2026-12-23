@@ -166,17 +166,25 @@ export function homePathShape(p: unknown): PathShape {
   const s = relPathShape(p);
   return s.ok ? { ok: true, parts: s.parts.slice(1) } : s;
 }
+/** 홈 바로 아래에서 통째로 잠그는 점 폴더: 로그인 정보가 여기저기 섞여 이름만으로 가릴 수 없는 곳(.ssh·.aws 따위는 isSecretName 이 이미 막는다) */
+const HOME_LOCKED = new Set([".config", ".aside", ".agent-reach", ".cline", ".copilot", ".supabase", ".even-terminal", ".claude-swap-backup", ".pm2", ".zsh_sessions", ".bash_sessions", ".viminfo", ".password-store"]);
+/** 점 폴더 안에서 잠그는 이름. 문서·소스 파일은 이름에 이런 낱말이 있어도 연다 */
+const DOT_SECRET_RE = /token(?!iz)|cred|secret|auth(?!or)|cookie|passw|session|account|login|api[-_]?key|(^|[^a-z])keys?($|[^a-z])|^hosts\.ya?ml$|^config\.json$|^\.claude\.json/i;
+const DOC_OR_CODE = new Set(["md", "markdown", "ts", "tsx", "js", "mjs", "cjs", "jsx", "py", "sh", "rs", "go", "css", "html"]);
 /**
  * 홈에서 열지 않는 것(사람이 직접 열어도). core·relay·web 이 같은 함수로 본다. relay 는 링크를 푼 실제 경로로 한 번 더 본다.
- * - hidden: 홈 바로 아래의 점 이름(.ssh·.aws·.config·.claude … — 로그인 정보·설정)과 Library
- * - secret: 조각 어디든 비밀 이름(isSecretFile·isSecretName)
+ * - hidden: Library — 목록에서도 뺀다
+ * - secret: 조각 어디든 비밀 이름(isSecretFile·isSecretName), 홈 바로 아래 점 폴더 가운데 HOME_LOCKED·*-relay, 점 폴더 안의 DOT_SECRET_RE — 목록에는 잠금으로 보인다
  * - git: `.git` 안
  */
 export function homeBlocked(parts: readonly string[]): "hidden" | "secret" | "git" | null {
   const top = parts[0]?.toLowerCase();
-  if (top !== undefined && (top.startsWith(".") || top === "library")) return "hidden";
+  if (top === "library") return "hidden";
   if (inGitDir(parts)) return "git";
-  return parts.some((x) => isSecretFile(x) || isSecretName(x)) ? "secret" : null;
+  if (parts.some((x) => isSecretFile(x) || isSecretName(x))) return "secret";
+  if (!top?.startsWith(".")) return null;
+  if (HOME_LOCKED.has(top) || top.endsWith("-relay")) return "secret";
+  return parts.some((x, i) => DOT_SECRET_RE.test(x) && !(i === parts.length - 1 && DOC_OR_CODE.has(extOf(x)))) ? "secret" : null;
 }
 
 /** 폴더 경로: "" 는 뿌리, 그 밖은 relPathShape */

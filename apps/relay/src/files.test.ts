@@ -284,6 +284,15 @@ describe("홈 폴더(O-97)", () => {
     put(path.join(home, "Downloads/server.pem"), "k");
     put(path.join(home, "secrets/a.txt"), "x");
     put(path.join(home, ".ssh/config"), "Host x");
+    put(path.join(home, ".zshrc"), "alias a=b");
+    put(path.join(home, ".zsh_history"), "ls");
+    put(path.join(home, ".claude/AGENTS.md"), "# 규칙");
+    put(path.join(home, ".claude/skills/auth-help/SKILL.md"), "s");
+    put(path.join(home, ".claude/token-notes.md"), "n");
+    put(path.join(home, ".claude/sessions/1.key"), "k");
+    put(path.join(home, ".codex/auth.json"), "t");
+    put(path.join(home, ".gemini/oauth_creds.json"), "t");
+    put(path.join(home, ".otto-relay/state.json"), "t");
     put(path.join(home, ".config/gh/hosts.yml"), "t");
     put(path.join(home, "Library/Mail/a.txt"), "m");
     put(path.join(tmp, "homedir-other/a.txt"), "out");
@@ -293,7 +302,7 @@ describe("홈 폴더(O-97)", () => {
     symlinkSync(path.join(home, "Projects"), path.join(home, "work"));
   });
 
-  it("목록: 세션 폴더와 상관없이 폴더 하나, 점 이름·Library 는 빼고 비밀·밖 링크는 잠금", async () => {
+  it("목록: 세션 폴더와 상관없이 폴더 하나, 점 이름은 뒤에, Library 는 빼고 비밀·밖 링크는 잠금", async () => {
     const r = await list("~");
     expect(FilesResultOf["home.list"].safeParse(r).success).toBe(true);
     expect(r.list!.entries.map((e) => [e.path, e.type, !!e.locked])).toEqual([
@@ -304,6 +313,14 @@ describe("홈 폴더(O-97)", () => {
       ["~/keys", "file", true],
       ["~/outdir", "file", true],
       ["~/plain.txt", "file", true],
+      ["~/.claude", "dir", false],
+      ["~/.codex", "dir", false],
+      ["~/.config", "dir", true],
+      ["~/.gemini", "dir", false],
+      ["~/.otto-relay", "dir", true],
+      ["~/.ssh", "dir", true],
+      ["~/.zsh_history", "file", true],
+      ["~/.zshrc", "file", false],
     ]);
     const d = await list("~/Downloads");
     expect(d.list!.entries).toMatchObject([{ path: "~/Downloads/server.pem", locked: true }, { path: "~/Downloads/보고 서.txt", size: 2, kind: "text" }]);
@@ -315,13 +332,14 @@ describe("홈 폴더(O-97)", () => {
   it("읽기: 글·원본", async () => {
     expect(await read("~/Projects/app/README.md")).toMatchObject({ status: "ok", text: "# app\n" });
     expect(await ask({ op: "home.raw", path: "~/Downloads/보고 서.txt", offset: 0 })).toMatchObject({ status: "ok", size: 2, done: true });
+    for (const p of ["~/.zshrc", "~/.claude/AGENTS.md", "~/.claude/token-notes.md"]) expect((await read(p)).status, p).toBe("ok");
     expect(await read("~/Downloads")).toMatchObject({ status: "denied" });
     expect(await read("~/none.txt")).toEqual({ status: "missing" });
     expect(await list("~/Downloads/보고 서.txt")).toEqual({ status: "missing" });
   });
 
-  it("막기: 점 폴더·Library·비밀 이름·.git·홈 밖(링크·..)", async () => {
-    for (const p of ["~/.ssh/config", "~/.config/gh/hosts.yml", "~/Library/Mail/a.txt", "~/library/Mail/a.txt", "~/Projects/app/.env", "~/Projects/app/.git/config", "~/secrets/a.txt", "~/keys/config", "~/plain.txt", "~/outdir/a.txt", "~/../homedir-other/a.txt", "~/Projects/../.ssh/config", "/etc/passwd"]) {
+  it("막기: 로그인 정보가 든 점 폴더·Library·비밀 이름·.git·홈 밖(링크·..)", async () => {
+    for (const p of ["~/.ssh/config", "~/.zsh_history", "~/.claude/sessions/1.key", "~/.codex/auth.json", "~/.gemini/oauth_creds.json", "~/.otto-relay/state.json", "~/.config/gh/hosts.yml", "~/Library/Mail/a.txt", "~/library/Mail/a.txt", "~/Projects/app/.env", "~/Projects/app/.git/config", "~/secrets/a.txt", "~/keys/config", "~/plain.txt", "~/outdir/a.txt", "~/../homedir-other/a.txt", "~/Projects/../.ssh/config", "/etc/passwd"]) {
       expect((await read(p)).status, p).toBe("denied");
       expect((await ask({ op: "home.raw", path: p, offset: 0 })).status, p).toBe("denied");
     }

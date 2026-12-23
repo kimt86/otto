@@ -611,7 +611,7 @@ async function fillHome(e: FileEntry, real: string): Promise<FileEntry> {
   }
 }
 
-/** 홈 폴더 하나의 목록. 홈 바로 아래의 점 이름·Library 는 빼고, 비밀 이름·홈 밖 링크는 잠금으로 보인다 */
+/** 홈 폴더 하나의 목록. Library 는 빼고, 비밀 이름·홈 밖 링크는 잠금으로 보인다. 홈 맨 위에서는 점 이름을 뒤에 둔다(보통 폴더가 묻히지 않게) */
 export async function listHome(dir: string, o: FilesOptions = {}): Promise<FilesResult<"home.list">> {
   const at = await checkHome(dir, o);
   if (!at.ok) return at.status === "missing" ? { status: "missing" } : { status: "denied", reason: at.reason };
@@ -652,7 +652,9 @@ export async function listHome(dir: string, o: FilesOptions = {}): Promise<Files
     return x.status === "missing" ? { status: "missing" } : { status: "denied", reason: x.reason };
   }
   const entries = await mapLimit(found, 16, ({ e, real }) => (e.type === "file" && !e.locked ? fillHome(e, real) : Promise.resolve(e)));
-  return { status: "ok", list: { root: at.home, git: false, dir, entries: sortEntries(entries), truncated } };
+  const sorted = sortEntries(entries);
+  const dot = (e: FileEntry) => at.real === at.home && e.name.startsWith(".");
+  return { status: "ok", list: { root: at.home, git: false, dir, entries: [...sorted.filter((e) => !dot(e)), ...sorted.filter(dot)], truncated } };
 }
 
 export async function readHomeText(p: string, o: FilesOptions = {}): Promise<FilesResult<"home.read">> {

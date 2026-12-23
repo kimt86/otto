@@ -471,7 +471,7 @@ describe("홈 폴더(O-97)", () => {
 
   it("막는 이름은 relay 에 묻지 않고 403, 틀린 모양은 400, 편집은 열리지 않는다", async () => {
     const got = await relay(ok, CAPS3);
-    for (const p of ["~/.ssh/config", "~/.claude/x.json", "~/Library/a.txt", "~/p/.env", "~/p/.git/config", "~/p/id_rsa"]) {
+    for (const p of ["~/.ssh/config", "~/.config/gh/hosts.yml", "~/.claude/oauth-token", "~/Library/a.txt", "~/p/.env", "~/p/.git/config", "~/p/id_rsa"]) {
       expect((await app().request(`${B}/file?path=${q(p)}`)).status, p).toBe(403);
       expect((await app().request(`${B}/raw?path=${q(p)}`)).status, p).toBe(403);
     }
