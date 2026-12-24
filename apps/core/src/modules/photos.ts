@@ -1,5 +1,8 @@
 // 사진 모듈(U24): PhotoStore(<dataDir>/photos + rec_photos)를 서비스 "photos" 로 내주고 /api/photos 를 붙인다.
+// 본문 첨부(동영상·녹음·PDF — O-113)도 여기서 /api/attachments 로 내준다(읽기만, 표 없음).
 // 기록에 붙이기는 기록 모듈의 레지스트리·저장소로 앱·줄이 있는지 본다 — records 모듈 뒤에 등록한다.
+import { Hono } from "hono";
+import { attachmentRoutes } from "../api/attachments.ts";
 import { photoRoutes } from "../api/photos.ts";
 import type { OttoModule } from "../core.ts";
 import { PhotoStore, type RecordLookup } from "../photos/store.ts";
@@ -29,7 +32,7 @@ export const photosModule: OttoModule = {
   },
   routes: {
     web(ctx) {
-      return photoRoutes(ctx.services.get("photos")!);
+      return new Hono().route("/", attachmentRoutes(ctx.cfg.dataDir)).route("/", photoRoutes(ctx.services.get("photos")!));
     },
   },
 };

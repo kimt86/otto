@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../../design/icon.tsx";
 import { WordLink } from "../../design/words.tsx";
 import { ReadingMarkdown } from "./reading-md.tsx";
-import { fromMarkdown, type Block } from "../doc-blocks.ts";
+import { fileOf, fromMarkdown, mediaOf, type Block } from "../doc-blocks.ts";
 import { dayLabel, longDayLabel } from "./lens-kit.ts";
 import { charCount, saveWriting, type WritingDoc } from "./writing-model.ts";
 import { language, t as tr, useT } from "../../i18n.ts";
@@ -49,7 +49,20 @@ export function DocBody({ md, imgSrc = (s) => s }: { md: string; imgSrc?: (src: 
     flush();
     if (b.kind === "text") {
       if (!b.text.trim()) return;
-      if (b.style.startsWith("HEADING")) out.push(<h2 key={i} className="t-title writing-body__head">{b.text}</h2>);
+      const media = mediaOf(b);
+      const file = fileOf(b);
+      // #t=0.001 — iOS 는 재생 전에 첫 장면을 그리지 않아 빈 칸으로 보인다
+      if (media?.kind === "video") out.push(<video key={i} className="writing-body__video" src={`${media.src}#t=0.001`} aria-label={media.name} controls playsInline preload="metadata" />);
+      else if (media) out.push(<audio key={i} className="writing-body__audio" src={media.src} aria-label={media.name} controls preload="none" />);
+      else if (file)
+        out.push(
+          <p key={i} className="t-lead writing-body__p">
+            <a href={file.src} target="_blank" rel="noreferrer">
+              {file.name}
+            </a>
+          </p>,
+        );
+      else if (b.style.startsWith("HEADING")) out.push(<h2 key={i} className="t-title writing-body__head">{b.text}</h2>);
       else
         out.push(
           <p key={i} className="t-lead writing-body__p">

@@ -131,6 +131,16 @@ describe("글쓰기 지면 — 그림", () => {
   });
 });
 
+describe("본문 첨부(O-113)", () => {
+  it("동영상·녹음은 재생 칸, PDF 는 새 창 링크로 — 날글자로 두지 않는다", () => {
+    const h = renderToStaticMarkup(<DocBody md={"앞 글\n\n[🎬 a.mov](/api/attachments/a.mov)\n\n[🎧 b.m4a](/api/attachments/b.m4a)\n\n[📄 c.pdf](/api/attachments/c.pdf)"} />);
+    expect(h).toContain('<video class="writing-body__video" src="/api/attachments/a.mov#t=0.001"');
+    expect(h).toContain('<audio class="writing-body__audio" src="/api/attachments/b.m4a"');
+    expect(h).toContain('<a href="/api/attachments/c.pdf" target="_blank" rel="noreferrer">');
+    expect(h).not.toContain("](");
+  });
+});
+
 describe("기록장에 렌즈 B 꽂기", () => {
   const MODS = import.meta.glob<LensModule>("../lenses/*/lens.tsx", { eager: true });
   const mine = ["words", "read", "photo", "place", "vault", "new"];

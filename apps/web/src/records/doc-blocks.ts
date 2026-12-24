@@ -138,3 +138,9 @@ export function mediaOf(b: Block): { kind: "video" | "audio"; src: string; name:
   const kind = VIDEO.test(name) ? "video" : AUDIO.test(name) ? "audio" : null;
   return kind ? { kind, src: m[2]!, name } : null;
 }
+
+/** 재생할 수 없는 첨부(PDF 등) — 「[📄 표.pdf](/api/attachments/…)」 링크 하나뿐인 줄. 아니면 null */
+export function fileOf(b: Block): { src: string; name: string } | null {
+  const m = b.kind === "text" && !mediaOf(b) ? /^\[([^\]\n]+)\]\((\/api\/attachments\/[^)\s]+)\)$/.exec(b.text.trim()) : null;
+  return m ? { src: m[2]!, name: m[1]! } : null;
+}

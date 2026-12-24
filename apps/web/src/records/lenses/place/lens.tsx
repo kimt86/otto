@@ -1,6 +1,6 @@
 // 다닌 곳 렌즈(D2-5, docs/design.md §5.3) — 여행 기록.
 // 대표 자리: 다가오는 여행이 있으면 「D-13」 큰 숫자 + 이름, 아래 올해 요약 한 줄. 여행별 묶음은 흐름(줄)에서만.
-// 줄: 곳 이름 + 날짜 범위(「12.4 – 12.6 · 2박 3일」). 펼침: 이름·곳·날짜·메모를 그 자리에서 고친다.
+// 줄: 곳 이름 + 날짜 범위(「12.4 – 12.6 · 2박 3일」). 펼침: 여행 본문(사진·동영상)을 읽고, 이름·곳·날짜·메모를 그 자리에서 고친다.
 import { useState } from "react";
 import { Field } from "../../../design/field.tsx";
 import { WordLinks } from "../../../design/words.tsx";
@@ -9,6 +9,7 @@ import { recordsApi, type RecordData } from "../../records-api.ts";
 import { rangeLabel } from "../../travel/travel-model.ts";
 import { cached, dateOf, lensChanged, todayIso } from "../../writing/lens-kit.ts";
 import { useLoad } from "../../writing/use-load.ts";
+import { DocBody } from "../../writing/writing.tsx";
 import { t as tr, useT } from "../../../i18n.ts";
 import "./lens.css";
 
@@ -63,6 +64,7 @@ function Editor({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onD
   };
   return (
     <div className="place-edit">
+      {str(r.bodyMd).trim() && <DocBody md={str(r.bodyMd)} />}
       <Field label={t("records.placeTrip")} value={v.title} onChange={set("title")} />
       <Field label={t("records.placePlace")} value={v.place} onChange={set("place")} />
       <div className="place-edit__dates">

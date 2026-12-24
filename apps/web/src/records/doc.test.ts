@@ -1,7 +1,7 @@
 // 본문 마크다운 ↔ 블록(doc-blocks.ts)·본문 기록 저장(doc-save.ts)·고치기는 바뀐 칸만(record-save.ts saveChanged) — 가짜 API.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { changedValues, createRecord, saveChanged } from "./record-save.ts";
-import { fromMarkdown, mediaOf, textBlock, toMarkdown } from "./doc-blocks.ts";
+import { fromMarkdown, fileOf, mediaOf, textBlock, toMarkdown } from "./doc-blocks.ts";
 import { saveDocEntry } from "./doc-save.ts";
 import { colsOf } from "./model.ts";
 import { installFakeApi, REGISTRY } from "./test-fake-api.ts";
@@ -33,6 +33,9 @@ describe("마크다운 ↔ 블록", () => {
     expect(mediaOf(textBlock("[🎬 IMG_1.mov](/api/photos/9/file)"))).toEqual({ kind: "video", src: "/api/photos/9/file", name: "IMG_1.mov" });
     expect(mediaOf(textBlock("[녹음.m4a](https://example.com/a.m4a)"))).toBeNull();
     expect(mediaOf(textBlock("[메모.txt](/api/photos/9/file)"))).toBeNull();
+    expect(fileOf(textBlock("[📄 표.pdf](/api/attachments/ab.pdf)"))).toEqual({ src: "/api/attachments/ab.pdf", name: "📄 표.pdf" });
+    expect(fileOf(textBlock("[🎬 IMG_1.mov](/api/attachments/ab.mov)"))).toBeNull();
+    expect(fileOf(textBlock("[📄 표.pdf](https://example.com/a.pdf)"))).toBeNull();
   });
   it("목록 카드 미리보기 — 같은 글은 한 번만 푼다, 본문 없으면 빈 목록", () => {
     expect(docBlocks("가")).toBe(docBlocks("가"));
