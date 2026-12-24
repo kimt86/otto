@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TranscriptItem } from "../api.ts";
-import { inputText, parseTodos, splitAttachments, toolSummary, toTurns } from "./turns.ts";
+import { inputText, parseTodos, reuseTurns, splitAttachments, toolSummary, toTurns, turnKeys, type HeldKeys, type Turn } from "./turns.ts";
 
 const at = "2026-10-21T00:00:00Z";
 const user = (id: string, text: string): TranscriptItem => ({ kind: "user", id, at, text, images: [] });
@@ -102,5 +102,30 @@ describe("요청 글 끝 첨부 줄 → 파일 칩(계약 6)", () => {
     expect(splitAttachments("첨부 파일: 없음").files).toEqual([]);
     expect(splitAttachments(["첨부 파일: /a/b.md", "더 할 말"].join("\n")).files).toEqual([]);
     expect(splitAttachments("그냥 글")).toEqual({ text: "그냥 글", files: [] });
+  });
+});
+
+describe("이전 쪽을 붙여도 읽던 차례의 열쇠는 그대로(O-112)", () => {
+  const held = (): HeldKeys => ({ of: new Map(), n: 0 });
+  const grow = (prev: Turn[], items: TranscriptItem[]) => reuseTurns(prev, toTurns(items));
+
+  it("지시를 찾아 이름표가 바뀌어도 열쇠는 같고, 그 앞의 새 첫 차례는 다른 열쇠", () => {
+    const h = held();
+    const one = toTurns([said("a2", "이어서"), user("q2", "다음")]);
+    const k1 = turnKeys([], one, h);
+    const two = grow(one, [said("a1", "살펴봅니다"), said("a2", "이어서"), user("q2", "다음")]);
+    const k2 = turnKeys(one, two, h);
+    expect(k2).toEqual(k1);
+    const three = grow(two, [said("a0", "더 앞"), user("q1", "시작"), said("a1", "살펴봅니다"), said("a2", "이어서"), user("q2", "다음")]);
+    const k3 = turnKeys(two, three, h);
+    expect(three.map((t) => t.id)).toEqual(["start", "q1", "q2"]);
+    expect(k3.slice(1)).toEqual(k1);
+    expect(new Set(k3).size).toBe(3);
+  });
+  it("새 글이 끝에 붙는 것만으로는 바뀌지 않는다", () => {
+    const h = held();
+    const one = toTurns([user("q1", "시작"), said("a1", "네")]);
+    const two = grow(one, [user("q1", "시작"), said("a1", "네"), said("a2", "끝")]);
+    expect(turnKeys(one, two, h)).toEqual(turnKeys([], one, held()));
   });
 });

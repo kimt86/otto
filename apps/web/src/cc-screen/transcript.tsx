@@ -3,6 +3,7 @@
 // 위로 올려 둔 동안 위쪽 높이가 바뀌면(단계가 접힘·이전 기록이 붙음·그림이 늦게 뜸) 보던 줄을 그 자리에 붙든다(anchor — Safari 는 스스로 하지 않는다).
 // 묻는 카드(ask)는 기록 맨 끝 한 항목이다(2026-12-11). 마지막 차례를 읽는 동안에는 입력 줄 바로 위에 떠 있고(--float), 앞 차례로 올라가면 함께 사라져
 // 대화 칸을 좁히지 않는다. 그동안은 칸 아래에 작은 「질문 1 ↓」만 둔다. 카드가 칸 높이의 절반을 넘으면 띄우지 않는다.
+// 지시 하나로 오래 도는 차례는 받은 것이 접힌 가운데 단계 속으로만 들어간다 — 그때는 그 차례를 접지 않고 다 보인다(O-112).
 // 이전 기록은 누르지 않아도 이어진다(O-101): 위쪽에 남은 것이 화면 두 장보다 적어지면 미리 받아 앞에 붙인다. 굴림이 멎은 틈에 붙여 화면이 튀지 않게 한다.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptPage } from "../api.ts";
@@ -11,7 +12,7 @@ import { RequestBubble, ReplyBlock, tookText } from "./turn.tsx";
 import { CardsJump, JumpPill } from "./approval-rise.tsx";
 import { reportOf, waitOf, worksOn, type Wait } from "./report.ts";
 import { stripMark, stripText, stripWhen, stripWord, TurnStrip, type StripItem } from "./turn-strip.tsx";
-import { reuseTurns, toTurns, type Turn } from "./turns.ts";
+import { reuseTurns, START, toTurns, turnKeys, type HeldKeys, type Turn } from "./turns.ts";
 import type { Prepend } from "./use-session.ts";
 import { useT } from "../i18n.ts";
 import "./report.css";
@@ -114,7 +115,15 @@ export function Transcript({
   /** 띠에서 고른 차례 — 손으로 굴리기 전까지는 그것이 지금 차례다(끝의 짧은 차례는 45% 선까지 올라오지 못한다) */
   const aimed = useRef<string | null>(null);
   const made = useRef<Turn[]>([]);
-  const turns = useMemo(() => (made.current = reuseTurns(made.current, toTurns(page?.items ?? []))), [page]);
+  const held = useRef<HeldKeys>({ of: new Map(), n: 0 });
+  const [turns, keys] = useMemo(() => {
+    const next = reuseTurns(made.current, toTurns(page?.items ?? []));
+    const k = turnKeys(made.current, next, held.current);
+    made.current = next;
+    return [next, k] as const;
+  }, [page]);
+  /** 가운데 단계를 접지 않는 차례(열쇠): 이전 쪽이 접힌 단계 속으로만 들어가던 차례(O-112) */
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
 
   // 마지막 차례의 형편
   const lastTurn = turns.at(-1);
@@ -190,14 +199,21 @@ export function Transcript({
     const el = scroller.current;
     if (!el) return;
     if (keepFromBottom.current !== null) {
-      el.scrollTop = el.scrollHeight - keepFromBottom.current;
+      const fromBottom = keepFromBottom.current;
+      el.scrollTop = el.scrollHeight - fromBottom;
+      const first = keys[0];
+      if (el.scrollHeight - heightWas.current < GREW_PX && turns[0]?.id === START && first && !unfolded.has(first)) {
+        // 받은 것이 접힌 가운데 단계 속으로만 들어갔다: 그 단계를 펼쳐 이어 읽게 한다. 펼친 뒤 이 자리로 다시 와 길이를 잰다
+        setUnfolded(new Set([...unfolded, first]));
+        return;
+      }
       keepFromBottom.current = null;
       idle.current = el.scrollHeight - heightWas.current >= GREW_PX ? 0 : idle.current + 1;
       setResting(idle.current >= IDLE_PAGES);
     } else if (stick.current) el.scrollTop = el.scrollHeight;
     else holdAnchor();
     look();
-  }, [page, live, wait?.kind]);
+  }, [page, live, wait?.kind, unfolded]);
 
   // 사진이 늦게 그려지거나 도구 줄을 펼쳐 높이가 바뀌어도, 맨 아래를 보던 중이면 따라 내려간다
   useEffect(() => {
@@ -391,11 +407,12 @@ export function Transcript({
               {turns.map((x, i) => {
                 const last = i === turns.length - 1;
                 return (
-                  <section key={x.id} className={`ccs-turn${last ? " ccs-turn--last" : ""}`} data-turn={x.id}>
+                  <section key={keys[i]} className={`ccs-turn${last ? " ccs-turn--last" : ""}`} data-turn={x.id}>
                     {x.request && <RequestBubble request={x.request} at={x.at} onPhoto={setPhoto} />}
                     <ReplyBlock
                       turn={x}
                       last={last}
+                      whole={unfolded.has(keys[i]!)}
                       askCard={last && askCard}
                       card={last && !!ask}
                       live={last && live}

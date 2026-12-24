@@ -66,7 +66,7 @@ export function toTurns(items: TranscriptItem[]): Turn[] {
     const last = turns.at(-1);
     if (last) return last;
     // 이름표는 늘 같다: 이전 쪽을 붙일 때마다 바뀌면 차례를 통째로 다시 그려 화면이 반짝인다(O-109)
-    const t: Turn = { id: "start", at: it.at, request: null, reply: [], endAt: it.at, src: [] };
+    const t: Turn = { id: START, at: it.at, request: null, reply: [], endAt: it.at, src: [] };
     turns.push(t);
     return t;
   };
@@ -126,6 +126,30 @@ export function reuseTurns(prev: readonly Turn[], next: Turn[]): Turn[] {
     const p = was.get(t.id);
     return p?.src && t.src && p.src.length === t.src.length && p.src.every((it, i) => it === t.src![i]) ? p : t;
   });
+}
+
+/** 지시가 아직 안 보이는 첫 차례의 이름표(위 toTurns) */
+export const START = "start";
+
+/**
+ * 차례마다 화면이 붙드는 열쇠. 첫 차례가 이전 쪽에서 제 지시를 찾으면 이름표는 바뀌지만 열쇠는 그대로다 —
+ * 읽던 차례를 통째로 다시 그리지 않고, 펼쳐 둔 것도 접히지 않는다(O-112). held 는 화면마다 하나, 이 함수가 고친다.
+ */
+export interface HeldKeys {
+  of: Map<string, string>;
+  n: number;
+}
+export function turnKeys(prev: readonly Turn[], next: readonly Turn[], held: HeldKeys): string[] {
+  const was = prev[0];
+  const first = was?.id === START ? was.src?.[0]?.id : undefined;
+  if (first !== undefined) {
+    const now = next.find((t) => t.src?.some((it) => it.id === first));
+    if (now && now.id !== START) {
+      held.of.set(now.id, `${START}-${held.n}`);
+      held.n++;
+    }
+  }
+  return next.map((t) => (t.id === START ? `${START}-${held.n}` : (held.of.get(t.id) ?? t.id)));
 }
 
 /** MCP 도구 이름은 mcp__서버__도구 → 서버 · 도구 */

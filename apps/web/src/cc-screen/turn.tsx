@@ -93,6 +93,7 @@ export const ReplyBlock = memo(function ReplyBlock({
   waitKind,
   waitTool,
   last = false,
+  whole = false,
   now = 0,
   onRedo,
 }: {
@@ -103,6 +104,8 @@ export const ReplyBlock = memo(function ReplyBlock({
   waitKind?: "approval" | "question" | undefined;
   waitTool?: string | undefined;
   last?: boolean;
+  /** 가운데 단계를 접지 않는다(이전 기록을 이어 읽는 차례) */
+  whole?: boolean;
   now?: number;
   /** 이 지시를 입력칸에 다시 넣기. 보낼 수 없는 세션이면 없음 */
   onRedo?: ((text: string) => void) | undefined;
@@ -115,7 +118,7 @@ export const ReplyBlock = memo(function ReplyBlock({
   const time = active ? (now > began ? tr("session.reportSoFar", { time: tookText(now - began) }) : null) : r.ms !== null && r.conclusion.length === 0 ? tookText(r.ms) : null;
   return (
     <div className="ccs-cc" data-state={r.state}>
-      {r.steps.length > 0 && <Groove report={r} last={last} askCard={askCard} time={time} now={now} />}
+      {r.steps.length > 0 && <Groove report={r} last={last} whole={whole} askCard={askCard} time={time} now={now} />}
       {r.conclusion.length > 0 && (
         <div className={`ccs-answer${active ? " ccs-answer--live" : ""}`}>
           {r.conclusion.map((p) => (
@@ -290,11 +293,12 @@ const failsIn = (acts: Act[]): Report["fails"] => {
 };
 
 /** 한 일: 패인 홈 하나. 단계가 아홉을 넘으면 가운데를 접는다(기다림·도는 중·안 고쳐진 실패는 접지 않음) */
-function Groove({ report: r, last, askCard, time, now }: { report: Report; last: boolean; askCard: boolean; time: string | null; now: number }) {
+function Groove({ report: r, last, whole: held, askCard, time, now }: { report: Report; last: boolean; whole: boolean; askCard: boolean; time: string | null; now: number }) {
   const tr = useT();
   // 손으로 여닫은 것만 적는다. 없으면 저절로(autoOpen)
   const [picked, setPicked] = useState<Record<string, boolean>>({});
-  const [whole, setWhole] = useState(false);
+  const [opened, setWhole] = useState(false);
+  const whole = held || opened;
   const lastId = r.steps.at(-1)?.id;
   const autoOpen = (s: WorkStep) => last && s.id === lastId && r.state !== "done" && r.state !== "stopped" ? true : last && s.id === lastId && s.acts.some((a) => a.fate === "open");
   const isOpen = (s: WorkStep) => picked[s.id] ?? autoOpen(s);
