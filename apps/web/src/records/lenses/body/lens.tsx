@@ -9,6 +9,7 @@ import type { DateRange, Entry, LensDef } from "../../lens-types.ts";
 import type { Row } from "../../model.ts";
 import { workoutApi, type WorkoutApi, type WorkoutSetData } from "../../records-api.ts";
 import { addDays, entryOf, latestDate, listRows, numOf, numText, patchChanged, rowOfEntry, sameDayTime, shortDate, str, todayStr } from "../kit/data.ts";
+import { ReadingMarkdown } from "../../writing/reading-md.tsx";
 import { FieldPair, LineEditor } from "../kit/editor.tsx";
 import { LensLine } from "../kit/line.tsx";
 import {
@@ -190,10 +191,20 @@ function WeightEditor({ r, onDone, api = workoutApi }: { r: Row; onDone(): void;
           <WordLinks items={[{ label: t("records.bodyAddSet"), onClick: () => setSets(sets.length ? addSet(sets) : [blankSet()]) }]} className="body-sets__add" />
         </>
       )}
-      <FieldPair>
-        <Field label={t("records.bodyTitle")} value={title} onChange={setTitle} />
-        <Field label={t("records.bodyNote")} value={note} onChange={setNote} />
-      </FieldPair>
+      {/* 표가 든 메모(O-113 — 나날로그 웨이트 본문)는 표로 읽는다 */}
+      {/^\|/m.test(note) && <ReadingMarkdown md={note} />}
+      {note.includes("\n") ? (
+        <>
+          <Field label={t("records.bodyTitle")} value={title} onChange={setTitle} />
+          {/* 한 줄 칸은 고칠 때 줄바꿈을 지운다 */}
+          <Field label={t("records.bodyNote")} value={note} onChange={setNote} multiline />
+        </>
+      ) : (
+        <FieldPair>
+          <Field label={t("records.bodyTitle")} value={title} onChange={setTitle} />
+          <Field label={t("records.bodyNote")} value={note} onChange={setNote} />
+        </FieldPair>
+      )}
     </LineEditor>
   );
 }

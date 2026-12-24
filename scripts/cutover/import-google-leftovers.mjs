@@ -2,7 +2,7 @@
 // 나날로그 → OTTO 에서 U47·U47b 가 옮기지 않은 나머지(O-113): 본문에 걸린 드라이브 첨부(동영상·녹음·PDF)와 시트 셋(가계부의 「계정」 탭·옛 투자 기록·나날이).
 //   node scripts/cutover/import-google-leftovers.mjs            # 미리 보기 — DB·파일 그대로
 //   node scripts/cutover/import-google-leftovers.mjs --apply    # 파일을 <data>/attachments/<sha256>.<ext> 로 받고, 본문 링크를 바꾸고, 시트를 직접 만드는 앱으로
-//   옵션: --db <경로> --data-dir <경로> --only files,links,sheets (files = 받기만, links = 받아 둔 것으로 본문 링크 바꾸기)
+//   옵션: --db <경로> --data-dir <경로> --only files,links,sheets,weights (files = 받기만, links = 받아 둔 것으로 본문 링크 바꾸기)
 // 다시 돌려도 같다: 받은 파일은 manifest.json(드라이브 id → 이름·크기·md5)에 적어 건너뛰고, 시트 줄은 ext_id 로 한 줄.
 // 받은 바이트의 크기와 md5 가 드라이브가 알려 준 값과 같을 때만 자리에 놓는다. 하나라도 실패하면 본문은 고치지 않는다.
 // Google 은 읽기만 한다.
@@ -14,9 +14,14 @@ import { Repo } from "../../apps/core/src/db/repo.ts";
 import { CustomStore } from "../../apps/core/src/records/custom.ts";
 import { RecordRegistry } from "../../apps/core/src/records/registry.ts";
 import { RecordStore } from "../../apps/core/src/records/store.ts";
-import { DRIVE, SHEETS } from "./google-records/source.ts";
+import { WORKOUT_APP } from "../../apps/core/src/records/workout.ts";
+import { blocksToMarkdown, docOf, extIdOf, parseWeightBody, str, textLines, weightNote } from "./google-records/convert.ts";
+import { DRIVE, googleSource, SHEETS } from "./google-records/source.ts";
 import { openTarget } from "./google-records/target.ts";
 import { defaultDbPath, realDeps } from "./import-google-records.mjs";
+import { parseDoc } from "./nanalog-read/doc/blocks.ts";
+import { parseRows, rangeOf } from "./nanalog-read/store/schema.ts";
+import { WEIGHTS } from "./nanalog-read/workout/spec.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const LINK = /https:\/\/drive\.google\.com\/file\/d\/([\w-]{20,})\/view[^\s)]*/g;
@@ -40,6 +45,15 @@ export function linkedIds(bodies) {
 /** 받은 파일의 링크만 OTTO 주소로. 모르는 링크는 그대로 */
 export function swapLinks(body, names) {
   return body.replace(LINK, (all, id) => (names[id] ? `/api/attachments/${names[id].file}` : all));
+}
+
+/**
+ * 웨이트 본문에 표가 있으면 메모를 「비고 + 본문 전체(문서 순서 그대로)」로. 표가 없으면 null(U47 이 넣은 메모 그대로).
+ * U47 은 글 줄만 읽어 표 안의 중량·반복 수를 버렸다. 사진은 이미 rec_photos 로 붙어 있어 뺀다.
+ */
+export function weightNoteWithTables(note, blocks) {
+  if (!blocks.some((b) => b.kind === "locked")) return null;
+  return [note.trim(), blocksToMarkdown(blocks.filter((b) => b.kind !== "image"))].filter(Boolean).join("\n\n");
 }
 
 /** 시트 값(머리 줄 + 줄들) → 앱 정의와 줄. 칸 값은 원본과 맞춰 볼 수 있게 숫자·날짜·글 셋으로만 */
@@ -74,12 +88,12 @@ async function pool(items, n, fn) {
 export async function main(argv, deps = {}) {
   const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
   const apply = argv.includes("--apply");
-  const only = (opt("--only") ?? "files,links,sheets").split(",");
+  const only = (opt("--only") ?? "files,links,sheets,weights").split(",");
   const log = deps.log ?? console.log;
   const dataDir = path.resolve(opt("--data-dir") ?? path.resolve(REPO_ROOT, process.env.OTTO_DATA_DIR ?? "data"));
   const api = await (deps.api ?? realDeps.api)();
   const target = openTarget(opt("--db") ?? defaultDbPath(), apply);
-  const report = { files: 0, got: 0, bytes: 0, failed: [], bodies: 0, links: 0, apps: [] };
+  const report = { files: 0, got: 0, bytes: 0, failed: [], bodies: 0, links: 0, apps: [], weights: { docs: 0, tables: 0, written: 0, already: 0, kept: [] } };
   try {
     const db = target.db;
     const repo = new Repo(db);
@@ -155,6 +169,30 @@ export async function main(argv, deps = {}) {
           log(`시트 「${tab}」 → 앱 「${name}」: 시트 ${rows.length}줄 · 오토 ${n}줄 · 새로 ${created} · 다른 칸 ${diff}`);
         }
       }
+    }
+    if (only.includes("weights")) {
+      const registry = new RecordRegistry();
+      registry.register(WORKOUT_APP);
+      const records = new RecordStore(repo, registry);
+      const source = googleSource(api);
+      const sheet = (await source.findByProp("workout"))[0];
+      const rows = sheet ? parseRows(WEIGHTS, (await source.batchGet(sheet.id, [rangeOf(WEIGHTS)]))[0]) : [];
+      const w = report.weights;
+      await pool(rows.filter((r) => docOf(r, "body")), 4, async (row) => {
+        const blocks = parseDoc(await source.readDoc(docOf(row, "body"))).blocks.map((p) => p.block);
+        w.docs++;
+        const want = weightNoteWithTables(str(row.values.note) ?? "", blocks);
+        if (want === null) return;
+        w.tables++;
+        const had = db.prepare("SELECT id, note FROM rec_workout WHERE ext_id = ?").get(extIdOf("workout:weight", row));
+        if (had?.note === want) return void w.already++;
+        // U47 이 넣은 그대로일 때만 바꾼다 — 사용자가 고친 메모는 덮지 않는다
+        const u47 = weightNote(str(row.values.note) ?? "", parseWeightBody(textLines(blocks).lines).unread) ?? "";
+        if (!had || had.note !== u47) return void w.kept.push(row.row);
+        records.update("workout", had.id, { note: want }, { actor: "import" });
+        w.written++;
+      });
+      log(`웨이트: 본문 ${w.docs} · 표 있는 본문 ${w.tables} · 메모에 넣음 ${w.written} · 이미 있음 ${w.already} · 손대지 않음 ${w.kept.length}${w.kept.length ? `(${w.kept.join(",")}행)` : ""}`);
     }
     return report;
   } finally {

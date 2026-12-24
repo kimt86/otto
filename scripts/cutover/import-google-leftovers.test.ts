@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDb } from "../../apps/core/src/db/db.ts";
 import type { GoogleGetter } from "./google-records/source.ts";
-import { main, sheetToApp } from "./import-google-leftovers.mjs";
+import { main, sheetToApp, weightNoteWithTables } from "./import-google-leftovers.mjs";
 
 const ID = "FAKE_drive_file_id_0000001";
 const LINK = `https://drive.google.com/file/d/${ID}/view`;
@@ -23,7 +23,7 @@ const api = (): GoogleGetter => ({
     return { id: ID, name: "가짜.MOV", mimeType: "video/quicktime", size: String(BYTES.length), md5Checksum: md5 } as never;
   },
 });
-const run = (...a: string[]) => main([...a, "--db", dbPath, "--data-dir", dir], { api, log: () => {} });
+const run = (...a: string[]) => main([...(a.includes("--only") ? [] : ["--only", "files,links,sheets"]), ...a, "--db", dbPath, "--data-dir", dir], { api, log: () => {} });
 const body = () => {
   const db = openDb(dbPath);
   try {
@@ -64,6 +64,13 @@ describe("나날로그 나머지 가져오기", () => {
     md5 = "0".repeat(32);
     await expect(run("--apply", "--only", "files,links")).rejects.toThrow("받지 못한 첨부 1개");
     expect(body()).toContain(LINK);
+  });
+  it("웨이트 표: 비고 + 본문을 문서 순서로, 사진은 빼고, 표가 없으면 그대로 둔다", () => {
+    const text = (s: string) => ({ kind: "text" as const, text: s, style: "NORMAL_TEXT", bullet: false });
+    const table = { kind: "locked" as const, label: "표", sig: `t${JSON.stringify(["종목 | 무게", "스쿼트 | 100"])}`, preview: "" };
+    const n = weightNoteWithTables("비고", [text("앞"), table, { kind: "image", uri: "", file: "f" }, text("뒤")] as never);
+    expect(n).toBe("비고\n\n앞\n\n| 종목 | 무게 |\n| --- | --- |\n| 스쿼트 | 100 |\n\n뒤");
+    expect(weightNoteWithTables("비고", [text("앞")] as never)).toBeNull();
   });
   it("시트 칸: 날짜·숫자·글을 가리고 ID 는 줄 표시로", () => {
     const { spec, rows } = sheetToApp([["날짜", "수", "말", "닫음", "ID"], ["2026-01-02", 1, "가", false, "x"]], "Star");
