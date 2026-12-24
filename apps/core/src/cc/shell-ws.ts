@@ -119,6 +119,7 @@ export class ShellSocketServer {
     }
     shellId = r.shellId;
     ws.send(encodeEvent({ t: "ready", shellId, created: r.created }));
+    if (r.created && ticket.run) this.shells.input(host, shellId, `${ticket.run}\r`);
     ws.on("message", (data: RawData, isBinary: boolean) => {
       if (!isBinary || !open) return;
       const f = decodeClient(rawBytes(data));

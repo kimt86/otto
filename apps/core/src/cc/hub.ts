@@ -303,6 +303,10 @@ export class RelayHub {
     this.server?.close();
   }
 
+  connectedHosts(): string[] {
+    return [...new Set([...this.conns.keys(), ...this.locals.keys()])];
+  }
+
   isConnected(host: string): boolean {
     return this.conns.has(host) || this.locals.has(host);
   }

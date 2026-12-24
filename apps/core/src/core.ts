@@ -29,6 +29,7 @@ import { PushService, type Sender } from "./push/service.ts";
 import { KeychainSecrets } from "./secrets/keychain.ts";
 import { AppSecrets } from "./owner/app-secrets.ts";
 import { OwnerSettings } from "./owner/settings.ts";
+import { screenFrameSource, validTailnet } from "./remote/service.ts";
 
 /**
  * 모듈끼리 나누는 서비스 이름표. 각 단위가 제 모듈 파일에서 늘린다:
@@ -225,6 +226,7 @@ export async function buildCore(o: CoreOptions = {}): Promise<Core> {
     webDistDir: cfg.webDistDir,
     // 파일 탭 열쇠 보기(machine 리스너) 출처 — 끔(시험)이면 루프백 machine 포트
     viewOrigins: cfg.access.mode === "enforce" ? [cfg.publicMachineUrl] : [`http://127.0.0.1:${cfg.machinePort}`, `http://localhost:${cfg.machinePort}`],
+    frameOrigins: screenFrameSource(validTailnet(cfg.remote.tailnet ?? undefined)),
     status: () => ({ pendingApprovals: repo.countPending(), background: cfg.background, modules: modules.map((m) => m.name) }),
     allowedOrigins: [cfg.publicWebUrl],
     allowLocalOrigins: cfg.access.mode === "off",

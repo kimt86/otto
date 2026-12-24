@@ -27,6 +27,8 @@ export interface ShellTicket {
   host: string;
   shellId: string | null;
   cwd?: string;
+  /** 새 셸을 띄우자마자 칠 한 줄(원격 접속의 ssh, O-115). core 가 만든 것만 — 브라우저가 보낸 글을 넣지 않는다 */
+  run?: string;
 }
 /** 표는 이 안에 한 번만 쓸 수 있다(받아쓰기 dictate.ts 와 같은 60초) */
 export const TICKET_TTL_MS = 60_000;

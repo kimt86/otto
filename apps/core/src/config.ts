@@ -120,6 +120,8 @@ export interface Config {
   higgsfield: { bin: string | null };
   /** Antigravity CLI 절대 경로(제미나이 사용량 O-53, OTTO_AGY_BIN=off 면 null) */
   gemini: { bin: string | null };
+  /** 원격 접속(O-115): 테일스케일 CLI(OTTO_TAILSCALE_BIN=off 면 null)와 내 테일넷 이름(OTTO_TAILNET, 예 example.ts.net — 없으면 화면 보기를 감춘다) */
+  remote: { tailscaleBin: string | null; tailnet: string | null };
 }
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
@@ -192,6 +194,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       turnMaxMs: Number(env.OTTO_ASIDE_TURN_MAX_MS ?? 30 * 60_000),
     },
     higgsfield: { bin: env.OTTO_HIGGSFIELD_BIN === "off" ? null : path.resolve(env.OTTO_HIGGSFIELD_BIN || "/opt/homebrew/bin/higgsfield") },
+    remote: {
+      tailscaleBin: env.OTTO_TAILSCALE_BIN === "off" ? null : path.resolve(env.OTTO_TAILSCALE_BIN || "/Applications/Tailscale.app/Contents/MacOS/Tailscale"),
+      tailnet: env.OTTO_TAILNET || null,
+    },
     gemini: { bin: env.OTTO_AGY_BIN === "off" ? null : path.resolve(env.OTTO_AGY_BIN || path.join(os.homedir(), ".local", "bin", "agy")) },
   };
 }

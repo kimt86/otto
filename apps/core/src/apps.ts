@@ -17,6 +17,8 @@ export interface WebDeps {
   api?: Hono[];
   /** 파일 탭 열쇠 보기 출처(machine 리스너) — 앱 CSP 의 frame-src·connect-src 에 더한다(O-24) */
   viewOrigins?: string[];
+  /** 틀(frame-src)에만 더할 출처 — 원격 접속 화면(O-115) */
+  frameOrigins?: string[];
   /** 웹앱 빌드 폴더(apps/web/dist). 없으면 정적 파일을 내지 않는다 */
   webDistDir?: string;
   /** GET /api/status 에 보일 값 */
@@ -119,7 +121,10 @@ export function createWebApp(deps?: WebDeps): Hono {
   // 웹앱 정적 파일 (apps/web/dist). SPA 이므로 모르는 경로는 index.html.
   if (deps.webDistDir && existsSync(deps.webDistDir)) {
     const root = path.relative(process.cwd(), deps.webDistDir);
-    const headers = deps.viewOrigins?.length ? { ...STATIC_SECURITY_HEADERS, "Content-Security-Policy": contentSecurityPolicy(deps.viewOrigins) } : STATIC_SECURITY_HEADERS;
+    const headers =
+      deps.viewOrigins?.length || deps.frameOrigins?.length
+        ? { ...STATIC_SECURITY_HEADERS, "Content-Security-Policy": contentSecurityPolicy(deps.viewOrigins, deps.frameOrigins) }
+        : STATIC_SECURITY_HEADERS;
     // 캐시 헤더는 응답이 만들어진 뒤에 붙인다(serveStatic 의 onFound 는 응답 생성 뒤에 불려서 런타임에 따라 헤더가 빠진다)
     // 보안 헤더(CSP 등, 계약 9)도 같은 자리에서 — 정적 응답 전부(찾지 못한 경로 포함)
     app.use("/*", async (c, next) => {
@@ -144,8 +149,9 @@ export function createWebApp(deps?: WebDeps): Hono {
  *  - 틀(frame-src): 자기 출처 + 유튜브 재생 틀 youtube-nocookie 하나(모모 11-10 「앱 안에서 유튜브 영상 보기」).
  *    그 틀만 iframe referrerpolicy 로 출처(origin)만 보낸다 — 페이지 기본 no-referrer 면 유튜브 재생기가 거절한다(웹 videos-view.tsx).
  *  - viewOrigins: 파일 탭 열쇠 보기 출처(machine 리스너, O-24) — 틀(frame-src)과 미리 확인 fetch(connect-src)에만.
+ *  - frameOrigins: 원격 접속 화면(내 테일넷의 7443, O-115) — 틀(frame-src)에만.
  */
-export function contentSecurityPolicy(viewOrigins: readonly string[] = []): string {
+export function contentSecurityPolicy(viewOrigins: readonly string[] = [], frameOrigins: readonly string[] = []): string {
   const v = viewOrigins.map((o) => ` ${o}`).join("");
   return [
     "default-src 'self'",
@@ -156,7 +162,7 @@ export function contentSecurityPolicy(viewOrigins: readonly string[] = []): stri
     "media-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src 'self'${v}`,
-    `frame-src 'self' https://www.youtube-nocookie.com${v}`,
+    `frame-src 'self' https://www.youtube-nocookie.com${v}${frameOrigins.map((o) => ` ${o}`).join("")}`,
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",

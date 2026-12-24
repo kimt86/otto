@@ -47,7 +47,7 @@ export const AREAS: readonly Area[] = [
   { id: "heard", app: "web", paths: [`${W}heard/`, `${W}talks.ts`, `${W}talk-lines.ts`, `${W}g2-live.ts`, `${W}sounds.ts`, `${W}mic-id.ts`], note: "들은 것 — 대화·힌트·소리·목소리·기기" },
   { id: "otto", app: "web", paths: [`${W}otto/`, `${W}otto-chat`, `${W}otto-attach.ts`, `${W}chat-parts.tsx`, `${W}mo-parts.tsx`, `${W}memory.ts`], note: "OTTO 대화 — 여백 단·대화 시트·찾기·영수증" },
   { id: "me", app: "web", paths: [`${W}me/`, `${W}settings-google.ts`, `${W}accounts.ts`, `${W}inbox`], note: "설정 — 두뇌·연결·계정·기억·알림함" },
-  { id: "tools", app: "web", paths: [`${W}tools/`], note: "도구 — 유튜브 → 글" },
+  { id: "tools", app: "web", paths: [`${W}tools/`], note: "도구 — 유튜브 → 글, 원격 접속" },
   { id: "voice", app: "web", paths: [`${W}voice/`, `${W}dictate`, `${W}phone-mic.ts`], note: "말로 조작·받아쓰기 단추·폰 마이크" },
   { id: "webMisc", app: "web", paths: [W], note: "위 어디에도 안 든 웹 파일(나오면 알맞은 자리로 옮긴다)" },
 

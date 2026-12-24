@@ -30,7 +30,7 @@ import { api, AuthError } from "./api.ts";
 import { DAYLIGHT_EVENT } from "./ui/daylight.ts";
 import { termTheme } from "./term-palette.ts";
 import { clipboardKey, copyText, isMacLike, joinWrapped, osc52Text } from "./shell-clipboard.ts";
-import { ShellSocket } from "./shell-socket.ts";
+import { ShellSocket, type TicketSource } from "./shell-socket.ts";
 import { Icon, OttoDot, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
 import { useSessionOf } from "./sessions.tsx";
 import { TermKeys } from "./term-keys.tsx";
@@ -321,6 +321,7 @@ export function ShellView({
   onStatus,
   backLabel = tr("session.shellViewBackToChat"),
   place = "side",
+  ticket,
 }: {
   host: string;
   shellId: string;
@@ -339,6 +340,8 @@ export function ShellView({
   onStatus?: (s: ShellStatus) => void;
   /** 세션 옆 판(side)인지 떠 있는 창(dock)인지. 좁은 세션 옆 판은 머리·도구를 한 줄로 합친다 */
   place?: "side" | "dock";
+  /** 표를 다른 데서 받을 때(원격 접속 O-115). 부르는 쪽이 같은 함수를 계속 넘겨야 한다(바뀌면 다시 붙는다) */
+  ticket?: TicketSource;
   /** 돌아가는 곳의 이름. 세션 옆 판은 「대화로」, 떠 있는 창은 「내려 두기」 */
   backLabel?: string;
 }) {
@@ -597,7 +600,7 @@ export function ShellView({
       (cmd) => sock.flow(cmd),
     );
     socket.current = sock;
-    sock.connect(host, shellId.current, opened, shellId.current === "new" ? fromSession : null).catch((e: unknown) => {
+    sock.connect(host, shellId.current, opened, shellId.current === "new" ? fromSession : null, WebSocket, ticket).catch((e: unknown) => {
       drop();
       if (e instanceof AuthError) onError(e);
       setReason(e instanceof Error ? e.message : String(e));
@@ -609,7 +612,7 @@ export function ShellView({
       sock.close();
       if (socket.current === sock) socket.current = null;
     };
-  }, [host, visible, gen, onError, fromSession, drop, refit]);
+  }, [host, visible, gen, onError, fromSession, drop, refit, ticket]);
 
   // 창을 다시 올리면 자판을 바로 받게(PC). 폰은 명령 줄을 누를 때 자판이 뜬다.
   useEffect(() => {

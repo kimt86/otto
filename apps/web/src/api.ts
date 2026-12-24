@@ -465,6 +465,19 @@ export interface GeminiStatus {
   refreshing: boolean;
 }
 
+/** 원격 접속의 맥 하나(GET /api/remote/machines, O-115) */
+export interface RemoteMachine {
+  id: string;
+  name: string;
+  /** OTTO 가 도는 맥 */
+  self: boolean;
+  online: boolean;
+  /** 화면 호스트가 답하는가 */
+  screen: boolean;
+  screenUrl: string | null;
+  sshUser: string;
+}
+
 /** 힉스필드 크레딧(GET /api/higgsfield, O-52). 초기화 때는 지난 충전에서 셈한 예상이다 */
 export interface HiggsStatus {
   /** 이 서버에 힉스필드 CLI 가 있나 — false 면 화면에서 감춘다 */
@@ -1314,6 +1327,9 @@ export const api = {
   usage: (cached = false) => call<UsageStatus>(cached ? "/api/usage?cached=1" : "/api/usage"),
   gemini: () => call<GeminiStatus>("/api/gemini"),
   higgsfield: () => call<HiggsStatus>("/api/higgsfield"),
+  remoteMachines: () => call<{ machines: RemoteMachine[] }>("/api/remote/machines"),
+  remoteUser: (id: string, user: string) => call<{ ok: boolean }>(`/api/remote/machines/${encodeURIComponent(id)}/user`, { method: "PUT", body: JSON.stringify({ user }) }),
+  remoteTicket: (id: string, shellId: string) => call<{ token: string; path: string }>(`/api/remote/machines/${encodeURIComponent(id)}/ticket`, { method: "POST", body: JSON.stringify({ shellId }) }),
   accounts: () => call<AccountsState>("/api/accounts"),
   switchAccount: (id: string) => call<AccountsState>("/api/accounts/current", { method: "POST", body: JSON.stringify({ id }) }),
   recheckAccounts: () => call<AccountsState>("/api/accounts/recheck", { method: "POST" }),

@@ -23,6 +23,9 @@ export function shellTicket(host: string, shellId: string, fromSession?: string 
   return call(`/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}/ticket${q}`, { method: "POST", body: "{}" });
 }
 
+/** 표를 받는 길. 원격 접속(O-115)은 다른 주소에서 받는다 */
+export type TicketSource = (shellId: string) => Promise<{ token: string; path: string }>;
+
 export function wsUrl(path: string, loc: Pick<Location, "protocol" | "host"> = location): string {
   return `${loc.protocol === "https:" ? "wss:" : "ws:"}//${loc.host}${path}`;
 }
@@ -42,8 +45,8 @@ export class ShellSocket {
   }
 
   /** 표를 받아 붙는다. 표 받기에서 난 오류(로그인 필요 등)는 그대로 던진다 */
-  async connect(host: string, shellId: string, size: { cols: number; rows: number }, fromSession?: string | null, WS: typeof WebSocket = WebSocket): Promise<void> {
-    const t = await shellTicket(host, shellId, fromSession);
+  async connect(host: string, shellId: string, size: { cols: number; rows: number }, fromSession?: string | null, WS: typeof WebSocket = WebSocket, ticket?: TicketSource): Promise<void> {
+    const t = await (ticket ? ticket(shellId) : shellTicket(host, shellId, fromSession));
     if (this.ended) return;
     const ws = new WS(wsUrl(t.path));
     ws.binaryType = "arraybuffer";

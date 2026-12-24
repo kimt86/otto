@@ -101,6 +101,7 @@ export function createCcModule(): OttoModule {
       services.provide("cc.send", cc);
       services.provide("cc.policy", policy);
       services.provide("cc.hub", hub);
+      services.provide("cc.shells", shells);
       services.provide("cc.tokens", tokens);
       services.provide("cc.summarizer", summarizer);
       // 세션 화면 파일 탭(O-24): relay files 명령 + 보기 열쇠(메모리)

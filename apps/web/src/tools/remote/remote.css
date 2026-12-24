@@ -1,0 +1,196 @@
+/* 도구 「원격 접속」(O-115) — 접두 rm-. 맥마다 판 하나, 화면은 창 전체를 덮는 판. 색은 토큰만 */
+.rm-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rm-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-5);
+  background: var(--raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--up-1);
+}
+.rm-card:not([data-on]) {
+  background: none;
+  box-shadow: var(--in);
+}
+.rm-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+}
+.rm-card__name {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rm-card__here,
+.rm-card__how,
+.rm-user {
+  color: var(--ink-3);
+}
+.rm-card__state,
+.rm-card__how,
+.rm-user {
+  margin: 0;
+}
+.rm-card__state {
+  color: var(--ink-2);
+}
+.rm-card__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-5);
+  margin-top: var(--s-2);
+}
+.rm-user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
+  overflow-wrap: anywhere;
+}
+.rm-user--edit {
+  align-items: end;
+}
+.rm-user--edit .d-field {
+  flex: 1;
+}
+
+/* ── 창 전체를 덮는 판 ── */
+.rm-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--paper);
+}
+.rm-stage--ssh {
+  display: grid;
+}
+.rm-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: calc(var(--hit) + var(--s-2));
+  padding: 0 var(--s-3) 0 var(--s-2);
+  border-bottom: 1px solid var(--rule);
+}
+.rm-bar__back {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: var(--hit);
+  padding: 0 var(--s-2);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.rm-bar__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rm-bar__state {
+  flex: none;
+  color: var(--ink-3);
+}
+.rm-bar__keys {
+  display: flex;
+  flex: 1;
+  gap: var(--s-1);
+  min-width: 0;
+  margin-left: var(--s-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.rm-key {
+  flex: none;
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--raised);
+  box-shadow: var(--up-1);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.rm-key:active:not(:disabled) {
+  box-shadow: var(--in);
+}
+.rm-key:disabled {
+  color: var(--ink-3);
+  box-shadow: none;
+  cursor: default;
+}
+.rm-key--toggle[aria-pressed="false"] {
+  background: none;
+  box-shadow: none;
+  color: var(--ink-3);
+}
+.rm-key--toggle[aria-pressed="true"] {
+  background: var(--seal-wash);
+  color: var(--seal);
+}
+.rm-bar :is(button, a):focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
+}
+.rm-bar__out {
+  flex: none;
+  padding: var(--s-2);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.rm-stuck {
+  margin: 0;
+  padding: var(--s-2) var(--s-4);
+  background: var(--seal-wash);
+  color: var(--ink);
+}
+.rm-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--stage);
+}
+
+/* 손가락 기기: 오른쪽 ⌥ 는 자판이 있어야 쓴다. 단추는 두 번째 줄로 */
+@media (max-width: 760px), (pointer: coarse) {
+  .rm-key {
+    min-height: var(--hit);
+  }
+}
+@media (max-width: 760px) {
+  .rm-bar {
+    flex-wrap: wrap;
+    padding-bottom: var(--s-2);
+  }
+  .rm-bar__back {
+    flex: 1;
+  }
+  .rm-bar__keys {
+    order: 1;
+    flex: 1 0 100%;
+    margin-left: 0;
+    padding: 0 var(--s-2);
+  }
+  .rm-key--toggle {
+    display: none;
+  }
+}

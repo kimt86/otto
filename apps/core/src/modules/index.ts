@@ -49,6 +49,7 @@ import { boardsModule } from "./boards.ts";
 import { screenModule } from "./screen.ts";
 import { facesModule } from "./faces.ts";
 import { liveModule } from "./live.ts";
+import { remoteModule } from "./remote.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -154,4 +155,6 @@ export const MODULES: OttoModule[] = [
   liveModule,
   // OTTO 말의 그림 재료(O-98) — 대화 길(agent routes)이 부를 때 찾는다
   facesModule,
+  // 원격 접속(O-115) — /api/remote/*. 셸 표를 낼 때 cc 의 셸·relay 를 찾는다
+  remoteModule,
 ];
