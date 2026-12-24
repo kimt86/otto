@@ -237,7 +237,8 @@ grep -c '127.0.0.1:8810' ~/.claude/settings.json   # 1 이상
 ## 13. 그대로 두는 것
 
 - **opencode LaunchAgent**(모모 app.momo.opencode — opencode serve 127.0.0.1:4096): 2026-12-10 사용자 결정으로 폐기 — bootout·plist 지움(사본 ~/otto-cutover/app.momo.opencode.plist). 되돌리기에서도 다시 켜지 않는다.
-- **herdr LaunchAgent**(com.akadia.herdr·com.akadia.herdr-attach, 모모 scripts/launchd/herdr-attach-once.py): 그대로. OTTO 로 옮기지 않았다(docs/migration.md §2.1).
+- **herdr LaunchAgent**(com.akadia.herdr): 그대로. `/opt/homebrew/bin/herdr server` 를 바로 띄워 모모 폴더에 기대지 않는다.
+- **herdr-attach LaunchAgent**(com.akadia.herdr-attach): 2026-12-24 OTTO 로 옮겼다(O-110). 파일은 scripts/launchd/herdr-attach-once.py 와 com.akadia.herdr-attach.plist.template.
 - 모모 plist 파일·저장소·data/·momo.akadia.app DNS·ingress 줄·Access 앱·OAuth 리디렉트: 한 주 동안 그대로(되돌리기용).
 
 ## 14. 점검 목록

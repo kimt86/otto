@@ -1321,3 +1321,22 @@
 - 정한 것 2: 쉬는 동안에는 「위로 올리면 이전 기록이 이어져요」 한 줄. 단추는 넣지 않는다(O-101).
 - 정한 것 3: 지시가 아직 안 보이는 첫 차례의 이름표는 늘 같다.
 - 되돌리기: revert(웹만).
+
+## O-110 herdr-attach 를 OTTO 저장소로 옮긴다 (2026-12-24 사용자 「herdr-attach이거 otto로 옮겨야하지않아?」)
+
+- 하는 일: 재부팅 뒤 herdr 칸이 안 떠 있으면 잠깐 붙어 세션을 되살린다. 1분마다 돈다.
+- 까닭: LaunchAgent 가 모모 저장소의 파일을 불렀다. 모모 폴더를 지우면 재부팅 뒤 세션이 돌아오지 않는다.
+- 정한 것 1: 스크립트는 모모 것을 그대로 가져오고, 로그만 ~/Library/Logs/otto/herdr.log 로 바꾼다. 모모 저장소는 건드리지 않는다.
+- 정한 것 2: 설치 스크립트는 옮기지 않는다. 저장소 규칙이 launchctl 직접 호출을 막는다. 대신 아래 명령으로 등록한다.
+- 정한 것 3: herdr 서버(com.akadia.herdr)는 다시 띄우지 않는다. 다시 띄우면 도는 세션이 모두 한 번 끊긴다.
+- 등록(저장소 맨 위에서):
+
+```sh
+P=~/Library/LaunchAgents/com.akadia.herdr-attach.plist
+sed -e "s|__REPO__|$PWD|g" -e "s|__HOME__|$HOME|g" scripts/launchd/com.akadia.herdr-attach.plist.template > "$P"
+plutil -lint "$P"
+launchctl bootout gui/$(id -u)/com.akadia.herdr-attach
+launchctl bootstrap gui/$(id -u) "$P"
+```
+
+- 되돌리기: revert 만으로는 안 된다. 모모 저장소의 scripts/launchd/install-herdr-attach.sh 를 돌리면 모모 파일을 부르는 plist 로 돌아간다.

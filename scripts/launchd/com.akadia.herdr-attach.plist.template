@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.akadia.herdr-attach</string>
+  <!-- 복원한 칸이 안 떠 있으면 클라이언트를 잠깐 붙인다(재부팅 뒤 세션이 스스로 돌아오게) -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/python3</string>
+    <string>-I</string>
+    <string>__REPO__/scripts/launchd/herdr-attach-once.py</string>
+  </array>
+  <key>LimitLoadToSessionType</key>
+  <string>Aqua</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/otto/herdr.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/otto/herdr.log</string>
+</dict>
+</plist>
