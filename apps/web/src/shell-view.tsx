@@ -385,6 +385,8 @@ export function ShellView({
   const ctrlRef = useRef(false);
   const sentSize = useRef("");
   const retries = useRef(0);
+  /** 셸이 끝났다 — 앱이 뒤로 갔다 와도 저절로 새로 열지 않는다(다시 잇기·새 셸을 누를 때만) */
+  const ended = useRef(false);
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
   const onShellIdRef = useRef(onShellId);
   onShellIdRef.current = onShellId;
@@ -549,7 +551,7 @@ export function ShellView({
   }, []);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || ended.current) return;
     const t = term.current;
     if (!t) return;
     setStatus("connecting");
@@ -579,6 +581,7 @@ export function ShellView({
       },
       onEnd: (kind, why) => {
         drop();
+        ended.current = kind === "exit";
         setReason(why);
         setStatus(kind === "exit" ? "exited" : "closed");
       },
@@ -732,10 +735,12 @@ export function ShellView({
   };
   const retry = () => {
     retries.current = 0;
+    ended.current = false;
     setGen((g) => g + 1);
   };
   const fresh = () => {
     retries.current = 0;
+    ended.current = false;
     shellId.current = "new";
     term.current?.reset();
     setGen((g) => g + 1);
