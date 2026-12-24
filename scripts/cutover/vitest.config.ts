@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  test: { include: ["**/*.test.ts"], exclude: ["**/node_modules/**"] },
+  test: { globalSetup: ["../test-tmp.mjs"], include: ["**/*.test.ts"], exclude: ["**/node_modules/**"] },
 });
