@@ -262,12 +262,14 @@
 .reading-md strong {
   font-weight: 700;
 }
+.writing-body a,
 .reading-md a {
   color: inherit;
   text-decoration: underline;
   text-decoration-color: var(--rule-strong);
   text-underline-offset: 0.2em;
 }
+.writing-body a:hover,
 .reading-md a:hover {
   text-decoration-color: var(--seal);
 }

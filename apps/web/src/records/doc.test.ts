@@ -1,6 +1,7 @@
 // 본문 마크다운 ↔ 블록(doc-blocks.ts)·본문 기록 저장(doc-save.ts)·고치기는 바뀐 칸만(record-save.ts saveChanged) — 가짜 API.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { changedValues, createRecord, saveChanged } from "./record-save.ts";
+import { previewLines } from "./preview.ts";
 import { fromMarkdown, fileOf, mediaOf, textBlock, toMarkdown } from "./doc-blocks.ts";
 import { saveDocEntry } from "./doc-save.ts";
 import { colsOf } from "./model.ts";
@@ -36,6 +37,9 @@ describe("마크다운 ↔ 블록", () => {
     expect(fileOf(textBlock("[📄 표.pdf](/api/attachments/ab.pdf)"))).toEqual({ src: "/api/attachments/ab.pdf", name: "📄 표.pdf" });
     expect(fileOf(textBlock("[🎬 IMG_1.mov](/api/attachments/ab.mov)"))).toBeNull();
     expect(fileOf(textBlock("[📄 표.pdf](https://example.com/a.pdf)"))).toBeNull();
+  });
+  it("미리보기는 첨부 줄의 주소를 빼고 이름만", () => {
+    expect(previewLines(fromMarkdown("가\n\n[🎬 a.mov](/api/attachments/ab.mov)"))).toEqual(["가", "🎬 a.mov"]);
   });
   it("목록 카드 미리보기 — 같은 글은 한 번만 푼다, 본문 없으면 빈 목록", () => {
     expect(docBlocks("가")).toBe(docBlocks("가"));

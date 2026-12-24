@@ -6,7 +6,8 @@ export function previewLines(blocks: Block[], max = 6, width = 120): string[] {
   for (const b of blocks) {
     if (b.kind !== "text") continue;
     for (const line of b.text.split("\n")) {
-      const t = line.trim();
+      // 첨부 줄은 주소 없이 이름만
+      const t = line.trim().replace(/^\[([^\]]+)\]\(\/api\/[^)\s]+\)$/, "$1");
       if (!t) continue;
       const s = t.length > width ? `${t.slice(0, width - 1)}…` : t;
       out.push(b.bullet ? `• ${s}` : s);
