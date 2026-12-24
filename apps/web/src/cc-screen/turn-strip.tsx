@@ -1,5 +1,6 @@
 // 차례 띠 「구슬 줄」(O-94 · O-99): 대화 맨 위에 붙는 한 줄. 차례마다 구슬 하나 = 상태. 지금 보는 차례만 시각이 붙는다. 누르면 그 차례로 간다.
 //   지시 글은 띠에 적지 않는다(두세 글자만 보여 읽히지 않았다). 구슬에 마우스를 올리거나 키보드로 들어오거나 손가락으로 길게 누르면 아래 쪽지에 시각 · 걸린 시간 · 상태와 함께 나온다.
+//   오른쪽 끝은 「직전 지시 ↑」(O-114). 띠에 있어 글을 가리지 않는다. 기록을 거슬러 찾는 동안은 도는 고리와 「찾는 중」이고, 다시 누르면 그만둔다.
 //   수십 개면 가로로 밀고, 지금 보는 차례를 늘 띠 안에 둔다. 키보드는 한 칸(Tab)으로 들어와 ← → Home End 로 옮긴다.
 import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
@@ -80,7 +81,7 @@ function Bead({ look }: { look: StripLook }) {
   );
 }
 
-export const TurnStrip = memo(function TurnStrip({ items, current, onGo }: { items: StripItem[]; current: string | null; onGo: (id: string) => void }) {
+export const TurnStrip = memo(function TurnStrip({ items, current, onGo, up = null }: { items: StripItem[]; current: string | null; onGo: (id: string) => void; up?: { seeking: boolean; go: () => void } | null }) {
   const tr = useT();
   const nav = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -177,6 +178,13 @@ export const TurnStrip = memo(function TurnStrip({ items, current, onGo }: { ite
           </button>
         ))}
       </div>
+      {up && (
+        <button type="button" className="ccs-strip__up" aria-label={tr(up.seeking ? "session.stripUpStop" : "session.stripUpAria")} onClick={up.go}>
+          {up.seeking && <RunRing size={14} />}
+          {tr(up.seeking ? "session.stripUpSeeking" : "session.stripUp")}
+          {!up.seeking && <span aria-hidden="true">↑</span>}
+        </button>
+      )}
       {shown && (
         <div className="ccs-strip__tip" ref={tip} aria-hidden="true">
           <span>{[shown.when, shown.took, shown.word].filter(Boolean).join(" · ")}</span>

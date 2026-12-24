@@ -128,6 +128,12 @@ export function reuseTurns(prev: readonly Turn[], next: Turn[]): Turn[] {
   });
 }
 
+/** 「직전 지시」(O-114): 화면 위로 지나간 지시 가운데 가장 가까운 것(순수). tops 는 위에서 아래로, line 은 지시가 맞춰질 자리 */
+export function askAbove(tops: readonly { id: string; top: number }[], line: number): string | null {
+  for (let i = tops.length - 1; i >= 0; i--) if (tops[i]!.top < line - 4) return tops[i]!.id;
+  return null;
+}
+
 /** 지시가 아직 안 보이는 첫 차례의 이름표(위 toTurns) */
 export const START = "start";
 

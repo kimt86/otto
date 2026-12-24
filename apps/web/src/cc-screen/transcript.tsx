@@ -5,15 +5,17 @@
 // 대화 칸을 좁히지 않는다. 그동안은 칸 아래에 작은 「질문 1 ↓」만 둔다. 카드가 칸 높이의 절반을 넘으면 띄우지 않는다.
 // 지시 하나로 오래 도는 차례는 받은 것이 접힌 가운데 단계 속으로만 들어간다 — 그때는 그 차례를 접지 않고 다 보인다(O-112).
 // 이전 기록은 누르지 않아도 이어진다(O-101): 위쪽에 남은 것이 화면 두 장보다 적어지면 미리 받아 앞에 붙인다. 굴림이 멎은 틈에 붙여 화면이 튀지 않게 한다.
+// 「직전 지시 ↑」(O-114): 화면 위로 지나간 가장 가까운 지시로 간다. 받아 둔 기록에 없으면 나올 때까지 받아 한 번에 붙인다.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptPage } from "../api.ts";
 import { WordLink } from "../design/index.ts";
+import { toast } from "../ui/index.ts";
 import { RequestBubble, ReplyBlock, tookText } from "./turn.tsx";
 import { CardsJump, JumpPill } from "./approval-rise.tsx";
 import { reportOf, waitOf, worksOn, type Wait } from "./report.ts";
 import { stripMark, stripText, stripWhen, stripWord, TurnStrip, type StripItem } from "./turn-strip.tsx";
-import { reuseTurns, START, toTurns, turnKeys, type HeldKeys, type Turn } from "./turns.ts";
-import type { Prepend } from "./use-session.ts";
+import { askAbove, reuseTurns, START, toTurns, turnKeys, type HeldKeys, type Turn } from "./turns.ts";
+import type { Prepend, Seek } from "./use-session.ts";
 import { useT } from "../i18n.ts";
 import "./report.css";
 
@@ -44,6 +46,8 @@ export const IDLE_PAGES = 2;
 /** 굴림이 이만큼 조용하면 멎은 것으로 본다 */
 const SETTLE_MS = 120;
 const SETTLE_MAX_MS = 3000;
+/** 차례가 하나여도 답 조각이 이만큼이면 띠를 둔다(직전 지시로 갈 일이 있다) */
+const LONG_PARTS = 10;
 
 /** 이 세션이 지금 하는 것 — 마지막 차례의 상태를 정한다 */
 export interface Doing {
@@ -63,6 +67,7 @@ export function Transcript({
   olderFailed = false,
   stickSignal,
   onOlder,
+  onSeek,
   askCard = false,
   doing,
   onRedo,
@@ -81,6 +86,8 @@ export function Transcript({
   olderFailed?: boolean;
   /** 이전 쪽 불러오기. 굴림이 멎기를 기다렸다가(settle), 앞에 붙이기 직전에 keep() 을 부르면 보던 자리를 지킨다 */
   onOlder: (at: Prepend) => void;
+  /** 직전 지시가 나올 때까지 이전 쪽을 받아 붙이기. 없으면 받아 둔 기록 안에서만 간다 */
+  onSeek?: ((at: Seek) => Promise<void>) | undefined;
   /** 이 세션에 기다리는 질문 카드가 있는지(없으면 답 없는 질문에 터미널을 가리킨다) */
   askCard?: boolean;
   doing?: Doing | undefined;
@@ -114,6 +121,12 @@ export function Transcript({
   const anchor = useRef<{ el: Element; top: number } | null>(null);
   /** 띠에서 고른 차례 — 손으로 굴리기 전까지는 그것이 지금 차례다(끝의 짧은 차례는 45% 선까지 올라오지 못한다) */
   const aimed = useRef<string | null>(null);
+  /** 화면 위로 지나간 지시가 있나 */
+  const [above, setAbove] = useState(false);
+  /** 직전 지시를 찾는 중 · 받는 중인가 · 찾아서 붙이는 지시(null 은 기록 처음) */
+  const [seeking, setSeeking] = useState(false);
+  const seekRun = useRef<{ stop: boolean } | null>(null);
+  const goal = useRef<{ id: string | null } | null>(null);
   const made = useRef<Turn[]>([]);
   const held = useRef<HeldKeys>({ of: new Map(), n: 0 });
   const [turns, keys] = useMemo(() => {
@@ -171,6 +184,17 @@ export function Transcript({
       lastTop.current = el.scrollTop;
     }
   };
+  /** 화면 위로 지나간 가장 가까운 지시 */
+  const passed = () => {
+    const el = scroller.current;
+    const col = column.current;
+    if (!el || !col) return null;
+    const tops = [...col.querySelectorAll<HTMLElement>(":scope > .ccs-turn")].filter((x) => x.querySelector(":scope > .ccs-me")).map((x) => ({ id: x.dataset.turn!, top: x.getBoundingClientRect().top }));
+    const line = el.getBoundingClientRect().top + landing(col);
+    const id = askAbove(tops, line);
+    // 그 지시로 굴러가는 중에 또 눌렀으면 하나 더 앞으로
+    return id !== null && id === aimed.current ? (tops[tops.findIndex((x) => x.id === id) - 1]?.id ?? null) : id;
+  };
   /** 지금 보는 차례 · 바닥인가 · 카드를 띄울까 */
   const look = () => {
     const el = scroller.current;
@@ -188,6 +212,7 @@ export function Transcript({
     }
     const end = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
     setAtEnd(end);
+    setAbove(passed() !== null);
     if (aimed.current && ![...list].some((x) => x.dataset.turn === aimed.current)) aimed.current = null;
     setCurrent(aimed.current ?? list[end ? list.length - 1 : lo]?.dataset.turn ?? null);
     const card = askRef.current;
@@ -198,7 +223,19 @@ export function Transcript({
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    if (keepFromBottom.current !== null) {
+    const to = goal.current;
+    if (to && (to.id === null || turns.some((x) => x.id === to.id))) {
+      goal.current = null;
+      idle.current = 0;
+      setResting(false);
+      if (to.id) goTurn(to.id, true);
+      else {
+        stick.current = false;
+        el.scrollTop = 0;
+      }
+      lastTop.current = el.scrollTop;
+      dropAnchor();
+    } else if (keepFromBottom.current !== null) {
       const fromBottom = keepFromBottom.current;
       el.scrollTop = el.scrollHeight - fromBottom;
       const first = keys[0];
@@ -297,10 +334,10 @@ export function Transcript({
   /** 위쪽이 모자라면 이전 기록을 이어 받는다 */
   const fill = () => {
     const el = scroller.current;
-    if (el && el.clientHeight > 0 && page && page.start > 0 && !loadingOlder && !olderFailed && idle.current < IDLE_PAGES && nearTop(el.scrollTop, el.clientHeight)) older();
+    if (el && !seeking && el.clientHeight > 0 && page && page.start > 0 && !loadingOlder && !olderFailed && idle.current < IDLE_PAGES && nearTop(el.scrollTop, el.clientHeight)) older();
   };
   // 처음 열었을 때와 한 쪽을 붙인 뒤에도 모자라면 이어서
-  useEffect(fill, [page?.start, loadingOlder, olderFailed]);
+  useEffect(fill, [page?.start, loadingOlder, olderFailed, seeking]);
 
   /** 쉬는 동안 손으로 위로 올리면 한 쪽 더 받는다. 칸이 다 보이면 scroll 이 없어 바퀴·손가락·자판으로 안다 */
   const wake = () => {
@@ -319,19 +356,59 @@ export function Transcript({
     aimed.current = null;
   };
   /** 띠에서 고른 차례로: 띠 아래에 차례 머리를 맞춘다. 첫 차례는 맨 위까지 */
-  const goTurn = useCallback((id: string) => {
+  const goTurn = useCallback((id: string, now = false) => {
     const el = scroller.current;
     const list = [...(column.current?.querySelectorAll<HTMLElement>(":scope > .ccs-turn") ?? [])];
     const i = list.findIndex((x) => x.dataset.turn === id);
     if (!el || i < 0) return;
-    const under = column.current?.querySelector<HTMLElement>(".ccs-strip")?.offsetHeight ?? 0;
-    const top = i === 0 ? 0 : list[i]!.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - under - 12;
+    const top = i === 0 ? 0 : list[i]!.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - landing(column.current!);
     stick.current = false;
     aimed.current = id;
     setCurrent(id);
     // 먼 차례는 바로 간다(수천 픽셀을 훑지 않게)
-    el.scrollTo({ top, behavior: reduced() || Math.abs(el.scrollTop - top) > el.clientHeight * 6 ? "auto" : "smooth" });
+    el.scrollTo({ top, behavior: now || reduced() || Math.abs(el.scrollTop - top) > el.clientHeight * 6 ? "auto" : "smooth" });
   }, []);
+  /** 「직전 지시」: 받아 둔 것에 있으면 바로, 없으면 찾는다. 찾는 중에 다시 누르면 그만둔다 */
+  const goAsk = () => {
+    if (seeking) {
+      if (seekRun.current) seekRun.current.stop = true;
+      seekRun.current = null;
+      setSeeking(false);
+      return;
+    }
+    const id = passed();
+    if (id) goTurn(id);
+    else if (page && page.start > 0 && onSeek) setSeeking(true);
+  };
+  useEffect(() => {
+    // 저절로 받던 이전 쪽이 있으면 그것이 끝난 뒤에 — 그 안에 지시가 있었으면 더 받지 않는다
+    if (!seeking || loadingOlder || seekRun.current) return;
+    const id = passed();
+    if (id || !page || page.start === 0 || !onSeek) {
+      setSeeking(false);
+      if (id) goTurn(id);
+      return;
+    }
+    const run = { stop: false };
+    seekRun.current = run;
+    onSeek({
+      stopped: () => run.stop,
+      found: (x) => {
+        goal.current = { id: x };
+        // 그 차례는 다시 접는다: 수천 단계를 펼친 채 붙이면 화면이 굳는다
+        const first = keys[0];
+        if (first) setUnfolded((s) => new Set([...s].filter((k) => k !== first)));
+      },
+    })
+      .catch(() => toast(tr("session.transcriptOlderFail"), { tone: "error" }))
+      .finally(() => {
+        if (seekRun.current !== run) return;
+        seekRun.current = null;
+        setSeeking(false);
+      });
+  }, [seeking, loadingOlder]);
+  // 화면을 나가면 그만 받는다
+  useEffect(() => () => void (seekRun.current && (seekRun.current.stop = true)), []);
   const goEnd = () => {
     const el = scroller.current;
     if (!el) return;
@@ -388,7 +465,9 @@ export function Transcript({
             </div>
           ) : (
             <>
-              {strip.length > 1 && <TurnStrip items={strip} current={current ?? strip.at(-1)!.id} onGo={goTurn} />}
+              {(strip.length > 1 || page.start > 0 || turns[0]!.reply.length >= LONG_PARTS) && (
+                <TurnStrip items={strip} current={current ?? strip.at(-1)!.id} onGo={goTurn} up={above || (page.start > 0 && !!onSeek) ? { seeking, go: goAsk } : null} />
+              )}
               {page.start > 0 ? (
                 <p className="ccs-older t-label">
                   {olderFailed ? (
@@ -447,6 +526,11 @@ export function Transcript({
       )}
     </div>
   );
+}
+
+/** 차례 머리를 맞출 자리: 칸 위에서 띠 높이 + 12 */
+function landing(col: HTMLElement): number {
+  return (col.querySelector<HTMLElement>(".ccs-strip")?.offsetHeight ?? 0) + 12;
 }
 
 /** 카드 머리의 기록 안 위치(px, scrollTop 과 같은 자) */

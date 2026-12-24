@@ -24,6 +24,8 @@ export function mergeReplace(a: TranscriptItem[], b: TranscriptItem[]): Transcri
 export const KEPT_SESSIONS = 8;
 /** 이전 쪽은 한 번에 이만큼(도구 호출도 한 칸이라 80 칸은 차례 한두 개뿐일 수 있다) */
 const OLDER_ITEMS = 200;
+/** 지시를 찾을 때는 한 번에 받을 수 있는 만큼(relay 한도) */
+const SEEK_ITEMS = 500;
 const kept = new Map<string, TranscriptPage>();
 /** 받아 둔 기록을 기억한다(앱을 새로 열면 사라진다) */
 export function keepPage(key: string, page: TranscriptPage): void {
@@ -41,6 +43,34 @@ export interface Prepend {
   keep: () => void;
 }
 
+/** 지시를 찾아 이전 쪽을 거슬러 받을 때 대화 칸이 할 일(O-114) */
+export interface Seek {
+  /** 그만두었나 — 쪽 사이마다 묻는다 */
+  stopped: () => boolean;
+  /** 앞에 붙이기 직전: 찾은 지시의 id(기록 처음까지 없으면 null) */
+  found: (id: string | null) => void;
+}
+
+/** 지시가 나올 때까지 앞쪽을 거슬러 모은다. 그만두면 null. 화면에는 다 모은 뒤 한 번에 붙인다 */
+export async function seekAsk(
+  read: (before: number) => Promise<Pick<TranscriptPage, "items" | "start">>,
+  from: number,
+  stopped: () => boolean,
+): Promise<{ items: TranscriptItem[]; start: number; ask: string | null } | null> {
+  const got: TranscriptItem[][] = [];
+  let start = from;
+  let ask: string | null = null;
+  while (start > 0 && ask === null) {
+    const o = await read(start);
+    if (stopped()) return null;
+    got.unshift(o.items);
+    ask = o.items.findLast((i) => i.kind === "user")?.id ?? null;
+    if (o.start >= start) break; // 더 나아가지 않으면 멈춘다
+    start = o.start;
+  }
+  return { items: got.flat(), start, ask };
+}
+
 export interface SessionData {
   /** undefined: 불러오는 중, null: 없는 세션 */
   session: CcSession | null | undefined;
@@ -53,6 +83,8 @@ export interface SessionData {
   /** 이전 쪽을 못 받았다 — 저절로 다시 부르지 않고 「다시」를 보인다 */
   olderFailed: boolean;
   older: (at: Prepend) => Promise<void>;
+  /** 직전 지시가 나올 때까지 이전 쪽을 받아 한 번에 붙인다. 못 받으면 던진다 */
+  seek: (at: Seek) => Promise<void>;
   /** 새로 붙은 것 읽기 */
   poll: () => Promise<void>;
   /** 첫 쪽을 다시 읽는다(못 읽었을 때 「다시」) */
@@ -265,5 +297,25 @@ export function useSession(
     }
   };
 
-  return { session, vanished: seen.current, page, problem, cards, loadingOlder, olderFailed, older, poll, retry, updateCard };
+  const seek = async (at: Seek) => {
+    const p = pageRef.current;
+    if (!p || p.start === 0 || loadingOlder) return;
+    setLoadingOlder(true);
+    setOlderFailed(false);
+    const gone = () => at.stopped() || keyRef.current !== key || pageRef.current?.start !== p.start || pageRef.current.epoch !== p.epoch;
+    try {
+      const got = await seekAsk((before) => api.ccTranscript(host, sessionId, { before, limit: SEEK_ITEMS }), p.start, gone);
+      if (!got) return;
+      at.found(got.ask);
+      setPage((cur) => cur && { ...cur, items: merge(got.items, cur.items), start: got.start });
+    } catch (e) {
+      if (gone()) return;
+      if (e instanceof AuthError) onError(e);
+      else throw e;
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  return { session, vanished: seen.current, page, problem, cards, loadingOlder, olderFailed, older, seek, poll, retry, updateCard };
 }

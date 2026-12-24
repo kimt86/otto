@@ -10,6 +10,9 @@
   margin: calc(-1 * var(--s-6)) calc(-1 * var(--s-3)) calc(-1 * var(--s-5));
   padding: var(--s-3) var(--s-3) var(--s-2);
   background: var(--paper);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
 }
 .ccs-strip::after {
   content: "";
@@ -21,6 +24,8 @@
 }
 .ccs-strip__row {
   position: relative;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   padding: var(--s-1) 2px;
@@ -30,6 +35,31 @@
 }
 .ccs-strip__row::-webkit-scrollbar {
   display: none;
+}
+/* 오른쪽 끝: 직전 지시로 */
+.ccs-strip__up {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-round);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  color: var(--ink);
+  background: none;
+  cursor: pointer;
+}
+.ccs-strip__up:hover {
+  background: var(--paper-sunk);
+}
+.ccs-strip__up:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
 }
 /* 많아지면 15 까지 좁아지고, 그래도 넘치면 옆으로 민다 */
 .ccs-strip__item {
@@ -734,6 +764,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 @media (pointer: coarse) {
   .ccs-strip__item {
     flex-shrink: 0;
+    min-height: var(--hit);
+  }
+  .ccs-strip__up {
     min-height: var(--hit);
   }
   .ccs-act,

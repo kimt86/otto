@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TranscriptItem } from "../api.ts";
-import { inputText, parseTodos, reuseTurns, splitAttachments, toolSummary, toTurns, turnKeys, type HeldKeys, type Turn } from "./turns.ts";
+import { askAbove, inputText, parseTodos, reuseTurns, splitAttachments, toolSummary, toTurns, turnKeys, type HeldKeys, type Turn } from "./turns.ts";
 
 const at = "2026-10-21T00:00:00Z";
 const user = (id: string, text: string): TranscriptItem => ({ kind: "user", id, at, text, images: [] });
@@ -102,6 +102,13 @@ describe("요청 글 끝 첨부 줄 → 파일 칩(계약 6)", () => {
     expect(splitAttachments("첨부 파일: 없음").files).toEqual([]);
     expect(splitAttachments(["첨부 파일: /a/b.md", "더 할 말"].join("\n")).files).toEqual([]);
     expect(splitAttachments("그냥 글")).toEqual({ text: "그냥 글", files: [] });
+  });
+});
+
+describe("직전 지시(O-114)", () => {
+  const tops = [{ id: "a", top: -900 }, { id: "b", top: -200 }, { id: "c", top: 60 }];
+  it("화면 위로 지나간 가장 가까운 지시. 이미 그 지시에 맞춰져 있으면 하나 더 앞", () => {
+    expect([askAbove(tops, 60), askAbove(tops, 300), askAbove(tops, -200), askAbove(tops, -900)]).toEqual(["b", "c", "a", null]);
   });
 });
 
