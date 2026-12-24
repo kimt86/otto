@@ -71,6 +71,7 @@ describe("나날로그 나머지 가져오기", () => {
     const n = weightNoteWithTables("비고", [text("앞"), table, { kind: "image", uri: "", file: "f" }, text("뒤")] as never);
     expect(n).toBe("비고\n\n앞\n\n| 종목 | 무게 |\n| --- | --- |\n| 스쿼트 | 100 |\n\n뒤");
     expect(weightNoteWithTables("비고", [text("앞")] as never)).toBeNull();
+    expect(weightNoteWithTables("", [text("벤치프레스: 65kg x 5회 x 5세트")] as never)).toBe("벤치프레스: 65kg x 5회 x 5세트");
   });
   it("시트 칸: 날짜·숫자·글을 가리고 ID 는 줄 표시로", () => {
     const { spec, rows } = sheetToApp([["날짜", "수", "말", "닫음", "ID"], ["2026-01-02", 1, "가", false, "x"]], "Star");

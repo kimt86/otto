@@ -48,11 +48,12 @@ export function swapLinks(body, names) {
 }
 
 /**
- * 웨이트 본문에 표가 있으면 메모를 「비고 + 본문 전체(문서 순서 그대로)」로. 표가 없으면 null(U47 이 넣은 메모 그대로).
+ * 웨이트 본문에 표나 세트로 읽힌 줄이 있으면 메모를 「비고 + 본문 전체(문서 순서 그대로)」로. 둘 다 없으면 null(U47 이 넣은 메모 그대로).
+ * 세트로 읽힌 문서도 원문을 남긴다 — 「아래 운동 중 2개 수행」 같은 말은 세트 칸에 들어갈 자리가 없다.
  * U47 은 글 줄만 읽어 표 안의 중량·반복 수를 버렸다. 사진은 이미 rec_photos 로 붙어 있어 뺀다.
  */
 export function weightNoteWithTables(note, blocks) {
-  if (!blocks.some((b) => b.kind === "locked")) return null;
+  if (!blocks.some((b) => b.kind === "locked") && !parseWeightBody(textLines(blocks).lines).sets.length) return null;
   return [note.trim(), blocksToMarkdown(blocks.filter((b) => b.kind !== "image"))].filter(Boolean).join("\n\n");
 }
 
@@ -192,7 +193,7 @@ export async function main(argv, deps = {}) {
         records.update("workout", had.id, { note: want }, { actor: "import" });
         w.written++;
       });
-      log(`웨이트: 본문 ${w.docs} · 표 있는 본문 ${w.tables} · 메모에 넣음 ${w.written} · 이미 있음 ${w.already} · 손대지 않음 ${w.kept.length}${w.kept.length ? `(${w.kept.join(",")}행)` : ""}`);
+      log(`웨이트: 본문 ${w.docs} · 표·세트 있는 본문 ${w.tables} · 메모에 넣음 ${w.written} · 이미 있음 ${w.already} · 손대지 않음 ${w.kept.length}${w.kept.length ? `(${w.kept.join(",")}행)` : ""}`);
     }
     return report;
   } finally {
