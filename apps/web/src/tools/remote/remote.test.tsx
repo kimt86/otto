@@ -27,6 +27,8 @@ describe("도구 「원격 접속」(O-115)", () => {
     expect(off).not.toContain("터미널");
     expect(card({ self: true })).toContain("OTTO 가 도는 맥");
     expect(card({ self: true })).not.toContain("ssh me@");
+    expect(card({ self: true })).toContain("다른 기기에서만");
+    expect(card()).not.toContain("다른 기기에서만");
   });
 
   it("화면: 틀은 그 맥의 주소만, 이어지기 전 단축키는 눌리지 않는다", () => {

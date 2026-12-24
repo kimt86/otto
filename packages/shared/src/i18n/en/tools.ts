@@ -135,6 +135,7 @@ export default {
   rmReady: "On · screen ready",
   rmNoHost: "On · screen host not answering",
   rmNoHostHow: "Open the TailRemote app on that Mac to see its screen.",
+  rmSelfHow: "This Mac’s screen only opens from another device.",
   rmScreen: "View screen",
   rmSsh: "Terminal",
   rmUser: "ssh user name",

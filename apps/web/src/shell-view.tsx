@@ -322,6 +322,7 @@ export function ShellView({
   backLabel = tr("session.shellViewBackToChat"),
   place = "side",
   ticket,
+  killHost,
 }: {
   host: string;
   shellId: string;
@@ -342,6 +343,8 @@ export function ShellView({
   place?: "side" | "dock";
   /** 표를 다른 데서 받을 때(원격 접속 O-115). 부르는 쪽이 같은 함수를 계속 넘겨야 한다(바뀌면 다시 붙는다) */
   ticket?: TicketSource;
+  /** 셸을 띄운 relay 이름이 보이는 이름(host)과 다를 때 */
+  killHost?: () => string | null;
   /** 돌아가는 곳의 이름. 세션 옆 판은 「대화로」, 떠 있는 창은 「내려 두기」 */
   backLabel?: string;
 }) {
@@ -725,7 +728,7 @@ export function ShellView({
     // 아직 진짜 ID 를 못 받았거나 이어지지 않았으면 core 에 묻지 않는다(「요청이 거절됨 (400)」 토스트가 뜨던 탓)
     if (shellId.current === "new" || !ready.current) return;
     drop();
-    api.shellKill(host, shellId.current).catch(onError);
+    api.shellKill(killHost?.() ?? host, shellId.current).catch(onError);
   };
   const retry = () => {
     retries.current = 0;

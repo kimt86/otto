@@ -146,6 +146,7 @@ export default {
   rmReady: "켜짐 · 화면 준비됨",
   rmNoHost: "켜짐 · 화면 호스트가 답하지 않음",
   rmNoHostHow: "그 맥에서 TailRemote 앱을 켜면 화면을 볼 수 있어요.",
+  rmSelfHow: "이 맥의 화면은 다른 기기에서만 열려요.",
   rmScreen: "화면 보기",
   rmSsh: "터미널",
   rmUser: "ssh 사용자 이름",

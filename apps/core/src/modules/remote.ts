@@ -63,7 +63,8 @@ export function createRemoteModule(o: { run?: TailscaleRun; probe?: ScreenProbe 
           const alive = want.success && list?.ok === true && list.shells.some((s) => s.shellId === want.data);
           const token = shells.issueTicket({ host, shellId: alive ? want.data! : null, ...(!alive && target.command ? { run: target.command } : {}) });
           ctx.repo.audit("me", "remote.shell.ticket", id, { reattach: alive });
-          return c.json({ token, path: SHELL_WS_PATH });
+          // host: 셸을 끝낼 때(DELETE /api/cc/shells/:host/:id) 쓴다. 맥 이름과 relay 이름은 다르다
+          return c.json({ token, path: SHELL_WS_PATH, host });
         });
         return r;
       },

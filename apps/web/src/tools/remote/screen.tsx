@@ -61,6 +61,7 @@ export function MachineCard({ m, onSaved }: { m: RemoteMachine; onSaved: () => v
         {m.self && <span className="t-caption rm-card__here">{t("tools.rmHere")}</span>}
       </div>
       <p className="t-body rm-card__state">{machineState(m)}</p>
+      {m.self && m.screen && <p className="t-caption rm-card__how">{t("tools.rmSelfHow")}</p>}
       {m.online && !m.screen && <p className="t-caption rm-card__how">{t("tools.rmNoHostHow")}</p>}
       {m.online && (
         <div className="rm-card__acts">
@@ -139,13 +140,13 @@ export function RemoteStage({ m }: { m: RemoteMachine & { screenUrl: string } })
           {t("tools.rmNewWindow")}
         </a>
       </header>
-      {stuck && <p className="t-caption rm-stuck">{t("tools.rmStuck")}</p>}
+      {stuck && <p className="t-caption rm-stuck">{t(m.self ? "tools.rmSelfHow" : "tools.rmStuck")}</p>}
       <iframe
         ref={frame}
         className="rm-frame"
         src={`${m.screenUrl}/`}
         title={t("tools.rmFrame", { name: m.name })}
-        allow="fullscreen; clipboard-read; clipboard-write; autoplay; keyboard-lock; screen-wake-lock; local-network-access; local-network"
+        allow="fullscreen; clipboard-read; clipboard-write; autoplay; screen-wake-lock; local-network-access; local-network"
         referrerPolicy="no-referrer"
       />
     </div>
@@ -155,11 +156,19 @@ export function RemoteStage({ m }: { m: RemoteMachine & { screenUrl: string } })
 function RemoteShell({ m, onError }: { m: RemoteMachine; onError: (e: unknown) => void }) {
   const t = useT();
   const [first] = useState(() => shellsOf.get(m.id) ?? "new");
-  const ticket = useCallback((shellId: string) => api.remoteTicket(m.id, shellId), [m.id]);
+  const relay = useRef<string | null>(null);
+  const ticket = useCallback(
+    async (shellId: string) => {
+      const r = await api.remoteTicket(m.id, shellId);
+      relay.current = r.host;
+      return r;
+    },
+    [m.id],
+  );
   return (
     <div className="rm-stage rm-stage--ssh" role="dialog" aria-label={`${m.name} — ${t("tools.rmSsh")}`}>
       <Suspense fallback={<div className="d-stage d-stage--paper shv" />}>
-        <ShellView host={m.name} shellId={first} hidden={false} onShellId={(id) => shellsOf.set(m.id, id)} onMinimize={goHome} backLabel={t("tools.rmBack")} place="side" ticket={ticket} onError={onError} />
+        <ShellView host={m.name} shellId={first} hidden={false} onShellId={(id) => shellsOf.set(m.id, id)} onMinimize={goHome} backLabel={t("tools.rmBack")} place="side" ticket={ticket} killHost={() => relay.current} onError={onError} />
       </Suspense>
     </div>
   );

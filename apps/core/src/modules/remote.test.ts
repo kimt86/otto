@@ -52,8 +52,9 @@ async function boot(withRelay = true) {
   const ticket = (id: string, shellId = "new", headers: Record<string, string> = {}) =>
     fetch(`${base}/api/remote/machines/${id}/ticket`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ shellId }) });
   const attach = async (id: string, shellId = "new") => {
-    const { token, path: p } = (await (await ticket(id, shellId)).json()) as { token: string; path: string };
+    const { token, path: p, host } = (await (await ticket(id, shellId)).json()) as { token: string; path: string; host: string };
     expect(p).toBe(SHELL_WS_PATH);
+    expect(host).toBe("mbp"); // 셸 끝내기는 맥 이름이 아니라 relay 이름으로 간다
     const opens = got.filter((m) => m.t === "shell.open").length;
     const ws = new WebSocket(`${base.replace("http", "ws")}${p}`);
     sockets.push(ws);
