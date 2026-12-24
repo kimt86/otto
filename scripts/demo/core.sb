@@ -1,0 +1,25 @@
+;; 데모 core 상자(sandbox-exec). 공개 주소 뒤에서 도는 프로세스라 가짜 데이터 밖의 것은 읽지도 쓰지도 못하게 한다.
+;; 나중 규칙이 이긴다. REPO·DATA 는 run.sh 가 -D 로 넘긴다.
+(version 1)
+(allow default)
+;; 바깥으로 나가는 연결은 모두 막는다(받는 것만)
+(deny network-outbound)
+;; 홈·임시 폴더·다른 디스크는 읽지 않는다. 저장소는 코드만(.env·data/ 는 빠진다)
+(deny file-read-data (subpath "/Users") (subpath "/private/tmp") (subpath "/private/var/folders") (subpath "/Volumes"))
+(allow file-read-data
+  (literal (param "REPO"))
+  (literal (string-append (param "REPO") "/package.json"))
+  (subpath (string-append (param "REPO") "/apps"))
+  (subpath (string-append (param "REPO") "/packages"))
+  (subpath (string-append (param "REPO") "/connectors"))
+  (subpath (string-append (param "REPO") "/scripts"))
+  (subpath (string-append (param "REPO") "/config"))
+  (subpath (string-append (param "REPO") "/node_modules"))
+  (subpath (param "DIST"))
+  (subpath (param "DATA")))
+(deny file-write*)
+(allow file-write* (subpath (param "DATA")) (literal "/dev/null") (literal "/dev/tty"))
+;; 다른 프로그램을 띄우지 않는다(node 자신만). 키체인도 닫는다
+(deny process-exec)
+(allow process-exec (literal (param "NODE")))
+(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.secd"))

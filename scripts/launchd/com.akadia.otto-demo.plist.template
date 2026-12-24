@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 공개 데모(otto-demo.akadia.app — scripts/demo). __REPO__·__HOME__ 을 실제 경로로 바꿔 ~/Library/LaunchAgents 에 둔다 -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.akadia.otto-demo</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>__REPO__/scripts/demo/run.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- 새벽 4시에 스스로 끝나면 다시 띄운다(데이터를 그날 날짜로) -->
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/otto/demo.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/otto/demo.log</string>
+</dict>
+</plist>

@@ -1,0 +1,37 @@
+# OTTO 데모
+
+OTTO는 한 사람이 쓰는 생활 비서 웹앱입니다. 이 주소는 화면과 사용 흐름을 참고하라고 띄운 데모입니다.
+사람·계정·돈·대화는 모두 지어낸 것입니다. 로그인은 없습니다. 보기만 되고, 바꾼 것은 저장되지 않습니다.
+화면은 자바스크립트로 그립니다. 글만 가져오면 빈 쪽이니 브라우저로 여세요.
+넓은 화면은 1440x900, 폰은 390x844로 보면 됩니다. 밝은 테마와 어두운 테마는 설정 > 모양에서, 또는 브라우저의 prefers-color-scheme 으로 바뀝니다.
+
+## 화면 주소
+- 대화(첫 화면): https://otto-demo.akadia.app/#/otto
+- 오늘: https://otto-demo.akadia.app/#/today
+- 계획: https://otto-demo.akadia.app/#/plan
+- 대시보드 모음: https://otto-demo.akadia.app/#/records
+- 하루 기록: https://otto-demo.akadia.app/#/records/all/day
+- 가계부: https://otto-demo.akadia.app/#/records/money
+- 운동: https://otto-demo.akadia.app/#/records/body
+- 식사: https://otto-demo.akadia.app/#/records/food
+- 일기: https://otto-demo.akadia.app/#/records/words
+- 독서: https://otto-demo.akadia.app/#/records/read
+- 여행: https://otto-demo.akadia.app/#/records/place
+- 사진: https://otto-demo.akadia.app/#/records/photo
+- 주제로 보기: https://otto-demo.akadia.app/#/pages (쪽 하나: #/pages/1)
+- ASIDE(맡긴 웹 일): https://otto-demo.akadia.app/#/errands
+- WORK(프로젝트): https://otto-demo.akadia.app/#/workshop
+- 코드 세션 목록: https://otto-demo.akadia.app/#/workshop/sessions
+- 코드 세션 하나: https://otto-demo.akadia.app/#/workshop/session/demo-studio/0d7e5c1a-6b2f-4c8e-9a11-0000000a0001
+- 사용량: https://otto-demo.akadia.app/#/workshop/usage
+- LIVE(들어오는 것): https://otto-demo.akadia.app/#/heard
+- 듣는 중(자막이 흐름): https://otto-demo.akadia.app/#/heard/live?demo
+- 고를 것: https://otto-demo.akadia.app/#/heard/picks
+- 지난 이레: https://otto-demo.akadia.app/#/heard/week
+- TOOL: https://otto-demo.akadia.app/#/tools (영상 글: #/tools/youtube)
+- 알림함: https://otto-demo.akadia.app/#/inbox
+- 설정: https://otto-demo.akadia.app/#/settings
+
+## 더 읽을 것
+- 디자인 규칙: https://github.com/kimt86/otto/blob/master/docs/design.md
+- 결정 기록: https://github.com/kimt86/otto/blob/master/docs/decisions.md

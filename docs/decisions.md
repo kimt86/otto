@@ -1340,3 +1340,14 @@ launchctl bootstrap gui/$(id -u) "$P"
 ```
 
 - 되돌리기: revert 만으로는 안 된다. 모모 저장소의 scripts/launchd/install-herdr-attach.sh 를 돌리면 모모 파일을 부르는 plist 로 돌아간다.
+
+## O-111 가짜 데이터로 채운 공개 데모 (2026-12-24 사용자)
+
+- 계기: 「다른 에이전트가 우리 앱 ui/ux를 보고 참고할수있게 데모 사이트를 가짜 데이터로 꽉꽉 넣어서 띄우고 싶어. otto-demo.akadia.app 주소로 접근할수있게 해줘」.
+- 정한 것 1: 운영과 같은 화면 빌드를 쓰고, core 는 지어낸 데이터로 따로 띄운다(`scripts/demo/`). 로그인은 없다.
+- 정한 것 2: 막는 겹은 둘이다. 문(`gate.mjs`)은 GET·HEAD 만 넘긴다. core 는 `core.sb` 상자 안에서 돌아 홈 폴더·운영 데이터·`.env`·Keychain 을 읽지 못하고, 바깥으로 연결하거나 다른 프로그램을 띄우지 못한다.
+- 정한 것 3: 열린 탭은 방문자의 창에 둔다(`demo.js`). 서버에 두면 쓰기가 막혀 화면을 옮길 수 없고, 열어 주면 방문자끼리 화면이 섞인다.
+- 정한 것 4: 날마다 새벽 4시에 스스로 끝나고 launchd 가 다시 띄운다. 그때 데이터를 그날 날짜로 새로 만들고, 바뀐 core 코드도 그때 따라온다. 화면 빌드는 운영 배포와 함께 바로 바뀐다.
+- 정한 것 5: 화면 주소 목록은 `/llms.txt` 에 둔다. 검색에는 올리지 않는다(noindex).
+- 잃은 것: 보내기·승인·넣기 같은 쓰기 흐름의 뒤 화면은 볼 수 없다. 누르면 「데모는 보기 전용」이라고 뜬다.
+- 되돌리기: `launchctl bootout gui/$(id -u)/com.akadia.otto-demo`, `~/.cloudflared/config.yml` 의 otto-demo 줄과 DNS 레코드 지우기.
