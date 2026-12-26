@@ -6,10 +6,16 @@ export const TASKS_NEW_HASH = `${TASKS_HASH}/new`;
 export const taskChatHash = (id: string) => `${TASKS_HASH}/c/${encodeURIComponent(id)}`;
 export const taskScriptHash = (id: number) => `${TASKS_HASH}/s/${id}`;
 
+/** 자동화(O-116) — 목록과 하나의 단계 */
+export type AutoId = "meetup" | "cancel" | "coach";
+export const AUTO_IDS: readonly AutoId[] = ["meetup", "cancel", "coach"];
+export const autoHash = (id?: AutoId) => `${TASKS_HASH}/auto${id ? `/${id}` : ""}`;
+
 export interface TasksRoute {
   chat?: string;
   script?: number;
   fresh?: boolean;
+  auto?: AutoId;
 }
 
 /** 심부름 탭 path → TasksSpace route. 모르는 하위 주소는 첫 화면({}) — 마스터를 뺀(O-33) 옛 #/errands/master 도 여기로 */
@@ -17,6 +23,7 @@ export function tasksRoute(path: readonly string[]): TasksRoute {
   const [a, b] = path;
   if (a === undefined) return {};
   if (a === "new" && b === undefined) return { fresh: true };
+  if (a === "auto") return { auto: AUTO_IDS.find((x) => x === b) ?? "meetup" };
   if (a === "c" && b && /^[0-9a-f-]{36}$/.test(b)) return { chat: b };
   if (a === "s" && b && /^\d{1,9}$/.test(b)) return { script: Number(b) };
   return {};

@@ -3,6 +3,7 @@
 import type { OttoModule } from "../core.ts";
 import { accountsModule } from "./accounts.ts";
 import { agentModule } from "./agent.ts";
+import { automationsModule } from "./automations.ts";
 import { asideModule } from "./aside.ts";
 import { asrModule } from "./asr.ts";
 import { baseModule } from "./base.ts";
@@ -124,6 +125,8 @@ export const MODULES: OttoModule[] = [
   situationDaysModule,
   // iPhone 알림 곧 끝나는 것·다시 알림(O-65 F·E) — notify-reads·rhythm 뒤. 사흘 전·급한 것 알림은 리듬 한 차례 일(OTTO_BACKGROUND=off 면 안 돎)
   notifyRemindModule,
+  // 자동화(O-116) — 예약 문자 → 테니스 모임 등록·취소·환불, 코치 요청. kakaotalk·phone-notify·aside·agent 뒤. 30초 타이머는 background
+  automationsModule,
   // 프로젝트에 시키기(U42a) — projects·cc·aside 서비스를 잇기만 하므로 그 뒤. 모델은 요청이 올 때만(cc 상황 줄과 같은 light 모델)
   dispatchModule,
   // 「오토야」 말 명령(U29) — 기록 한 줄·프로젝트·할 일·Google 행동 선언(reversible·undo)과 알림 엔진·안경 서비스(HUD 한 줄)를 잇는다.

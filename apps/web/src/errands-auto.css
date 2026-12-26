@@ -1,0 +1,143 @@
+/* 자동화(O-116) — ASIDE 안. 왼쪽 목록 | 오른쪽 고른 하나. 줄·상태 낱말은 tasks.css 것을 그대로 쓴다. */
+.auto-cols {
+  display: grid;
+  gap: var(--s-6);
+}
+.auto-list a[aria-current="page"] {
+  background: var(--paper-sunk);
+  border-radius: var(--r-2);
+  padding-inline: var(--s-4);
+}
+.auto-pane {
+  display: grid;
+  gap: var(--s-5);
+  align-content: start;
+  max-width: 760px;
+}
+.auto-pane h1,
+.auto-pane p {
+  margin: 0;
+}
+.auto-what {
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.auto-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s-3) var(--s-5);
+}
+.auto-set label,
+.auto-send label {
+  display: grid;
+  gap: var(--s-1);
+  color: var(--ink-3);
+}
+.auto-set select,
+.auto-send textarea {
+  min-height: var(--hit);
+  max-width: 100%;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+}
+.auto-send textarea {
+  width: 100%;
+  padding-block: var(--s-3);
+  line-height: 1.5rem;
+  resize: vertical;
+}
+.auto-send {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+  margin-top: var(--s-3);
+}
+.auto-send label {
+  width: 100%;
+}
+.auto-trial {
+  color: var(--ink-3);
+}
+.auto-items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auto-item {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--rule);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.auto-item:first-child {
+  border-top: 0;
+}
+.auto-item__sub {
+  color: var(--ink-3);
+}
+.auto-item__blocked {
+  color: var(--ink);
+}
+.auto-log {
+  display: grid;
+  gap: 2px;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+}
+.auto-log li {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--s-3);
+}
+.auto-log time {
+  color: var(--ink-3);
+}
+.auto-quotes {
+  display: grid;
+  gap: var(--s-1);
+  justify-items: start;
+}
+.auto-quotes p {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  white-space: pre-line;
+}
+.auto-login {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-3);
+  background: var(--seal-wash);
+}
+.auto-login > div {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+  flex: 1 1 260px;
+}
+.auto-login img {
+  border-radius: var(--r-1);
+}
+@container errands (min-width: 900px) {
+  .auto-cols {
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: var(--s-7);
+  }
+}

@@ -181,6 +181,19 @@ export class ApprovalService {
   }
 
   /**
+   * 사용자가 자동화 화면에서 「묻지 않기」로 둔 일(O-116)을 카드 없이 바로 실행한다. 판단은 부른 쪽이 이미 함(그 자동화의 설정).
+   * 처음부터 auto_approved(decided_by policy)로 적고, 감사 로그에는 어느 자동화가 했는지 actor 로 남는다.
+   */
+  async runAuto(p: Proposal, actor: string): Promise<Approval> {
+    if (this.actions.get(p.action)?.kind !== "write") throw new ApprovalError("denied_by_policy", `${p.action}: 선언되지 않은 쓰기 행동`); // i18n-ignore — 개발자 글
+    const a = this.repo.createApproval({ ...p, ttlMs: this.policy.current().approvalTtlMs, auto: true });
+    this.repo.audit(actor, "approval.proposed", a.action, { approvalId: a.id, summary: a.summary, detail: a.detail, payload: a.payload });
+    this.repo.audit("policy", "approval.auto_approved", a.action, { approvalId: a.id, summary: a.summary, by: actor });
+    this.bus.publish("approval.created", { approvalId: a.id, threadId: a.threadId, status: a.status });
+    return this.execute(a.id);
+  }
+
+  /**
    * 요청한 쪽이 사라져 닫음. withdrawn(터미널에서 먼저 결정·relay 끊김) 또는 expired(기다릴 시간이 다 됨).
    * 이미 결정된 것이면 아무것도 하지 않고 false.
    */

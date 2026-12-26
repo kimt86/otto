@@ -523,6 +523,8 @@ export function App() {
             bumpProjects();
             core["talk.project"]!(ev, info);
           },
+          // 자동화(O-116)
+          "automations.changed": () => setTasksKey((k) => k + 1),
           "tasks.script_updated": () => setTasksKey((k) => k + 1),
           "cc.usage_updated": () => setUsageKey((k) => k + 1),
           // 들은 것: 대화 줄 · 안 칸 자료(자막은 몇 초마다 와도 이 화면이 열려 있을 때만 받는다)

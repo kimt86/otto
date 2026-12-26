@@ -5,6 +5,13 @@ import { Hono } from "hono";
 import type { OttoModule } from "../core.ts";
 import { KakaoClient, kakaoActions, kakaoTools, KAKAOTALK_GROUP, KAKAOTALK_GUIDE, MEDIA_KEY } from "../kakaotalk/tools.ts";
 
+declare module "../core.ts" {
+  interface ServiceMap {
+    /** 카카오톡 서버 클라이언트(O-116 자동화가 쓴다). OTTO_KAKAOTALK_URL=off 면 없다 */
+    kakaotalk: KakaoClient;
+  }
+}
+
 export function createKakaotalkModule(o: { fetch?: typeof fetch } = {}): OttoModule {
   let client: KakaoClient | null = null;
   return {
@@ -16,6 +23,7 @@ export function createKakaotalkModule(o: { fetch?: typeof fetch } = {}): OttoMod
       const url = process.env.OTTO_KAKAOTALK_URL ?? "http://127.0.0.1:8821";
       if (url === "off") return;
       client = new KakaoClient({ url, ...(o.fetch ? { fetch: o.fetch } : {}) });
+      ctx.services.provide("kakaotalk", client);
       for (const a of kakaoActions(client)) ctx.approvals.register(a);
       agent.tools.registerTools(KAKAOTALK_GROUP, kakaoTools(client), { guide: KAKAOTALK_GUIDE });
     },

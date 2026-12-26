@@ -56,7 +56,7 @@ export const AREAS: readonly Area[] = [
   {
     id: "coreNotify",
     app: "core",
-    paths: [`${C}notify/`, `${C}push/`, `${C}rhythm/`, `${C}today/`, `${C}todos/`, `${C}daily/`, `${C}approvals/`, `${C}candidates/`, `${C}events/`, `${C}policy/`, `${C}account-`, `${C}accounts.ts`, `${C}higgsfield.ts`],
+    paths: [`${C}notify/`, `${C}automations/`, `${C}push/`, `${C}rhythm/`, `${C}today/`, `${C}todos/`, `${C}daily/`, `${C}approvals/`, `${C}candidates/`, `${C}events/`, `${C}policy/`, `${C}account-`, `${C}accounts.ts`, `${C}higgsfield.ts`],
     note: "푸시 알림·브리핑·정리·할 일 알림·매일 질문·승인 카드 글",
   },
   { id: "coreAgent", app: "core", paths: [`${C}agent/`, `${C}otto/`, `${C}memory/`, `${C}mcp/`, `${C}command/`, `${C}voice/`, `${C}talk-`, `${C}insights`], note: "비서 — 도구 결과 글·영수증·말 명령 답(지시문은 정책대로 한국어)" },

@@ -1292,6 +1292,46 @@ const query = (o: Record<string, string | undefined>) => {
   return q.size ? `?${q}` : "";
 };
 
+/** 자동화(O-116 core automations/service.ts view) */
+export interface AutoLog { at: string; text: string }
+export interface AutoMeetup {
+  id: string;
+  title: string;
+  courtText: string;
+  stage: string;
+  /** 지금 맡은 단계(post 는 「모임 등록」, 나머지는 「인원 확인과 취소」) */
+  step: "post" | "cancel" | "refund" | null;
+  attending: number | null;
+  blocked: string | null;
+  asideChatId: string | null;
+  checkAt: string;
+  over: boolean;
+  log: AutoLog[];
+}
+export interface AutoCoach {
+  id: string;
+  at: string;
+  quotes: string[];
+  kind: "court" | "meetup" | "notice" | "question";
+  date: string | null;
+  start: string | null;
+  summary: string;
+  reply: string;
+  notice: string;
+  status: "open" | "done";
+  asideChatId: string | null;
+  meetupId: string | null;
+  log: AutoLog[];
+}
+export interface Automations {
+  settings: { room: string; coach: string; on: { meetup: boolean; cancel: boolean; coach: boolean }; mode: { meetup: "ask" | "auto"; cancel: "ask" | "auto" } };
+  trialEnds: string | null;
+  calendarOk: boolean | null;
+  meetups: AutoMeetup[];
+  coach: AutoCoach[];
+  rooms: { name: string; group: boolean }[];
+}
+
 /** 리듬 설정(U30 core api/rhythm.ts) — 시각은 한국 시각 HH:MM */
 export interface RhythmSettings {
   weekday: { briefing: string; wrap: string };
@@ -1557,6 +1597,14 @@ export const api = {
   errandSeen: (id: string) => call<{ chat: TaskChat }>(`/api/aside/chats/${encodeURIComponent(id)}/seen`, { method: "POST" }),
   /** 이름 바꾸기 · 고정(O-45) */
   errandEdit: (id: string, patch: { title?: string; pinned?: boolean }) => call<{ chat: TaskChat }>(`/api/aside/chats/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  automations: () => call<Automations>("/api/automations"),
+  automationSettings: (p: { room?: string; coach?: string; on?: Partial<Automations["settings"]["on"]>; mode?: Partial<Automations["settings"]["mode"]> }) =>
+    call<Automations>("/api/automations/settings", { method: "PATCH", body: JSON.stringify(p) }),
+  automationRetry: (id: string) => call<Automations>(`/api/automations/meetups/${encodeURIComponent(id)}/retry`, { method: "POST" }),
+  automationCoach: (id: string, op: "book" | "meetup" | "done") => call<Automations>(`/api/automations/coach/${encodeURIComponent(id)}/${op}`, { method: "POST" }),
+  automationSend: (id: string, to: "coach" | "room", text: string) =>
+    call<Automations>(`/api/automations/coach/${encodeURIComponent(id)}/send`, { method: "POST", body: JSON.stringify({ to, text }) }),
+  automationLogin: (start: boolean) => call<{ state: string; qr?: string; error?: string }>("/api/automations/login", start ? { method: "POST" } : undefined),
   asideRoutines: () => call<{ routines: AsideRoutine[]; failed: string[] }>("/api/aside/routines"),
   taskChat: (id: string) => call<{ chat: TaskChat; messages: TaskMessage[] }>(`/api/aside/chats/${encodeURIComponent(id)}`),
   taskStart: (text: string, account?: string | null, projectId?: string | null) =>

@@ -28,6 +28,21 @@ export const MEDIA_KEY = /^[0-9a-f]{40}$/;
 
 export interface KakaoSendPayload { chat: string; text: string }
 
+/** 톡캘린더 일정(카카오톡 서버가 준 꼴에서 자동화가 쓰는 칸만 — O-116) */
+export interface KakaoEvent {
+  id: string; title: string; start: string; end: string; team: boolean; editable: boolean; chat?: string; calendarId?: string;
+  members?: { nickname?: string; attend?: number; me?: boolean; owner?: boolean }[];
+}
+export interface KakaoLogin { state: string; qr?: string; error?: string; configured?: boolean }
+/** 카카오톡 서버가 준 오류. status 로 없어진 일정(404)·끊긴 로그인(401)을 가른다 */
+export class KakaoError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 /** 카카오톡 서버 /api 클라이언트. fetch 를 주입할 수 있어 시험은 가짜 서버 */
 export class KakaoClient {
   private readonly o: { url: string; fetch?: typeof fetch; timeoutMs?: number };
@@ -51,7 +66,7 @@ export class KakaoClient {
   private async call<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await this.fetchApi(path, init);
     const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) throw new Error(data.error ?? `kakaotalk ${res.status}`);
+    if (!res.ok) throw new KakaoError(res.status, data.error ?? `kakaotalk ${res.status}`);
     return data as T;
   }
 
@@ -76,6 +91,29 @@ export class KakaoClient {
   }
   send(chat: string, body: string): Promise<{ ok: boolean; chat: string }> {
     return this.call(`/chats/${encodeURIComponent(chat)}/messages`, { method: "POST", body: JSON.stringify({ text: body }) });
+  }
+
+  // ── 톡캘린더(O-116) ──
+  /** 로그인이 끊기면 서버가 브리핑 보드로 대신 답한다(configured false) — 참석·방을 알 수 없으므로 null 로 준다 */
+  async events(from: string, to: string): Promise<KakaoEvent[] | null> {
+    const r = await this.call<{ configured: boolean; events: KakaoEvent[] }>(`/calendar?${new URLSearchParams({ from, to })}`);
+    return r.configured ? r.events : null;
+  }
+  event(id: string): Promise<KakaoEvent> {
+    return this.call(`/calendar/events/${encodeURIComponent(id)}`);
+  }
+  async roomCalendars(): Promise<{ id: string; name: string }[]> {
+    return (await this.call<{ all: { id: string; name: string; kind: string }[] }>("/calendar/calendars")).all.filter((c) => c.kind === "team");
+  }
+  /** 방에 참석 여부를 받는 일정을 올린다(방 사람 모두에게 보임) */
+  createRoomEvent(e: { calendarId: string; title: string; start: string; end: string; location: string; note: string }): Promise<KakaoEvent> {
+    return this.call("/calendar/events", { method: "POST", body: JSON.stringify({ ...e, postToChat: true, attendOn: true }) });
+  }
+  async deleteRoomEvent(id: string): Promise<void> {
+    await this.call(`/calendar/events/${encodeURIComponent(id)}?postToChat=1`, { method: "DELETE" });
+  }
+  calendarLogin(start: boolean): Promise<KakaoLogin> {
+    return this.call("/calendar/login", start ? { method: "POST" } : undefined);
   }
 }
 
