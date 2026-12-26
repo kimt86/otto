@@ -63,19 +63,23 @@ function world() {
     prompts: [] as string[],
     model: '{"kind":"none"}',
     asked: 0,
+    reads: 0,
   };
   const make = () =>
     new AutomationService({
       repo, bus, approvals,
       kakao: () => ({
-        events: async (d) => (w.login ? w.events.filter((e) => e.start.startsWith(d)) : null),
+        events: async (d) => (w.reads++, w.login ? w.events.filter((e) => e.start.startsWith(d)) : null),
         event: async (id) => {
           if (!w.login) throw new KakaoError(401, "expired");
           const e = w.events.find((x) => x.id === id);
           if (!e) throw new KakaoError(404, "gone");
           return e;
         },
-        roomCalendars: async () => [{ id: "c1", name: ROOM }, { id: "c2", name: "다른 방" }],
+        roomCalendars: async () => {
+          if (!w.login) throw new KakaoError(401, "expired");
+          return [{ id: "c1", name: ROOM }, { id: "c2", name: "다른 방" }];
+        },
         createRoomEvent: async (e) => {
           const made: KakaoEvent = { id: `e${++w.created}`, title: e.title, start: e.start, end: e.end, team: true, editable: true, chat: ROOM, members: [{ me: true }] };
           w.events.push(made);
@@ -211,6 +215,18 @@ describe("모임 등록 → 확인 → 취소 → 환불", () => {
     expect(x.s.view().calendarOk).toBe(false);
     x.w.login = true;
     await x.s.login(false);
+    await x.s.tick();
+    expect(x.pending()).toHaveLength(1);
+  });
+  it("로그인이 끊긴 것을 안 뒤에는 일정을 다시 읽지 않고 로그인만 본다", async () => {
+    x.w.login = false;
+    x.phone(sms(PAID));
+    await x.s.tick();
+    x.w.now += 6 * 60_000;
+    await x.s.tick();
+    expect(x.w.reads).toBe(1);
+    x.w.login = true;
+    x.w.now += 6 * 60_000;
     await x.s.tick();
     expect(x.pending()).toHaveLength(1);
   });

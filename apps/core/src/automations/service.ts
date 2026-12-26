@@ -488,6 +488,15 @@ export class AutomationService {
   // ── 톡캘린더 ─────────────────
 
   private async events(from: string, to: string): Promise<KakaoEvent[] | null> {
+    // 로그인이 끊긴 채 일정을 물으면 카카오톡 서버가 앱 화면(브리핑 보드)을 읽는다 — 끊긴 것을 알면 방 목록으로 먼저 가볍게 본다
+    if (this.s.calendarOk === false) {
+      try {
+        await this.kakao().roomCalendars();
+      } catch (e) {
+        if (e instanceof KakaoError && (e.status === 401 || e.status === 503)) return null;
+        throw e;
+      }
+    }
     const r = await this.kakao().events(from, to);
     this.s.calendarOk = r !== null;
     return r;
