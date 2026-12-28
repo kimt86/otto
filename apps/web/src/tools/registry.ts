@@ -39,7 +39,7 @@ export interface ToolDef {
    * busy 면 그 줄 앞에 OTTO 점(생각 중) — 도구가 지금 일하는 중.
    */
   fact?: (now: number) => Promise<{ text: string; busy?: boolean } | null>;
-  /** 최근에 만든 것(넓은 화면 첫 화면에서 도구 옆에 선다, O-107). 못 읽거나 없으면 도구 줄만 */
+  /** 최근에 만든 것(넓은 화면 첫 화면에서 도구들 아래 한 줄, O-117). 못 읽거나 없으면 도구 줄만 */
   recent?: { label: string; load: () => Promise<ToolRecent[]> };
   /** 도구 화면 — 깊이 1 지면 안에 그린다(뒤로 줄 「‹ 도구」는 틀이 그린다) */
   Screen: ComponentType<ToolScreenProps> | LazyExoticComponent<ComponentType<ToolScreenProps>>;

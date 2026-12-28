@@ -88,9 +88,14 @@ describe("도구 첫 화면", () => {
     expect(text(renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{}} />))).toContain("읽는 중…");
     expect(text(renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{ youtube: null }} />))).toContain("지금은 못 읽었어요");
   });
-  it("최근에 만든 것이 있으면 도구 옆에 선다(O-107). 없으면 도구 줄만", () => {
+  it("최근에 만든 것은 도구들 아래 한 줄로 선다(O-117). 없으면 도구 줄만", () => {
     const h = renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{}} recents={{ youtube: [{ id: "a", title: "여행 짐을 반으로", meta: "12월 10일", href: "#/tools/youtube/p/a/b.md", img: null }] }} />);
     expect(text(h)).toContain("최근 글 여행 짐을 반으로 12월 10일");
+    // 최근 글이 아무리 많아도 도구가 모두 먼저 보인다
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `r${i}`, title: `글 ${i}`, meta: "", href: `#/tools/youtube/p/a/${i}.md`, img: null }));
+    const two = renderToStaticMarkup(<ToolsHome tools={[youtube, { ...youtube, id: "second", name: "둘째 도구" }]} facts={{}} recents={{ youtube: many }} />);
+    expect(two.indexOf("둘째 도구")).toBeLessThan(two.indexOf("tools-recent"));
+    expect(two.match(/tools-recent__in/g)).toHaveLength(5);
     expect(h).toContain('href="#/tools/youtube/p/a/b.md"');
     expect(renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{}} recents={{ youtube: [] }} />)).not.toContain("tools-recent");
   });

@@ -12,8 +12,8 @@ import "./tools.css";
 
 type Fact = { text: string; busy?: boolean } | null;
 
-/** 도구 옆에 세우는 최근 것의 수(넓은 화면) */
-export const RECENT_SHOWN = 12;
+/** 도구 줄 아래에 까는 최근 것의 수 — 넓은 화면에서 딱 한 줄(tools.css 의 칸 수와 같게, O-117) */
+export const RECENT_SHOWN = 5;
 
 function RecentItem({ r }: { r: ToolRecent }) {
   const [bad, setBad] = useState(false);
@@ -42,7 +42,6 @@ export function ToolsHome({ tools, facts, recents = {} }: { tools: ToolDef[]; fa
         <ul className="tools-list">
           {tools.map((tool) => {
             const f = facts[tool.id];
-            const recent = recents[tool.id]?.slice(0, RECENT_SHOWN) ?? [];
             return (
               <li key={tool.id} className="tools-row">
                 <a className="tools-row__in" href={toolHash(tool.id)}>
@@ -55,21 +54,27 @@ export function ToolsHome({ tools, facts, recents = {} }: { tools: ToolDef[]; fa
                     </span>
                   )}
                 </a>
-                {tool.recent && recent.length > 0 && (
-                  <section className="tools-recent" aria-label={tool.recent.label}>
-                    <h2 className="t-label tools-recent__label">{tool.recent.label}</h2>
-                    <ul className="tools-recent__list">
-                      {recent.map((r) => (
-                        <RecentItem key={r.id} r={r} />
-                      ))}
-                    </ul>
-                  </section>
-                )}
               </li>
             );
           })}
         </ul>
       )}
+      {tools.map((tool) => {
+        const recent = recents[tool.id]?.slice(0, RECENT_SHOWN) ?? [];
+        if (!tool.recent || recent.length === 0) return null;
+        return (
+          <section key={tool.id} className="tools-recent" aria-label={`${tool.name} — ${tool.recent.label}`}>
+            <h2 className="t-label tools-recent__label">
+              {tool.name} · {tool.recent.label}
+            </h2>
+            <ul className="tools-recent__list">
+              {recent.map((r) => (
+                <RecentItem key={r.id} r={r} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </Page>
   );
 }

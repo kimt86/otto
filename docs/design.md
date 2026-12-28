@@ -498,7 +498,7 @@ export interface LensDef {
 
 ### 5.10 도구(O-39, 2026-12-11)
 
-- **도구**(#/tools, 깊이 1): OTTO 안에서 만든 작은 앱 모음. label 「OTTO」 + display 「TOOL」 + lead 한 줄 → 2px 먹 괘선 아래 도구 줄. 줄 = 이름(title 명조) · 무엇을 하는지(body ink-2) · 살아 있는 사실(caption ink-2, 일하는 중이면 앞에 OTTO 점 thinking). 상자·아이콘 없음. 들어가는 길: 왼쪽 단 큰 메뉴 「TOOL」, 폰 전체 메뉴(값 = 도구 이름들), ⌘K(「도구」 + 도구마다 한 줄). 아래 메뉴에는 넣지 않는다.
+- **도구**(#/tools, 깊이 1): OTTO 안에서 만든 작은 앱 모음. label 「OTTO」 + display 「TOOL」 + lead 한 줄 → 2px 먹 괘선 아래 도구 줄. 줄 = 이름(title 명조) · 무엇을 하는지(body ink-2) · 살아 있는 사실(caption ink-2, 일하는 중이면 앞에 OTTO 점 thinking). 넓은 화면(≥1100px)은 도구 판을 나란히 놓고, 최근에 만든 것은 모든 도구 아래에 도구마다 한 줄 다섯 칸만(O-117). 들어가는 길: 왼쪽 단 큰 메뉴 「TOOL」, 폰 전체 메뉴(값 = 도구 이름들), ⌘K(「도구」 + 도구마다 한 줄). 아래 메뉴에는 넣지 않는다.
 - **도구 모음 약속**(새 도구를 꽂는 법):
   - 폴더 `apps/web/src/tools/<id>/` 하나에 `tool.ts`(default export `ToolDef`) + 화면 `screen.tsx`(default export, `ToolScreenProps {path, now, onError}`) + 셈 `model.ts` + CSS(접두는 도구 이름).
   - `ToolDef`: `id`(주소 조각, 소문자·숫자·-), `name`, `description`(한 줄), `keywords?`(⌘K), `icon?`(⌘K 줄), `order`(첫 화면 차례), `fact?(now) → Promise<{text, busy?} | null>`(첫 화면을 열 때 한 번, 못 읽으면 null — 줄은 그대로 선다), `Screen`(`lazy(() => import("./screen.tsx"))` — 첫 화면이 도구 코드를 받지 않게).

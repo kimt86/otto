@@ -43,7 +43,7 @@
   color: var(--ink-3);
 }
 
-/* 최근에 만든 것(O-107): 넓은 화면에서만 도구 옆에 */
+/* 최근에 만든 것: 넓은 화면에서만. 도구가 먼저 나란히 다 보이고, 최근 것은 그 아래 한 줄(O-117) */
 .tools-row + .tools-row {
   margin-top: var(--s-4);
 }
@@ -54,15 +54,21 @@
   .shell[data-own] .d-page.tools-page {
     max-width: calc(var(--fill) + 2 * var(--gutter));
   }
+  .tools-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: var(--s-4);
+  }
+  .tools-row + .tools-row {
+    margin-top: 0;
+  }
+  .tools-row__in {
+    height: 100%;
+    align-content: start;
+  }
   .tools-recent {
     display: block;
-    min-width: 0;
-  }
-  .tools-row:has(> .tools-recent) {
-    display: grid;
-    grid-template-columns: minmax(280px, 1fr) minmax(0, 3fr);
-    gap: var(--s-6);
-    align-items: start;
+    margin-top: var(--s-7);
   }
   .tools-recent__label {
     margin: 0 0 var(--s-3);
@@ -70,8 +76,8 @@
   }
   .tools-recent__list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: var(--s-5) var(--s-4);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--s-4);
     margin: 0;
     padding: 0;
     list-style: none;
