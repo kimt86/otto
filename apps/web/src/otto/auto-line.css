@@ -1,0 +1,130 @@
+/* OTTO 화면의 「자동화」(O-118) — 입력 줄 위 한 줄과 위로 펼쳐지는 판. 색은 토큰만 */
+.auto-line {
+  position: relative;
+  flex: none;
+}
+.shell[data-talk] .auto-line {
+  padding-inline: var(--gutter);
+}
+.auto-line__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  max-width: min(100%, var(--talk));
+  min-height: var(--hit);
+  padding: 0 var(--s-4);
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+.auto-line__bar b {
+  flex: none;
+  color: var(--ink);
+}
+.auto-line__bar:hover b {
+  text-decoration: underline 1px var(--rule-strong);
+  text-underline-offset: 4px;
+}
+.auto-line__next {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auto-panel {
+  position: absolute;
+  z-index: 5;
+  bottom: 100%;
+  left: var(--gutter);
+  width: min(calc(100% - 2 * var(--gutter)), var(--talk));
+  max-height: min(60dvh, 640px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-5);
+  background: var(--raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--up-2);
+}
+.auto-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auto-card {
+  display: grid;
+  gap: var(--s-1);
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+  padding: var(--s-4);
+  background: var(--paper-sunk);
+  border-radius: var(--r-2);
+}
+.auto-card p {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.auto-card .t-caption {
+  color: var(--ink-2);
+}
+.auto-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-2);
+}
+.auto-card[data-off] b {
+  color: var(--ink-2);
+}
+.auto-card__ask {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.875rem;
+}
+.auto-card .auto-card__last {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+:is(.auto-card, .auto-line__bar) .auto-card__state {
+  flex: none;
+  color: var(--ink-2);
+}
+:is(.auto-card, .auto-line__bar) .auto-card__state[data-kind="check"] {
+  color: var(--seal);
+  font-weight: 700;
+}
+.auto-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-4);
+  margin: 0 0 var(--s-3);
+}
+.auto-panel__head span {
+  color: var(--ink-2);
+}
+.shell[data-talk][data-layout="phone"] .auto-line {
+  padding-inline: var(--s-3);
+}
+.shell[data-talk][data-layout="phone"] .auto-panel {
+  left: var(--s-3);
+  width: calc(100% - 2 * var(--s-3));
+  padding: var(--s-4);
+}
+/* 폰에서 글을 쓰는 동안에는 자리를 내준다 */
+:root[data-kb] .auto-line {
+  display: none;
+}

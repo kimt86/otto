@@ -6,7 +6,7 @@
 //   모든 줄이 링크라 ⌘클릭하면 새 탭으로 열린다(tab-nav.ts).
 import { VoiceToggle } from "../voice/voice-toggle.tsx";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { INBOX_HASH, SETTINGS_HASH, TABS, TALK_HASH, TOOLS_HASH, type Route, type TabId } from "../nav.ts";
+import { INBOX_HASH, isAuto, SETTINGS_HASH, TABS, TALK_HASH, TOOLS_HASH, type Route, type TabId } from "../nav.ts";
 import { Icon, PlaceIcon, type PlaceIconId } from "../design/icon.tsx";
 import { Wordmark } from "../design/otto-dot.tsx";
 import { goKeyOf } from "./keys.ts";
@@ -25,6 +25,7 @@ const PLAIN = { talk: "shell.menuTalk", errands: "shell.menuErrands", workshop: 
 /** 왼쪽 단에서 켜지는 줄. 문서처럼 어느 줄도 아니면 null */
 export type Here = TabId | "talk" | "inbox" | "tools" | "settings" | null;
 export function hereOf(r: Route): Here {
+  if (isAuto(r)) return "talk";
   if (r.view === "tab") return r.tab;
   if (r.view === "session") return "workshop";
   if (r.view === "pages" || r.view === "board") return "records";

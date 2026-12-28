@@ -1,4 +1,4 @@
-// 자동화(O-116) — ASIDE 안 #/errands/auto. 왼쪽에 자동화 셋, 오른쪽에 고른 하나의 설정과 지금까지 한 일.
+// 자동화(O-116) — #/errands/auto(OTTO 화면의 「자세히」로 온다, O-118). 왼쪽에 자동화 셋, 오른쪽에 고른 하나의 설정과 지금까지 한 일.
 // 상태·기록 글은 core(automations/service.ts)가 준 그대로 보인다. 화면은 뜻을 짐작하지 않는다.
 // 코치님 요청의 답은 여기서 고쳐서 누를 때만 나간다(누른 것이 승인).
 import { useCallback, useEffect, useState } from "react";
@@ -10,8 +10,8 @@ import { AUTO_IDS, autoHash, taskChatHash, type AutoId } from "./tasks-nav.ts";
 import { StateText } from "./tasks-view.tsx";
 import "./errands-auto.css";
 
-const NAME = { meetup: "errands.autoMeetup", cancel: "errands.autoCancel", coach: "errands.autoCoach" } as const;
-const WHEN = { meetup: "errands.autoMeetupWhen", cancel: "errands.autoCancelWhen", coach: "errands.autoCoachWhen" } as const;
+export const NAME = { meetup: "errands.autoMeetup", cancel: "errands.autoCancel", coach: "errands.autoCoach" } as const;
+export const WHEN = { meetup: "errands.autoMeetupWhen", cancel: "errands.autoCancelWhen", coach: "errands.autoCoachWhen" } as const;
 const WHAT = { meetup: "errands.autoMeetupWhat", cancel: "errands.autoCancelWhat", coach: "errands.autoCoachWhat" } as const;
 const STAGE = {
   waiting: "errands.autoStWaiting", asking: "errands.autoStAsking", posted: "errands.autoStPosted", kept: "errands.autoStKept", cancel_asking: "errands.autoStAsking",
@@ -23,7 +23,7 @@ const WAITS = new Set(["asking", "cancel_asking", "refund_asking", "failed"]);
 /** 「인원 확인과 취소」가 맡은 뒤의 상태 */
 const AFTER_POST = new Set(["posted", "kept", "cancel_asking", "cancelled", "refund_asking", "refunding", "refund_requested", "refunded", "gone"]);
 
-export const autoWaiting = (a: Automations, id: AutoId): number =>
+export const autoWaiting = (a: Pick<Automations, "meetups" | "coach">, id: AutoId): number =>
   id === "coach" ? a.coach.filter((c) => c.status === "open").length : a.meetups.filter((m) => !m.over && WAITS.has(m.stage) && (id === "meetup") === (m.step === "post")).length;
 
 /** GET /api/automations. 못 읽으면(옛 core) null */
@@ -39,8 +39,8 @@ export function useAutomations(signal: number): [Automations | null, (a: Automat
   return [v, setV];
 }
 
-/** 자동화 셋의 줄 — ASIDE 첫 화면과 자동화 화면이 함께 쓴다 */
-export function AutoList({ data, current }: { data: Automations; current?: AutoId }) {
+/** 자동화 셋의 줄 */
+function AutoList({ data, current }: { data: Automations; current?: AutoId }) {
   const t = useT();
   return (
     <ul className="tasks-lines auto-list">

@@ -207,7 +207,8 @@ export function OttoLine({
   const tools = toolsLine(m);
   const made = artifactsOf(m);
   const note = pageNoteOf(m.meta);
-  const eyebrow = m.meta?.briefing ? t("otto.briefingAt", { time: hhmm(m.createdAt) }) : m.meta?.report ? t("otto.reportAt", { time: hhmm(m.createdAt) }) : undefined;
+  const auto = (m.meta?.automation as { name?: unknown } | undefined)?.name;
+  const eyebrow = typeof auto === "string" ? t("otto.autoAt", { name: auto, time: hhmm(m.createdAt) }) : m.meta?.briefing ? t("otto.briefingAt", { time: hhmm(m.createdAt) }) : m.meta?.report ? t("otto.reportAt", { time: hhmm(m.createdAt) }) : undefined;
   return (
     <>
       {page && text && !fail && m.status === "complete" ? (

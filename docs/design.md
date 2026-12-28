@@ -498,6 +498,7 @@ export interface LensDef {
 
 ### 5.10 도구(O-39, 2026-12-11)
 
+- **자동화 줄**(OTTO 화면, O-118): 입력 줄 바로 위 한 줄 「자동화 N · 확인 N · 다음 때 이름」. 누르면 위로 판이 펼쳐진다(카드 = 이름 · 때 · 할 일 · 지난번 결과). 보기만 하는 자리다. 등록·고치기·지우기는 말로 하고, 「새 자동화」·「말로 고치기」는 입력 줄에 말의 앞머리만 채운다. 자동화가 돈 답의 윗줄은 「자동화 「이름」 · 시각」. 폰에서 글을 쓰는 동안에는 숨는다.
 - **도구**(#/tools, 깊이 1): OTTO 안에서 만든 작은 앱 모음. label 「OTTO」 + display 「TOOL」 + lead 한 줄 → 2px 먹 괘선 아래 도구 줄. 줄 = 이름(title 명조) · 무엇을 하는지(body ink-2) · 살아 있는 사실(caption ink-2, 일하는 중이면 앞에 OTTO 점 thinking). 넓은 화면(≥1100px)은 도구 판을 나란히 놓고, 최근에 만든 것은 모든 도구 아래에 도구마다 한 줄 다섯 칸만(O-117). 들어가는 길: 왼쪽 단 큰 메뉴 「TOOL」, 폰 전체 메뉴(값 = 도구 이름들), ⌘K(「도구」 + 도구마다 한 줄). 아래 메뉴에는 넣지 않는다.
 - **도구 모음 약속**(새 도구를 꽂는 법):
   - 폴더 `apps/web/src/tools/<id>/` 하나에 `tool.ts`(default export `ToolDef`) + 화면 `screen.tsx`(default export, `ToolScreenProps {path, now, onError}`) + 셈 `model.ts` + CSS(접두는 도구 이름).

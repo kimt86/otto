@@ -21,7 +21,7 @@ import { ofProfile, profileName } from "./tasks-model.ts";
 import { TASKS_NEW_HASH, taskChatHash, taskScriptHash, tasksRoute } from "./tasks-nav.ts";
 import { chooseProfile, coarse, ErrandTools, StateText, TaskChatView, TaskNew, TaskScriptView, TASK_WORD, useAsideTarget, useGrow, useSync, type TaskListData } from "./tasks-view.tsx";
 import { Chapter, EmptyLine, Icon, LensRail, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
-import { AutoList, AutoPage, useAutomations } from "./errands-auto.tsx";
+import { AutoPage } from "./errands-auto.tsx";
 import "./tasks.css";
 import "./projects/workshop.css";
 import "./errands.css";
@@ -216,21 +216,17 @@ export function ErrandsHome({
   data,
   now,
   projects = [],
-  signal = 0,
   onReload,
   onError,
 }: {
   data: TaskListData | null;
   now: number;
   projects?: ProjectRef[];
-  /** 자동화(O-116) 줄을 다시 읽을 때 오른다 */
-  signal?: number;
   onReload: () => void;
   onError: (e: unknown) => void;
 }) {
   const t = useT();
   const [more, setMore] = useState(false);
-  const [autos] = useAutomations(signal);
   const [text, setText] = useDraft(ERRAND_DRAFT);
   const area = useRef<HTMLTextAreaElement>(null);
   // J/K 심부름 줄 · N 맡기기 칸(O-38)
@@ -267,7 +263,7 @@ export function ErrandsHome({
   const projName = (id: string | null) => (id ? (projects.find((x) => x.id === id)?.name ?? "") : "");
   const { pinned, rest } = splitPinned(chats);
   const g = data ? errandGroups(rest) : null;
-  const empty = !!data && chats.length === 0 && scripts.length === 0 && routines.length === 0 && !autos;
+  const empty = !!data && chats.length === 0 && scripts.length === 0 && routines.length === 0;
   const mineName = mine ? profileName(shown.find((x) => x.account === mine)!, shown).name : "";
   const done = g ? (more ? g.done : g.done.slice(0, DONE_ROWS)) : [];
   // 넓은 화면의 짜임(O-105 · O-107): 루틴이 있으면 오른쪽에 루틴, 없으면 지금 볼 것 | 지난 것, 한쪽뿐이면 줄을 둘씩
@@ -288,7 +284,7 @@ export function ErrandsHome({
   };
   return (
     <article className="ws-page tasks errands" aria-label={t("errands.pageLabel")}>
-      <div className={`errands-cols${routines.length > 0 || autos ? " errands-cols--two" : hasNow && hasPast ? " errands-cols--halves" : " errands-cols--one"}`}>
+      <div className={`errands-cols${routines.length > 0 ? " errands-cols--two" : hasNow && hasPast ? " errands-cols--halves" : " errands-cols--one"}`}>
         <header className="errands-head">
           <p className="t-label errands-head__eyebrow">{t("errands.eyebrow")}</p>
           {rail && (
@@ -332,14 +328,8 @@ export function ErrandsHome({
             )}
             </div>
             )}
-            {(routines.length > 0 || autos) && (
+            {routines.length > 0 && (
               <div className="tasks-chapters errands-side">
-              {autos && (
-                <Chapter small title={t("errands.auto")} className="tasks-ch">
-                  <AutoList data={autos} />
-                </Chapter>
-              )}
-              {routines.length > 0 && (
               <Chapter small title={t("errands.routines")} meta={t("errands.routinesMeta")} className="tasks-ch">
                 <ul className="tasks-lines">
                   {routines.map((r) => (
@@ -347,7 +337,6 @@ export function ErrandsHome({
                   ))}
                 </ul>
               </Chapter>
-              )}
               </div>
             )}
             {hasPast && (
@@ -420,5 +409,5 @@ export function ErrandsSpace({
     return <TaskScriptView key={route.script} id={route.script} signal={signal} now={now} available={available} profiles={profiles} onListChanged={onListChanged} onError={onError} />;
   if (route.auto) return <AutoPage id={route.auto} signal={signal} now={now} onError={onError} />;
   if (route.fresh) return <TaskNew available={available} list={list} now={now} onError={onError} />;
-  return <ErrandsHome data={list} now={now} signal={signal} {...(projects ? { projects } : {})} onReload={onListChanged} onError={onError} />;
+  return <ErrandsHome data={list} now={now} {...(projects ? { projects } : {})} onReload={onListChanged} onError={onError} />;
 }

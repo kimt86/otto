@@ -2,7 +2,7 @@
 import type { CcSession } from "../api.ts";
 import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
 import { t } from "../i18n.ts";
-import { parseHash, SETTINGS_GROUPS, settingsGroup, tabLabel, type Route } from "../nav.ts";
+import { isAuto, parseHash, SETTINGS_GROUPS, settingsGroup, tabLabel, type Route } from "../nav.ts";
 import { sessionKey } from "../sessions.tsx";
 import { toolById } from "../tools/registry.ts";
 import { recordName, type TabItem } from "./tabs.ts";
@@ -19,6 +19,7 @@ export function screenTitle(r: Route): string {
     const name = k && Object.hasOwn(WORKSHOP_TITLES, k) ? t(WORKSHOP_TITLES[k as keyof typeof WORKSHOP_TITLES]) : undefined;
     if (name) return name;
   }
+  if (isAuto(r)) return t("errands.auto");
   if (r.view === "tab" && r.tab === "errands") return t("shell.tabErrands");
   if (r.view === "tab" && r.tab === "plan") {
     if (r.path[0] === "interview") return t("shell.planInterview");

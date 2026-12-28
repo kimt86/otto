@@ -1323,7 +1323,24 @@ export interface AutoCoach {
   meetupId: string | null;
   log: AutoLog[];
 }
+/** 말로 등록한 자동화(O-118) */
+export interface AutoRoutine {
+  id: string;
+  name: string;
+  ask: string;
+  when:
+    | { kind: "time"; times: string[]; days?: number[]; monthday?: number; date?: string }
+    | { kind: "every"; minutes: number; from?: string; to?: string }
+    | { kind: "notice"; app?: string; from?: string; words?: string[] };
+  on: boolean;
+  nextAt: string | null;
+  last: { at: string; ok: boolean; text: string } | null;
+  /** 곧 돌거나 도는 중 */
+  waiting: boolean;
+}
 export interface Automations {
+  /** 옛 core 에는 없다 */
+  routines?: AutoRoutine[];
   settings: { room: string; coach: string; on: { meetup: boolean; cancel: boolean; coach: boolean }; mode: { meetup: "ask" | "auto"; cancel: "ask" | "auto" } };
   trialEnds: string | null;
   calendarOk: boolean | null;

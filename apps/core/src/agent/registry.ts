@@ -28,6 +28,8 @@ export interface ToolCtx {
    * (비밀 보관함 · 카드 없이 바로 쓰는 direct 도구 · 사용자 브라우저·메일 본문 같은 남의 글 읽기). 쓰기는 평소처럼 승인 카드(「오토야」 길 아님).
    */
   external?: () => ExternalContext | null;
+  /** 등록해 둔 자동화가 스스로 도는 턴인가(O-118). automationBlock 이 막는 도구는 부르지 못한다 */
+  automation?: () => boolean;
   /** 이 턴의 답 아래에 문서를 띄운다(O-77 — 도구 doc_show·doc_update). 답 메시지 meta.docs 로 남는다 */
   attachDoc?: (d: TurnDoc) => void;
 }
@@ -48,7 +50,7 @@ export interface ExternalContext {
 }
 
 /** 바깥 에이전트 턴에서 통째로 닫는 도구 묶음: 비밀 보관함 · 사용자 브라우저·Aside 기억 읽기(asideread) · 화면(screen — 탭 이름과 문서에 봉인된 자료에서 온 글이 있을 수 있다, O-77) */
-export const EXTERNAL_SEALED: ReadonlySet<string> = new Set(["vault", "asideread", "screen", "boards"]);
+export const EXTERNAL_SEALED: ReadonlySet<string> = new Set(["vault", "asideread", "screen", "boards", "automations"]);
 /**
  * 바깥 턴에서 닫는 낱개 읽기 도구(묶음.이름): 메일 본문·첨부, Drive·Docs·Sheets 내용, 저장소 파일 원문 — 남이 쓴 글이 바깥 앱으로 그대로 나가고,
  * 그 글 속 지시가 바깥 턴을 움직일 수 있어서. 일정·OTTO 자신의 데이터(할 일·기록·쪽·프로젝트) 읽기는 그대로 연다.
@@ -79,6 +81,16 @@ export function externalBlock(group: string, t: Pick<OttoTool, "kind" | "name">)
   if (EXTERNAL_SEALED.has(group) || EXTERNAL_SEALED_TOOLS.has(`${group}.${t.name}`))
     return "이 말은 바깥 에이전트 앱을 거쳐 왔어요 — 브라우저·메일·문서 내용은 OTTO 앱에서 사용자가 직접 물을 때만 읽어요."; // i18n-ignore — 모델에게 가는 글
   if (t.kind === "direct") return "이 말은 바깥 에이전트 앱을 거쳐 왔어요 — 기억·쪽·계획·기록을 바로 바꾸는 도구는 OTTO 앱에서만 써요. 필요하면 사용자에게 OTTO 앱에서 말해 달라고 답하세요."; // i18n-ignore — 모델에게 가는 글
+  return null;
+}
+
+/**
+ * 자동화가 스스로 도는 턴(O-118)에서 막을 까닭. 사용자가 보고 있지 않고 남이 쓴 글(알림·카카오톡)을 읽는 차례라,
+ * 그 글이 다음 턴까지 남는 길(자동화 등록·기억 쓰기)과 비밀 보관함·화면 탭을 닫는다. 바깥 쓰기는 평소처럼 승인 카드.
+ */
+export function automationBlock(group: string, t: Pick<OttoTool, "kind">): string | null {
+  if (group === "vault" || group === "automations" || group === "screen" || (group === "memory" && t.kind !== "read"))
+    return "자동화가 스스로 도는 차례에는 쓸 수 없는 도구예요 — 필요하면 답에 적어 사용자가 직접 시키게 하세요."; // i18n-ignore — 모델에게 가는 글
   return null;
 }
 
@@ -225,6 +237,10 @@ export class ToolRegistry {
     if (!t) return fail(`등록되지 않은 도구: ${group}.${name}`);
     if (ctx.external?.()) {
       const why = externalBlock(group, t);
+      if (why) return fail(why);
+    }
+    if (ctx.automation?.()) {
+      const why = automationBlock(group, t);
       if (why) return fail(why);
     }
     try {

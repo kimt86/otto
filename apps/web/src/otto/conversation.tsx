@@ -24,6 +24,7 @@ import { DraftLine, MeBrief, MeLine, OttoLine } from "./turn.tsx";
 import { MarginQuiet, Suggestions } from "./suggestions.tsx";
 import { BundlePanel, JumpStrip, type PageData } from "./bundle.tsx";
 import { answerOf, jumpsOf, pageRows, type PageRow } from "./say-model.ts";
+import { AutoLine } from "./auto-line.tsx";
 import type { SayFace } from "@otto/shared/say-page";
 import { t, useT } from "../i18n.ts";
 import { docsOf, lastShown } from "./docs-api.ts";
@@ -760,6 +761,7 @@ export function OttoConversationHost({
   foot,
   context: nowContext,
   page = false,
+  autoSignal = 0,
   onOpenChange,
 }: {
   /** 지금 자리(빈 대화의 제안 셋) */
@@ -777,6 +779,8 @@ export function OttoConversationHost({
   context?: AskContext;
   /** 대화 한 장(#/otto)인가 — 폰은 보던 화면의 맥락을 들고 온다(O-100) */
   page?: boolean;
+  /** 자동화가 바뀔 때 오른다(O-118) */
+  autoSignal?: number;
   onOpenChange?: (open: boolean) => void;
 }) {
   const t = useT();
@@ -956,6 +960,7 @@ export function OttoConversationHost({
           {missing}
           {body}
         </div>
+        {page && <AutoLine signal={autoSignal} now={Date.now()} />}
         {foot}
       </section>
     );

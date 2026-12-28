@@ -354,7 +354,10 @@ export const isDeep = (r: Route): boolean => {
 };
 
 /** 깊이 1 화면의 ‹ 뒤로가 갈 곳(앞 화면 기록이 없을 때 — 알림으로 바로 열었을 때 등) */
+/** 자동화(O-118): 주소는 심부름 아래에 있지만 OTTO 화면에서 들고 난다 */
+export const isAuto = (r: Route): boolean => r.view === "tab" && r.tab === "errands" && r.path[0] === "auto";
 export const parentHash = (r: Route): string => {
+  if (isAuto(r)) return TALK_HASH;
   // 도구 하나 → 도구 첫 화면, 도구 첫 화면 → 설정(알림함과 같다)
   if (r.view === "tools" && r.path.length > 0) return TOOLS_HASH;
   if (r.view === "doc") return TALK_HASH;
@@ -395,7 +398,7 @@ function tabOfHash(hash: string): TabId | null {
   const { route, canonical } = parseHash(hash);
   if (canonical !== null) return null;
   // 대화·주제·문서(O-77)는 자리 기억에 적지 않는다(오늘·기록의 마지막 자리가 아니다)
-  if (route.view === "talk" || route.view === "pages" || route.view === "doc" || route.view === "board") return null;
+  if (route.view === "talk" || route.view === "pages" || route.view === "doc" || route.view === "board" || isAuto(route)) return null;
   const t = tabOf(route);
   return t === "settings" ? null : t;
 }

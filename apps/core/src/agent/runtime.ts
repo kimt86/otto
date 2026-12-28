@@ -74,6 +74,8 @@ export interface SendOptions {
   openThread?: boolean;
   /** 바깥 에이전트(MCP otto_say — O-75)가 보낸 말: 이 턴 동안 비밀 보관함 도구를 닫는다(registry EXTERNAL_SEALED) */
   external?: ExternalContext;
+  /** 등록해 둔 자동화가 도는 차례(O-118) → meta.automation, 그 턴 동안 automationBlock */
+  automation?: { id: string; name: string };
 }
 
 /** 하위 프로세스(Claude Code) 환경. `env` 옵션은 process.env 를 통째로 대체하므로 필요한 것만 명시한다. */
@@ -137,6 +139,8 @@ export class AgentRuntime {
   private readonly wakeTurns = new Map<string, WakeContext>();
   /** 바깥 에이전트 턴 중인 대화 → 그 앱(O-75). 턴이 끝나면 지운다 */
   private readonly externalTurns = new Map<string, ExternalContext>();
+  /** 자동화가 도는 중인 대화(O-118). 턴이 끝나면 지운다 */
+  private readonly automationTurns = new Set<string>();
   /** 이 턴에 띄운 대화 안 문서(O-77). 답을 저장할 때 meta.docs 로 옮긴다 */
   private readonly turnDocs = new Map<string, TurnDoc[]>();
   /** resume 실패로 새 세션을 열 대화 → 씨앗(DB 최근 원문). 다음에 열 때 한 번 쓴다(C2-1) */
@@ -214,6 +218,8 @@ export class AgentRuntime {
     else this.wakeTurns.delete(thread.id);
     if (opts.external) this.externalTurns.set(thread.id, opts.external);
     else this.externalTurns.delete(thread.id);
+    if (opts.automation) this.automationTurns.add(thread.id);
+    else this.automationTurns.delete(thread.id);
     this.turnDocs.delete(thread.id);
     const turn = this.withResumeFallback(thread.id, first, text, (s) => {
       session = s;
@@ -225,6 +231,7 @@ export class AgentRuntime {
       if (e.type !== "done" && e.type !== "error") return;
       if (opts.wake && this.wakeTurns.get(thread.id) === opts.wake) this.wakeTurns.delete(thread.id);
       if (opts.external && this.externalTurns.get(thread.id) === opts.external) this.externalTurns.delete(thread.id);
+      if (opts.automation) this.automationTurns.delete(thread.id);
       const docs = this.turnDocs.get(thread.id);
       this.turnDocs.delete(thread.id);
       const seat = isCoachSeat(opts.kind) ? opts.kind : null;
@@ -262,6 +269,7 @@ export class AgentRuntime {
           ...(seat === "briefing" ? { briefing: true } : {}),
           ...(seat ? { coach: seat } : {}),
           ...(title ? { title } : {}),
+          ...(opts.automation ? { automation: opts.automation } : {}),
           ...(report && opts.source ? { source: { host: opts.source.host, sessionId: opts.source.sessionId } } : {}),
           ...(recalled?.length ? { recalled: recalled.map((f) => ({ id: f.id, text: f.text })) } : {}),
           // 도구 줄·결과물 — API 는 메시지의 tools·artifacts 로 꺼내 준다(repo toMessage)
@@ -437,7 +445,7 @@ export class AgentRuntime {
       skills: [],
       tools: [...WEB_TOOLS],
       strictMcpConfig: true,
-      mcpServers: this.tools.servers({ threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id), attachDoc: (d) => this.attachDoc(thread.id, d) }, { approvals, wakeWrite: this.deps.wakeWrite }),
+      mcpServers: this.tools.servers({ threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id), automation: () => this.automationTurns.has(thread.id), attachDoc: (d) => this.attachDoc(thread.id, d) }, { approvals, wakeWrite: this.deps.wakeWrite }),
       permissionMode: "default",
       canUseTool: async (toolName) => decideTool(toolName, this.tools),
       includePartialMessages: true,
@@ -462,7 +470,7 @@ export class AgentRuntime {
       this.deps.chatBrain?.queryFor({
         threadId: thread.id,
         tools: this.tools,
-        toolCtx: { threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id), attachDoc: (d) => this.attachDoc(thread.id, d) },
+        toolCtx: { threadId: thread.id, wake: () => this.wakeOf(thread.id), external: () => this.externalOf(thread.id), automation: () => this.automationTurns.has(thread.id), attachDoc: (d) => this.attachDoc(thread.id, d) },
         invokeDeps: { approvals: this.deps.approvals, wakeWrite: this.deps.wakeWrite },
       }) ?? null;
     if (brainQuery && fresh.sdkSessionStarted && thread.id !== this.deps.line?.threadId) {

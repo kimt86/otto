@@ -854,6 +854,7 @@ export function App() {
       onError={handleError}
       context={talk && phone && lastSeen.current ? lastSeen.current : askContext(route)}
       page={talk}
+      autoSignal={tasksKey}
       onOpenChange={setChatOpen}
       {...(foot !== undefined ? { foot } : {})}
     />
