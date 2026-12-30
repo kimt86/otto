@@ -56,7 +56,7 @@ describe("칸 줄·주소", () => {
   it("상태·이름·줄", () => {
     expect(paneState("blocked")).toBe("ask");
     expect(paneState("working")).toBe("running");
-    expect(paneState("unknown")).toBe("idle");
+    expect(paneState("unknown")).toBe("unknown");
     expect(paneTitle(PANE)).toBe("Antigravity CLI · demo");
     expect(agentFace(PANE, false)).toMatchObject({ title: "Antigravity CLI · demo", href: "#/workshop/agent/mac-a/w2%3Ap1", state: "ask", ask: true, last: "Google · ~/work/demo" });
     expect(agentFace(PANE, true).last).toBe("Google · mac-a · ~/work/demo");
@@ -115,11 +115,12 @@ describe("그리기", () => {
     for (const s of ["대화", "승인함", "모델"]) expect(h).not.toContain(`>${s}<`);
   });
 
-  it("세션 목록: 「다른 에이전트」 장", () => {
+  it("세션 목록: 다른 CLI 도 상태에 맞는 장에 선다(O-120 — 따로 둔 장 없음)", () => {
     const h = renderToStaticMarkup(
       <SessionsPage agentPanes={[{ ...PANE, status: "idle" }]} sessions={[]} hosts={[{ name: "mac-a", createdAt: "", lastConnectedAt: null, lastSeenAt: null, version: null, connected: true }]} pending={[]} pendingBySession={new Map()} loaded now={Date.now()} onNewSession={() => {}} onRefresh={async () => {}} onReload={() => {}} onError={() => {}} />,
     );
-    expect(h).toContain("다른 에이전트");
+    expect(h).toContain("쉬는 중");
+    expect(h).not.toContain("다른 에이전트");
     expect(h).toContain("Antigravity CLI · demo");
     expect(h).toContain("#/workshop/agent/mac-a/w2%3Ap1");
   });

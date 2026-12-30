@@ -12,7 +12,7 @@ afterEach(() => setLanguage("ko"));
 
 describe("한국어는 그대로", () => {
   it("탭·낱말 줄·메모 글·사용량", () => {
-    expect(MAIN_TABS.map((x) => x.label)).toEqual(["대화", "정보", "터미널", "파일", "메모", "사용량"]);
+    expect(MAIN_TABS.map((x) => x.label)).toEqual(["대화", "정보", "셸", "파일", "메모", "사용량"]);
     expect(saveLabel.saving).toBe("저장 중…");
     expect(toMemoName("a/b")).toEqual({ ok: false, why: "이름에 / \\ : 를 쓰거나 점으로 시작할 수 없습니다" });
     expect(pct(0.01)).toBe("0.1% 미만");
@@ -22,7 +22,7 @@ describe("한국어는 그대로", () => {
 describe("en", () => {
   it("같은 자리가 영어로", () => {
     setLanguage("en");
-    expect(MAIN_TABS.map((x) => x.label)).toEqual(["Chat", "Info", "Terminal", "Files", "Memo", "Usage"]);
+    expect(MAIN_TABS.map((x) => x.label)).toEqual(["Chat", "Info", "Shell", "Files", "Memo", "Usage"]);
     expect(saveLabel.saving).toBe("Saving…");
     expect(pct(0.01)).toBe("<0.1%");
   });

@@ -10,7 +10,7 @@ export type SessionTab = "chat" | PanelTab;
 
 export const PANEL_TABS: readonly { id: PanelTab; label: string; icon: IconName }[] = [
   { id: "info", get label() { return t("session.panelTabsInfo"); }, icon: "info" },
-  { id: "term", get label() { return t("session.panelTabsTerminal"); }, icon: "terminal" },
+  { id: "term", get label() { return t("terminal.shell"); }, icon: "terminal" },
   { id: "files", get label() { return t("session.panelTabsFiles"); }, icon: "folder" },
   { id: "memo", get label() { return t("session.panelTabsMemo"); }, icon: "note" },
   { id: "usage", get label() { return t("session.panelTabsUsage"); }, icon: "chart" },

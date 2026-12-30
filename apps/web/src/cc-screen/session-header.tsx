@@ -10,6 +10,8 @@ import { sessionDisplayName } from "@otto/shared/workspace";
 import { ctxText } from "../sessions.tsx";
 import { sessionOwnName } from "@otto/shared/workspace";
 import { Icon, PlaceIcon } from "../design/icon.tsx";
+import type { SessionPaneView } from "../term/model.ts";
+import { ViewSwitch } from "../term/switch.tsx";
 import { openPlaces } from "../shell/line-events.ts";
 import { level } from "../usage.ts";
 import type { CcLayout } from "./layout.ts";
@@ -125,6 +127,7 @@ export function SessionHeader({
   steps,
   onSwitch,
   switchOpen = false,
+  view,
 }: {
   /** undefined: 불러오는 중, null: 없는 세션 */
   session: CcSession | null | undefined;
@@ -155,6 +158,8 @@ export function SessionHeader({
   onSwitch?: (() => void) | undefined;
   /** 세션 바꾸기가 열려 있나 */
   switchOpen?: boolean;
+  /** 「대화 | 터미널」(지킴이 칸 세션만 — O-120). 폰은 다른 쪽 이름 낱말 하나 */
+  view?: { now: SessionPaneView; onPick: (v: SessionPaneView) => void } | undefined;
 }) {
   const t = useT();
   const narrow = layout === "narrow";
@@ -237,6 +242,12 @@ export function SessionHeader({
         </div>
         {session && (
           <div className="ccs-head__tools">
+            {view && !narrow && <ViewSwitch value={view.now} onChange={view.onPick} />}
+            {view && narrow && (
+              <button type="button" className="ccs-head__word" onClick={() => view.onPick(view.now === "term" ? "chat" : "term")}>
+                {view.now === "term" ? t("terminal.chat") : t("terminal.terminal")}
+              </button>
+            )}
             {/* 옆 세션 ‹ › 는 넓은 화면만 — 폰은 대화 칸 좌우 밀기 */}
             {!narrow && steps && (steps.prev || steps.next) && (
               <span className="ccs-head__steps" role="group" aria-label={t("session.sessionHeaderSteps")}>

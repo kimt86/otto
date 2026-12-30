@@ -1,5 +1,4 @@
-// 작업실 2(U41) 받아들임: 세션 화면 주소·옆 칸 탭·왼쪽 목록 「진행 중」 강조 묶음·대화 기록은 접지 않음, 작업실 칸 고르기.
-// 왼쪽 목록 시험은 모모 side-nav.test 「코드 목록」을 OTTO 틀(SideNav 칸 + workshop.tsx WorkshopList)로 옮긴 것(docs/open-items.md U17 — side-nav 시험은 목록이 오는 단위로).
+// 작업실 2(U41) 받아들임: 세션 화면 주소·옆 칸 탭·대화 기록은 접지 않음, 작업실 칸 고르기.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { TokenSummary } from "@otto/shared/cc-tokens";
@@ -10,7 +9,7 @@ import { ses } from "./cc-screen/test-fixtures.ts";
 import { Transcript } from "./cc-screen/transcript.tsx";
 import { sessionUsageRows } from "./cc-screen/session-usage-tab.tsx";
 import { isDeep, parseHash, sessionHash, tabOf } from "./nav.ts";
-import { workshopBare, WorkshopList, workshopPane, WorkshopScreen, type WorkshopActions, type WorkshopData, type WorkshopPane } from "./workshop.tsx";
+import { workshopBare, workshopPane, WorkshopScreen, type WorkshopActions, type WorkshopData, type WorkshopPane } from "./workshop.tsx";
 
 const now = Date.parse("2026-10-21T01:05:00Z");
 const host = { name: "mbp", connected: true } as CcHost;
@@ -24,29 +23,20 @@ const sessions = [
 const data = (o: Partial<WorkshopData> = {}): WorkshopData => ({
   sessions,
   hosts: [host],
-  shells: [],
   pending: [],
   pendingBySession: new Map([["mbp/a2", 1]]),
   loaded: true,
-  dockShell: null,
   ...o,
 });
 const act: WorkshopActions = {
   onNewSession: () => {},
   onRefresh: async () => {},
   onReload: () => {},
-  onOpenShell: () => {},
-  onKillShell: () => {},
+  onNewTerm: () => {},
   onApprovalChange: () => {},
   onError: () => {},
 };
 const pane = (hash: string): WorkshopPane => workshopPane(parseHash(hash).route)!;
-const list = (o: { hash?: string; data?: Partial<WorkshopData>; page?: boolean } = {}) =>
-  renderToStaticMarkup(
-    <nav className="snav snav--workshop" aria-label="작업실 목록">
-      <WorkshopList pane={pane(o.hash ?? sessionHash("mbp", "a1"))} data={data(o.data)} now={now} page={!!o.page} act={act} />
-    </nav>,
-  );
 const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) => {
   const route = parseHash(hash).route;
   const p = workshopPane(route);
@@ -100,6 +90,10 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
     expect(pane("#/workshop/drafts/abcdef12")).toEqual({ kind: "projects" });
     // 맡긴 일은 O-31 부터 아래 자리 「심부름」 — 옛 주소는 심부름 탭으로 옮겨 적혀 작업실 칸이 아니다
     expect(pane("#/workshop/aside/new")).toBeNull();
+    // 지킴이 칸이면 옛 agent 주소라도 실제 터미널(O-120)
+    expect(pane("#/workshop/term/mbp/wk1234567890%3Ap1")).toEqual({ kind: "term", host: "mbp", pane: "wk1234567890:p1" });
+    expect(pane("#/workshop/agent/mbp/wk1234567890%3Ap1")).toMatchObject({ kind: "term" });
+    expect(pane("#/workshop/agent/mbp/w3%3Ap1")).toMatchObject({ kind: "agent" });
     expect(pane("#/workshop/zzz")).toEqual({ kind: "unknown" });
     expect(workshopPane(parseHash("#/today").route)).toBeNull();
     // 모모 꼴 주소도 같은 칸으로
@@ -165,64 +159,6 @@ describe("작업실 칸 화면", () => {
   });
   it("사용량은 작업실 종이 지면(ws-page, 좌우 24) 안의 세션 화면 틀(CcScreen)", () => {
     expect(frame("#/workshop/usage")).toMatch(/class="ws-page"><div class="ccs ccs--wide"/);
-  });
-});
-
-describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 강조 묶음 + 프로젝트별 묶음)", () => {
-  const html = list();
-  const groups = (h: string) => [...h.matchAll(/<section class="snav__grp(?: snav__grp--active)?" aria-label="([^"]+)">/g)].map((m) => m[1]);
-  const sit = (from: string, o: Record<string, unknown> = {}) => ({ asked: "시킨 것", did: "한 일", wait: null, next: null, from, at: from, ...o });
-
-  it("맨 위가 「진행 중」 강조 묶음: 답을 기다림(카드 · 응답 필요) → 일하는 중, 이름 앞에 프로젝트 — 그 아래 프로젝트 묶음엔 제자리 그대로", () => {
-    expect(groups(html)[0]).toBe("진행 중 2");
-    expect(groups(html)).toEqual(["진행 중 2", "atelier 1", "otto 2", "soom 1"]);
-    expect(html).toMatch(/<section class="snav__grp snav__grp--active" aria-label="진행 중 2"><h3 class="snav__grph">진행 중<span class="visually-hidden">답을 기다림 1<\/span><\/h3>/);
-    const act = html.slice(html.indexOf("snav__grp--active"), html.indexOf('aria-label="atelier'));
-    expect([...act.matchAll(/<span class="snav__liname">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(["otto · 리뷰", "otto · main"]);
-    expect(act).toMatch(/hr__dot--warn"[^>]*><\/i><span class="snav__liname">otto · 리뷰<\/span><span class="snav__svc svc-tag" data-svc="Claude">Claude<\/span><small class="snav__badge">답하기<\/small>/);
-    expect(act).toContain("run-ring");
-    expect(act).not.toContain("atelier");
-    expect(act).not.toContain("soom");
-    // 진행 중이 없으면 묶음도 없다
-    expect(list({ data: { sessions: [sessions[2]!], pendingBySession: new Map() } })).not.toContain("snav__grp--active");
-  });
-  it("머리 「코드」 · 새로고침 · 새 세션 + 아래 작은 링크(사용량 · 심부름)", () => {
-    expect([...html.slice(html.indexOf('class="snav__links"')).matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/workshop/usage", "#/errands"]);
-    expect(list({ hash: "#/workshop/usage" })).toContain('<a href="#/workshop/usage" aria-current="page">사용량</a>');
-    expect(html).toContain('title="세션 상황 새로 받기');
-    expect(html).toContain('title="새 Claude Code 세션"');
-  });
-  it("프로젝트별 묶음(이름 순) — 줄은 이름 줄 + 아래 한 줄(물음 · 지금 하는 일 · 세션이 한 일)", () => {
-    expect(html).toMatch(
-      /<a class="snav__li snav__li--two" href="#\/workshop\/session\/mbp\/a2"[^>]*><span class="snav__lirow"><i class="hr__dot hr__dot--warn"[^>]*><\/i><span class="snav__liname">리뷰<\/span><span class="snav__svc svc-tag" data-svc="Claude">Claude<\/span><small class="snav__badge">답하기<\/small><\/span><span class="snav__lisub">승인을 기다려요<\/span><\/a>/,
-    );
-    const h = list({
-      data: {
-        sessions: [
-          ses("w1", "working", { name: "도는 중", workspace: "otto", taskLine: "시험 돌리는 중" }),
-          ses("i1", "done", { name: "쉼", workspace: "otto", lastMessage: "긴 답 첫 줄", lastMessageAt: "2026-10-21T00:40:00Z", situation: sit("2026-10-21T00:40:00Z", { did: "배포·정리 끝" }) }),
-        ],
-        pendingBySession: new Map(),
-      },
-    });
-    expect(h).toContain('<span class="snav__lisub">시험 돌리는 중</span>');
-    expect(h).toContain('<span class="snav__lisub">배포·정리 끝</span>');
-  });
-  it("지금 보는 세션 켜짐(진행 중 줄과 프로젝트 줄 둘 다), 끝난 세션을 보고 있으면 그 줄만 목록 끝에", () => {
-    expect(html.match(/<a class="snav__li snav__li--two snav__li--on" href="#\/workshop\/session\/mbp\/a1" aria-current="page"/g)).toHaveLength(2);
-    const ended = list({ hash: "#/workshop/session/mbp/z" });
-    expect(groups(ended).at(-1)).toBe("끝난 세션 1");
-  });
-  it("접힌 「최근 끝난 세션」 · 여러 세션에 보내기, 처음 받기 전엔 skeleton", () => {
-    expect(html).toContain("최근 끝난 세션 1개");
-    expect(html).toContain(">여러 세션에 보내기</button>");
-    const loading = list({ data: { loaded: false, sessions: [], hosts: [] } });
-    expect(loading).toContain("quiet-wait__line");
-    expect(loading).not.toContain("연결된 호스트가 없습니다");
-    expect(list({ data: { sessions: [], hosts: [] } })).toContain("연결된 호스트가 없습니다");
-  });
-  it("묶음 머리에 숫자 배지를 두지 않는다(모모 NOTES 23행)", () => {
-    expect(html).not.toMatch(/snav__grph">[^<]*<span class="ui-count/);
   });
 });
 

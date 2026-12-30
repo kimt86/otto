@@ -767,3 +767,50 @@ a.tasks-line__in:hover .tasks-line__title {
 .tasks-agents__why {
   color: var(--ink-3);
 }
+
+/* 새로 열기 「명령 직접 적기」의 최근 명령(new-session.tsx) */
+.new-cmds {
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.new-cmds li {
+  display: flex;
+  align-items: center;
+}
+.new-cmds__pick {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--hit);
+  padding: 0 var(--s-3);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-1);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+  background: none;
+  cursor: pointer;
+}
+.new-cmds__pick:hover,
+.new-cmds__pick[aria-pressed="true"] {
+  color: var(--ink);
+}
+.new-cmds__pick[aria-pressed="true"] {
+  background: var(--paper-sunk);
+}
+.new-cmds__x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  color: var(--ink-3);
+  background: none;
+  cursor: pointer;
+}

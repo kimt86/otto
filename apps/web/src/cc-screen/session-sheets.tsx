@@ -57,6 +57,7 @@ export function MoreSheet({
   onInterrupt,
   onPopOut,
   views,
+  extra,
   onClose,
 }: {
   open: boolean;
@@ -72,12 +73,14 @@ export function MoreSheet({
   onPopOut?: () => void;
   /** 폰 세션 화면: 보기 목차(대화·정보·터미널·문서…) — 위 탭 줄 대신 */
   views?: { now: SessionTab; items: { id: SessionTab; label: string }[]; onPick: (t: SessionTab) => void } | undefined;
+  /** 터미널을 보는 동안의 낱말 줄(찾기·글자 크기) */
+  extra?: ReactNode;
   onClose: () => void;
 }) {
   void narrow;
   return (
     <Sheet open={open} onClose={onClose} eyebrow={workspaceName(s) || s.host} title={sessionOwnTitle(s)} halfAt={views ? 0.74 : 0.64} within>
-      <MoreMenu s={s} canManage={canManage} onPick={onPick} onOpen={onOpen} onInterrupt={onInterrupt} onPopOut={onPopOut} views={views} onClose={onClose} />
+      <MoreMenu s={s} canManage={canManage} onPick={onPick} onOpen={onOpen} onInterrupt={onInterrupt} onPopOut={onPopOut} views={views} extra={extra} onClose={onClose} />
     </Sheet>
   );
 }
@@ -91,6 +94,7 @@ export function MoreMenu({
   onInterrupt,
   onPopOut,
   views,
+  extra,
   onClose,
 }: {
   s: CcSession;
@@ -100,6 +104,8 @@ export function MoreMenu({
   onInterrupt?: (() => void) | undefined;
   onPopOut?: (() => void) | undefined;
   views?: { now: SessionTab; items: { id: SessionTab; label: string }[]; onPick: (t: SessionTab) => void } | undefined;
+  /** 터미널을 보는 동안의 낱말 줄(찾기·글자 크기) */
+  extra?: ReactNode;
   onClose: () => void;
 }) {
   const t = useT();
@@ -112,6 +118,7 @@ export function MoreMenu({
   const words = views?.items ?? [];
   return (
     <>
+      {extra}
       {views && words.length > 0 && (
         <section className="ccs-mgroup" aria-label={t("session.sessionSheetsViews")}>
           <p className="t-label ccs-mgroup__label">{t("session.sessionSheetsViews")}</p>
@@ -137,8 +144,8 @@ export function MoreMenu({
           {onPopOut && (
             <MenuLine
               label={t("session.sessionSheetsPopOut")}
-              hint={s.hostConnected && !ended ? t("session.sessionSheetsPopOutHint") : t("session.sessionSheetsPopOutOff")}
-              disabled={!s.hostConnected || ended}
+              hint={s.hostConnected ? undefined : t("session.sessionSheetsPopOutOff")}
+              disabled={!s.hostConnected}
               onClick={run(onPopOut)}
             />
           )}

@@ -147,7 +147,7 @@ describe("지면 자리", () => {
     expect(src.lastIndexOf("ask={", chat)).toBeGreaterThan(src.lastIndexOf("<Transcript", chat));
     expect(src.indexOf("</Transcript>", chat)).toBeGreaterThan(chat);
     // 다른 보기: 보기 칸 뒤 맨 아래 줄 안에서 한 줄 → 세션에게 말하는 줄. 「답하기」는 대화로
-    const dock = src.indexOf("<ApprovalDock ");
+    const dock = src.lastIndexOf("<ApprovalDock ");
     expect(src.lastIndexOf('className="ccs-dockline"', dock)).toBeGreaterThan(src.lastIndexOf("{panelBody(tab)}", dock));
     expect(src.indexOf("<PromptComposer", dock)).toBeGreaterThan(dock);
     expect(src.slice(dock, src.indexOf("/>", dock))).toContain('onOpen={() => setTab("chat")}');

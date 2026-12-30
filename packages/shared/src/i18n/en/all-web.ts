@@ -15,7 +15,8 @@ import heard from "./heard.ts";
 import otto from "./otto.ts";
 import me from "./me.ts";
 import tools from "./tools.ts";
+import terminal from "./terminal.ts";
 import voice from "./voice.ts";
 import webMisc from "./webMisc.ts";
 
-export default { setup, shell, common, today, plan, records, boards, errands, workshop, session, heard, otto, me, tools, voice, webMisc } satisfies BundleShape<typeof ko>;
+export default { setup, shell, common, today, plan, records, boards, errands, workshop, session, heard, otto, me, tools, terminal, voice, webMisc } satisfies BundleShape<typeof ko>;

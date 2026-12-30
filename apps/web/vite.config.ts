@@ -68,6 +68,8 @@ export default defineConfig({
       workbox: {
         // 웹 푸시 수신·알림 클릭 처리 (public/push-sw.js)
         importScripts: ["/push-sw.js"],
+        // 배포본의 첫 묶음은 1.5MB 지만 시험(NODE_ENV=test)은 react 를 개발판으로 묶어 2MiB(기본 한도)를 넘는다(O-120)
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         // API·SSE 는 절대 캐시하지 않는다. 앱 껍데기만 오프라인 캐시.
         navigateFallback: "/index.html",
         // ?fresh= 는 「업데이트」 뒤 다시 열기 — 캐시의 옛 index.html 말고 서버에서(version.ts FRESH_PARAM, 11-12 「2번 눌러야 적용」)

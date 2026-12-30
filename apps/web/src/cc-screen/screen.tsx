@@ -7,7 +7,6 @@
 // 데이터: 세션 목록·호스트·터미널·기다리는 승인은 App 이 읽어 둔 것(/api/cc/sessions 등), 세션 화면은 use-session.ts.
 import { useEffect, useState } from "react";
 import { api, AuthError, type Approval, type CcHost, type CcSession } from "../api.ts";
-import type { HostShells } from "../sessions.tsx";
 import { toast } from "../ui/index.ts";
 import { t } from "../i18n.ts";
 import { CcStart } from "./cc-start.tsx";
@@ -29,7 +28,6 @@ export function refreshMessage(r: { ok: boolean; hosts?: { host: string; ok: boo
 export function CcScreen({
   sessions,
   hosts,
-  shells,
   pending,
   pendingBySession,
   pane = "sessions",
@@ -39,10 +37,8 @@ export function CcScreen({
   layout: forced,
   now,
   refreshKey,
-  dockShell,
   onNewSession,
-  onOpenShell,
-  onKillShell,
+  onNewTerm,
   onApprovalChange,
   onReload,
   onBack,
@@ -51,7 +47,6 @@ export function CcScreen({
 }: {
   sessions: CcSession[];
   hosts: CcHost[];
-  shells: HostShells[];
   /** 기다리는 승인 전부(배너는 Claude Code 것만 센다) */
   pending: Approval[];
   /** 세션 키 → 기다리는 승인·질문 수 */
@@ -68,11 +63,9 @@ export function CcScreen({
   layout?: CcLayout;
   now: number;
   refreshKey: number;
-  dockShell: { host: string; shellId: string } | null;
   onNewSession: () => void;
-  /** 터미널 창. fromSession: 그 세션 폴더에서 새로 열 때 */
-  onOpenShell: (host: string, shellId: string, fromSession?: string) => void;
-  onKillShell: (host: string, shellId: string) => void;
+  /** 그 세션의 폴더에서 새 터미널 */
+  onNewTerm: (host: string, session: string) => void;
   /** 승인 카드를 결정했을 때(기다리는 승인 다시 읽기) */
   onApprovalChange?: () => void;
   /** 세션 목록 다시 읽기(새로고침·종료·지우기 뒤) */
@@ -123,7 +116,8 @@ export function CcScreen({
       pending={pending}
       onApprovalChange={onApprovalChange}
       onBack={onBack}
-      onPopOutShell={(shellId) => onOpenShell(selected.host, shellId, shellId === "new" ? selected.sessionId : undefined)}
+      onNewTerm={() => onNewTerm(selected.host, selected.sessionId)}
+      onNewSession={onNewSession}
       onReload={reload}
       onError={onError}
     />

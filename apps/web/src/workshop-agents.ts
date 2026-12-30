@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AGENTS, agentSpec, canStartAgent, type AgentSpec } from "@otto/shared/agents";
 import { api, type AgentHost, type AgentPaneView } from "./api.ts";
 import { t as tt } from "./i18n.ts";
+import { AGENTS_EVENT } from "./term/events.ts";
 
 export type AgentProbeView = AgentHost["agents"][number];
 
@@ -62,12 +63,12 @@ export function agentChoices(h: AgentHost | null | undefined): AgentChoice[] {
   return out;
 }
 
-/** 칸의 herdr 상태 → 목록 줄 상태(projects/room.tsx LineState 와 같은 값) */
-export function paneState(s: AgentPaneView["status"]): "ask" | "running" | "idle" | "done" {
+/** 칸의 상태 → 목록 줄 상태(projects/room.tsx LineState 와 같은 값) */
+export function paneState(s: AgentPaneView["status"]): "ask" | "running" | "idle" | "done" | "unknown" {
   if (s === "blocked") return "ask";
   if (s === "working") return "running";
   if (s === "done") return "done";
-  return "idle";
+  return s === "idle" ? "idle" : "unknown";
 }
 
 /** 칸의 보이는 이름: 「Antigravity CLI · otto」(폴더 이름) */
@@ -89,7 +90,7 @@ export function useAgentHosts(refreshKey = 0): { hosts: AgentHost[] | null; relo
   return { hosts, reload, setHosts };
 }
 
-/** 다른 에이전트 칸 목록 — 보이는 동안 8초마다(옛 core 면 404 → 빈 목록) */
+/** 다른 에이전트 칸 목록 — 바뀌었다는 소식(cc.agents_updated)이 오면 바로, 그리고 보이는 동안 8초마다(옛 core 면 404 → 빈 목록) */
 export function useAgentPanes(everyMs = 8_000): AgentPaneView[] {
   const [panes, setPanes] = useState<AgentPaneView[]>([]);
   useEffect(() => {
@@ -103,9 +104,11 @@ export function useAgentPanes(everyMs = 8_000): AgentPaneView[] {
     };
     load();
     const timer = setInterval(load, everyMs);
+    window.addEventListener(AGENTS_EVENT, load);
     return () => {
       alive = false;
       clearInterval(timer);
+      window.removeEventListener(AGENTS_EVENT, load);
     };
   }, [everyMs]);
   return panes;

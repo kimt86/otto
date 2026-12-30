@@ -1,4 +1,4 @@
-// 작업실 탭 조립(U41 — docs/migration.md §7): 주소 → 칸(workshopPane), 가운데 화면(WorkshopScreen), 옆 목록(WorkshopList).
+// 작업실 탭 조립(U41 — docs/migration.md §7): 주소 → 칸(workshopPane), 가운데 화면(WorkshopScreen).
 // 모모 App 의 코드 공간(#/cc·#/sessions/…)과 맡긴 일 공간(#/tasks)을 작업실 탭 한 곳에 모았다:
 //   #/workshop/session/<호스트>/<세션>(/docs/…) 세션 화면(cc-screen/screen.tsx CcScreen → session-view) · #/workshop/sessions 세션 첫 자리
 //   (넓은 화면은 가장 오래 밀린 일의 세션을 바로 연다 — cc-start, 폰은 세션 목록이 화면 전체) ·
@@ -9,18 +9,16 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import type { Approval, CcHost, CcSession } from "./api.ts";
 import { CcScreen } from "./cc-screen/screen.tsx";
-import { CcList } from "./cc-screen/cc-list.tsx";
 import type { Route } from "./nav.ts";
-import type { HostShells } from "./sessions.tsx";
 import type { ProjectBoard } from "./projects/projects-api.ts";
 import { ProjectList } from "./projects/workshop-list.tsx";
 import { ProjectRoom } from "./projects/room.tsx";
 import { SessionsPage } from "./projects/sessions-page.tsx";
 import { Stage } from "./design/index.ts";
 import { AgentPaneScreen } from "./cc-screen/agent-pane.tsx";
+import { isTermPane } from "./term/model.ts";
 import { t } from "./i18n.ts";
 import "./cc-screen/cc-screen.css";
-import "./workshop-list.css";
 
 // 첫 묶음이 커지지 않게 열 때 받는다
 const MachinesScreen = lazy(() => import("./machines/screen.tsx").then((m) => ({ default: m.MachinesScreen })));
@@ -37,6 +35,8 @@ export type WorkshopPane =
   | { kind: "session"; host: string; sessionId: string; file?: string; line?: number }
   /** 다른 회사 에이전트 칸의 화면 보기(O-55) — #/workshop/agent/<호스트>/<칸> */
   | { kind: "agent"; host: string; pane: string }
+  /** 실제 터미널(O-120) — #/workshop/term/<기기>/<칸> */
+  | { kind: "term"; host: string; pane: string }
   /** 모르는 하위 주소 — 프로젝트 목록 자리로 그린다 */
   | { kind: "unknown" };
 
@@ -50,28 +50,27 @@ export function workshopPane(r: Route): WorkshopPane | null {
   if (a === "projects" && r.path.length === 2 && b) return { kind: "project", id: b };
   if (a === "sessions" && one) return { kind: "sessions" };
   if (a === "usage" && one) return { kind: "usage" };
+  // 다른 CLI 의 옛 주소(agent)라도 지킴이 칸이면 실제 터미널로 연다
+  if ((a === "agent" || a === "term") && r.path.length === 3 && b && r.path[2]) return { kind: isTermPane(r.path[2]) ? "term" : "agent", host: b, pane: r.path[2] };
   if (a === "machines") return { kind: "machines", path: r.path.slice(1) };
-  if (a === "agent" && r.path.length === 3 && b && r.path[2]) return { kind: "agent", host: b, pane: r.path[2] };
   return { kind: "unknown" };
 }
 
 /** 앱 머리줄(「WORK」 ‹ 뒤로)을 그리지 않는 칸: 제 머리(‹ 뒤로 · 이름)가 있는 세션 화면과 에이전트 화면. 세션 목록·사용량은 코드 칸 낱말 줄을 뺀 뒤(O-106) 머리줄로 돌아간다 */
 export function workshopBare(p: WorkshopPane | null): boolean {
-  return p?.kind === "session" || p?.kind === "agent";
+  return p?.kind === "session" || p?.kind === "agent" || p?.kind === "term";
 }
 
 /** App 이 읽어 둔 작업실 자료 */
 export interface WorkshopData {
   sessions: CcSession[];
   hosts: CcHost[];
-  shells: HostShells[];
   /** 기다리는 승인 전부 */
   pending: Approval[];
   /** 세션 키 → 기다리는 승인·질문 수 */
   pendingBySession: Map<string, number>;
   /** 세션 목록을 한 번이라도 받았나 */
   loaded: boolean;
-  dockShell: { host: string; shellId: string } | null;
   /** 오류 난 세션 있음(목록 머리 빨간 점) */
   ccDot?: boolean;
   /** 프로젝트 보고판(U42b — 보관 포함. 없으면 아직 못 읽음) */
@@ -84,8 +83,8 @@ export interface WorkshopActions {
   onNewSession: () => void;
   onRefresh: () => Promise<void>;
   onReload: () => void;
-  onOpenShell: (host: string, shellId: string, fromSession?: string) => void;
-  onKillShell: (host: string, shellId: string) => void;
+  /** 그 세션의 폴더에서 새 터미널 */
+  onNewTerm: (host: string, session: string) => void;
   onApprovalChange: () => void;
   onError: (e: unknown) => void;
   /** 프로젝트 방의 「+ 새 세션」 — 그 방 저장소(맥·폴더)를 미리 고른 새 세션 시트. at 이 null 이면 평소처럼 */
@@ -96,34 +95,7 @@ export interface WorkshopActions {
   onReloadProjects?: () => void;
 }
 
-/** 세션 목록(넓은 화면 옆 목록 · 폰 목록 시트 · 폰 세션 첫 자리 화면 전체) */
-export function WorkshopList({ pane, data, now, page = false, act }: { pane: WorkshopPane | null; data: WorkshopData; now: number; page?: boolean; act: WorkshopActions }) {
-  const ccPending = data.pending.filter((a) => a.source === "cc" && a.status === "pending");
-  const current = pane?.kind === "session" ? `${pane.host}/${pane.sessionId}` : null;
-  const listPane = pane && pane.kind !== "session" && pane.kind !== "agent" && pane.kind !== "machines" && pane.kind !== "sessions" && pane.kind !== "projects" && pane.kind !== "project" && pane.kind !== "unknown" ? pane.kind : null;
-  return (
-    <CcList
-      sessions={data.sessions}
-      hosts={data.hosts}
-      shells={data.shells}
-      pending={ccPending}
-      pendingBySession={data.pendingBySession}
-      loaded={data.loaded}
-      now={now}
-      current={current}
-      pane={listPane}
-      ccDot={!!data.ccDot}
-      dockShell={data.dockShell}
-      page={page}
-      onNewSession={act.onNewSession}
-      onRefresh={act.onRefresh}
-      onReload={act.onReload}
-      onOpenShell={(h, id) => act.onOpenShell(h, id)}
-      onKillShell={act.onKillShell}
-      onError={act.onError}
-    />
-  );
-}
+const TermScreen = lazy(() => import("./term/term-screen.tsx").then((m) => ({ default: m.TermScreen })));
 
 const noop = () => {};
 
@@ -208,12 +180,19 @@ export function WorkshopScreen({
         </WsPage>
       </Stage>
     );
+  if (pane.kind === "term")
+    return (
+      <Stage tone="paper" className="ws-stage" label={t("terminal.terminal")}>
+        <Suspense fallback={null}>
+          <TermScreen key={`${pane.host}/${pane.pane}`} host={pane.host} pane={pane.pane} narrow={!wide} onBack={onBack} onNew={act.onNewSession} onError={act.onError} />
+        </Suspense>
+      </Stage>
+    );
   const ccPane = pane.kind === "session" ? "sessions" : pane.kind;
   const screen = (
     <CcScreen
       sessions={data.sessions}
       hosts={data.hosts}
-      shells={data.shells}
       pending={data.pending}
       pendingBySession={data.pendingBySession}
       pane={ccPane}
@@ -222,10 +201,8 @@ export function WorkshopScreen({
       wide={wide}
       now={now}
       refreshKey={refreshKey}
-      dockShell={data.dockShell}
       onNewSession={act.onNewSession}
-      onOpenShell={act.onOpenShell}
-      onKillShell={act.onKillShell}
+      onNewTerm={act.onNewTerm}
       onApprovalChange={act.onApprovalChange}
       onReload={act.onReload}
       onBack={onBack}

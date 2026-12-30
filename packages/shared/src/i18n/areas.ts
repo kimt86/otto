@@ -41,13 +41,14 @@ export const AREAS: readonly Area[] = [
   {
     id: "session",
     app: "web",
-    paths: [`${W}cc-screen/`, `${W}shell-view.tsx`, `${W}shell-dock.tsx`, `${W}shell-socket.ts`, `${W}shell-clipboard.ts`, `${W}term-keys.tsx`, `${W}terminal-screen.ts`, `${W}code-block.tsx`, `${W}prompt-file.ts`, `${W}prompt-image.ts`],
+    paths: [`${W}cc-screen/`, `${W}shell-view.tsx`, `${W}shell-socket.ts`, `${W}shell-clipboard.ts`, `${W}term-keys.tsx`, `${W}terminal-screen.ts`, `${W}code-block.tsx`, `${W}prompt-file.ts`, `${W}prompt-image.ts`],
     note: "세션 화면 — 대화·작성기·파일·터미널·메모·모델 시트",
   },
   { id: "heard", app: "web", paths: [`${W}heard/`, `${W}talks.ts`, `${W}talk-lines.ts`, `${W}g2-live.ts`, `${W}sounds.ts`, `${W}mic-id.ts`], note: "들은 것 — 대화·힌트·소리·목소리·기기" },
   { id: "otto", app: "web", paths: [`${W}otto/`, `${W}otto-chat`, `${W}otto-attach.ts`, `${W}chat-parts.tsx`, `${W}mo-parts.tsx`, `${W}memory.ts`], note: "OTTO 대화 — 여백 단·대화 시트·찾기·영수증" },
   { id: "me", app: "web", paths: [`${W}me/`, `${W}settings-google.ts`, `${W}accounts.ts`, `${W}inbox`], note: "설정 — 두뇌·연결·계정·기억·알림함" },
   { id: "tools", app: "web", paths: [`${W}tools/`], note: "도구 — 유튜브 → 글, 원격 접속" },
+  { id: "terminal", app: "web", paths: [`${W}term/`], note: "실제 터미널 — 화면·세션과 터미널 한 목록·새로 열기·CLI 신호" },
   { id: "voice", app: "web", paths: [`${W}voice/`, `${W}dictate`, `${W}phone-mic.ts`], note: "말로 조작·받아쓰기 단추·폰 마이크" },
   { id: "webMisc", app: "web", paths: [W], note: "위 어디에도 안 든 웹 파일(나오면 알맞은 자리로 옮긴다)" },
 

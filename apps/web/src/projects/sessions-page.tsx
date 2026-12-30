@@ -25,6 +25,9 @@ import { t as tt, useT } from "../i18n.ts";
 import { shortPath } from "../sessions.tsx";
 import type { AgentPaneView } from "../api.ts";
 import { agentPaneHash, paneState, paneTitle, useAgentPanes } from "../workshop-agents.ts";
+import { termFace } from "../term/faces.tsx";
+import { isTermPane, looseTerms } from "../term/model.ts";
+import { useTerms } from "../term/use-terms.ts";
 import "./workshop.css";
 
 /** 승인 기다림 줄의 둘째 줄: 무엇을 기다리나(사람 말) · 언제 — 명령은 줄을 눌러 들어가서 본다 */
@@ -40,9 +43,10 @@ export function waitLine(r: CcRow, cards: Approval[], now: number): string {
 }
 
 /** 줄 하나의 얼굴(순수) */
-export function sessionFace(r: CcRow, now: number, cards: Approval[] = [], kinds: AskKinds = new Map()): LineFace {
+export function sessionFace(r: CcRow, now: number, cards: Approval[] = [], kinds: AskKinds = new Map(), showHost = false): LineFace {
   const s = r.s;
   const state: LineState = r.group === "waiting" ? "ask" : r.group === "working" ? "running" : r.dot === "bad" ? "error" : s && !isLive(s) ? "done" : "idle";
+  const at = s && showHost ? s.host : "";
   const ws = s ? workspaceName(s) : "";
   const when = s ? agoWord(Date.parse(s.updatedAt), now) : "";
   const text = (r.text ?? "").replace(/\s+/g, " ").trim();
@@ -54,7 +58,7 @@ export function sessionFace(r: CcRow, now: number, cards: Approval[] = [], kinds
     title: s ? sessionOwnTitle(s) : r.name,
     href: r.href,
     state,
-    last: r.group === "waiting" ? waitLine(r, cards, now) : [ws, text, r.group === "working" ? "" : when].filter(Boolean).join(" · "),
+    last: r.group === "waiting" ? [at, waitLine(r, cards, now)].filter(Boolean).join(" · ") : [at, ws, text, r.group === "working" ? "" : when].filter(Boolean).join(" · "),
     ask: r.group === "waiting",
     ...(asking ? { asking } : {}),
     ...(s ? { svc: serviceShort(s.agent) } : {}),
@@ -76,9 +80,9 @@ export function agentFace(p: AgentPaneView, showHost: boolean): LineFace {
 }
 
 /** 끝난 세션 → 줄 */
-function endedFace(s: CcSession, now: number): LineFace {
+function endedFace(s: CcSession, now: number, showHost: boolean): LineFace {
   const ws = workspaceName(s);
-  return { id: `${s.host}/${s.sessionId}`, title: sessionOwnTitle(s), href: sessionHash(s), state: "done", last: [ws, agoWord(Date.parse(s.endedAt ?? s.updatedAt), now)].filter(Boolean).join(" · "), ask: false, svc: serviceShort(s.agent) };
+  return { id: `${s.host}/${s.sessionId}`, title: sessionOwnTitle(s), href: sessionHash(s), state: "done", last: [showHost ? s.host : "", ws, agoWord(Date.parse(s.endedAt ?? s.updatedAt), now)].filter(Boolean).join(" · "), ask: false, svc: serviceShort(s.agent) };
 }
 
 export interface SessionsPageProps {
@@ -128,6 +132,14 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
   const t = useT();
   const readPanes = useAgentPanes();
   const agentPanes = givenPanes ?? readPanes;
+  const { hosts: termHosts } = useTerms();
+  const many = new Set([...hosts.map((h) => h.name), ...termHosts.map((h) => h.host)]).size > 1;
+  // 모든 기기의 세션·다른 CLI·그냥 터미널이 한 목록에 선다(O-120). 상태를 아는 CLI 는 Claude 세션과 같은 장에, 셸과 모르는 CLI 는 「터미널」 장에
+  const others: LineFace[] = [
+    ...looseTerms(termHosts, sessions).map((r) => termFace(r, agentPanes, many)),
+    ...agentPanes.filter((p) => !isTermPane(p.pane)).map((p) => agentFace(p, many)),
+  ];
+  const of = (...states: LineState[]) => others.filter((f) => states.includes(f.state));
   const [hide, setHide] = useState<CcSession[] | null>(null);
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -135,7 +147,7 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
   useRovingList(".ws-sessions", { items: "a.ws-line__in" });
   useKeyAction("new", onNewSession);
   const ccPending = pending.filter((a) => a.source === "cc" && a.status === "pending");
-  const rows = ccRows(sessions, ccPending, pendingBySession, now, hosts.length > 1);
+  const rows = ccRows(sessions, ccPending, pendingBySession, now, many);
   const { kinds } = useAsking();
   const [answered, setAnswered] = useState<Approval[]>([]);
   const looseIds = new Set(rows.waiting.filter((r) => !r.s).map((r) => r.key));
@@ -147,14 +159,14 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
   };
   const connected = hosts.some((h) => h.connected);
   const chapters: { key: string; title: string; faces: LineFace[]; link?: WordLinkProps }[] = [
-    { key: "ask", title: t("workshop.sessionsPageAsk"), faces: rows.waiting.filter((r) => r.s).map((r) => sessionFace(r, now, ccPending, kinds)) },
-    { key: "running", title: t("workshop.sessionsPageRunning"), faces: rows.working.map((r) => sessionFace(r, now)) },
-    { key: "agents", title: t("workshop.sessionsPageAgents"), faces: agentPanes.map((p) => agentFace(p, hosts.length > 1)) },
-    { key: "rest", title: t("workshop.sessionsPageIdle"), faces: rows.idle.map((r) => sessionFace(r, now)) },
+    { key: "ask", title: t("workshop.sessionsPageAsk"), faces: rows.waiting.filter((r) => r.s).map((r) => sessionFace(r, now, ccPending, kinds, many)).concat(of("ask")) },
+    { key: "running", title: t("workshop.sessionsPageRunning"), faces: rows.working.map((r) => sessionFace(r, now, [], undefined, many)).concat(of("running")) },
+    { key: "rest", title: t("workshop.sessionsPageIdle"), faces: rows.idle.map((r) => sessionFace(r, now, [], undefined, many)).concat(of("idle", "done")) },
+    { key: "terms", title: t("terminal.groupTerms"), faces: of("busy", "quiet", "unknown") },
     {
       key: "done",
       title: t("workshop.sessionsPageEnded"),
-      faces: rows.ended.slice(0, 12).map((s) => endedFace(s, now)),
+      faces: [...of("exited"), ...rows.ended.slice(0, 12).map((s) => endedFace(s, now, many))],
       ...(rows.ended.length ? { link: { label: t("workshop.sessionsPageClear"), onClick: () => setHide(rows.ended) } } : {}),
     },
   ].filter((c) => c.faces.length > 0 || (c.key === "ask" && loose.length > 0));
@@ -176,7 +188,7 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
         <WordLinks
           className="ws-sessions__tools"
           items={[
-            { label: t("workshop.sessionsPageNew"), onClick: onNewSession, disabled: !connected },
+            { label: t("terminal.newOne"), onClick: onNewSession, disabled: !connected },
             { label: refreshing ? t("workshop.sessionsPageRefreshing") : t("workshop.sessionsPageRefresh"), onClick: () => void refresh(), disabled: refreshing || !connected },
             ...(sendable.length > 1 ? [{ label: t("workshop.sessionsPageBroadcast"), onClick: () => setSending(true) }] : []),
           ]}
@@ -187,7 +199,7 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
       ) : !hosts.length && !loose.length ? (
         <EmptyLine sentence={t("workshop.sessionsPageNoMac")} sub={t("workshop.sessionsPageNoMacSub")} action={<WordLink label={t("workshop.sessionsPageConnect")} href="#/settings/connect" />} />
       ) : !chapters.length ? (
-        <EmptyLine sentence={t("workshop.sessionsPageNone")} sub={t("workshop.sessionsPageNoneSub")} action={connected ? <WordLink label={t("workshop.sessionsPageNew")} onClick={onNewSession} /> : undefined} />
+        <EmptyLine sentence={t("workshop.sessionsPageNone")} sub={t("workshop.sessionsPageNoneSub")} action={connected ? <WordLink label={t("terminal.newOne")} onClick={onNewSession} /> : undefined} />
       ) : (
         <div className="ws-sessions__chapters">
           {chapters.map((c) => (
@@ -204,7 +216,7 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
         </div>
       )}
       <HideSheet targets={hide} onClose={() => setHide(null)} onDone={onReload} />
-      <BroadcastSheet open={sending} choices={sendable} targets={[]} showHost={hosts.length > 1} onClose={() => setSending(false)} onSent={() => {}} onError={onError} />
+      <BroadcastSheet open={sending} choices={sendable} targets={[]} showHost={many} onClose={() => setSending(false)} onSent={() => {}} onError={onError} />
     </article>
   );
 }

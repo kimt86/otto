@@ -27,9 +27,13 @@ export type LiveStatus =
   | { kind: "ok"; live: LiveState; at: number }
   | { kind: "unavailable"; why: "old" | "missing" | "error"; reason: string; fails: number };
 
+export const LIVE_PUSH_MS = 20_000;
+
 /** 다음에 물을 때까지(ms) */
 export function nextDelay(s: LiveStatus, working: boolean): number {
   if (s.kind === "unavailable") return s.why === "error" ? LIVE_FAIL_MS[Math.min(s.fails, LIVE_FAIL_MS.length) - 1] ?? LIVE_FAIL_MS[0] : LIVE_CONFLICT_MS;
+  // 바뀔 때마다 밀어 주는 세션(O-120)은 가끔만 묻는다 — 이 물음이 「계속 밀어 달라」는 뜻도 된다
+  if (s.kind === "ok" && (s.live as { push?: boolean }).push) return LIVE_PUSH_MS;
   if (s.kind === "ok") return s.live.busy || working ? LIVE_BUSY_MS : LIVE_IDLE_MS;
   return working ? LIVE_BUSY_MS : LIVE_IDLE_MS;
 }

@@ -17,6 +17,8 @@ export function screenKey(hash: string): string {
   if (target) return targetKey(target);
   if (r.view === "tools") return `tools:${r.path[0] ?? ""}`;
   if (r.view !== "tab") return r.view;
+  // 터미널·에이전트 칸은 칸마다 다른 화면이다
+  if (r.tab === "workshop" && (r.path[0] === "term" || r.path[0] === "agent") && r.path[2]) return `term:${r.path[1]}/${r.path[2]}`;
   const sub = r.tab === "workshop" && r.path[0] !== "projects" ? (r.path[0] ?? "") : "";
   return `${r.tab}:${sub}`;
 }

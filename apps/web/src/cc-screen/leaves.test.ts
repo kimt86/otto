@@ -29,7 +29,6 @@ export const U40_FILES = [
   "cc-screen/project-icon.tsx",
   "cc-screen/running-shells.tsx",
   "cc-screen/send-rules.ts",
-  "cc-screen/shells.tsx",
   "cc-screen/side-panel.tsx",
   "cc-screen/turn.tsx",
   "cc-screen/turns.ts",
@@ -43,7 +42,6 @@ export const U40_FILES = [
   "cc-screen/turn-paths.test.tsx",
   "terminal-screen.test.ts",
   "shell-view.tsx",
-  "shell-dock.tsx",
   "term-keys.tsx",
   "terminal-screen.ts",
 ];

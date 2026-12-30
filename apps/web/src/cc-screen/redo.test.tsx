@@ -253,7 +253,6 @@ describe("G5 오른쪽 패널 A", () => {
         <CcScreen
           sessions={[s]}
           hosts={[{ name: "mbp", connected: true } as never]}
-          shells={[]}
           pending={[]}
           pendingBySession={new Map()}
           selected={{ host: "mbp", sessionId: "s1" }}
@@ -261,10 +260,8 @@ describe("G5 오른쪽 패널 A", () => {
           layout={layout}
           now={NOW}
           refreshKey={0}
-          dockShell={null}
           onNewSession={() => {}}
-          onOpenShell={() => {}}
-          onKillShell={() => {}}
+          onNewTerm={() => {}}
           onBack={() => {}}
           onError={() => {}}
         />,

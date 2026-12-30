@@ -1,8 +1,10 @@
 // 세션 화면 진행 상태 읽기 주기(1차 A+C, 원문 3.4절): 작업 중 1.5초, 아니면 5초, 409·404 면 20초 뒤, 그 밖의 실패는 5→10→20→30초.
+// 바뀔 때마다 밀어 주는 세션(답에 push — O-120)은 cc.live 로 바로 바꾸고, 묻는 것은 20초마다.
 // 화면을 떠나면(이 훅이 내려가면) 멈추고, 브라우저 탭이 숨으면(visibilitychange) 멈췄다가 보이면 바로 다시 묻는다.
 // 끝난 세션·herdr 밖·relay 끊김(sendBlock)이면 아예 부르지 않는다. 세션 상태가 바뀌면(stateAt) 기다리지 않고 바로 묻는다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, AuthError, ConflictError, NotFoundError, type LiveState } from "../api.ts";
+import { LIVE_EVENT, REOPEN_EVENT, type LivePush } from "../term/events.ts";
 import { DONE_LINE_MS, nextDelay, shouldShowDone, STOP_HIDE_MS, type LiveStatus } from "./live.ts";
 
 export interface LiveData {
@@ -62,33 +64,56 @@ export function useLive(
       clearTimeout(timer);
       if (alive && !document.hidden) timer = setTimeout(() => void tick(), ms);
     };
+    /** 진행 상태 하나를 받는다 — 물어본 답이든 밀려온 것이든 같은 길 */
+    const take = (live: LiveState): LiveStatus => {
+      fails.current = 0;
+      if (alive) {
+        const stopped = stoppedRef.current !== null && Date.now() - stoppedRef.current < STOP_HIDE_MS;
+        if (shouldShowDone(prevBusy.current, live, stopped)) {
+          setDone(live.done);
+          clearTimeout(doneTimer.current);
+          doneTimer.current = setTimeout(() => setDone(null), DONE_LINE_MS);
+        }
+        if (live.busy) setDone(null);
+        // 중지 뒤 화면이 쉬는 것을 본 다음 다시 작업 중이 되면 중지 표시를 거둔다(다음 작업은 다시 띠가 보이게).
+        // 쉬는 것을 보자마자 거두면, 세션 상태가 아직 「작업 중」인 동안 대신 보이는 띠(noline)가 중지 직후 다시 뜬다.
+        if (stoppedRef.current !== null) {
+          if (!live.busy) stopSawIdle.current = true;
+          else if (stopSawIdle.current) {
+            stopSawIdle.current = false;
+            setStoppedAt(null);
+          }
+        }
+        prevBusy.current = live.busy;
+      }
+      return { kind: "ok", live, at: Date.now() };
+    };
+    let pushes = 0;
+    const onPush = (ev: Event) => {
+      const p = (ev as CustomEvent<LivePush>).detail;
+      if (p.host !== host || p.sessionId !== sessionId) return;
+      pushes++;
+      // 밀려온 것에는 push 표시가 없을 수 있다 — 왔다는 것이 밀어 준다는 뜻이다
+      const next = take({ ...p.live, push: true } as LiveState);
+      setStatus(next);
+      schedule(nextDelay(next, workingRef.current));
+    };
+    const onReopen = () => void tick();
+    window.addEventListener(LIVE_EVENT, onPush);
+    window.addEventListener(REOPEN_EVENT, onReopen);
     const tick = async () => {
       if (!alive || inflight || document.hidden) return;
       inflight = true;
+      const seen = pushes;
       let next: LiveStatus;
       try {
         const live = await api.ccLive(host, sessionId);
-        fails.current = 0;
-        next = { kind: "ok", live, at: Date.now() };
-        if (alive) {
-          const stopped = stoppedRef.current !== null && Date.now() - stoppedRef.current < STOP_HIDE_MS;
-          if (shouldShowDone(prevBusy.current, live, stopped)) {
-            setDone(live.done);
-            clearTimeout(doneTimer.current);
-            doneTimer.current = setTimeout(() => setDone(null), DONE_LINE_MS);
-          }
-          if (live.busy) setDone(null);
-          // 중지 뒤 화면이 쉬는 것을 본 다음 다시 작업 중이 되면 중지 표시를 거둔다(다음 작업은 다시 띠가 보이게).
-          // 쉬는 것을 보자마자 거두면, 세션 상태가 아직 「작업 중」인 동안 대신 보이는 띠(noline)가 중지 직후 다시 뜬다.
-          if (stoppedRef.current !== null) {
-            if (!live.busy) stopSawIdle.current = true;
-            else if (stopSawIdle.current) {
-              stopSawIdle.current = false;
-              setStoppedAt(null);
-            }
-          }
-          prevBusy.current = live.busy;
+        // 묻는 사이에 새 것이 밀려 왔으면 이 답은 옛것이다
+        if (pushes !== seen) {
+          inflight = false;
+          return;
         }
+        next = take(live);
       } catch (e) {
         if (e instanceof AuthError) {
           inflight = false;
@@ -117,6 +142,8 @@ export function useLive(
       alive = false;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(LIVE_EVENT, onPush);
+      window.removeEventListener(REOPEN_EVENT, onReopen);
     };
   }, [host, sessionId, o.enabled, o.offReason, o.stateAt, kick]);
 

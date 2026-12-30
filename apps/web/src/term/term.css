@@ -1,0 +1,440 @@
+/* 실제 터미널(O-120) — term-view.tsx · rail.tsx · term-screen.tsx · signals.tsx. docs/design.md §5.4 「터미널」.
+   종이 판 한 장이고 테마를 따른다. 값은 design/tokens.css 변수만. 접두: tv(터미널) · tr(옆 목록) · ts(터미널 칸 화면) · tg(신호). */
+
+/* ── 터미널 ── */
+.tv {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--paper);
+}
+.tv__screen {
+  flex: 1;
+  min-height: 0;
+  margin: var(--s-2) 0 var(--s-2) var(--s-4);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.tv__screen::-webkit-scrollbar {
+  display: none;
+}
+.tv__box {
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+}
+.tv__box .xterm {
+  min-height: 100%;
+  padding-right: 14px;
+}
+.tv__box .xterm-viewport {
+  background: transparent !important;
+}
+/* 한글을 조합하는 동안의 글자. xterm 은 검은 바탕에 흰 글자로 못 박아 둔다 */
+.tv__box .xterm .composition-view {
+  color: var(--ink);
+  background: var(--paper);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tv[data-phase="exited"] .tv__screen,
+.tv[data-phase="gone"] .tv__screen,
+.tv[data-phase="waiting"] .tv__screen,
+.tv[data-locked] .tv__screen {
+  opacity: .62;
+}
+.tv--touch .tv__screen {
+  margin-left: var(--s-3);
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 띠 한 줄: 잠김 · 다시 붙는 중 · 끝남 · 다른 화면의 크기. 화면을 덮지 않고 아래에 선다 */
+.tv__band {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: var(--hit);
+  padding: 0 var(--s-4);
+  border-top: 1px solid var(--rule);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  color: var(--ink-2);
+  background: var(--paper-sunk);
+}
+.tv__band--locked,
+.tv__band--waiting {
+  color: var(--ink);
+}
+.tv__band--waiting .tv__bandtext::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--s-2);
+  border-radius: var(--r-round);
+  vertical-align: middle;
+  background: var(--seal);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.tv__bandtext {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tv__tail {
+  flex: none;
+  display: flex;
+  gap: var(--s-4);
+}
+.tv__band .d-word {
+  flex: none;
+}
+
+.tv__find {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-5);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  max-width: calc(100% - var(--s-5) - var(--s-3));
+  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3);
+  border-radius: var(--r-3);
+  background: var(--paper-raised);
+  box-shadow: var(--lift-desk);
+}
+.tv__findin {
+  width: 14rem;
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-2);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.25rem;
+  color: var(--ink);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+  outline: none;
+}
+.tv__findin:focus {
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
+}
+.tv__hits {
+  min-width: 4.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tv__x {
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  color: var(--ink-2);
+  background: none;
+  cursor: pointer;
+}
+.tv__x:hover {
+  color: var(--ink);
+}
+.tv__link,
+.tv__copied {
+  position: absolute;
+  z-index: 2;
+  max-width: 70%;
+  padding: 2px var(--s-2);
+  overflow: hidden;
+  border-radius: var(--r-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  background: var(--paper-raised);
+  box-shadow: var(--up-1);
+  pointer-events: none;
+}
+.tv__link {
+  bottom: var(--s-2);
+  left: var(--s-2);
+}
+.tv__copied {
+  top: var(--s-2);
+  right: var(--s-5);
+}
+.tv__pick {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv__band--waiting .tv__bandtext::before {
+    animation: none;
+  }
+}
+
+/* ── 목록 | 터미널 ── */
+.tl {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 0;
+}
+.tl--one {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tl__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.tl:not(.tl--one) > .tl__main {
+  border-left: 1px solid var(--rule);
+}
+
+.tr {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--paper);
+}
+.tr__head {
+  flex: none;
+  margin: 0;
+  padding: 0 var(--s-4);
+}
+.tr__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--s-1) var(--s-2) var(--s-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.tr__li {
+  border-radius: var(--r-2);
+}
+.tr__li + .tr__li {
+  margin-top: 2px;
+}
+.tr__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--s-2);
+  min-height: var(--row-min);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+.tr__row:hover {
+  background: color-mix(in srgb, var(--paper-raised) 60%, transparent);
+}
+.tr__row[aria-current="page"] {
+  background: var(--raised);
+  box-shadow: var(--up-1);
+}
+.tr__row:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
+}
+.tr__title,
+.tr__sub {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tr__title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+}
+.tr__sub {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: var(--ink-2);
+}
+
+/* ── 터미널 칸 화면의 머리 ── */
+.ts__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: 60px;
+  padding: calc(env(safe-area-inset-top) + var(--s-1)) var(--s-4) var(--s-1) var(--page-x);
+  border-bottom: 1px solid var(--rule);
+}
+.ts__names {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-4);
+  min-width: 0;
+}
+.ts__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.625rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ts__meta {
+  flex: 1 1 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  min-width: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  color: var(--ink-2);
+}
+.ts__sub {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ts__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  color: var(--ink-2);
+  background: none;
+  cursor: pointer;
+}
+.ts__icon:hover {
+  color: var(--ink);
+}
+.ts__icon:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
+}
+.shell[data-layout="phone"] .ts__head {
+  gap: var(--s-1);
+  padding-left: var(--s-2);
+  padding-right: var(--s-2);
+}
+.shell[data-layout="phone"] .ts__names {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.shell[data-layout="phone"] .ts__title {
+  font-size: 1rem;
+  line-height: 1.375rem;
+}
+.shell[data-layout="phone"] .ts__meta {
+  flex: none;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.ts__words {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+}
+.ts__zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
+  color: var(--ink-2);
+}
+.tw-switch {
+  flex: none;
+}
+.ts-side {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ts-side__bar {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+  padding: 0 var(--s-4);
+}
+
+/* ── 신호 ── */
+.tg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-4);
+}
+.tg__note {
+  margin: 0;
+}
+.tg__path {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+}
+.tg__label {
+  margin: var(--s-3) 0 var(--s-1);
+}
+.tg__lines {
+  margin: 0;
+  padding: var(--s-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: var(--r-2);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  color: var(--ink);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+}
+.tg__lines--out {
+  color: var(--ink-2);
+}
+.tg__cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+}
+.tg__cmd code {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+}
+.tg__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-5);
+}

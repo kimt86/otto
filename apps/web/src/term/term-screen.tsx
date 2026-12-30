@@ -1,0 +1,169 @@
+// 터미널 칸 하나의 화면(O-120) — 셸·직접 적은 명령·다른 CLI. #/workshop/term/<기기>/<칸>. Claude 세션은 세션 화면(cc-screen/session-view.tsx)의 터미널 보기를 쓴다.
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { agentSpec, serviceShort } from "@otto/shared/agents";
+import { AuthError } from "../api.ts";
+import { MenuLine } from "../cc-screen/session-sheets.tsx";
+import { PlaceIcon } from "../design/icon.tsx";
+import { Button, Field, Icon, Sheet, WordLink } from "../design/index.ts";
+import { useT } from "../i18n.ts";
+import { StateWord } from "../projects/room.tsx";
+import { SessionsContext, sessionHash, sessionKey, shortPath } from "../sessions.tsx";
+import { openPlaces } from "../shell/line-events.ts";
+import { toast } from "../ui/index.ts";
+import { useAgentPanes } from "../workshop-agents.ts";
+import { termsApi } from "./api.ts";
+import { findTerm, rememberView, termState, termTitle } from "./model.ts";
+import { openTerm } from "./open.ts";
+import { TermRail } from "./rail.tsx";
+import { SignalSheet } from "./signals.tsx";
+import { ViewSwitch } from "./switch.tsx";
+import type { TermHandle, TermPhase } from "./term-view.tsx";
+import { TermWords } from "./words.tsx";
+import { refreshTerms, useTerms } from "./use-terms.ts";
+
+const TermView = lazy(() => import("./term-view.tsx").then((m) => ({ default: m.TermView })));
+
+export function TermScreen({ host, pane, narrow, onBack, onNew, onError }: { host: string; pane: string; narrow: boolean; onBack: () => void; onNew: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
+  const { hosts, loaded } = useTerms();
+  const sessions = useContext(SessionsContext);
+  const panes = useAgentPanes();
+  const info = findTerm(hosts, host, pane);
+  const agentPane = panes.find((p) => p.host === host && p.pane === pane);
+  const term = useRef<TermHandle>(null);
+  const [phase, setPhase] = useState<TermPhase>("connecting");
+  const [sheet, setSheet] = useState<"more" | "rename" | "end" | "signalOn" | "signalOff" | null>(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const many = hosts.length > 1;
+  const agent = info?.agent ?? agentPane?.agent ?? null;
+  const state = info ? termState(info, agentPane) : null;
+  const session = info?.sessionId ? sessions.find((s) => s.host === host && s.sessionId === info.sessionId) : undefined;
+  const hasSignal = !!agent && agent !== "claude" && !!agentSpec(agent)?.signal;
+  const title = info ? termTitle(info, t("terminal.terminal")) : t("terminal.terminal");
+  const sub = [many ? host : "", info?.kind === "command" ? info.title : agent ? serviceShort(agent) : "", info?.cwd ? shortPath(info.cwd) : ""].filter((x) => x && x !== title).join(" · ");
+
+  useEffect(() => {
+    if (phase === "exited" || phase === "gone") refreshTerms();
+  }, [phase]);
+
+  const run = async (f: () => Promise<unknown>, after?: () => void) => {
+    setBusy(true);
+    try {
+      await f();
+      setSheet(null);
+      refreshTerms();
+      after?.();
+    } catch (e) {
+      if (e instanceof AuthError) onError(e);
+      else toast(e instanceof Error ? e.message : String(e), { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const end = () => run(() => termsApi.end(host, pane), onBack);
+  const again = () => run(() => openTerm(host, info?.cwd ? { cwd: info.cwd } : {}));
+
+  const tail = (
+    <>
+      {hosts.some((h) => h.host === host && h.available) && <WordLink label={t("terminal.again")} onClick={() => void again()} disabled={busy} />}
+      <WordLink label={t("terminal.remove")} onClick={() => void (info ? end() : onBack())} disabled={busy} />
+    </>
+  );
+
+  return (
+    <section className="ccs-session ts" aria-label={title}>
+      <header className="ts__head">
+        {narrow && (
+          <>
+            <button type="button" className="ts__icon" onClick={onBack} aria-label={t("terminal.back")}>
+              <Icon name="back" size={20} />
+            </button>
+            <button type="button" className="ts__icon" onClick={() => openPlaces()} aria-label={t("shell.placesMenuOpen")} aria-haspopup="dialog">
+              <PlaceIcon name="menu" size={20} />
+            </button>
+          </>
+        )}
+        <div className="ts__names">
+          <h1 className="ts__title" title={title}>
+            {title}
+          </h1>
+          <p className="ts__meta">
+            {state && <StateWord state={state} />}
+            {state === "unknown" && hasSignal && <WordLink label={t("terminal.signalOn")} onClick={() => setSheet("signalOn")} />}
+            {sub && <span className="ts__sub">{sub}</span>}
+          </p>
+        </div>
+        {session && (
+          <ViewSwitch
+            value="term"
+            onChange={(v) => {
+              if (v !== "chat") return;
+              rememberView(sessionKey(session), "chat");
+              location.hash = sessionHash(session);
+            }}
+          />
+        )}
+        <button type="button" className="ts__icon" onClick={() => setSheet("more")} aria-label={t("terminal.more")} aria-haspopup="dialog">
+          <Icon name="more" size={20} />
+        </button>
+      </header>
+      <div className={narrow ? "tl tl--one" : "tl"}>
+        {!narrow && <TermRail current={`term:${host}/${pane}`} onNew={onNew} />}
+        <div className="tl__main">
+          <Suspense fallback={<div className="tv" />}>
+            <TermView key={`${host}/${pane}`} ref={term} host={host} pane={pane} onPhase={setPhase} onError={onError} tail={tail} />
+          </Suspense>
+        </div>
+      </div>
+      <Sheet open={sheet === "more"} onClose={() => setSheet(null)} title={title} within>
+        <TermWords term={() => term.current} onClose={() => setSheet(null)} />
+        <ul className="ccs-mlines">
+          <MenuLine
+            label={t("terminal.rename")}
+            onClick={() => {
+              setName(info?.label ?? "");
+              setSheet("rename");
+            }}
+          />
+          <MenuLine label={t("terminal.again")} onClick={() => void again()} disabled={busy} />
+          {hasSignal && <MenuLine label={t("terminal.signalOn")} onClick={() => setSheet("signalOn")} />}
+          {hasSignal && <MenuLine label={t("terminal.signalOff")} onClick={() => setSheet("signalOff")} />}
+          <MenuLine label={info?.exited ? t("terminal.remove") : t("terminal.end")} seal onClick={() => (info?.exited ? void end() : setSheet("end"))} />
+        </ul>
+      </Sheet>
+      <Sheet
+        open={sheet === "rename"}
+        onClose={() => setSheet(null)}
+        title={t("terminal.rename")}
+        within
+        foot={
+          <div className="tg__foot">
+            <Button busy={busy} disabled={!name.trim()} onClick={() => void run(() => termsApi.rename(host, pane, name.trim()))}>
+              {t("terminal.save")}
+            </Button>
+          </div>
+        }
+      >
+        <Field label={t("terminal.name")} value={name} onChange={(v) => setName(v.replace(/[\r\n]/g, "").slice(0, 80))} onSubmit={() => name.trim() && void run(() => termsApi.rename(host, pane, name.trim()))} autoFocus />
+      </Sheet>
+      <Sheet
+        open={sheet === "end"}
+        onClose={() => setSheet(null)}
+        title={t("terminal.end")}
+        within
+        foot={
+          <div className="tg__foot">
+            <WordLink label={t("terminal.cancel")} onClick={() => setSheet(null)} />
+            <Button busy={busy} onClick={() => void end()}>
+              {t("terminal.endYes")}
+            </Button>
+          </div>
+        }
+      >
+        <p className="t-body tg__note">{t("terminal.endAsk")}</p>
+      </Sheet>
+      {agent && (sheet === "signalOn" || sheet === "signalOff") && <SignalSheet host={host} agent={agent} on={sheet === "signalOn"} onClose={() => setSheet(null)} onDone={refreshTerms} onError={onError} />}
+    </section>
+  );
+}

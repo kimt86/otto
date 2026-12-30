@@ -11,7 +11,7 @@
 // 화면을 못 읽을 때 대신 보이는 띠(live.ts bandOf fallback)로 합쳤다.
 // opencode 로 이어 하기(2026-11-04)는 2026-12-10 사용자 요청으로 뺐다.
 import { ShellsCard } from "./running-shells.tsx";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useKeyAction } from "../shell/key-layer.tsx";
 import { api, type Approval, AuthError, type CcHost, type CcLive, type CcSession } from "../api.ts";
 import { CC_DECIDE_ACTION, isCcTrust } from "../approvals.tsx";
@@ -45,13 +45,19 @@ const panelTabsOf = (s: { agent?: string | undefined } | null | undefined) => (s
 import { FilesTab } from "./files-tab.tsx";
 import { confirmLeaveFiles } from "./files-html.tsx";
 import { filesHash, sessionHash } from "../nav.ts";
-import { TerminalTab } from "./terminal-tab.tsx";
 import { Transcript } from "./transcript.tsx";
 import { useSession } from "./use-session.ts";
 import { PendingReply } from "./turn.tsx";
 import { SessionPathContext } from "./path-links.tsx";
 import { SessionUsageTab } from "./session-usage-tab.tsx";
 import { useT } from "../i18n.ts";
+import { isTermPane, rememberView, viewOf, type SessionPaneView } from "../term/model.ts";
+import { TermRail } from "../term/rail.tsx";
+import { SideTerm } from "../term/side-term.tsx";
+import { TermWords } from "../term/words.tsx";
+import type { TermHandle } from "../term/term-view.tsx";
+
+const TermView = lazy(() => import("../term/term-view.tsx").then((m) => ({ default: m.TermView })));
 
 
 export function SessionView({
@@ -71,7 +77,8 @@ export function SessionView({
   pending: pendingCards,
   onApprovalChange,
   onBack,
-  onPopOutShell,
+  onNewTerm,
+  onNewSession,
   onReload,
   onError,
 }: {
@@ -99,8 +106,9 @@ export function SessionView({
   pending: readonly Approval[];
   onApprovalChange?: (() => void) | undefined;
   onBack: () => void;
-  /** 떠 있는 터미널 창(셸 ID — "new" 면 이 세션 폴더에서 새로) */
-  onPopOutShell: (shellId: string) => void;
+  /** 이 세션의 폴더에서 새 터미널 */
+  onNewTerm: () => void;
+  onNewSession: () => void;
   /** 목록 다시 읽기(종료·지우기 뒤) */
   onReload: () => void;
   onError: (e: unknown) => void;
@@ -122,6 +130,25 @@ export function SessionView({
   const panelTab: PanelTab = filePath !== undefined ? "files" : noTerm && plainPanel === "term" ? "info" : plainPanel;
   /** 지금 보이는 패널 탭(넓은 화면은 오른쪽, 좁은 화면은 위 탭이 대화가 아닐 때) */
   const shownPanel: PanelTab | null = wide ? panelTab : tab === "chat" ? null : tab;
+  // 「대화 | 터미널」(O-120): 지킴이 칸에 있는 세션만. 고른 것은 세션마다 기억한다.
+  // 터미널을 보는 동안 세션이 끝나면(칸이 빈다) 마지막 화면을 그대로 둔다 — 보던 칸(held)에 붙어 있는다
+  const viewKey = `${host}/${sessionId}`;
+  const [picked, setPicked] = useState<SessionPaneView>(() => viewOf(viewKey) ?? "chat");
+  const [held, setHeld] = useState<string | null>(null);
+  const livePane = session && session.state !== "ended" && isTermPane(session.pane) ? session.pane : null;
+  const termPane = livePane ?? held;
+  const onTerm = picked === "term" && termPane !== null && filePath === undefined;
+  useEffect(() => {
+    if (onTerm && livePane) setHeld(livePane);
+    if (picked !== "term") setHeld(null);
+  }, [onTerm, livePane, picked]);
+  const pickView = (v: SessionPaneView) => {
+    if (filePath !== undefined && !confirmLeaveFiles()) return;
+    rememberView(viewKey, v);
+    setPicked(v);
+    if (filePath !== undefined) location.hash = sessionHash(host, sessionId);
+  };
+  const term = useRef<TermHandle>(null);
   const lastFile = useRef("");
   if (filePath !== undefined) lastFile.current = filePath;
   const setTab = (t: SessionTab) => {
@@ -282,6 +309,7 @@ export function SessionView({
       steps={steps}
       onSwitch={() => setSwitchOpen((o) => !o)}
       switchOpen={switchOpen}
+      view={termPane ? { now: onTerm ? "term" : "chat", onPick: pickView } : undefined}
     />
   );
   const errband = session?.state === "error" && session.lastError && (
@@ -316,7 +344,7 @@ export function SessionView({
       case "info":
         return infoBody;
       case "term":
-        return <TerminalTab host={host} sessionId={sessionId} blocked={blocked} onBackToChat={() => setTab(wide ? "info" : "chat")} onPopOut={onPopOutShell} onError={onError} />;
+        return <SideTerm host={host} sessionId={sessionId} onError={onError} />;
       case "files":
         return <FilesTab key={`${host}/${sessionId}`} host={host} sessionId={sessionId} path={filePath ?? ""} line={fileLine} />;
       case "memo":
@@ -332,6 +360,21 @@ export function SessionView({
       {header}
       {errband}
       {strip}
+      {onTerm ? (
+        <div className={narrow ? "tl tl--one" : "tl"}>
+          {!narrow && <TermRail current={viewKey} onNew={onNewSession} />}
+          <div className="tl__main">
+            <Suspense fallback={<div className="tv" />}>
+              <TermView key={`${host}/${termPane}`} ref={term} host={host} pane={termPane} onError={onError} />
+            </Suspense>
+            {hasCards && (
+              <div className="ccs-dockline">
+                <ApprovalDock cards={d.cards} onChange={d.updateCard} onOpen={() => pickView("chat")} />
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
       <div
         className="ccs-session__body"
         ref={bodyRef}
@@ -406,6 +449,7 @@ export function SessionView({
           </aside>
         )}
       </div>
+      )}
       <SessionSwitch
         open={switchOpen}
         narrow={narrow}
@@ -425,7 +469,8 @@ export function SessionView({
             narrow={narrow}
             onPick={(k) => setSheet(k)}
             onInterrupt={() => void interrupt()}
-            onPopOut={() => onPopOutShell("new")}
+            onPopOut={onNewTerm}
+            {...(onTerm ? { extra: <TermWords term={() => term.current} onClose={() => setSheet(null)} /> } : {})}
             {...(narrow ? { views: { now: tab, items: MAIN_TABS.filter((x) => x.id === "chat" || panelTabsOf(session).some((p) => p.id === x.id)).map(({ id, label }) => ({ id, label })), onPick: (t: SessionTab) => setTab(t) } } : {})}
             onClose={() => setSheet(null)}
           />

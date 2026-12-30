@@ -42,17 +42,14 @@ const screen = (o: Partial<Parameters<typeof CcScreen>[0]> = {}) =>
     <CcScreen
       sessions={sessions}
       hosts={[host]}
-      shells={[]}
       pending={[approval("ap1"), approval("ap2")]}
       pendingBySession={new Map([["mbp/ask", 2]])}
       selected={null}
       wide={false}
       now={now}
       refreshKey={0}
-      dockShell={null}
       onNewSession={() => {}}
-      onOpenShell={() => {}}
-      onKillShell={() => {}}
+      onNewTerm={() => {}}
       onBack={() => {}}
       onError={() => {}}
       {...o}
@@ -122,7 +119,7 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     const html = screen({ wide: true, layout: "wide", selected: sel });
     expect(html).toContain("ccs-session--wide");
     expect(html).toContain('class="ccs-side ccs-side--info"');
-    expect(tabNames(html)).toEqual(["정보", "터미널", "파일", "메모", "사용량"]);
+    expect(tabNames(html)).toEqual(["정보", "셸", "파일", "메모", "사용량"]);
     expect(html).toContain('<div class="ccs-sidetabs"><div class="d-rail" role="tablist" aria-label="세션 옆 판"');
     // 접힌 「ⓘ 세션 정보」 카드·아이콘 없이 장 「세션」이 늘 펼쳐져 있다
     expect(html).toContain("ccs-pn--info");
@@ -202,7 +199,7 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
       <MoreMenu s={sessions[0]!} canManage onPick={() => {}} onInterrupt={() => {}} onPopOut={() => {}} onClose={() => {}} />,
     );
     // 낱말 줄(이름 + caption) — 아이콘 줄·상자 단추 없음, 지우기는 인주 낱말
-    expect([...h.matchAll(/ccs-mline__label t-body-strong">([^<]+)</g)].map((m) => m[1])).toEqual(["이름 바꾸기", "중단", "떠 있는 터미널 창으로 열기", "세션 종료", "목록에서 지우기"]);
+    expect([...h.matchAll(/ccs-mline__label t-body-strong">([^<]+)</g)].map((m) => m[1])).toEqual(["이름 바꾸기", "중단", "이 폴더에서 새 터미널", "세션 종료", "목록에서 지우기"]);
     expect(h).toContain('class="ccs-mline ccs-mline--seal"');
     expect(h).not.toContain("ui-sheet-item");
     expect(h).not.toContain("<svg");
@@ -333,9 +330,8 @@ describe("세션 머리 위 여백(J3-3)", () => {
     expect(fade).toMatch(/pointer-events:\s*none/);
     expect(ruleBody(".ccs-head")).toMatch(/position:\s*relative/);
   });
-  it("뒤로·더보기·상태 점은 44px 누름 칸이고, 상태 점은 머리 첫 줄과 같은 높이", () => {
+  it("뒤로·더보기는 44px 누름 칸이다", () => {
     expect(ruleBody(".ccs-head__more")).toMatch(/width:\s*var\(--hit\);\s*height:\s*var\(--hit\)/);
-    expect(ruleBody(".shell[data-session] .shell-main__status")).toMatch(/top:\s*calc\(env\(safe-area-inset-top\) \+ var\(--s-1\)\)/);
     const phone = renderToStaticMarkup(
       <SessionHeader session={ses("head-gap", "needs_attention")} now={Date.now()} layout="narrow" back showHost={false} sendable onBack={() => {}} onInterrupt={() => {}} onMore={() => {}} />,
     );

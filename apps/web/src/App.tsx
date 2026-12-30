@@ -16,9 +16,8 @@ import { approvalToast, sessionToast, type LiveToast, type Viewing } from "./liv
 import { countMarks } from "./marks.ts";
 import { NewSessionSheet } from "./new-session.tsx";
 import { refreshMessage } from "./cc-screen/screen.tsx";
-import { sessionHash, sessionKey, SessionsContext, type HostShells } from "./sessions.tsx";
+import { sessionHash, sessionKey, SessionsContext } from "./sessions.tsx";
 import { AskingContext, askKindsOf } from "./asking.tsx";
-import { ShellDock, type Dock } from "./shell-dock.tsx";
 import { useTaskList } from "./tasks-view.tsx";
 import { DispatchHost } from "./projects/dispatch-countdown.tsx";
 import { CreateProjectSheet, useProjectBoard } from "./projects/workshop-list.tsx";
@@ -27,6 +26,10 @@ import { workshopBare, workshopPane, WorkshopScreen, type WorkshopActions, type 
 import { HeardScreen, heardEvent } from "./heard/heard.tsx";
 import { coreHandlers, relayCore } from "./heard/core-events.ts";
 import { dataHandlers, joinHandlers, relayData } from "./live-data.ts";
+import { reopened, termHandlers } from "./term/events.ts";
+import { openTerm } from "./term/open.ts";
+import { isTermPane, termTitle } from "./term/model.ts";
+import { useTerms, useTermsWake } from "./term/use-terms.ts";
 import { DiaryDraftScreen } from "./today/diary-draft.tsx";
 import { TodayScreen } from "./today/today.tsx";
 import { PlanSpace } from "./plan/plan-view.tsx";
@@ -98,7 +101,7 @@ import { arrangeTabs, groupOf } from "./shell/tab-group.ts";
 import { screenTitle, tabTitle } from "./shell/screen-title.ts";
 import { markSeen, readSeen, sessionPicks } from "./shell/recommend.ts";
 import { isRunning } from "./running.tsx";
-import { rememberName } from "./shell/view-target.ts";
+import { rememberName, rememberTerm } from "./shell/view-target.ts";
 
 export { screenTitle };
 
@@ -218,7 +221,7 @@ function readMarginClosed(): boolean {
 }
 
 /** 데스크를 그릴까: 세션 화면은 제 입력창이 있어 빠진다 */
-export const hasDesk = (r: Route): boolean => r.view !== "session";
+export const hasDesk = (r: Route): boolean => r.view !== "session" && !(r.view === "tab" && r.tab === "workshop" && (r.path[0] === "term" || (r.path[0] === "agent" && isTermPane(r.path[2] ?? ""))));
 
 export function App() {
   // 언어가 바뀌면 틀 전체를 다시 그린다(자리 이름 등 getter 글)
@@ -261,12 +264,9 @@ export function App() {
   const [needLogin, setNeedLogin] = useState(false);
   const [pending, setPending] = useState<Approval[]>([]);
   const [sessions, setSessions] = useState<CcSession[]>([]);
-  // 작업실(U41): 호스트·터미널·세션 목록을 한 번이라도 받았나, 떠 있는 터미널 창, 새 세션 창
+  // 작업실(U41): 호스트·세션 목록을 한 번이라도 받았나, 새로 열기 창
   const [hosts, setHosts] = useState<CcHost[]>([]);
   const [ccLoaded, setCcLoaded] = useState(false);
-  const [shells, setShells] = useState<HostShells[]>([]);
-  const [dock, setDock] = useState<Dock | null>(null);
-  const [dockMin, setDockMin] = useState(false);
   /** 새 세션 시트: false = 닫힘, true = 평소, {host, path} = 프로젝트 방에서 그 저장소를 미리 고름 */
   const [newSession, setNewSession] = useState<boolean | { host: string; path: string }>(false);
   /** 작업실 화면을 다시 읽게 하는 신호(세션·승인·메모 이벤트) */
@@ -421,19 +421,10 @@ export function App() {
         .catch(() => {}),
     [],
   );
-  const loadShells = useCallback(
-    () =>
-      void api
-        .shells()
-        .then((d) => setShells(d.hosts))
-        .catch(() => {}),
-    [],
-  );
   const showTab = useRef<(id: string) => void>(() => {});
   useEffect(() => {
     loadPending();
     loadSessions();
-    loadShells();
     void refreshTabs();
     void api
       .status()
@@ -443,7 +434,7 @@ export function App() {
       .settings()
       .then((s) => setGoogleReconnect(!!s.google?.needsReconnect))
       .catch(() => {});
-  }, [loadPending, loadSessions, loadShells]);
+  }, [loadPending, loadSessions]);
   const bumpChat = useCallback(() => setChatSignal((n) => n + 1), []);
   useEffect(() => {
     // 들은 것 첫 화면·대화 상세·대화가 받는 이벤트(명령 결과·회의록 권함·후보함 — U44)는 window "otto:core" 로 알린다
@@ -487,7 +478,6 @@ export function App() {
           },
           // 세션 메모(메모 탭·목록 메모 수)
           "cc.notes_updated": () => setCcKey((k) => k + 1),
-          "cc.shells_changed": loadShells,
           // 위쪽 탭·대화 안 문서(O-77)
           "tabs.updated": (ev, info) => {
             void refreshTabs();
@@ -539,13 +529,13 @@ export function App() {
           "g2.conversation_judged": () => heardEvent("pane"),
           "g2.suggestion": () => heardEvent("pane"),
         },
-        data,
+        joinHandlers(data, termHandlers()),
       ),
       {
         onReopen: () => {
           loadPending(true);
           loadSessions();
-          loadShells();
+          reopened();
           void refreshTabs();
           setCcKey((k) => k + 1);
           bumpChat();
@@ -570,7 +560,7 @@ export function App() {
       conn.stop();
       setGlobalConnection(null);
     };
-  }, [loadPending, loadSessions, loadShells, bumpChat, showLive, viewing, bumpProjects]);
+  }, [loadPending, loadSessions, bumpChat, showLive, viewing, bumpProjects]);
 
   // 주소가 바뀌면(알림·결과 줄·뒤로 가기) 덮개를 닫는다 — 찾기 지면이 남아 바뀐 뒤 화면을 가리지 않게(J4-6)
   useCloseOnNav(
@@ -691,25 +681,10 @@ export function App() {
     location.hash = href;
   }, []);
 
-  // 작업실(U41 — workshop.tsx): 터미널 창 열기·닫기·끄기, 세션 상황 새로 받기
-  const openShell = useCallback((host: string, shellId: string, fromSession?: string) => {
-    setDockMin(false);
-    setDock((d) => (d && shellId !== "new" && d.host === host && d.shellId === shellId ? d : { host, shellId, fromSession: fromSession ?? null, seq: Date.now() }));
-  }, []);
-  const closeShell = useCallback(() => {
-    setDock(null);
-    setTimeout(loadShells, 600);
-  }, [loadShells]);
-  const killShell = useCallback(
-    (host: string, shellId: string) => {
-      setDock((d) => (d?.host === host && d.shellId === shellId ? null : d));
-      api
-        .shellKill(host, shellId)
-        .then(() => setTimeout(loadShells, 300))
-        .catch(handleError);
-    },
-    [loadShells, handleError],
-  );
+  // 작업실(U41 — workshop.tsx): 세션 폴더에서 새 터미널, 세션 상황 새로 받기
+  useTermsWake();
+  const terms = useTerms();
+  const newTerm = useCallback((host: string, session: string) => void openTerm(host, { session }).catch(handleError), [handleError]);
   const refreshCc = useCallback(async () => {
     try {
       const r = await api.ccRefresh();
@@ -730,11 +705,9 @@ export function App() {
   const wsData: WorkshopData = {
     sessions,
     hosts,
-    shells,
     pending,
     pendingBySession: bySession,
     loaded: ccLoaded,
-    dockShell: dock,
     ccDot: badges.ccError,
     board: projectBoard.board,
     projectsKey: projKey + tasksKey,
@@ -746,8 +719,7 @@ export function App() {
       loadSessions();
       setCcKey((k) => k + 1);
     },
-    onOpenShell: openShell,
-    onKillShell: killShell,
+    onNewTerm: newTerm,
     onApprovalChange: () => loadPending(),
     onError: handleError,
     onNewSessionAt: (at) => setNewSession(at ?? true),
@@ -798,6 +770,7 @@ export function App() {
   const lineTab = tab === "records" && route.view === "tab" && !route.path.length ? "today" : tab;
   // 위쪽 탭(O-79): 브라우저처럼 — 켜진 탭의 화면이 주소를 따라 바뀐다(shell/tab-nav.ts). 폰에는 없다
   for (const p of projectList) rememberName("project", p.id, p.name);
+  for (const h of terms.hosts) for (const x of h.terms) rememberTerm(h.host, x.pane, termTitle(x, tt("terminal.terminal")));
   const tabFail = useCallback(
     (e: unknown) => {
       if (e instanceof AuthError) handleError(e);
@@ -970,20 +943,6 @@ export function App() {
             setCcKey((k) => k + 1);
             // 결과는 시트가 토스트로 알린다
             if (sessionId) location.hash = sessionHash({ host, sessionId });
-          }}
-          onError={handleError}
-        />
-      )}
-      {dock && (
-        <ShellDock
-          dock={dock}
-          minimized={dockMin}
-          onMinimize={() => setDockMin(true)}
-          onRestore={() => setDockMin(false)}
-          onClose={closeShell}
-          onShellId={(id) => {
-            setDock((d) => d && { ...d, shellId: id });
-            setTimeout(loadShells, 300);
           }}
           onError={handleError}
         />

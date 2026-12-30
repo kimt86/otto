@@ -18,6 +18,8 @@ export const targetKey = (t: Pick<ViewTarget, "kind" | "id">): string => `${t.ki
 export function rememberName(kind: TargetKind, id: string | number, name: string): void {
   if (name.trim()) names.set(`${kind}:${id}`, name.trim().slice(0, 200));
 }
+/** 터미널 이름(대상 종류가 아니라서 따로 — O-120) */
+export const rememberTerm = (host: string, pane: string, name: string): void => void names.set(`term:${host}/${pane}`, name.slice(0, 200));
 export const nameOf = (key: string): string | undefined => names.get(key);
 
 export const vaultView = (r: Route): boolean => r.view === "tab" && r.tab === "records" && (r.path[0] ?? "").startsWith("vault");

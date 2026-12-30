@@ -15,6 +15,7 @@ export function screenTitle(r: Route): string {
   if (r.view === "session") return t("shell.session");
   if (r.view === "tab" && r.tab === "workshop") {
     if (r.path[0] === "projects" && r.path.length === 2) return t("shell.project");
+    if (r.path[0] === "term") return nameOf(`term:${r.path[1]}/${r.path[2]}`) ?? t("terminal.terminal");
     if (r.path[0] === "machines") return t("workshop.mcTitle");
     const k = r.path.length === 1 ? r.path[0] : null;
     const name = k && Object.hasOwn(WORKSHOP_TITLES, k) ? t(WORKSHOP_TITLES[k as keyof typeof WORKSHOP_TITLES]) : undefined;
@@ -47,6 +48,7 @@ export function tabTitle(x: Pick<TabItem, "hash"> & Partial<Pick<TabItem, "name"
     const s = sessions.find((y) => sessionKey(y) === `${r.host}/${r.sessionId}`);
     return s ? sessionOwnTitle(s) : x.title || t("shell.session");
   }
+  if (r.view === "tab" && r.tab === "workshop" && r.path[0] === "term") return nameOf(`term:${r.path[1]}/${r.path[2]}`) ?? (x.title || screenTitle(r));
   const target = targetOf(r);
   if (target?.kind === "record") return recordName(target.id);
   if (target && (target.kind === "project" || target.kind === "page" || target.kind === "doc" || target.kind === "board")) return nameOf(targetKey(target)) ?? x.name ?? (x.title || screenTitle(r));

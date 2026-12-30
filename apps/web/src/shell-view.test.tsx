@@ -1,4 +1,4 @@
-// J2-1: 터미널 화면(shell-view · term-keys · shell-dock)을 새 디자인으로 — 늘 돌아가는 길, 끊김은 명조 한 문장 + 낱말 링크.
+// J2-1: 터미널 화면(shell-view · term-keys)을 새 디자인으로 — 늘 돌아가는 길, 끊김은 명조 한 문장 + 낱말 링크.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { ReactNode } from "react";
@@ -6,7 +6,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ShellHead, ShellNotice, ShellTools, shellNotice, STATUS_WORD } from "./shell-view.tsx";
 import { TermKeys } from "./term-keys.tsx";
-import { DockControls, ShellTabDot } from "./shell-dock.tsx";
 
 const noop = () => {};
 const css = readFileSync(path.join(import.meta.dirname, "shell-view.css"), "utf8");
@@ -93,25 +92,6 @@ describe("도구 줄과 창 낱말", () => {
   });
   it("끊김·잇는 중·끝남에는 끝내기 낱말이 없다(누르면 「요청이 거절됨 (400)」 이 뜨던 막다른 길)", () => {
     for (const st of ["connecting", "closed", "exited"] as const) expect(tools(st)).not.toContain("끝내기");
-  });
-  it("창 낱말은 따로 묶인다 — 줄 끝에 가운뎃점이 홀로 남지 않는다", () => {
-    const h = tools("open", <DockControls large={false} onLarge={noop} onClose={noop} />);
-    expect(h).toMatch(/class="shv__group shv__controls"/);
-    expect(h).not.toMatch(/·<\/span><\/span><\/div><\/div>$/);
-  });
-  it("떠 있는 창: 「창 크게 · 닫기」 낱말", () => {
-    const h = renderToStaticMarkup(<DockControls large={false} onLarge={noop} onClose={noop} />);
-    expect(h).toContain(">창 크게<");
-    expect(h).toContain(">닫기<");
-    expect(h).not.toContain("<svg");
-    expect(renderToStaticMarkup(<DockControls large onLarge={noop} onClose={noop} />)).toContain(">창 작게<");
-  });
-  it("내려 둔 손잡이 점: 이어짐만 숨 쉬고, 끊김은 빈 고리", () => {
-    expect(renderToStaticMarkup(<ShellTabDot status="open" />)).toContain("shdock__tabdot--open");
-    expect(renderToStaticMarkup(<ShellTabDot status="closed" />)).toContain(">끊김<");
-    expect(css).toMatch(/\.shdock__tabdot--open \{[^}]*d-breathe/);
-    expect(css).not.toMatch(/\.shdock__tabdot \{[^}]*d-breathe/);
-    expect(css).toMatch(/\.shdock__tabdot--closed \{[^}]*box-shadow: inset 0 0 0 1\.5px var\(--seal\)/);
   });
 });
 

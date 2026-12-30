@@ -27,7 +27,8 @@ import "./workshop.css";
 
 // ── 줄의 얼굴 ─────────────────────────────
 
-export type LineState = "ask" | "running" | "done" | "idle" | "error" | "failed" | null;
+/** unknown·busy·quiet·exited 는 터미널 줄(term/faces.tsx)에서만 온다 — 상태를 모르면 모른다고 적는다 */
+export type LineState = "ask" | "running" | "done" | "idle" | "error" | "failed" | "unknown" | "busy" | "quiet" | "exited" | null;
 
 /** 상태 낱말(사실만 — O-30) */
 export const STATE_WORD: Record<Exclude<LineState, null>, string> = {
@@ -37,6 +38,10 @@ export const STATE_WORD: Record<Exclude<LineState, null>, string> = {
   get idle() { return tt("workshop.roomIdle"); },
   get error() { return tt("workshop.roomError"); },
   get failed() { return tt("workshop.roomFailed"); },
+  get unknown() { return tt("terminal.stateUnknown"); },
+  get busy() { return tt("terminal.stateBusy"); },
+  get quiet() { return tt("terminal.stateQuiet"); },
+  get exited() { return tt("terminal.stateExited"); },
 };
 
 export interface LineFace {
