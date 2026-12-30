@@ -1,7 +1,9 @@
 // 터미널 화면이 쓰는 셈(순수 함수)과 이 브라우저에만 두는 작은 기억들.
 import { serviceShort } from "@otto/shared/agents";
 import type { AgentPaneView, CcSession } from "../api.ts";
+import { machineHash } from "../machines/model.ts";
 import { sessionKey, shortPath } from "../sessions.tsx";
+import { machineHash as remoteHash } from "../tools/remote/model.ts";
 import type { TermHost, TermInfo } from "./api.ts";
 
 /** 지킴이 칸인가 — 실제 터미널이 있는 칸(@otto/shared/keeper isKeeperPane 과 같은 규칙. 그 파일은 zod 를 끌고 와서 여기 따로 둔다) */
@@ -50,6 +52,26 @@ export function looseTerms(hosts: readonly TermHost[], sessions: readonly CcSess
 
 /** 줄 아래 작은 글: 기기(여럿일 때) · 폴더 · 다시 열림 */
 export const termSub = (r: TermRef, showHost: boolean, reopened: string): string => [showHost ? r.host : "", r.term.cwd ? shortPath(r.term.cwd) : "", r.term.restored ? reopened : ""].filter(Boolean).join(" · ");
+
+/** 이 맥에서 다른 기기로 ssh 한 칸(core machines/term.ts 가 연 한 줄). 설치한 기기의 칸은 그 기기의 지킴이에 있는 보통 셸이라 아니다 */
+export const isSshTerm = (x: Pick<TermInfo, "machine" | "kind"> | undefined): boolean => !!x?.machine && x.machine !== "self" && x.kind === "command";
+
+/** ssh 칸을 다시 여는 자리. 이 맥의 셸을 열면 안 되는 칸만 — 아니면 null */
+export function reopenHash(x: Pick<TermInfo, "machine" | "kind"> | undefined): string | null {
+  if (!x || !isSshTerm(x)) return null;
+  const tail = /^tailnet:(.+)$/.exec(x.machine!)?.[1];
+  return tail ? remoteHash(tail, "ssh") : machineHash(x.machine!, "ssh");
+}
+
+/**
+ * 끝난 까닭으로 보일 것. null 이면 그냥 「끝났어요」.
+ * 셸의 코드는 보이지 않는다: 닫으면(HUP) zsh 가 1 로 끝나고, `exit` 는 마지막 명령의 코드를 그대로 낸다 — 오류인지 알 수 없다.
+ * ssh 는 255 만 제 오류다(나머지는 저쪽 셸의 코드). 신호는 HUP(닫음)만 뺀다.
+ */
+export function exitNote(code: number | null, signal: string | null, ssh: boolean): { signal: string } | { code: number } | null {
+  if (signal) return signal === "SIGHUP" ? null : { signal };
+  return ssh && code === 255 ? { code } : null;
+}
 
 export const findTerm = (hosts: readonly TermHost[], host: string, pane: string): TermInfo | undefined => hosts.find((h) => h.host === host)?.terms.find((x) => x.pane === pane);
 

@@ -24,6 +24,7 @@ import { KEYS, withCtrl } from "../terminal-screen.ts";
 import { DAYLIGHT_EVENT } from "../ui/daylight.ts";
 import { REOPEN_EVENT } from "./events.ts";
 import { BAR, fitSize, FONT_MAX, FONT_MIN, sameSize, shrinkFont, type Cell } from "./fit.ts";
+import { exitNote } from "./model.ts";
 import { axisOf, followX, splitY, type Axis } from "./pan.ts";
 import { quiet } from "./quiet.ts";
 import { retryWait, TermSocket, type TermSize } from "./socket.ts";
@@ -73,6 +74,7 @@ export function TermView({
   onError,
   onPhase,
   autoFocus = true,
+  ssh = false,
   tail,
   ref,
 }: {
@@ -81,6 +83,8 @@ export function TermView({
   onError: (e: unknown) => void;
   onPhase?: (p: TermPhase) => void;
   autoFocus?: boolean;
+  /** 다른 기기로 ssh 한 칸인가 — 끝난 코드를 읽는 법이 다르다(exitNote) */
+  ssh?: boolean;
   /** 끝났거나 없어진 터미널의 띠 끝에 서는 낱말 */
   tail?: ReactNode;
   ref?: Ref<TermHandle>;
@@ -724,6 +728,7 @@ export function TermView({
   };
 
   const foreign = phase === "open" && !!size && !!mine && !sameSize(size, mine);
+  const note = code ? exitNote(code.code, code.signal, ssh) : null;
   const band = locked && phase === "open" ? "locked" : phase === "waiting" ? "waiting" : phase === "exited" ? "exited" : phase === "gone" ? "gone" : foreign ? "foreign" : null;
 
   return (
@@ -798,11 +803,11 @@ export function TermView({
               : band === "waiting"
                 ? (why ?? t("terminal.dropped"))
                 : band === "exited"
-                  ? code?.signal
-                    ? t("terminal.exitedSignal", { signal: code.signal })
-                    : code?.code
-                      ? t("terminal.exitedCode", { code: code.code })
-                      : t("terminal.exited")
+                  ? !note
+                    ? t("terminal.exited")
+                    : "signal" in note
+                      ? t("terminal.exitedSignal", { signal: note.signal })
+                      : t("terminal.exitedCode", { code: note.code })
                   : band === "gone"
                     ? t("terminal.gone")
                     : t("terminal.foreign", { cols: size!.cols, rows: size!.rows })}

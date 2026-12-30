@@ -11,8 +11,8 @@ import { SessionsContext, sessionHash, sessionKey, shortPath } from "../sessions
 import { openPlaces } from "../shell/line-events.ts";
 import { toast } from "../ui/index.ts";
 import { useAgentPanes } from "../workshop-agents.ts";
-import { termsApi } from "./api.ts";
-import { findTerm, rememberView, termState, termTitle } from "./model.ts";
+import { termsApi, type TermInfo } from "./api.ts";
+import { findTerm, isSshTerm, rememberView, reopenHash, termState, termTitle } from "./model.ts";
 import { openTerm } from "./open.ts";
 import { TermRail } from "./rail.tsx";
 import { SignalSheet } from "./signals.tsx";
@@ -29,6 +29,11 @@ export function TermScreen({ host, pane, narrow, onBack, onNew, onError }: { hos
   const sessions = useContext(SessionsContext);
   const panes = useAgentPanes();
   const info = findTerm(hosts, host, pane);
+  // 끝난 칸이 목록에서 빠져도 무엇이었는지 안다 — ssh 칸을 이 맥의 셸로 다시 열지 않게
+  const last = useRef<{ at: string; info: TermInfo } | null>(null);
+  const at = `${host}/${pane}`;
+  if (info) last.current = { at, info };
+  const known = info ?? (last.current?.at === at ? last.current.info : undefined);
   const agentPane = panes.find((p) => p.host === host && p.pane === pane);
   const term = useRef<TermHandle>(null);
   const [phase, setPhase] = useState<TermPhase>("connecting");
@@ -62,11 +67,15 @@ export function TermScreen({ host, pane, narrow, onBack, onNew, onError }: { hos
     }
   };
   const end = () => run(() => termsApi.end(host, pane), onBack);
-  const again = () => run(() => openTerm(host, info?.cwd ? { cwd: info.cwd } : {}));
+  const back = reopenHash(known);
+  const again = () => (back ? void (location.hash = back) : void run(() => openTerm(host, known?.cwd ? { cwd: known.cwd } : {})));
+  const againWord = back ? t("workshop.mcReopen") : t("terminal.again");
+  // 살아 있는 ssh 칸을 다시 열면 core 가 같은 칸을 준다 — 끝났거나 이 맥의 셸로 되살아난 것만
+  const canAgain = !back || !info || !!info.exited || info.restored;
 
   const tail = (
     <>
-      {hosts.some((h) => h.host === host && h.available) && <WordLink label={t("terminal.again")} onClick={() => void again()} disabled={busy} />}
+      {hosts.some((h) => h.host === host && h.available) && <WordLink label={againWord} onClick={again} disabled={busy} />}
       <WordLink label={t("terminal.remove")} onClick={() => void (info ? end() : onBack())} disabled={busy} />
     </>
   );
@@ -112,7 +121,7 @@ export function TermScreen({ host, pane, narrow, onBack, onNew, onError }: { hos
         {!narrow && <TermRail current={`term:${host}/${pane}`} onNew={onNew} />}
         <div className="tl__main">
           <Suspense fallback={<div className="tv" />}>
-            <TermView key={`${host}/${pane}`} ref={term} host={host} pane={pane} onPhase={setPhase} onError={onError} tail={tail} />
+            <TermView key={`${host}/${pane}`} ref={term} host={host} pane={pane} onPhase={setPhase} onError={onError} ssh={isSshTerm(known)} tail={tail} />
           </Suspense>
         </div>
       </div>
@@ -126,7 +135,7 @@ export function TermScreen({ host, pane, narrow, onBack, onNew, onError }: { hos
               setSheet("rename");
             }}
           />
-          <MenuLine label={t("terminal.again")} onClick={() => void again()} disabled={busy} />
+          {canAgain && <MenuLine label={againWord} onClick={again} disabled={busy} />}
           {hasSignal && <MenuLine label={t("terminal.signalOn")} onClick={() => setSheet("signalOn")} />}
           {hasSignal && <MenuLine label={t("terminal.signalOff")} onClick={() => setSheet("signalOff")} />}
           <MenuLine label={info?.exited ? t("terminal.remove") : t("terminal.end")} seal onClick={() => (info?.exited ? void end() : setSheet("end"))} />

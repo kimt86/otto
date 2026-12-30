@@ -6,7 +6,7 @@ import { NotFoundError } from "../api.ts";
 import { ses } from "../cc-screen/test-fixtures.ts";
 import type { TermHost, TermInfo } from "./api.ts";
 import { fitSize, sameSize, shrinkFont } from "./fit.ts";
-import { findTerm, forgetCommand, isTermPane, looksSecret, looseTerms, recentCommands, rememberCommand, rememberView, termHash, termState, termSub, termTitle, viewOf } from "./model.ts";
+import { exitNote, findTerm, forgetCommand, isSshTerm, isTermPane, looksSecret, looseTerms, recentCommands, rememberCommand, rememberView, reopenHash, termHash, termState, termSub, termTitle, viewOf } from "./model.ts";
 import { axisOf, followX, splitY } from "./pan.ts";
 import { quiet } from "./quiet.ts";
 import { railRows } from "./rail.tsx";
@@ -278,5 +278,27 @@ describe("터미널 목록 읽기", () => {
     const old = new TermsStore(async () => Promise.reject(new NotFoundError("x")));
     await old.load();
     expect(old.get()).toEqual({ hosts: [], loaded: true });
+  });
+});
+
+describe("끝난 터미널", () => {
+  it("닫은 것과 exit 로 끝난 셸은 코드를 보이지 않는다", () => {
+    for (const code of [0, 1, 127, null]) expect(exitNote(code, null, false)).toBeNull();
+    expect(exitNote(null, "SIGHUP", false)).toBeNull();
+  });
+  it("죽은 것은 신호를, 끊긴 ssh 는 255 를 보인다", () => {
+    expect(exitNote(null, "SIGKILL", false)).toEqual({ signal: "SIGKILL" });
+    expect(exitNote(255, null, true)).toEqual({ code: 255 });
+    expect(exitNote(1, null, true)).toBeNull();
+    expect(exitNote(255, null, false)).toBeNull();
+  });
+  it("ssh 칸은 그 기기로 다시 열고, 나머지는 그 자리의 셸을 연다", () => {
+    expect(reopenHash(term({ kind: "command", machine: "m_abcdefghij" }))).toBe("#/workshop/machines/m_abcdefghij/ssh");
+    expect(reopenHash(term({ kind: "command", machine: "tailnet:laptop" }))).toBe("#/tools/remote/laptop/ssh");
+    // 이 맥, 설치한 기기의 셸, 직접 적은 명령
+    for (const x of [term({ machine: "self" }), term({ machine: "m_abcdefghij" }), term({ kind: "command" }), undefined]) {
+      expect(reopenHash(x)).toBeNull();
+      expect(isSshTerm(x)).toBe(false);
+    }
   });
 });
