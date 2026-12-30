@@ -258,4 +258,8 @@ describe("herdr 와 섞기", () => {
   it("지킴이가 없으면 openAgent 는 null — herdr 로 연다", async () => {
     expect(await mixed(async () => ({ claude: [], agents: [] })).openAgent({ cwd: "/w", agent: "claude", label: "x" })).toBeNull();
   });
+  it("지킴이도 herdr 도 없으면 herdr 소켓이 아니라 지킴이가 꺼졌다고 알린다", async () => {
+    const m = new MixedTerminal(new HerdrClient(path.join(dir, "none.sock")), term, new Worktrees(path.join(dir, "wt.json")));
+    await expect(m.createTab("/w", "x")).rejects.toThrow("지킴이");
+  });
 });

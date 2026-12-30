@@ -48,6 +48,9 @@ interface Row {
 
 const str = (m: KeeperMeta, k: string): string | null => (typeof m[k] === "string" ? (m[k] as string) : null);
 
+/** 상태 파일은 없지만 앞에서 claude 가 돈다: 신뢰 질문이 떠 있거나, 끝나는 중이다(파일을 먼저 지우고 조금 뒤에 끝난다) */
+const claudeName = (r: Row | undefined): "claude" | null => (r?.procs?.foreground.some((p) => p.pid !== r.procs!.shellPid && /(^|\/)claude$/.test(p.name)) ? "claude" : null);
+
 export class KeeperTerminal implements PaneTerminal {
   private readonly client: KeeperClient;
   private readonly states: Pick<SessionStates, "process" | "get" | "scan">;
@@ -250,9 +253,7 @@ export class KeeperTerminal implements PaneTerminal {
     const iso = (ms: number) => new Date(ms).toISOString();
     return this.client.sessions().map((s) => {
       const r = this.rows.get(s.id);
-      // 신뢰 질문이 떠 있는 동안은 상태 파일이 없어 세션을 모른다 — 그래도 앞에서 도는 것은 Claude 다
-      const starting = r?.procs?.foreground.some((p) => p.pid !== r.procs!.shellPid && /(^|\/)claude$/.test(p.name)) ? "claude" : null;
-      const agent = s.exited ? str(s.meta, "agent") : (this.agentOf(s, r) ?? starting);
+      const agent = s.exited ? str(s.meta, "agent") : (this.agentOf(s, r) ?? claudeName(r));
       const workspace = str(s.meta, "workspace");
       return {
         pane: s.pane,
@@ -399,7 +400,17 @@ export class KeeperTerminal implements PaneTerminal {
     if (!s || s.exited) return null;
     const r = this.row(s.id);
     await this.read(s.id, r);
-    const agent = this.agentOf(s, r);
+    return this.infoOf(s, r);
+  }
+
+  /** 프로세스를 다시 보지 않고 마지막으로 안 것으로. ps 는 바쁜 기기에서 수백 ms 걸려 진행 화면이 늦는다(늦어도 5초 안에 새로 읽는다) */
+  knownInfo(pane: string): PaneInfo | null {
+    const s = this.client.get(pane);
+    return !s || s.exited ? null : this.infoOf(s, this.row(s.id));
+  }
+
+  private infoOf(s: KeeperSession, r: Row): PaneInfo {
+    const agent = this.agentOf(s, r) ?? claudeName(r);
     return { agent, status: r.claude ? this.statusOf(r.claude.sessionId) : "unknown", tabId: s.pane, workspaceId: s.pane };
   }
 

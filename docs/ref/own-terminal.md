@@ -57,6 +57,12 @@
 - core 로 새 메시지: `term.*`(attach·input·resize·detach, 출력은 shell-wire 이진 프레임을 넓혀서)와 `screen` 밀어 주기. relay·core caps 로 옛 판과 섞여도 깨지지 않게.
 - ACP 세션과 붙잡아 둔 승인도 relay 를 다시 켰을 때 살아남아야 한다(4단계).
 
+환경 변수(relay 를 띄우는 쪽에 둔다):
+
+- `OTTO_TERMINAL=herdr` — 지킴이를 쓰지 않고 herdr 만 쓴다(되돌리기). 지킴이에서 도는 세션은 그대로 살아 있지만 OTTO 에 보이지 않는다.
+- `OTTO_KEEPER_DIR` — 지킴이 폴더(기본 `~/.otto-keeper`). 지킴이와 같은 값이어야 한다.
+- `OTTO_CLAUDE_COMMAND` — 지킴이 칸에서 Claude 를 띄우고 이어 여는 명령(기본 `claude`). 시험에서 `claude --setting-sources project --model haiku` 처럼 쓴다.
+
 ### 웹이 부를 것 (약속)
 
 타입은 `@otto/shared` 의 `TermInfo`, 프레임은 `@otto/shared/shell-wire`(zod 없음 — 웹 번들에 넣어도 된다). 모두 웹 리스너(Access 뒤)이고 쓰기는 같은 출처만 받는다.

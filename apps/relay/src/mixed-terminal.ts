@@ -8,10 +8,16 @@ import { HerdrError } from "./herdr.ts";
 import { resumeLine, type KeeperTerminal } from "./keeper-terminal.ts";
 import type { OpenAgent, PaneInfo, PaneTerminal, Terminal, TerminalHandlers } from "./terminal.ts";
 import { isWorktreeId, type Worktrees } from "./worktree.ts";
+import { t as tr } from "./i18n.ts";
 
 const GONE_MS = 60_000;
 const ABSENT = new Set(["ENOENT", "ECONNREFUSED"]);
 type Lists = { claude: HerdrPane[]; agents: AgentPane[] };
+
+/** 둘 다 없음: herdr 를 쓰지 않는 기기에서 herdr 소켓 이야기를 해 봐야 소용없다 — 지킴이가 꺼졌다고 알린다 */
+const neither = (e: unknown): never => {
+  throw e instanceof HerdrError && e.connect === "ENOENT" ? new Error(tr("relay.keeperDown")) : e;
+};
 
 export class MixedTerminal implements Terminal {
   private readonly herdr: Terminal;
@@ -125,7 +131,7 @@ export class MixedTerminal implements Terminal {
     return this.keeper.available ? this.keeper.openAgent(o) : null;
   }
   createTab(cwd: string, label: string): Promise<{ tabId: string; pane: string; newWorkspace?: string }> {
-    return this.herdr.createTab(cwd, label);
+    return this.herdr.createTab(cwd, label).catch(neither);
   }
   startClaude(pane: string, name: string, args?: string[]): Promise<void> {
     return this.herdr.startClaude(pane, name, args);
@@ -145,7 +151,7 @@ export class MixedTerminal implements Terminal {
 
   /** 지킴이가 있으면 git 으로 작업 폴더만 만들고 칸은 openAgent 가 연다(pane 은 빈 글). 없으면 herdr */
   async createWorktree(repo: string, branch: string, base: string | undefined, path: string, label: string): Promise<{ workspace: string; pane: string }> {
-    if (!this.keeper.available) return this.herdr.createWorktree(repo, branch, base, path, label);
+    if (!this.keeper.available) return this.herdr.createWorktree(repo, branch, base, path, label).catch(neither);
     return { workspace: await this.worktrees.create(repo, branch, base, path), pane: "" };
   }
   async removeWorktree(workspace: string): Promise<void> {

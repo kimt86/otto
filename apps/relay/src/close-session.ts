@@ -91,7 +91,12 @@ export class SessionCloser {
     const keep = (why: string) => ({ tabClosed: false, note: tr("relay.tabKept", { why }) });
     try {
       if (!p.tabId || !p.workspaceId) return keep(tr("relay.keepNoTab"));
-      const procs = await this.herdr.paneProcesses(pane);
+      let procs = await this.herdr.paneProcesses(pane);
+      // Claude 가 막 끝난 셸은 프롬프트를 그리느라 잠깐 다른 것(git 등)을 돌린다 — 한 번만 더 본다
+      if (procs.foreground.some((pid) => pid !== procs.shellPid)) {
+        await sleep(Math.min(700, this.timing.pollMs * 3));
+        procs = await this.herdr.paneProcesses(pane);
+      }
       if (procs.shellPid === null || procs.foreground.some((pid) => pid !== procs.shellPid)) return keep(tr("relay.keepShellBusy"));
       if ((await this.herdr.tabPaneCount(p.tabId)) !== 1) return keep(tr("relay.keepOtherPane"));
       if ((await this.herdr.workspaceTabCount(p.workspaceId)) < 2) return keep(tr("relay.keepLastTab"));

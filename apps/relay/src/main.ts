@@ -39,7 +39,7 @@ import { nodePtySpawn, ShellHost } from "./shell.ts";
 import { readTranscript, SessionNames, TranscriptFinder } from "./transcript.ts";
 import { BranchCache, readRepoRoot } from "./git-branch.ts";
 import { readStatusDoc } from "./status-doc.ts";
-import { readLive } from "./live.ts";
+import { readLive, type LiveHerdr } from "./live.ts";
 import { readRunningShells } from "./shell-tasks.ts";
 import { readSubagentTools } from "./subagent-tools.ts";
 import { listCommands } from "./commands.ts";
@@ -226,16 +226,21 @@ const termOk = () => link.hasCoreCap(CORE_CAP_TERM);
 const terms = new TermHost({ client: keeper, term: keeperTerm, gate, send: (m) => send(m), sendBinary: (b) => void link.sendBinary(b), ready: termOk, now, log });
 keeperTerm.onChanged(() => terms.changed());
 /** 그 칸의 진행 상태: 화면 + 세션 기록 끝의 서브 에이전트·쉘 */
-const liveOf = (pane: string, o?: { sessionId?: string | undefined; agents?: string[] | undefined }) => {
+const liveOf = (pane: string, o?: { sessionId?: string | undefined; agents?: string[] | undefined }, from: LiveHerdr = herdr) => {
   // 실행 중 서브 에이전트의 지금 도구(G7): 그 세션 기록 폴더의 subagents/agent-<id>.jsonl 끝에서
   const file = o?.sessionId ? transcripts.find(o.sessionId) : null;
   const subagents = file && o?.agents?.length ? () => readSubagentTools(file, o.sessionId!, o.agents!) : undefined;
   // 지금 도는 쉘·모니터(2026-11-02): 같은 세션 기록 끝에서
   const shells = file ? () => readRunningShells(file) : undefined;
-  return readLive(herdr, pane, { ...(subagents ? { subagents } : {}), ...(shells ? { shells } : {}) });
+  return readLive(from, pane, { ...(subagents ? { subagents } : {}), ...(shells ? { shells } : {}) });
 };
 const livePush = new LivePush(
-  (m) => liveOf(m.pane, m),
+  (m) =>
+    liveOf(m.pane, m, {
+      paneInfo: (p) => Promise.resolve(keeperTerm.knownInfo(p)),
+      readVisibleAnsi: (p) => keeperTerm.readVisibleAnsi(p),
+      readRecentText: (p, n) => keeperTerm.readRecentText(p, n),
+    }),
   (m) => {
     if (termOk()) send(m);
   },
