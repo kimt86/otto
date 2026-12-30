@@ -1,4 +1,4 @@
-// ACP 세션 호스트(O-58): ACP 를 하는 에이전트(agents.ts 의 acp 칸 — agy `acp` 등)를 세션마다 자식 프로세스로 띄워 relay 가 살아 있는 동안 둔다.
+// ACP 세션 호스트(O-58): ACP 를 하는 에이전트(agents.ts 의 acp 칸 — agy `acp` 등)를 세션마다 프로세스 하나로 띄운다.
 // herdr 탭이 아니라서 맥 터미널에는 보이지 않는다(대가 — decisions O-58). 대신 대화·승인·모델·모드가 Claude 세션과 같은 세션 화면에 나온다.
 //
 // 흐름(규약: agentclientprotocol.com — initialize · session/new · session/prompt · session/update · session/request_permission · session/cancel ·
@@ -7,9 +7,11 @@
 //   - session/update 는 AcpLog 가 대화 칸으로 바꾸고, 바뀐 칸은 120ms 마다 묶어 core 로(acp.items). 세션 값은 acp.session.
 //   - session/request_permission 은 core 승인 카드로(acp.perm) — 답(acp.perm.answer)이 올 때까지 붙잡는다. core 가 끊겨도 놓지 않는다.
 //   - core 가 끊겨도 프로세스는 남는다. 다시 붙으면 acp.sessions(전부)를 보내고, core 가 준 acp.sync(가진 판) 뒤의 칸만 보낸다.
-//   - relay 가 다시 켜지면 세션 목록 파일(<relay 폴더>/acp-sessions.json — id·에이전트·폴더·이름·만든 때)에서 쉬는 세션으로 되살리고,
+//   - 프로세스는 relay 밖의 acp-hold.ts 가 쥔다(O-120). relay 가 다시 켜지면 거기 붙어 오간 줄을 처음부터 다시 읽고,
+//     도는 턴·대화 칸·기다리는 승인을 그대로 잇는다. 승인의 reqId 는 프로세스와 요청 번호로 정해져 core 의 카드가 두 장이 되지 않는다.
+//   - 붙을 것이 없으면(재부팅 등) 세션 목록 파일(<relay 폴더>/acp-sessions.json)에서 쉬는 세션으로 되살리고,
 //     처음 명령이 올 때 session/load(없으면 session/resume)로 이어 띄운다(세션마다 프로세스를 미리 띄우지 않는다 — 기다리는 세션이 많아도 가볍게).
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -26,7 +28,9 @@ import {
   type PromptImage,
   type RelayToCore,
 } from "@otto/shared";
-import { AcpClient, AcpRpcError, METHOD_NOT_FOUND, type AcpSpawn } from "./acp-client.ts";
+import { AcpClient, AcpRpcError, METHOD_NOT_FOUND, type RpcId, type RpcMessage } from "./acp-client.ts";
+import type { HoldEntry } from "./acp-hold.ts";
+import { AcpHolds, childLink, type AcpLink, type AcpSpawn } from "./acp-link.ts";
 import { AcpLog, permWhat } from "./acp-items.ts";
 import { readRepoRoot } from "./git-branch.ts";
 import { t as tr } from "./i18n.ts";
@@ -63,6 +67,8 @@ interface Saved {
   modeId?: string | null;
   models?: AcpModel[];
   modes?: AcpMode[];
+  /** 이 세션의 에이전트를 쥔 acp-hold 의 열쇠 */
+  hold?: string;
 }
 
 interface AgentCaps {
@@ -86,6 +92,7 @@ interface Sess {
   name?: string;
   startedAt: string;
   client: AcpClient | null;
+  hold: string | null;
   caps: AgentCaps;
   /** 이 relay 가 띄워 대화 칸을 가진 세션(쉬는 세션은 칸이 없다 — core 의 칸을 지우지 않게 칸을 보내지 않는다) */
   loaded: boolean;
@@ -126,6 +133,7 @@ export interface AcpHostDeps {
   binOf: (agent: string) => string | null;
   home: string;
   version: string;
+  /** 시험용 — 자식 프로세스로 띄운다(기본은 relay 밖) */
   spawn?: AcpSpawn;
   now?: () => string;
   log?: (m: string) => void;
@@ -181,6 +189,9 @@ export function capsOf(r: unknown): AgentCaps {
   return { load: a.loadSession === true || !!sc.load, resume: !!sc.resume, close: !!sc.close };
 }
 
+/** 승인 요청의 id. 같은 프로세스의 같은 요청이면 relay 가 바뀌어도 같다 */
+const reqIdOf = (tag: string, id: RpcId) => `acp-${createHash("sha256").update(`${tag}:${typeof id}:${id}`).digest("hex").slice(0, 18)}`;
+
 /** 로그인이 필요하다는 오류인가(ACP auth_required -32000, 글로 「auth」) */
 const authError = (e: unknown) => (e instanceof AcpRpcError && e.code === -32000) || /auth|login|sign.?in/i.test(errText(e));
 
@@ -190,6 +201,10 @@ export class AcpHost {
   private readonly byAcp = new Map<string, Sess>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private syncTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly holds: AcpHolds;
+  /** 앞 relay 가 두고 간 에이전트에 다 붙었나. 그 전에는 core 에 목록을 보내지 않는다(기다리는 승인이 없는 줄 알고 카드를 닫는다) */
+  readonly settled: Promise<void>;
+  private ready_ = false;
   private readonly now: () => string;
   private readonly log: (m: string) => void;
 
@@ -197,7 +212,15 @@ export class AcpHost {
     this.d = d;
     this.now = d.now ?? (() => new Date().toISOString());
     this.log = d.log ?? (() => {});
-    this.loadSaved();
+    this.holds = new AcpHolds(d.dir);
+    const held = this.loadSaved();
+    this.ready_ = !held.length && !this.holds.keys().length;
+    this.settled = this.ready_
+      ? Promise.resolve()
+      : this.adoptAll(held).finally(() => {
+          this.ready_ = true;
+          this.save();
+        });
   }
 
   private get file(): string {
@@ -205,14 +228,14 @@ export class AcpHost {
   }
 
   // ── 세션 목록 파일 ──
-  private loadSaved(): void {
+  private loadSaved(): Sess[] {
     let list: Saved[] = [];
     try {
       list = JSON.parse(readFileSync(this.file, "utf8")) as Saved[];
     } catch {
-      return;
+      return [];
     }
-    if (!Array.isArray(list)) return;
+    if (!Array.isArray(list)) return [];
     for (const v of list) {
       if (!v || !UUID(v.id) || typeof v.acpId !== "string" || !acpArgs(v.agent) || typeof v.cwd !== "string" || !v.cwd.startsWith("/")) continue;
       const s = this.blank(v.id, v.acpId, v.agent, v.cwd, v.startedAt ?? this.now());
@@ -227,9 +250,11 @@ export class AcpHost {
       s.modes = Array.isArray(v.modes) ? v.modes : [];
       s.modeId = v.modeId ?? null;
       s.state = s.lastPromptAt ? "done" : "ready";
+      if (typeof v.hold === "string" && /^[0-9a-f]{12}$/.test(v.hold)) s.hold = v.hold;
       this.add(s);
     }
-    if (this.sessions.size) this.log(`ACP 세션 ${this.sessions.size}개를 쉬는 세션으로 읽음`);
+    if (this.sessions.size) this.log(`ACP 세션 ${this.sessions.size}개를 목록에서 읽음`);
+    return [...this.sessions.values()].filter((s) => s.hold);
   }
 
   private save(): void {
@@ -251,6 +276,7 @@ export class AcpHost {
         modeId: s.modeId,
         models: s.models,
         modes: s.modes,
+        ...(s.hold ? { hold: s.hold } : {}),
       }));
     try {
       mkdirSync(this.d.dir, { recursive: true });
@@ -270,6 +296,7 @@ export class AcpHost {
       cwd,
       startedAt,
       client: null,
+      hold: null,
       caps: { load: false, resume: false, close: false },
       loaded: false,
       replaying: false,
@@ -339,6 +366,7 @@ export class AcpHost {
   /** core 가 (다시) 붙음: 세션 전부와 기다리는 승인 전부. core 가 acp.sync 로 가진 판을 알려 오면 그 뒤만 보낸다 */
   onReady(): void {
     if (!this.d.ready()) return;
+    if (!this.ready_) return void this.settled.then(() => this.onReady());
     for (const s of this.sessions.values()) {
       s.sentEpoch = null;
       s.sentRev = 0;
@@ -388,7 +416,7 @@ export class AcpHost {
 
   /** 바뀐 세션 값·칸을 보낸다(core 가 acp 를 모르면 아무것도 안 함) */
   flush(): void {
-    if (!this.d.ready()) return;
+    if (!this.d.ready() || !this.ready_) return;
     for (const s of [...this.sessions.values()]) {
       if (s.infoDirty) {
         if (this.d.send({ t: "acp.session", at: this.now(), session: this.info(s) })) s.infoDirty = false;
@@ -417,10 +445,10 @@ export class AcpHost {
     this.byAcp.delete(s.acpId);
   }
 
-  private setState(s: Sess, state: AcpState): void {
+  private setState(s: Sess, state: AcpState, at = this.now()): void {
     if (s.state === state) return;
     s.state = state;
-    s.stateAt = this.now();
+    s.stateAt = at;
     this.touch(s);
   }
 
@@ -430,14 +458,133 @@ export class AcpHost {
     const args = acpArgs(s.agent);
     if (!bin || !args) throw new AcpError(tr("relay.acpNoBin", { agent: agentSpec(s.agent)?.name ?? s.agent }));
     if (!existsSync(s.cwd) || !statSync(s.cwd).isDirectory()) throw new AcpError(tr("relay.acpNoFolder", { cwd: s.cwd }));
-    const client = new AcpClient(bin, args, s.cwd, {
-      onNotification: (method, params) => this.onNotification(method, params),
-      onRequest: (method, params) => this.onRequest(method, params),
-      onExit: (reason) => this.onExit(s, client, reason),
-    }, this.d.spawn);
-    s.client = client;
+    const { key, link } = this.d.spawn ? { key: null, link: childLink(this.d.spawn(bin, args, s.cwd)) } : this.holds.open(bin, args, s.cwd);
+    s.hold = key;
+    const client = this.client(s, link).start();
     this.log(`ACP ${s.agent} 띄움 pid ${client.pid ?? "?"} ${s.cwd}`);
     return client;
+  }
+
+  private client(s: Sess, link: AcpLink): AcpClient {
+    const tag = s.hold ?? randomBytes(6).toString("hex");
+    const client: AcpClient = new AcpClient(link, {
+      onNotification: (method, params) => this.onNotification(method, params),
+      onRequest: (method, params, id) => this.onRequest(method, params, reqIdOf(tag, id)),
+      onExit: (reason) => this.onExit(s, client, reason),
+    });
+    s.client = client;
+    return client;
+  }
+
+  // ── 앞 relay 가 두고 간 에이전트 ──
+  private async adoptAll(list: Sess[]): Promise<void> {
+    const mine = new Set(list.map((s) => s.hold));
+    await Promise.all([
+      ...list.map(async (s) => {
+        try {
+          await this.adopt(s);
+        } catch (e) {
+          this.log(`ACP 잇기 실패 ${s.id.slice(0, 8)}: ${errText(e)}`);
+          s.client?.kill();
+          this.rest(s);
+        }
+      }),
+      // 세션이 되기 전에 relay 가 죽어 임자가 없는 것
+      ...this.holds.keys().filter((k) => !mine.has(k)).map(async (k) => (await this.holds.attach(k))?.link.kill()),
+    ]);
+  }
+
+  private rest(s: Sess): void {
+    s.client = null;
+    s.hold = null;
+    s.loaded = false;
+    s.turnStartedAt = null;
+    s.state = s.lastPromptAt ? "done" : "ready";
+    s.log.reset();
+  }
+
+  private async adopt(s: Sess): Promise<void> {
+    const past = await this.holds.attach(s.hold!);
+    if (!past) return this.rest(s);
+    const client = this.client(s, past.link);
+    const r = this.replay(s, past.entries);
+    // 띄우다 만 것과, 앞이 버려져 그릴 수 없는데 도는 턴도 없는 것은 끝내고 쉬는 세션으로 — 다음 명령 때 session/load 로 다시 부른다
+    if (r.setup || (past.over && !r.turn)) {
+      past.link.kill();
+      return this.rest(s);
+    }
+    s.loaded = !past.over;
+    this.log(`ACP 이어 붙음 ${s.id.slice(0, 8)} — 칸 ${s.log.size}개${r.turn ? " · 턴 도는 중" : ""}${r.asks.length ? ` · 승인 ${r.asks.length}개` : ""}`);
+    if (r.exit !== null) {
+      this.onExit(s, client, r.exit);
+      past.link.kill();
+      return;
+    }
+    client.start(r.lastId);
+    if (r.turn) this.awaitTurn(s, client, client.await(r.turn.id), r.turn.at, past.over);
+    for (const q of r.asks) void client.answer(q.id!, q.method!, q.params);
+  }
+
+  /** 오간 줄로 대화 칸·턴·기다리는 승인을 다시 만든다. 모델·모드·이름은 목록 파일에 있다 */
+  private replay(s: Sess, entries: HoldEntry[]): { turn: { id: RpcId; at: string } | null; asks: RpcMessage[]; setup: boolean; exit: string | null; lastId: number } {
+    const calls = new Map<RpcId, { method: string; at: string }>();
+    const asks = new Map<RpcId, RpcMessage>();
+    let exit: string | null = null;
+    let lastId = 0;
+    s.log.reset();
+    for (const e of entries) {
+      if (e.d === "x") {
+        exit = e.l;
+        continue;
+      }
+      let m: RpcMessage;
+      try {
+        m = JSON.parse(e.l) as RpcMessage;
+      } catch {
+        continue;
+      }
+      const p = obj(m.params) ?? {};
+      const id = m.id ?? null;
+      if (e.d === "i") {
+        if (m.method === "session/cancel") s.log.cancelRunning(e.at, tr("relay.acpCancelled"));
+        if (id === null) continue;
+        if (!m.method) {
+          asks.delete(id);
+          continue;
+        }
+        calls.set(id, { method: m.method, at: e.at });
+        if (typeof id === "number") lastId = Math.max(lastId, id);
+        if (m.method === "session/load") {
+          s.log.reset();
+          s.replaying = true;
+        } else if (m.method === "session/prompt") {
+          const blocks = (Array.isArray(p.prompt) ? p.prompt : []).map(obj).filter((b): b is Json => !!b);
+          const text = blocks.map((b) => (b.type === "text" ? (str(b.text) ?? "") : "")).join("");
+          s.log.addUser(text, blocks.filter((b) => b.type === "image").map((b) => ({ mime: str(b.mimeType) ?? "image/png" })), e.at);
+          s.lastPrompt = text;
+          s.lastPromptAt = s.turnStartedAt = s.stateAt = e.at;
+          s.error = null;
+          s.state = "working";
+        }
+      } else if (m.method && id !== null) {
+        asks.set(id, m);
+        const tool = obj(p.toolCall);
+        if (tool && typeof tool.toolCallId === "string") s.log.permTool(tool, e.at);
+      } else if (m.method) this.update(s, m.method, m.params, e.at);
+      else if (id !== null) {
+        const c = calls.get(id);
+        calls.delete(id);
+        if (c?.method === "initialize") s.caps = capsOf(m.result);
+        else if (c?.method === "session/load") s.replaying = false;
+        else if (c?.method === "session/prompt") {
+          if (m.error) this.turnFailed(s, new AcpRpcError(m.error), e.at);
+          else this.turnDone(s, m.result, c.at, e.at);
+        }
+      }
+    }
+    s.replaying = false;
+    const open = [...calls].map(([id, c]) => ({ id, ...c }));
+    return { turn: open.find((c) => c.method === "session/prompt") ?? null, asks: [...asks.values()], setup: open.some((c) => /^(initialize|session\/(new|load|resume))$/.test(c.method)), exit, lastId };
   }
 
   private async initialize(client: AcpClient): Promise<AgentCaps> {
@@ -452,6 +599,7 @@ export class AcpHost {
   private onExit(s: Sess, client: AcpClient, reason: string): void {
     if (s.client !== client) return;
     s.client = null;
+    s.hold = null;
     this.log(`ACP ${s.agent} 끝남 ${s.id.slice(0, 8)}: ${reason}`);
     for (const [reqId, p] of s.perms) {
       p.resolve({ outcome: "cancelled" });
@@ -472,19 +620,24 @@ export class AcpHost {
     if (method !== "session/update") return;
     const p = obj(params);
     const s = p ? this.byAcp.get(String(p.sessionId)) : undefined;
-    if (!s) return;
-    const u = obj(p!.update);
-    // 살아 있는 턴의 내 말은 relay 가 이미 넣었다 — 에이전트가 되울려도 두 번 넣지 않는다
-    if (u?.sessionUpdate === "user_message_chunk" && !s.replaying) return;
-    const r = s.log.apply(u, this.now());
-    if (r === false) return;
-    // 마지막 답 글(lastMessage)은 턴이 끝날 때 한 번 — 조각마다 바꾸면 core 가 목록을 조각마다 다시 알린다
-    if (u?.sessionUpdate === "current_mode_update" && s.log.meta.modeId) s.modeId = s.log.meta.modeId;
-    if (u?.sessionUpdate === "session_info_update") this.save();
+    if (!s || !this.update(s, method, params, this.now())) return;
+    if (obj(p!.update)?.sessionUpdate === "session_info_update") this.save();
     this.touch(s);
   }
 
-  private async onRequest(method: string, params: unknown): Promise<unknown> {
+  /** 알림 하나를 대화 칸·세션 값에. 바뀐 것이 있으면 true */
+  private update(s: Sess, method: string, params: unknown, at: string): boolean {
+    if (method !== "session/update") return false;
+    const u = obj(obj(params)?.update);
+    // 살아 있는 턴의 내 말은 relay 가 이미 넣었다 — 에이전트가 되울려도 두 번 넣지 않는다
+    if (u?.sessionUpdate === "user_message_chunk" && !s.replaying) return false;
+    if (s.log.apply(u, at) === false) return false;
+    // 마지막 답 글(lastMessage)은 턴이 끝날 때 한 번 — 조각마다 바꾸면 core 가 목록을 조각마다 다시 알린다
+    if (u?.sessionUpdate === "current_mode_update" && s.log.meta.modeId) s.modeId = s.log.meta.modeId;
+    return true;
+  }
+
+  private async onRequest(method: string, params: unknown, reqId: string): Promise<unknown> {
     if (method !== "session/request_permission") throw new AcpRpcError({ code: METHOD_NOT_FOUND, message: `${method} not supported` });
     const p = obj(params) ?? {};
     const s = this.byAcp.get(String(p.sessionId));
@@ -499,7 +652,7 @@ export class AcpHost {
     const at = this.now();
     if (typeof toolCall.toolCallId === "string") s.log.permTool(toolCall, at);
     const perm: AcpPerm = {
-      reqId: `acp-${randomBytes(9).toString("hex")}`,
+      reqId,
       sessionId: s.id,
       at,
       title: cut(str(toolCall.title) ?? str(toolCall.name) ?? "", 300),
@@ -543,6 +696,7 @@ export class AcpHost {
         s.loaded = true;
         s.error = null;
         if (s.state === "error" || s.state === "working" || s.state === "waiting") this.setState(s, s.lastPromptAt ? "done" : "ready");
+        this.save();
         this.touch(s);
         this.log(`ACP 세션 되살림 ${s.id.slice(0, 8)} — 칸 ${s.log.size}개`);
       } catch (e) {
@@ -620,35 +774,52 @@ export class AcpHost {
     this.save();
     const prompt: Json[] = [...images.map((i) => ({ type: "image", mimeType: i.mime, data: i.data })), ...(text ? [{ type: "text", text }] : [])];
     const client = s.client!;
-    const started = Date.now();
-    client.request("session/prompt", { sessionId: s.acpId, prompt }, 0).then(
+    this.awaitTurn(s, client, client.request("session/prompt", { sessionId: s.acpId, prompt }, 0), at);
+  }
+
+  /** 턴이 끝나기를 기다린다. reload: 대화 칸이 없으니 끝나면 에이전트를 다시 띄워 기록을 받는다 */
+  private awaitTurn(s: Sess, client: AcpClient, turn: Promise<unknown>, startedAt: string, reload = false): void {
+    const after = () => {
+      this.save();
+      this.touch(s);
+      if (!reload || s.client !== client) return;
+      client.kill();
+      s.client = null;
+      this.ensure(s).catch((e: unknown) => this.log(`ACP 다시 부르기 실패 ${s.id.slice(0, 8)}: ${errText(e)}`));
+    };
+    turn.then(
       (r) => {
-        const stopReason = str(obj(r)?.stopReason) ?? "end_turn";
-        const end = this.now();
-        s.lastTurn = { durationSec: Math.max(0, Math.round((Date.now() - started) / 1000)), at: end, stopReason: cut(stopReason, 40) };
-        s.turnStartedAt = null;
-        if (stopReason === "cancelled") s.log.cancelRunning(end, tr("relay.acpCancelled"));
-        else if (stopReason !== "end_turn") s.log.addNotice(tr("relay.acpStop", { reason: stopReason }), end);
-        s.log.activity = null;
-        if (s.log.lastMessage && s.log.lastMessage !== s.lastMessage) {
-          s.lastMessage = s.log.lastMessage;
-          s.lastMessageAt = end;
-        }
-        this.setState(s, "done");
-        this.save();
-        this.touch(s);
+        this.turnDone(s, r, startedAt, this.now());
+        after();
       },
       (e: unknown) => {
         if (s.client !== client && !client.alive) return; // 프로세스 끝남은 onExit 가 맡는다
-        const end = this.now();
-        s.turnStartedAt = null;
-        s.error = tr("relay.acpPromptFailed", { error: cut(errText(e), 300) });
-        s.log.cancelRunning(end, s.error);
-        s.log.addNotice(s.error, end);
-        this.setState(s, "error");
-        this.touch(s);
+        this.turnFailed(s, e, this.now());
+        after();
       },
     );
+  }
+
+  private turnDone(s: Sess, r: unknown, startedAt: string, end: string): void {
+    const stopReason = str(obj(r)?.stopReason) ?? "end_turn";
+    s.lastTurn = { durationSec: Math.max(0, Math.round((Date.parse(end) - Date.parse(startedAt)) / 1000)), at: end, stopReason: cut(stopReason, 40) };
+    s.turnStartedAt = null;
+    if (stopReason === "cancelled") s.log.cancelRunning(end, tr("relay.acpCancelled"));
+    else if (stopReason !== "end_turn") s.log.addNotice(tr("relay.acpStop", { reason: stopReason }), end);
+    s.log.activity = null;
+    if (s.log.lastMessage && s.log.lastMessage !== s.lastMessage) {
+      s.lastMessage = s.log.lastMessage;
+      s.lastMessageAt = end;
+    }
+    this.setState(s, "done", end);
+  }
+
+  private turnFailed(s: Sess, e: unknown, end: string): void {
+    s.turnStartedAt = null;
+    s.error = tr("relay.acpPromptFailed", { error: cut(errText(e), 300) });
+    s.log.cancelRunning(end, s.error);
+    s.log.addNotice(s.error, end);
+    this.setState(s, "error", end);
   }
 
   /** 멈추기: session/cancel + 기다리던 승인은 cancelled 로 */
@@ -741,13 +912,13 @@ export class AcpHost {
     this.log(`ACP 세션 닫음 ${s.id.slice(0, 8)}`);
   }
 
-  /** relay 를 끌 때 — 프로세스만 끝낸다(목록 파일은 남아 다음에 되살린다) */
+  /** relay 를 끌 때 — 에이전트에서 손만 뗀다. 다음 relay 가 잇는다 */
   stopAll(): void {
     clearTimeout(this.timer);
     clearTimeout(this.syncTimer);
     for (const s of this.sessions.values()) {
       s.closing = true;
-      s.client?.kill();
+      s.client?.detach();
     }
   }
 

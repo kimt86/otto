@@ -2,10 +2,15 @@
 // 권한 요청(PermissionRequest)은 core 의 결정이 올 때까지 응답을 붙잡아 둔다. 그동안 터미널 대화상자도 떠 있어서,
 // 사용자가 터미널에서 먼저 답하면 Claude Code 가 연결을 닫는다 → 그것으로 "터미널에서 결정됨"을 안다(D-08 실측).
 // core 와 끊겨도 놓지 않는다: 다시 붙으면 relay main 이 resendHeld 로 같은 요청을 다시 보내 카드가 다시 뜬다(사용자 10-27).
+// relay 를 다시 켜면 hook 연결은 끊기지만 Claude 의 창은 그대로다(O-120). 붙잡고 있던 요청을 파일에 적어 두었다가,
+// 화면의 창이 그 물음이라고 확인되면 그 창에 답하는 카드로 다시 잇는다(claude-dialog.ts).
 // 나머지 이벤트는 바로 빈 응답(= 결정 없음)을 주고 버퍼에 쌓는다.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { AskQuestion, HookName, type AskAnswers, type HerdrStatus, type HookEvent, type PermRequest } from "@otto/shared";
+import { AskQuestion, HookName, type AskAnswers, type HerdrStatus, type HookEvent, PermRequest } from "@otto/shared";
+import { canAnswer, dialogIs, type ClaudeDialog } from "./claude-dialog.ts";
+import { writePrivate } from "./private-file.ts";
 import { unwrapPasted } from "./transcript.ts";
 import { t as tr } from "./i18n.ts";
 
@@ -113,11 +118,29 @@ export interface HookSink {
   mode?(sessionId: string, mode: string): void;
 }
 
+/** 앞 relay 가 붙잡고 있던 요청을 잇는 데 필요한 것 */
+export interface HeldDialogs {
+  /** 붙잡은 요청을 적어 두는 파일(0600) */
+  file: string;
+  /** 그 세션의 화면에 뜬 창. waiting: 답을 기다리는 상태인가. 읽지 못하면 null */
+  look(sessionId: string, pane: string | null): Promise<{ dialog: ClaudeDialog | null; waiting: boolean } | null>;
+  /** 창에 키로 답한다. 그 물음이 아니면 아무것도 누르지 않고 던진다 */
+  answer(req: PermRequest, behavior: "allow" | "deny", answers?: AskAnswers): Promise<void>;
+  tickMs?: number;
+}
+
 interface Held {
-  res: ServerResponse;
+  /** null: 앞 relay 가 붙잡고 있던 것 — hook 연결이 없어 창에 답한다 */
+  res: ServerResponse | null;
   timer: NodeJS.Timeout;
   sessionId: string;
-  /** PostToolUse 와 짝짓기용: 도구 이름 + 입력 전체 */
+  /** core 에 카드를 보냈나. 이은 요청은 창을 확인한 뒤에 보낸다 */
+  offered: boolean;
+  /** 창에 답하는 중 */
+  answering: boolean;
+  /** 이은 요청의 창이 안 보인 횟수 */
+  misses: number;
+  /** PostToolUse 와 짝짓기용: 도구 이름 + 입력 전체의 지문 */
   toolKey: string;
   /** 원래 도구 입력(답을 붙여 돌려줄 때) */
   input: Record<string, unknown>;
@@ -137,7 +160,11 @@ const TURN_OVER = new Set(["Stop", "StopFailure", "UserPromptSubmit"]);
 const TOOL_RAN = new Set(["PostToolUse", "PostToolUseFailure"]);
 /** 창이 안 보일 때 다시 보기까지 — 화면을 새로 그리는 사이거나 다음 창으로 넘어가는 사이일 수 있다 */
 export const GONE_RECHECK_MS = 1_500;
-const toolKey = (body: Record<string, unknown>) => `${String(body.tool_name)}\n${JSON.stringify(body.tool_input ?? null)}`;
+const toolKey = (body: Record<string, unknown>) => createHash("sha256").update(`${String(body.tool_name)}\n${JSON.stringify(body.tool_input ?? null)}`).digest("hex");
+/** 이은 요청의 창이 이만큼 거푸 안 보이면 끝난 것으로 본다(화면을 새로 그리는 사이일 수 있다) */
+const MISSES = 3;
+/** 이은 요청의 창을 다시 보는 간격 */
+export const DIALOG_TICK_MS = 1_500;
 
 export class HookServer {
   private readonly sink: HookSink;
@@ -153,13 +180,17 @@ export class HookServer {
   private readonly recheckMs: number;
   /** 다른 CLI 의 신호를 받는 곳(/cli-hooks/<cli> — cli-signals) */
   private readonly cliSignals: { handle(req: IncomingMessage, res: ServerResponse): boolean } | undefined;
+  private readonly dialogs: HeldDialogs | undefined;
+  private tickTimer: NodeJS.Timeout | undefined;
+  private closed = false;
   /** 창이 사라졌는지 보는 중인 세션 */
   private readonly checking = new Set<string>();
 
   constructor(
     sink: HookSink,
-    opts: { holdMs: number; background?: (sessionId: string) => boolean; asking?: (sessionId: string, pane: string | null) => Promise<boolean | null>; recheckMs?: number; cliSignals?: { handle(req: IncomingMessage, res: ServerResponse): boolean } },
+    opts: { holdMs: number; background?: (sessionId: string) => boolean; asking?: (sessionId: string, pane: string | null) => Promise<boolean | null>; recheckMs?: number; cliSignals?: { handle(req: IncomingMessage, res: ServerResponse): boolean }; dialogs?: HeldDialogs },
   ) {
+    this.dialogs = opts.dialogs;
     this.asking = opts.asking;
     this.cliSignals = opts.cliSignals;
     this.recheckMs = opts.recheckMs ?? GONE_RECHECK_MS;
@@ -180,28 +211,136 @@ export class HookServer {
   }
 
   close(): void {
+    this.closed = true;
+    clearTimeout(this.tickTimer);
     this.releaseAll();
     this.server?.close();
   }
 
   /** core 결정을 세션에 전달. 이미 닫혔으면(터미널에서 먼저 결정·시간 초과) 오류. */
-  decide(reqId: string, behavior: "allow" | "deny", message?: string, answers?: AskAnswers): { ok: true } | { ok: false; error: string } {
+  async decide(reqId: string, behavior: "allow" | "deny", message?: string, answers?: AskAnswers): Promise<{ ok: true } | { ok: false; error: string }> {
     const h = this.held.get(reqId);
-    if (!h) return { ok: false, error: tr("relay.permClosed") };
-    this.held.delete(reqId);
-    clearTimeout(h.timer);
+    if (!h || h.answering) return { ok: false, error: tr("relay.permClosed") };
+    if (!h.res) return this.decideDialog(reqId, h, behavior, answers);
+    this.drop(reqId, h);
     const updated = behavior === "allow" && answers ? { ...h.input, answers } : undefined;
     h.res.writeHead(200, { "content-type": "application/json" }).end(decisionBody(behavior, message, updated));
     return { ok: true };
   }
 
+  /** 이은 요청: 창에 답한다. 못 했는데 창이 아직 그 물음이면 새 카드로 다시 묻는다(core 의 카드는 이미 닫혔다) */
+  private async decideDialog(reqId: string, h: Held, behavior: "allow" | "deny", answers?: AskAnswers): Promise<{ ok: true } | { ok: false; error: string }> {
+    h.answering = true;
+    try {
+      await this.dialogs!.answer(h.req, behavior, answers);
+      this.drop(reqId, h);
+      return { ok: true };
+    } catch (e) {
+      if (this.held.delete(reqId)) {
+        h.answering = h.offered = false;
+        h.req = { ...h.req, reqId: randomUUID() };
+        clearTimeout(h.timer);
+        this.keep(h);
+      }
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  private drop(reqId: string, h: Held): void {
+    this.held.delete(reqId);
+    clearTimeout(h.timer);
+    this.save();
+  }
+
+  /** 붙잡는다. 기한이 되면 놓는다 */
+  private keep(h: Omit<Held, "timer">): Held {
+    const { reqId } = h.req;
+    const kept: Held = Object.assign(h, {
+      timer: setTimeout(() => {
+        if (this.held.get(reqId) !== kept || kept.answering) return;
+        this.drop(reqId, kept);
+        kept.res?.writeHead(200).end();
+        this.sink.permClosed(reqId, "timeout");
+      }, Math.max(0, Date.parse(h.req.deadline) - Date.now())),
+    });
+    this.held.set(reqId, kept);
+    this.save();
+    return kept;
+  }
+
+  /** 다음 relay 가 이을 수 있게 적어 둔다 */
+  private save(): void {
+    if (!this.dialogs || this.closed) return;
+    try {
+      if (this.held.size) writePrivate(this.dialogs.file, [...this.held.values()].map((h) => ({ req: h.req, toolKey: h.toolKey })));
+      else rmSync(this.dialogs.file, { force: true });
+    } catch {
+      // 적지 못하면 다음 relay 가 잇지 못할 뿐이다. 창은 터미널에 그대로 있다
+    }
+  }
+
+  /** 앞 relay 가 붙잡고 있던 요청을 잇기 시작한다. 읽은 개수를 돌려준다 */
+  adopt(): number {
+    if (!this.dialogs) return 0;
+    let list: unknown;
+    try {
+      list = JSON.parse(readFileSync(this.dialogs.file, "utf8"));
+    } catch {
+      return 0;
+    }
+    let n = 0;
+    for (const x of Array.isArray(list) ? (list as { req?: unknown; toolKey?: unknown }[]) : []) {
+      const r = PermRequest.safeParse(x?.req);
+      if (!r.success || typeof x.toolKey !== "string") continue;
+      // hook 의 시간 제한은 연결과 함께 없어졌다. 카드는 처음부터 다시 센다
+      const req = { ...r.data, deadline: new Date(Date.now() + this.holdMs).toISOString() };
+      this.keep({ res: null, sessionId: req.sessionId, toolKey: x.toolKey, input: req.toolInput, req, seen: false, offered: false, answering: false, misses: 0 });
+      n++;
+    }
+    if (n) this.tickLater(0);
+    return n;
+  }
+
+  private tickLater(ms = this.dialogs?.tickMs ?? DIALOG_TICK_MS): void {
+    clearTimeout(this.tickTimer);
+    if (!this.closed) this.tickTimer = setTimeout(() => void this.tick(), ms);
+  }
+
+  /** 이은 요청마다 창을 본다: 그 물음이면 카드를 보내고, 다른 창이면 차례를 기다리고, 사라졌으면 거둔다 */
+  private async tick(): Promise<void> {
+    const adopted = () => [...this.held].filter(([, h]) => !h.res);
+    for (const sessionId of new Set(adopted().map(([, h]) => h.sessionId))) {
+      const first = adopted().find(([, h]) => h.sessionId === sessionId);
+      if (!first) continue;
+      const s = await this.dialogs!.look(sessionId, first[1].req.pane).catch(() => null);
+      if (!s) continue;
+      const mine = adopted().filter(([, h]) => h.sessionId === sessionId && !h.answering);
+      const fits = s.dialog ? mine.filter(([, h]) => dialogIs(s.dialog!, h.req)) : [];
+      // 둘 이상이 맞으면 어느 물음인지 모른다(같은 물음이 거듭된 것은 괜찮다)
+      const sure = new Set(fits.map(([, h]) => h.toolKey)).size === 1 ? fits[0]![0] : null;
+      for (const [id, h] of mine) {
+        if (id === sure) {
+          h.misses = 0;
+          h.seen = true;
+          if (!h.offered && canAnswer(s.dialog!, h.req)) {
+            h.offered = true;
+            this.sink.permRequest(h.req);
+          }
+        }
+        // 차례를 기다리는 것이거나, 창이 가려졌을 뿐이다(대화 전체 보기 등)
+        else if (fits.some(([x]) => x === id) || (s.waiting && (!h.offered || !s.dialog))) h.misses = 0;
+        else if (++h.misses >= MISSES) this.closeByTerminal(id);
+      }
+    }
+    if (adopted().length) this.tickLater();
+  }
+
   /** 터미널에서 결정된 요청: 연결은 "결정 없음"으로 닫고 core 에 알린다 */
   private closeByTerminal(reqId: string): void {
     const h = this.held.get(reqId);
-    if (!h) return;
-    this.held.delete(reqId);
-    clearTimeout(h.timer);
-    h.res.writeHead(200).end();
+    if (!h || h.answering) return;
+    this.drop(reqId, h);
+    h.res?.writeHead(200).end();
     this.sink.permClosed(reqId, "terminal");
   }
 
@@ -241,16 +380,17 @@ export class HookServer {
 
   /** core 에 다시 붙음: 아직 붙잡고 있는 권한 요청을 다시 보낸다(core 는 끊길 때 카드를 거둬 두었다) */
   resendHeld(): number {
-    for (const h of this.held.values()) this.sink.permRequest(h.req);
-    return this.held.size;
+    const up = [...this.held.values()].filter((h) => h.offered && !h.answering);
+    for (const h of up) this.sink.permRequest(h.req);
+    return up.length;
   }
 
-  /** relay 를 끔: 붙잡고 있던 권한 요청을 모두 "결정 없음"으로 돌려준다(터미널 대화상자는 그대로). */
+  /** relay 를 끔: 붙잡고 있던 권한 요청을 모두 "결정 없음"으로 돌려준다(터미널 대화상자는 그대로 — 파일은 남겨 다음 relay 가 잇는다). */
   releaseAll(): void {
     for (const [id, h] of this.held) {
       this.held.delete(id);
       clearTimeout(h.timer);
-      h.res.writeHead(200).end();
+      h.res?.writeHead(200).end();
     }
   }
 
@@ -325,11 +465,6 @@ export class HookServer {
     }
     const reqId = randomUUID();
     const now = Date.now();
-    const timer = setTimeout(() => {
-      if (!this.held.delete(reqId)) return;
-      res.writeHead(200).end();
-      this.sink.permClosed(reqId, "timeout");
-    }, this.holdMs);
     const input = body.tool_input && typeof body.tool_input === "object" ? (body.tool_input as Record<string, unknown>) : {};
     const questions = questionsOf(body.tool_name, input);
     const req: PermRequest = {
@@ -345,11 +480,11 @@ export class HookServer {
       ...(questions ? { questions } : {}),
       deadline: new Date(now + this.holdMs).toISOString(),
     };
-    this.held.set(reqId, { res, timer, sessionId, toolKey: toolKey(body), input, req, seen: false });
+    const h = this.keep({ res, sessionId, toolKey: toolKey(body), input, req, seen: false, offered: true, answering: false, misses: 0 });
     // 응답을 쓰기 전에 연결이 닫히면 터미널에서 먼저 답한 것(닫지 않을 때가 많아 뒤따르는 hook 으로도 알아챈다)
     res.on("close", () => {
-      if (!this.held.delete(reqId)) return;
-      clearTimeout(timer);
+      if (this.held.get(reqId) !== h) return;
+      this.drop(reqId, h);
       this.sink.permClosed(reqId, "terminal");
     });
     this.sink.permRequest(req);

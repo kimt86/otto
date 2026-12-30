@@ -338,7 +338,6 @@ describe("CoreLink: docs.* 명령 → onDocs, 형식이 틀린 명령은 버린�
         onWorktreeRemove: noop,
         onSessionExit: noop,
         onTranscript: noop,
-        onShell: noop,
         onSession: noop,
         onTrust: noop,
         onStatusDoc: noop,

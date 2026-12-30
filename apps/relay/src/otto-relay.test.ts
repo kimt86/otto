@@ -98,7 +98,7 @@ describe("이벤트 버퍼 + core 연결: ack 전까지 남고 다시 연결하�
       version: "0.0.0",
       buffer,
       WebSocketImpl: FakeWS as unknown as typeof WebSocket,
-      handlers: { onReady: noop, onDown: noop, onDecision: noop, onPrompt: noop, onInterrupt: noop, onWorktreeRemove: noop, onSessionExit: noop, onTranscript: noop, onShell: noop, onSession: noop, onTrust: noop, onStatusDoc: noop, onRefresh: noop, onLive: noop, onCommands: noop, onDocs: noop },
+      handlers: { onReady: noop, onDown: noop, onDecision: noop, onPrompt: noop, onInterrupt: noop, onWorktreeRemove: noop, onSessionExit: noop, onTranscript: noop, onSession: noop, onTrust: noop, onStatusDoc: noop, onRefresh: noop, onLive: noop, onCommands: noop, onDocs: noop },
     });
     link.start();
     await Promise.resolve();
@@ -158,31 +158,5 @@ describe("세션 닫기는 pane.close 가 아니라 /exit", () => {
     const src = readFileSync(path.join(import.meta.dirname, "close-session.ts"), "utf8");
     expect(src).not.toMatch(/["']pane\.close["']/);
     expect(src).toMatch(/\/exit/);
-  });
-});
-
-describe("node-pty spawn-helper 권한", () => {
-  it("실행 권한 없이 풀린 spawn-helper 에 권한을 맞춘다(이미 있으면 그대로)", async () => {
-    const { fixSpawnHelper } = await import("./shell.ts");
-    const { chmodSync, mkdirSync, statSync } = await import("node:fs");
-    const pkg = tmp("otto-pty-");
-    const dir = path.join(pkg, "prebuilds", "darwin-arm64");
-    mkdirSync(dir, { recursive: true });
-    const helper = path.join(dir, "spawn-helper");
-    writeFileSync(helper, "x");
-    chmodSync(helper, 0o644);
-    expect(fixSpawnHelper(pkg, "darwin", "arm64")).toEqual([helper]);
-    expect(statSync(helper).mode & 0o111).not.toBe(0);
-    expect(fixSpawnHelper(pkg, "darwin", "arm64")).toEqual([]);
-  });
-
-  it("설치된 node-pty 의 spawn-helper 도 nodePtySpawn 을 만들면 실행 가능해진다", async () => {
-    const { nodePtySpawn } = await import("./shell.ts");
-    const { createRequire } = await import("node:module");
-    const { existsSync, statSync } = await import("node:fs");
-    nodePtySpawn();
-    const pkgDir = path.dirname(createRequire(import.meta.url).resolve("node-pty/package.json"));
-    const helper = path.join(pkgDir, "prebuilds", `${process.platform}-${process.arch}`, "spawn-helper");
-    if (existsSync(helper)) expect(statSync(helper).mode & 0o111).not.toBe(0);
   });
 });

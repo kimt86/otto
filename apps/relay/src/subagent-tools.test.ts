@@ -128,7 +128,6 @@ describe("CoreLink: live 명령의 sessionId·agents → onLive", () => {
         onWorktreeRemove: noop,
         onSessionExit: noop,
         onTranscript: noop,
-        onShell: noop,
         onSession: noop,
         onTrust: noop,
         onStatusDoc: noop,

@@ -78,10 +78,10 @@ export class FakeKeeper {
     this.seq += b.length;
   }
 
-  exit(id: string, code = 0): void {
+  exit(id: string, code = 0, closed?: true): void {
     const f = this.sessions.get(id)!;
-    f.s = { ...f.s, exited: { at: Date.now(), code, signal: null } };
-    this.emit({ ev: "exited", session: id, at: Date.now(), code, signal: null });
+    f.s = { ...f.s, exited: { at: Date.now(), code, signal: null, ...(closed ? { closed } : {}) } };
+    this.emit({ ev: "exited", session: id, at: Date.now(), code, signal: null, ...(closed ? { closed } : {}) });
   }
 
   private answer(c: net.Socket, r: KeeperRequest): void {

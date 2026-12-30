@@ -27,7 +27,6 @@ export interface LinkHandlers {
   onSessionExit(cmdId: string, pane: string, sessionId?: string): void;
   onTranscript(cmdId: string, sessionId: string, opts: { before?: number; after?: number; limit: number }): void;
   /** OTTO 전용 셸 */
-  onShell(m: Extract<CoreToRelay, { t: `shell.${string}` }>): void;
   /** 새 세션: 폴더 목록 / 띄우기 */
   onSession(m: Extract<CoreToRelay, { t: "session.folders" | "session.start" }>): void;
   /** 신뢰 질문에 사용자가 카드로 고른 답(caps cc.trust) */
@@ -135,7 +134,7 @@ export class CoreLink {
     return true;
   }
 
-  /** 이진 프레임(셸 출력 — shell-wire.ts encodeRelayShell). core 가 caps 로 받겠다고 한 때만 부른다 */
+  /** 이진 프레임(터미널 출력 — shell-wire.ts encodeRelayTerm). core 가 caps 로 받겠다고 한 때만 부른다 */
   sendBinary(frame: Uint8Array<ArrayBuffer>): boolean {
     if (!this.ready || !this.ws || this.ws.readyState !== 1) return false;
     this.ws.send(frame);
@@ -181,12 +180,28 @@ export class CoreLink {
     });
   }
 
+  /**
+   * 모르는 메시지. 내용은 적지 않는다(사용자가 친 글이 들어 있을 수 있다).
+   * 옛 core 의 OTTO 전용 셸(shell.* — 터미널이 대신한다)은 화면이 기다리지 않게 끝났다고 답한다.
+   */
+  private unknown(text: string): void {
+    let m: { t?: unknown; shellId?: unknown; cmdId?: unknown } = {};
+    try {
+      m = (JSON.parse(text) ?? {}) as typeof m;
+    } catch {
+      // 아래에서 적는다
+    }
+    if (m.t === "shell.open") this.ws?.send(JSON.stringify({ t: "shell.exit", shellId: m.shellId, code: null, reason: tr("relay.shellRemoved") }));
+    else if (m.t === "shell.list") this.ws?.send(JSON.stringify({ t: "shell.list.result", cmdId: m.cmdId, shells: [] }));
+    else if (typeof m.t !== "string" || !m.t.startsWith("shell.")) this.o.log?.(`core 메시지 형식 오류: ${typeof m.t === "string" ? m.t.slice(0, 40) : "?"} (${text.length}자)`);
+  }
+
   private onMessage(text: string): void {
     let m: CoreToRelay;
     try {
       m = CoreToRelay.parse(JSON.parse(text));
     } catch {
-      this.o.log?.(`core 메시지 형식 오류: ${text.slice(0, 200)}`);
+      this.unknown(text);
       return;
     }
     switch (m.t) {
@@ -252,15 +267,6 @@ export class CoreLink {
           ...(m.before !== undefined ? { before: m.before } : {}),
           ...(m.after !== undefined ? { after: m.after } : {}),
         });
-        return;
-      case "shell.open":
-      case "shell.input":
-      case "shell.resize":
-      case "shell.detach":
-      case "shell.flow":
-      case "shell.kill":
-      case "shell.list":
-        this.o.handlers.onShell(m);
         return;
       case "session.folders":
       case "session.start":

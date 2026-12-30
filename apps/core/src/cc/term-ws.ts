@@ -3,7 +3,7 @@
 // 못 보낸 바이트가 SEND_HIGH 를 넘으면 relay 에 멈추라고 한다. 프로그램은 멈추지 않는다 — 밀린 것은 지킴이가 버리고 스냅숏을 새로 준다.
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { MAX_SHELL_INPUT } from "@otto/shared";
+import { MAX_TERM_INPUT } from "@otto/shared";
 import { decodeTermClient, encodeOutput, encodeSnapshot, encodeTermEvent, TERM_WS_PATH } from "@otto/shared/shell-wire";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { t } from "../i18n.ts";
@@ -17,8 +17,8 @@ const SEND_LOW = 256 * 1024;
 const clamp = (n: unknown, lo: number, hi: number, d: number) => (typeof n === "number" && Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d);
 const sizeOf = (m: { cols?: unknown; rows?: unknown }) => ({ cols: clamp(m.cols, 10, 500, 80), rows: clamp(m.rows, 4, 200, 24) });
 
-/** 긴 입력을 relay 한도(MAX_SHELL_INPUT 글자) 안으로 나눈다. 짝 글자(서로게이트)는 가르지 않는다 */
-export function splitInput(s: string, max = MAX_SHELL_INPUT): string[] {
+/** 긴 입력을 relay 한도(MAX_TERM_INPUT 글자) 안으로 나눈다. 짝 글자(서로게이트)는 가르지 않는다 */
+export function splitInput(s: string, max = MAX_TERM_INPUT): string[] {
   const out: string[] = [];
   let i = 0;
   while (i < s.length) {
@@ -32,7 +32,7 @@ export function splitInput(s: string, max = MAX_SHELL_INPUT): string[] {
 }
 
 export class TermSocketServer {
-  private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 4 * MAX_SHELL_INPUT, perMessageDeflate: false });
+  private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 4 * MAX_TERM_INPUT, perMessageDeflate: false });
   private readonly terms: TermService;
 
   constructor(terms: TermService) {
@@ -104,7 +104,7 @@ export class TermSocketServer {
         case "exit":
         case "closed":
           open = false;
-          ws.send(encodeTermEvent(e.kind === "exit" ? { t: "exit", code: e.code, signal: e.signal } : { t: "closed", reason: e.reason, retry: e.retry }));
+          ws.send(encodeTermEvent(e.kind === "exit" ? { t: "exit", code: e.code, signal: e.signal, ...(e.closed ? { closed: true } : {}) } : { t: "closed", reason: e.reason, retry: e.retry }));
           ws.close(1000, e.kind);
       }
     };

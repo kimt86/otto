@@ -6,7 +6,8 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { writePrivate, type MoveResult, type SessionMover } from "./move-session.ts";
+import { writePrivate } from "./private-file.ts";
+import { type MoveResult, type SessionMover } from "./move-session.ts";
 import { t as tr } from "./i18n.ts";
 
 export const JOB_ID = /^[a-z0-9]{8,40}$/;

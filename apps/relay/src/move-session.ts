@@ -11,7 +11,7 @@
 //   done    결과만 남음(할 일 쪽이 거두어 갈 때까지)
 //   undo    확인하지 못함. 새 칸을 끝내고, 끝난 것을 확인하고, 옛 칸에서 다시 연다
 // 그동안 core 에는 그 세션을 「옛 칸에서 쉬는 중」으로 보인다(screen·hides). 끝남·다시 뜸 소식이 가면 세션이 끝난 것이 되고, 안 읽은 「끝냄」 표시가 사라진다.
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { inputEmpty, isTrustScreen, modeOfScreen, parseLive, type HerdrPane, type HookEvent, type LiveSession, type LiveShell, type PermissionMode, type RelayToCore, type SettableMode } from "@otto/shared";
 import { isKeeperPane } from "@otto/shared/keeper";
@@ -21,6 +21,7 @@ import type { HerdrClient } from "./herdr.ts";
 import type { KeeperTerminal } from "./keeper-terminal.ts";
 import { switchMode } from "./mode-switch.ts";
 import { claudeAmong } from "./pane-claude.ts";
+import { writePrivate } from "./private-file.ts";
 import { dialogOpen, pickerOpen } from "./prompt.ts";
 import type { ClaudeProcess, SessionStates } from "./session-states.ts";
 import type { SessionWork } from "./session-work.ts";
@@ -137,15 +138,6 @@ export interface MoveDeps {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** 0600 으로 통째로 바꿔 쓴다(읽는 쪽이 반만 쓴 것을 보지 않게) */
-export function writePrivate(file: string, value: unknown): void {
-  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 });
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, file);
-}
 
 /** 상태줄 파일의 모델·effort. 없으면 null */
 export function statusModel(file: string): { model: string | null; effort: string | null; mtime: number } | null {

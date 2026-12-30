@@ -164,13 +164,11 @@ export default {
   promptEmpty: "보낼 내용이 없습니다",
   promptNotPdf: "{name}: PDF 파일이 아닙니다(내용이 %PDF- 로 시작하지 않음)",
   // 셸(터미널)
-  shellMax: "셸은 한 번에 {max}개까지 열 수 있습니다. 안 쓰는 셸을 끝내 주세요.",
-  shellStartFailed: "셸을 띄우지 못했습니다: {error}",
-  shellEndedSignal: "셸이 끝났습니다 (신호 {signal})",
-  shellEndedCode: "셸이 끝났습니다 (코드 {code})",
-  shellIdle: "오래 안 써서 끝냄",
-  shellKilledFromWeb: "웹에서 끝냄",
-  shellRelayStopped: "relay 종료",
+  askGone: "그 물음이 이미 닫혔습니다(터미널에서 답했을 수 있습니다)",
+  askUnknown: "터미널의 창에 답할 수 없는 모양입니다. 터미널에서 답해 주세요",
+  askSlow: "터미널의 창에 답하는 데 오래 걸려 그만두었습니다. 터미널을 확인해 주세요",
+  askStuck: "터미널의 창에 답을 눌렀지만 닫히지 않았습니다. 터미널을 확인해 주세요",
+  shellRemoved: "이 셸은 없어졌습니다. OTTO 를 새로 고치면 터미널을 쓸 수 있습니다.",
   // 상태 문서(CURRENT.md)
   statusDocRead: "{name} 를 읽지 못했습니다",
   statusDocOutside: "{name} 가 세션 폴더 밖을 가리켜서 읽지 않았습니다",

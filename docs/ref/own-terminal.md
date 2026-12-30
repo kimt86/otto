@@ -55,7 +55,7 @@
 - 상태: Claude 는 상태 파일(O-119)과 hook. 다른 CLI 는 §5. 화면 글자로 상태를 짐작하지 않는다.
 - 새 세션은 지킴이에서 연다. Claude 세션의 `resume` 은 `claude --resume <id>`(권한 모드는 다시 맞춘다).
 - core 로 새 메시지: `term.*`(attach·input·resize·detach, 출력은 shell-wire 이진 프레임을 넓혀서)와 `screen` 밀어 주기. relay·core caps 로 옛 판과 섞여도 깨지지 않게.
-- ACP 세션과 붙잡아 둔 승인도 relay 를 다시 켰을 때 살아남아야 한다(4단계).
+- ACP 세션과 붙잡아 둔 승인은 relay 를 다시 켜도 남는다(§8).
 
 환경 변수(relay 를 띄우는 쪽에 둔다):
 
@@ -81,7 +81,7 @@
 | 끝내기 | `DELETE /api/cc/terms/:host/:pane` | `{ok:true}`. 안의 프로그램도 끝난다. 이미 끝난 것이면 목록에서 뺀다. Claude 세션은 지금의 「세션 닫기」를 쓴다(기록이 정리된다) |
 | 붙을 표 | `POST /api/cc/terms/:host/:pane/ticket` | `{token, path}`. 한 번만, 60초 |
 
-`TermInfo`: `{pane, kind: "claude"|"agent"|"command"|"shell", agent, sessionId, label, title, cwd, workspace?, startedAt, cols, rows, busy, lastOutputAt, exited:{at,code,signal}|null, restored, locked}`.
+`TermInfo`: `{pane, kind: "claude"|"agent"|"command"|"shell", agent, sessionId, label, title, cwd, workspace?, startedAt, cols, rows, busy, lastOutputAt, exited:{at,code,signal,closed?}|null, restored, locked}`. `closed` 는 사용자가 닫은 것 — 셸은 닫혀도 코드 1 로 끝나므로 코드를 보이지 않는다.
 상태로 쓸 수 있는 것은 `busy`(글이 나오는 중)·`exited`·`restored`(다시 열림)뿐이다. Claude 는 세션의 상태를, 신호가 있는 CLI 는 `GET /api/agents/panes` 의 `status` 를 쓴다. `unknown` 은 「모름」으로 적는다.
 
 **소식**(`/api/events`): `cc.terms {host}` — 목록이 바뀜, 다시 부른다. `cc.live {host, sessionId, live}` — 아래. 둘 다 지나가는 소식이라 번호(id)가 없고, 끊긴 사이의 것은 다시 오지 않는다(다시 붙으면 한 번 부른다).
@@ -94,7 +94,7 @@
 | `event state {view, cols, rows, locked}` | 칸의 실제 크기와 잠금. 붙은 직후와 바뀔 때마다. **xterm 크기는 늘 이 값**이다 — 다른 화면이 크기를 정했을 수 있다. 화면보다 크면 줄여 보이거나 가로로 민다 |
 | `snapshot {cols, rows, data}` | `term.reset()` → `term.resize(cols, rows)` → `term.write(data)`. 처음에 한 번, 밀려서 쌓인 것을 버렸을 때 또 온다 |
 | `output {data}` | `term.write(data)` 그대로(UTF-8 바이트) |
-| `event exit {code, signal}` | 프로그램이 끝남. 마지막 화면은 그대로 둔다. 바로 뒤에 소켓이 1000 으로 닫힌다 |
+| `event exit {code, signal, closed?}` | 프로그램이 끝남(`closed` 면 사용자가 닫음). 마지막 화면은 그대로 둔다. 바로 뒤에 소켓이 1000 으로 닫힌다 |
 | `event closed {reason, retry}` | 화면만 떨어짐. `retry:true` 면 새 표를 받아 다시 붙는다(1초부터 늘려서). `false` 면 없는 칸이다 |
 
 | 웹 → core | 뜻 |
@@ -170,7 +170,7 @@
 - `resume` 은 세션 ID·모드·시작 인자가 바뀔 때마다 고치고, 사용자가 끝낸 세션은 비운다.
 - 터미널 내용은 core 를 지나기만 한다: 저장·감사·로그·OTTO 도구·MCP·자동화 어디에도 닿지 않는다.
 - git worktree 만들기·치우기는 relay 가 git 으로 한다. 워크스페이스 이름은 `meta.workspace` 로 이어 간다.
-- OTTO 전용 셸(relay/shell.ts)도 지킴이 세션으로 옮긴다. 터미널은 한 종류다.
+- OTTO 전용 셸(`shell.*`)은 없앴다. 터미널은 한 종류다. 옛 core 가 부르면 relay 는 끝났다고 답한다.
 - 신호 없는 CLI 에는 「글 보내기」를 두지 않고 실제 터미널 입력만 둔다.
 
 **기기**
@@ -196,3 +196,22 @@
 - 전역 설치가 claude 판을 바꾸는 몇 초 동안 `claude` 명령이 없어진다. 없으면 옛 세션을 끝내지 않는다. 끝낸 뒤에 없어지면 최대 1분 기다렸다 연다.
 - 예약된 일(CronCreate)과 백그라운드 셸은 이어 열어도 돌아오지 않는다. 그래서 하나라도 있으면 옮기지 않는다. 앞 프로세스에서 만든 것은 이미 없으므로 세지 않는다.
 - 계획 모드인 세션은 옮기지 않는다. 그때 상태 줄에는 정한 모델이 아니라 답하는 모델이 나온다(haiku → sonnet, opusplan → opus). 시작 인자 없이 `/model opusplan` 으로 고른 세션은 계획 모드가 아니어도 sonnet 으로 보여 구별하지 못한다.
+
+## 8. relay 를 다시 켤 때 남는 것
+
+**Claude 의 승인·질문** (`apps/relay/src/hooks.ts` · `claude-dialog.ts`)
+- hook 연결은 relay 와 함께 끊긴다. Claude 는 그때 제 창으로 물러나 계속 기다린다(2.1.358 실측: kill -9 와 SIGTERM 둘 다).
+- 붙잡은 요청은 `<relay 폴더>/held.json`(0600)에 적어 둔다. 새 relay 는 그 세션의 화면에 뜬 창이 그 물음인지 확인한 뒤에만 같은 reqId 로 카드를 보낸다. 답은 그 창에 키로 넣는다.
+- 누르기 직전에 창을 다시 읽는다. 다른 물음이면 아무것도 누르지 않는다. 고를 줄에 커서가 선 것을 본 뒤에만 Enter 를 친다. 허락은 「Yes」(계획은 「Yes, manually approve edits」) 줄만 고른다. 「다시 묻지 않기」·「자동 모드」 줄은 고르지 않는다.
+- 꺼진 동안 터미널에서 답했으면 카드는 뜨지 않는다. 창에 답하지 못했으면 카드는 실패로 닫히고, 창이 그대로면 새 카드가 뜬다.
+- 달라지는 것: 이은 카드의 거절은 창의 「No」 라서 턴이 멈춘다. hook 으로 거절할 때처럼 까닭을 전하고 이어 가지 않는다. 질문의 거절은 Esc 다.
+- 남지 않는 것: relay 가 꺼진 동안 새로 생긴 물음에는 카드가 없다(세션은 「답 기다림」으로 보이고 터미널에서 답한다). 창의 모양이 바뀐 새 판의 Claude Code 에서는 카드를 띄우지 않거나 답을 거절한다.
+
+**ACP 세션** (`acp-hold.ts` · `acp-link.ts` · `acp-host.ts`)
+- 에이전트는 relay 의 자식이 아니라 떼어 띄운 `acp-hold` 가 쥔다. 세션마다 하나다. 오간 줄을 메모리에 적어 두고, 새 relay 가 붙으면 처음부터 흘려 준다(`<relay 폴더>/acp/<열쇠>.sock`, 0600).
+- 도는 턴, 대화 칸, 기다리는 승인, 꺼진 동안 끝난 턴이 모두 이어진다. 승인의 reqId 가 같아 카드는 하나다.
+- `session/load` 로만 잇지 않은 까닭: 도는 턴과 기다리는 승인은 에이전트 프로세스 안에만 있어 다시 불러도 돌아오지 않는다.
+- 오간 것이 48MB 를 넘으면 앞을 버린다. 그때는 도는 턴이 끝난 뒤 에이전트를 다시 띄워 `session/load` 로 기록을 받는다.
+- 끊기는 것: 기기가 재부팅되거나 `acp-hold` 가 죽으면 도는 턴과 승인은 없어진다. 다음 말에 `session/load` 로 잇는다. relay 가 48시간 붙지 않으면 에이전트를 끝낸다.
+- relay 를 업데이트해도 `acp-hold` 와 에이전트는 옛 판 그대로다. 세션을 닫았다 열면 새 판이 된다. 소켓의 모양을 바꾸면 `HOLD_V` 를 올린다.
+- systemd 의 relay 는 `KillMode=process` 여야 한다(아니면 함께 죽는다). launchd 는 떼어 띄운 것을 건드리지 않는다.

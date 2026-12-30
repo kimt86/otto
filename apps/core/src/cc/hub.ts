@@ -27,7 +27,6 @@ import {
   CAP_RESTART,
   CAP_MODE,
   CAP_REPO_ROOT,
-  CAP_SHELL_BIN,
   CAP_FILES_TAB,
   CAP_FILES_SCRATCH,
   CAP_FILES_HOME,
@@ -55,7 +54,6 @@ import {
   type PromptFile,
   type PromptImage,
   type SessionFolder,
-  type ShellInfo,
   type StatusDoc,
   type TranscriptPage,
   type SignalChange,
@@ -63,7 +61,7 @@ import {
   type TokenRecord,
 } from "@otto/shared";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
-import { decodeRelayShell, decodeRelayTerm } from "@otto/shared/shell-wire";
+import { decodeRelayTerm } from "@otto/shared/shell-wire";
 import type { Repo } from "../db/repo.ts";
 import { language, t } from "../i18n.ts";
 
@@ -118,14 +116,6 @@ export interface AcpSink {
   hostDown(host: string): void;
 }
 
-/** OTTO 전용 셸 쪽(ShellService)으로 넘기는 것 */
-export interface ShellSink {
-  /** 출력 바이트(UTF-8). relay 가 이진 프레임으로 보냈으면 그 자리를 그대로 가리킨다(복사·JSON 없음) */
-  output(host: string, shellId: string, data: Uint8Array, replay: boolean): void;
-  exit(host: string, shellId: string, code: number | null, reason: string): void;
-  hostDown(host: string): void;
-}
-
 /** 지킴이 터미널(O-120) 소식을 받는 쪽(TermService). 내용(data)은 지나가기만 한다 */
 export interface TermSink {
   sessions(host: string, m: Extract<RelayToCore, { t: "term.sessions" }>): void;
@@ -140,7 +130,6 @@ export type SignalsReply = { ok: true; state: NonNullable<SignalsResult["state"]
 type SignalsResult = Extract<RelayToCore, { t: "signals.result" }>;
 
 export type Delivery = { ok: true } | { ok: false; error: string };
-export type ShellListReply = { ok: true; shells: ShellInfo[] } | { ok: false; error: string };
 export type TranscriptReply = { ok: true; page: TranscriptPage } | { ok: false; error: string };
 export type FoldersReply = { ok: true; folders: SessionFolder[] } | { ok: false; error: string };
 /** 폴더 둘러보기 답(새 프로젝트 시트, caps dirs.browse). oldRelay: relay 가 dirs 를 모름 */
@@ -203,7 +192,7 @@ export type AgentScreenReply = { ok: true; screen: string; status?: string } | {
 export type AgentsProbeReply = { ok: true } | { ok: false; oldRelay?: boolean; error: string };
 /** ACP 새 세션 답(O-58) */
 export type AcpStartReply = { ok: true; sessionId: string; note?: string } | { ok: false; error: string };
-export type Reply = TermOpenReply | SignalsReply | DirsReply | AcpStartReply | AgentScreenReply | Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
+export type Reply = TermOpenReply | SignalsReply | DirsReply | AcpStartReply | AgentScreenReply | Delivery | TranscriptReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
 /** relay 가 화면 진행 상태를 읽어 답하기를 기다리는 시간(원문 3.3절) */
 export const LIVE_WAIT_MS = 5000;
 /** relay 가 명령·스킬 목록을 읽어 답하기를 기다리는 시간 */
@@ -227,7 +216,6 @@ export type LocalAnswer = (m: CoreToRelay) => Reply | Promise<Reply>;
 export class RelayHub {
   private readonly repo: Repo;
   private sink: RelaySink | undefined;
-  private shellSink: ShellSink | undefined;
   private agentSink: AgentSink | undefined;
   private acpSink: AcpSink | undefined;
   private termSink: TermSink | undefined;
@@ -253,10 +241,6 @@ export class RelayHub {
 
   setSink(sink: RelaySink): void {
     this.sink = sink;
-  }
-
-  setShellSink(sink: ShellSink): void {
-    this.shellSink = sink;
   }
 
   setAgentSink(sink: AgentSink): void {
@@ -312,22 +296,6 @@ export class RelayHub {
   setTokenSink(sink: { add(host: string, records: readonly TokenRecord[]): number }): void {
     this.tokenSink = sink;
   }
-
-  /** 셸 메시지(열기·입력·크기·떠남·끝내기)는 기다리지 않고 보낸다. relay 가 없으면 false. */
-  sendShell(host: string, m: Extract<CoreToRelay, { t: "shell.open" | "shell.input" | "shell.resize" | "shell.detach" | "shell.kill" | "shell.flow" }>): boolean {
-    const ws = this.conns.get(host);
-    if (!ws) return false;
-    // 흐름 제어는 아는 relay 에만(옛 relay 는 모르는 메시지를 형식 오류로 버린다)
-    if (m.t === "shell.flow" && !this.caps.get(host)?.has(CAP_SHELL_BIN)) return false;
-    ws.send(JSON.stringify(m));
-    return true;
-  }
-
-  listShells(host: string): Promise<ShellListReply> {
-    const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `sh:${cmdId}`, { t: "shell.list", cmdId }, 10_000);
-  }
-
 
   /**
    * 이미 열린 리스너(OTTO core 의 relay 리스너 — 127.0.0.1 전용)에 /relay WebSocket upgrade 를 붙인다(cc 모듈 attach).
@@ -755,13 +723,10 @@ export class RelayHub {
         ws.terminate();
         return;
       }
-      // 이진 프레임은 셸·터미널 출력뿐(shell-wire.ts — hello 뒤에만)
+      // 이진 프레임은 터미널 출력뿐(shell-wire.ts — hello 뒤에만)
       if (isBinary) {
-        const bytes = rawBytes(data);
-        const f = host ? decodeRelayShell(bytes) : null;
-        const tf = host && !f ? decodeRelayTerm(bytes) : null;
-        if (f) this.shellSink?.output(host!, f.shellId, f.data, f.replay);
-        else if (tf) this.termSink?.data(host!, tf.viewId, tf.data, tf.size);
+        const tf = host ? decodeRelayTerm(rawBytes(data)) : null;
+        if (tf) this.termSink?.data(host!, tf.viewId, tf.data, tf.size);
         else this.log(`relay 이진 메시지 형식 오류${host ? ` (${host})` : ""}`);
         return;
       }
@@ -833,7 +798,6 @@ export class RelayHub {
       this.repo.audit("core", "relay.disconnected", host, {});
       this.log(`relay 끊김: ${host}`);
       this.sink?.hostDown(host);
-      this.shellSink?.hostDown(host);
       this.agentSink?.hostDown(host);
       this.acpSink?.hostDown(host);
       this.termSink?.hostDown(host);
@@ -888,15 +852,6 @@ export class RelayHub {
         return;
       case "transcript.result":
         this.settle(`tr:${m.cmdId}`, m.ok && m.page ? { ok: true, page: m.page } : { ok: false, error: m.error ?? t("coreWork.ccTranscriptFailed") });
-        return;
-      case "shell.output":
-        this.shellSink?.output(host, m.shellId, Buffer.from(m.data, "utf8"), m.replay);
-        return;
-      case "shell.exit":
-        this.shellSink?.exit(host, m.shellId, m.code, m.reason);
-        return;
-      case "shell.list.result":
-        this.settle(`sh:${m.cmdId}`, { ok: true, shells: m.shells });
         return;
       case "usage":
         this.sink?.usage(host, m);

@@ -47,7 +47,7 @@ export class MachineTerms {
   cut(host: string, machine: string): boolean {
     const mine = this.of(host, machine);
     const last = mine[0];
-    return !!last && !mine.some((t) => alive(t, true)) && (!last.exited || last.exited.code === null || last.exited.code === 255);
+    return !!last && !mine.some((t) => alive(t, true)) && (!last.exited || (!last.exited.closed && (last.exited.code === null || last.exited.code === 255)));
   }
 
   /**

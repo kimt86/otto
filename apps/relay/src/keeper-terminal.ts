@@ -298,7 +298,7 @@ export class KeeperTerminal implements PaneTerminal {
         rows: s.rows,
         busy: s.busy,
         lastOutputAt: s.lastOutputAt === null ? null : iso(s.lastOutputAt),
-        exited: s.exited ? { at: iso(s.exited.at), code: s.exited.code, signal: s.exited.signal?.slice(0, 40) ?? null } : null,
+        exited: s.exited ? { at: iso(s.exited.at), code: s.exited.code, signal: s.exited.signal?.slice(0, 40) ?? null, ...(s.exited.closed ? { closed: true as const } : {}) } : null,
         restored: s.restored,
         locked: locked(s.pane),
       };

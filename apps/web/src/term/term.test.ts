@@ -181,7 +181,7 @@ const joined = async () => {
     onState: (s) => log.push(`state ${s.cols}x${s.rows} ${s.locked}`),
     onSnapshot: (s, d) => log.push(`snap ${s.cols}x${s.rows} ${new TextDecoder().decode(d)}`),
     onOutput: (d) => log.push(`out ${new TextDecoder().decode(d)}`),
-    onExit: (c, s) => log.push(`exit ${c} ${s}`),
+    onExit: (c, s, closed) => log.push(`exit ${c} ${s}${closed ? " 닫음" : ""}`),
     onClosed: (r, again) => log.push(`closed ${r} ${again}`),
   };
   const c = new TermSocket(h);
@@ -206,6 +206,10 @@ describe("연결", () => {
     ws.close();
     expect(log).toEqual(["ready false", "state 80x24 true", "snap 80x24 화면", "out 글", "exit 3 null"]);
     c.close();
+    const b = await joined();
+    b.ws.get(encodeTermEvent({ t: "exit", code: 1, signal: null, closed: true }));
+    expect(b.log).toEqual(["exit 1 null 닫음"]);
+    b.c.close();
   });
   it("까닭 없이 끊기면 다시 붙을 것으로, 없는 칸은 아닌 것으로 알린다", async () => {
     const a = await joined();

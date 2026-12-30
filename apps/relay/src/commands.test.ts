@@ -259,7 +259,6 @@ describe("CoreLink: commands 명령 → onCommands, commands.result 에 본문 �
         onWorktreeRemove: noop,
         onSessionExit: noop,
         onTranscript: noop,
-        onShell: noop,
         onSession: noop,
         onTrust: noop,
         onStatusDoc: noop,

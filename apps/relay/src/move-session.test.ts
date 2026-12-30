@@ -4,7 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { HerdrPane, LiveSession, RelayToCore } from "@otto/shared";
 import { MoveJobs, readReport, jobFile, type MoveJob } from "./move-jobs.ts";
-import { inputText, parseResumeChoice, SessionMover, writePrivate, type MoveDeps, type MoveTiming } from "./move-session.ts";
+import { inputText, parseResumeChoice, SessionMover, type MoveDeps, type MoveTiming } from "./move-session.ts";
+import { writePrivate } from "./private-file.ts";
 import type { ClaudeProcess } from "./session-states.ts";
 
 const SID = "11111111-2222-3333-4444-555555555555";

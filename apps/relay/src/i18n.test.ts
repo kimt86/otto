@@ -21,7 +21,6 @@ describe("relay 글 묶음", () => {
     expect(tIn("ko", "relay.cwdMissing")).toBe("세션 폴더를 찾지 못했습니다");
     expect(tIn("ko", "relay.exitStuck", { why: "모르는 창이 떴습니다" })).toBe("닫기 멈춤 — 터미널에서 확인하세요. /exit 때 뜬 창에 답하지 못했습니다(모르는 창이 떴습니다). 아무것도 고르지 않았습니다.");
     expect(tIn("ko", "relay.memoBadNewName")).toBe("새 이름이 맞지 않습니다(.md 로 끝나고 / \\ : 없이)");
-    expect(tIn("ko", "relay.shellMax", { max: 8 })).toBe("셸은 한 번에 8개까지 열 수 있습니다. 안 쓰는 셸을 끝내 주세요.");
     expect(tIn("ko", "relay.cliTokenPrompt")).toBe("웹앱 설정 화면에서 받은 호스트 토큰을 붙여 넣고 Enter (화면에 보이지 않음): ");
     expect(trustWaitMessage()).toBe(
       "처음 여는 폴더라 Claude Code 신뢰 질문이 떴습니다. OTTO 세션 목록 맨 위의 신뢰 카드에서 답해 주세요(카드가 안 보이면 core 가 옛 버전입니다 — 터미널에서 직접 답할 수 있고, 10분 안에 답이 없으면 탭을 닫습니다).",
@@ -80,7 +79,7 @@ describe("welcome 의 lang(주인 언어)", () => {
       version: "0.1.0",
       buffer: new EventBuffer(d),
       WebSocketImpl: FakeWS as unknown as typeof WebSocket,
-      handlers: { onReady: () => ready++, onDown: noop, onDecision: noop, onPrompt: noop, onInterrupt: noop, onWorktreeRemove: noop, onSessionExit: noop, onTranscript: noop, onShell: noop, onSession: noop, onTrust: noop, onStatusDoc: noop, onRefresh: noop, onLive: noop, onCommands: noop, onDocs: noop },
+      handlers: { onReady: () => ready++, onDown: noop, onDecision: noop, onPrompt: noop, onInterrupt: noop, onWorktreeRemove: noop, onSessionExit: noop, onTranscript: noop, onSession: noop, onTrust: noop, onStatusDoc: noop, onRefresh: noop, onLive: noop, onCommands: noop, onDocs: noop },
     });
     return { l, ready: () => ready };
   };

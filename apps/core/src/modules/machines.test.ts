@@ -108,8 +108,8 @@ describe("기기 모듈(O-120)", () => {
     expect(await open()).toBe("wkaaaa02:p1");
     expect(await cut()).toBe(false);
     // 사용자가 끝낸 것은 끊긴 것이 아니다
-    for (const [code, want] of [[0, false], [255, true]] as const) {
-      r.relay.terms[1]!.exited = { at: new Date().toISOString(), code, signal: null };
+    for (const [code, want, closed] of [[0, false], [255, true], [255, false, true]] as const) {
+      r.relay.terms[1]!.exited = { at: new Date().toISOString(), code, signal: null, ...(closed ? { closed } : {}) };
       r.relay.list();
       await new Promise((x) => setTimeout(x, 30));
       expect(await cut(), String(code)).toBe(want);

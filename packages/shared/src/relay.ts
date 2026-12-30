@@ -336,13 +336,6 @@ export const CAP_MODE = "cc.mode";
  * (아니면 칸을 떼고 받는다), 프로젝트를 cwd 대신 그 폴더로 묶는다 — 아래 폴더 세션이 먼저 보여도 프로젝트가 갈리지 않게.
  */
 export const CAP_REPO_ROOT = "cc.repoRoot";
-/**
- * 셸 출력을 이진 프레임(shell-wire.ts encodeRelayShell)으로 보내고 shell.flow(PAUSE·RESUME)를 아는 relay(2026-12-10 ttyd 식 터미널).
- * relay 는 core 도 CORE_CAP_SHELL_BIN 을 알린 때만 이진으로 보내고, core 는 relay 가 이 caps 를 알린 때만 shell.flow 를 보낸다.
- */
-export const CAP_SHELL_BIN = "shell.bin";
-/** core 가 welcome 으로 알리는 것: 이진 셸 출력 프레임을 받을 수 있음 */
-export const CORE_CAP_SHELL_BIN = "shell.bin";
 /** core 가 welcome 으로 알리는 것: SubagentStart·SubagentStop 이벤트를 받을 수 있음 */
 export const CORE_CAP_SUBAGENT_HOOKS = "hooks.subagent";
 /**
@@ -552,11 +545,11 @@ export const CAP_TERM = "term";
 /** term.sessions·이진 터미널 프레임·live.push 를 아는 core(O-120) — relay 는 이 caps 가 있을 때만 보낸다 */
 export const CORE_CAP_TERM = "term";
 /** 이 relay 가 hello 로 알리는 기능 전부 */
-export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH, CAP_DIRS, CAP_FILES_HOME, CAP_TERM];
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_FILES_SCRATCH, CAP_DIRS, CAP_FILES_HOME, CAP_TERM];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
 /** 세션 상태 파일(O-119 sessions.live)을 아는 core — relay 는 이 caps 가 있을 때만 보낸다 */
 export const CORE_CAP_LIVE_STATE = "cc.live_state";
-export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS, CORE_CAP_ACP, CORE_CAP_LIVE_STATE, CORE_CAP_TERM];
+export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_AGENTS, CORE_CAP_ACP, CORE_CAP_LIVE_STATE, CORE_CAP_TERM];
 
 /** Claude Code 가 ~/.claude/sessions/<pid>.json 에 적는 상태. shell: 차례는 끝났고 백그라운드 셸만 돈다 */
 export const LiveSessionStatus = z.enum(["busy", "waiting", "idle", "shell"]);
@@ -663,22 +656,14 @@ export const TranscriptPage = z.object({
 });
 export type TranscriptPage = z.infer<typeof TranscriptPage>;
 
-/** 한 번에 보내는 셸 키 입력(붙여넣기 포함) 한도 */
-export const MAX_SHELL_INPUT = 64 * 1024;
-
-/** OTTO 전용 셸 하나를 가리키는 ID(core 가 만든다) */
-export const ShellId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
-/** 셸 출력 한 덩어리 한도(다시 붙을 때 보내는 지난 출력 포함) */
-export const MAX_SHELL_OUTPUT = 1024 * 1024;
-const ShellSize = { cols: z.number().int().min(10).max(500), rows: z.number().int().min(4).max(200) };
-export const ShellInfo = z.object({ shellId: ShellId, startedAt: z.iso.datetime(), attached: z.boolean(), ...ShellSize });
-export type ShellInfo = z.infer<typeof ShellInfo>;
-
 // ── 터미널(O-120) ──
 /** 지킴이 칸 이름 */
 export const TermPane = z.string().regex(KEEPER_PANE_RE);
 /** 화면 하나의 ID(core 가 만든다) */
-export const TermViewId = ShellId;
+export const TermViewId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
+/** 한 번에 보내는 키 입력(붙여넣기 포함) 한도 */
+export const MAX_TERM_INPUT = 64 * 1024;
+const TermSize = { cols: z.number().int().min(10).max(500), rows: z.number().int().min(4).max(200) };
 export const TERMS_MAX = 200;
 export const TERM_COMMAND_MAX = 4000;
 /** 새 터미널에 칠 한 줄(제어 문자 없이) */
@@ -706,7 +691,7 @@ export const TermInfo = z.object({
   /** 글이 나오는 중(1.5초 조용하면 false). 기다리는지는 모른다 */
   busy: z.boolean(),
   lastOutputAt: z.iso.datetime().nullable(),
-  exited: z.object({ at: z.iso.datetime(), code: z.number().int().nullable(), signal: z.string().max(40).nullable() }).nullable(),
+  exited: z.object({ at: z.iso.datetime(), code: z.number().int().nullable(), signal: z.string().max(40).nullable(), /** 사용자가 닫았다 — 코드·신호는 오류가 아니다 */ closed: z.literal(true).optional() }).nullable(),
   /** 재부팅·지킴이 죽음 뒤 다시 연 것 */
   restored: z.boolean(),
   /** relay 가 자동으로 조작하는 중 — 사람 입력을 받지 않는다 */
@@ -752,10 +737,6 @@ export const RelayToCore = z.discriminatedUnion("t", [
   /** mode.set 의 답: 바뀐 뒤 상태 줄의 모드, 이미 그 모드면 changed false */
   z.object({ t: z.literal("mode.result"), cmdId: z.string(), ok: z.boolean(), mode: z.enum(PERMISSION_MODES).optional(), changed: z.boolean().optional(), error: z.string().max(500).optional() }),
   z.object({ t: z.literal("transcript.result"), cmdId: z.string(), ok: z.boolean(), error: z.string().optional(), page: TranscriptPage.optional() }),
-  /** OTTO 전용 셸 출력. replay: 다시 붙었을 때의 지난 출력(웹은 지우고 다시 그린다) */
-  z.object({ t: z.literal("shell.output"), shellId: ShellId, data: z.string().max(MAX_SHELL_OUTPUT), replay: z.boolean() }),
-  z.object({ t: z.literal("shell.exit"), shellId: ShellId, code: z.number().int().nullable(), reason: z.string().max(300) }),
-  z.object({ t: z.literal("shell.list.result"), cmdId: z.string(), shells: z.array(ShellInfo) }),
   z.object({
     t: z.literal("usage"),
     /** 상태줄이 그려진 시각(파일 수정 시각) */
@@ -829,7 +810,7 @@ export const RelayToCore = z.discriminatedUnion("t", [
   /** 붙은 화면 하나의 지금 크기·잠금(붙은 직후와 바뀔 때마다). 웹은 이 크기로 그린다 */
   z.object({ t: z.literal("term.state"), viewId: TermViewId, view: z.boolean(), cols: z.number().int(), rows: z.number().int(), locked: z.boolean() }),
   /** 그 화면이 떨어짐. ended: 프로그램이 끝남(code·signal) · gone: 없는 칸 · lost: 지킴이와 끊김(다시 붙으면 된다) */
-  z.object({ t: z.literal("term.closed"), viewId: TermViewId, reason: z.enum(["ended", "gone", "lost"]), code: z.number().int().nullable().optional(), signal: z.string().max(40).nullable().optional() }),
+  z.object({ t: z.literal("term.closed"), viewId: TermViewId, reason: z.enum(["ended", "gone", "lost"]), code: z.number().int().nullable().optional(), signal: z.string().max(40).nullable().optional(), closed: z.literal(true).optional() }),
   z.object({ t: z.literal("term.open.result"), cmdId: z.string(), ok: z.boolean(), pane: TermPane.optional(), error: z.string().max(500).optional() }),
   /** signals.plan·signals.apply 의 답. changes: 바뀔(아직 안 바뀐) 파일마다 더하고 빼는 줄만. token 은 이 내용에만 맞는다 */
   z.object({
@@ -1023,29 +1004,18 @@ export const CoreToRelay = z.discriminatedUnion("t", [
     after: z.number().int().nonnegative().optional(),
     limit: z.number().int().min(1).max(500),
   }),
-  /** OTTO 전용 셸: 없는 ID 면 새로 띄우고(cwd 가 있으면 거기서), 있으면 다시 붙는다 */
-  z.object({ t: z.literal("shell.open"), shellId: ShellId, ...ShellSize, cwd: z.string().startsWith("/").max(1000).optional() }),
-  /** 키 입력(xterm 이 만든 바이트 그대로 — 화살표·Esc 같은 제어 문자 포함) */
-  z.object({ t: z.literal("shell.input"), shellId: ShellId, data: z.string().min(1).max(MAX_SHELL_INPUT) }),
-  z.object({ t: z.literal("shell.resize"), shellId: ShellId, ...ShellSize }),
-  /** 웹이 떠남(셸은 남는다) */
-  z.object({ t: z.literal("shell.detach"), shellId: ShellId }),
-  /** 흐름 제어(caps shell.bin): 화면이 못 따라가면 paused=true — relay 는 그동안 pty 를 읽지 않는다 */
-  z.object({ t: z.literal("shell.flow"), shellId: ShellId, paused: z.boolean() }),
-  z.object({ t: z.literal("shell.kill"), shellId: ShellId }),
-  z.object({ t: z.literal("shell.list"), cmdId: z.string() }),
   /**
    * 터미널 화면 붙이기(relay caps term). 같은 viewId 로 다시 보내면 방식을 바꿔 다시 붙는다(보기 ↔ 쓰기).
    * view: 보기만 — 칸 크기를 바꾸지 않고 입력을 받지 않는다. 답: 이진 스냅숏 → 출력…, term.state, 끝나면 term.closed
    */
-  z.object({ t: z.literal("term.attach"), viewId: TermViewId, pane: TermPane, ...ShellSize, view: z.boolean(), scrollback: z.number().int().min(0).max(5000).optional() }),
-  z.object({ t: z.literal("term.input"), viewId: TermViewId, data: z.string().min(1).max(MAX_SHELL_INPUT) }),
-  z.object({ t: z.literal("term.resize"), viewId: TermViewId, ...ShellSize }),
+  z.object({ t: z.literal("term.attach"), viewId: TermViewId, pane: TermPane, ...TermSize, view: z.boolean(), scrollback: z.number().int().min(0).max(5000).optional() }),
+  z.object({ t: z.literal("term.input"), viewId: TermViewId, data: z.string().min(1).max(MAX_TERM_INPUT) }),
+  z.object({ t: z.literal("term.resize"), viewId: TermViewId, ...TermSize }),
   /** 화면이 못 따라감 → paused=true. 프로그램은 멈추지 않는다: 밀린 것은 지킴이가 버리고 스냅숏을 다시 준다 */
   z.object({ t: z.literal("term.flow"), viewId: TermViewId, paused: z.boolean() }),
   z.object({ t: z.literal("term.detach"), viewId: TermViewId }),
   /** 새 터미널: command 가 없으면 로그인 셸. key: 같은 key 로 두 번 보내도 하나만 연다. 답은 term.open.result */
-  z.object({ t: z.literal("term.open"), cmdId: z.string(), key: z.string().min(1).max(100).optional(), cwd: StartCwd.optional(), command: TermCommand.optional(), label: TermLabel.optional(), machine: TermMachine.optional(), ...ShellSize }),
+  z.object({ t: z.literal("term.open"), cmdId: z.string(), key: z.string().min(1).max(100).optional(), cwd: StartCwd.optional(), command: TermCommand.optional(), label: TermLabel.optional(), machine: TermMachine.optional(), ...TermSize }),
   /** 터미널 끝내기(안의 프로그램도 끝난다). 이미 끝난 것이면 목록에서 뺀다. 답은 prompt.result */
   z.object({ t: z.literal("term.close"), cmdId: z.string(), pane: TermPane }),
   z.object({ t: z.literal("term.label"), cmdId: z.string(), pane: TermPane, label: TermLabel }),
