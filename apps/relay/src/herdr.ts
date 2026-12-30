@@ -142,7 +142,14 @@ export function toAgentPane(a: RawAgent, labels?: ReadonlyMap<string, string>): 
   };
 }
 
-export class HerdrError extends Error {}
+export class HerdrError extends Error {
+  /** 소켓에 붙지 못한 까닭(ENOENT·ECONNREFUSED …). herdr 가 답한 오류면 없음 */
+  readonly connect: string | undefined;
+  constructor(message: string, connect?: string) {
+    super(message);
+    this.connect = connect;
+  }
+}
 
 export class HerdrClient implements Terminal {
   private readonly socketPath: string;
@@ -188,7 +195,7 @@ export class HerdrClient implements Terminal {
       });
       s.on("error", (e) => {
         clearTimeout(timer);
-        reject(new HerdrError(tr("relay.herdrConnectFailed", { error: e.message })));
+        reject(new HerdrError(tr("relay.herdrConnectFailed", { error: e.message }), (e as NodeJS.ErrnoException).code));
       });
     });
   }

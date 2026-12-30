@@ -231,6 +231,7 @@ export default {
   gateNoClaude: "Claude Code isn't running in this pane, so nothing was sent",
   gateOtherSession: "A different session is running in this pane, so nothing was sent",
   gateUnknown: "Couldn't check what is running in this pane, so nothing was sent: {error}",
+  gateShellBusy: "Something else is running in this pane, so nothing was typed",
   worktreeBadName: "That branch name isn't valid",
   worktreeUnknown: "OTTO didn't create that worktree, so it was left alone",
   worktreeListBroken: "Couldn't read the worktree list (worktrees.json)",

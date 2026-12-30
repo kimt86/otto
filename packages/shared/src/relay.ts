@@ -61,6 +61,7 @@ import { PERMISSION_MODES, SETTABLE_MODES } from "./cc-mode.ts";
 import type { TokenRecord } from "./cc-tokens.ts";
 import { TRUST_COUNT_MAX, TRUST_ID_RE, TRUST_OUTCOMES, TRUST_SETTINGS_FILES, type TrustAsk, type TrustSpot } from "./cc-trust.ts";
 import { MEMO_LIST_MAX, MEMO_MAX, MemoItemSchema, MemoName } from "./cc-memo.ts";
+import { CLI_MESSAGE_MAX, CliState } from "./cli-signals.ts";
 import { KEEPER_PANE_RE } from "./keeper.ts";
 import { DOC_PATH_MAX, DOC_READ_MAX, FILE_DIR_MAX, FILE_NAME_MAX, type DirEntry } from "./cc-docs.ts";
 import { EDIT_MAX, EDIT_TEXT_MAX, FILES_CHUNK_B64_MAX, FILES_DIR_MAX, FILES_FIND_MAX, FILES_NAME_MAX, FILES_PATH_MAX, FILES_QUERY_MAX, FILES_RAW_MAX, FILES_READ_MAX, RESOLVE_MAX, RESOLVE_PATH_MAX, homePathShape, relPathShape, scratchPathShape, type FileEntry } from "./files.ts";
@@ -149,6 +150,8 @@ export const AgentPaneSchema = z.object({
   cwd: z.string().max(1000).nullable(),
   title: z.string().max(300),
   workspace: z.string().max(100).optional(),
+  /** CLI 가 스스로 알린 상태(O-120 §5, cli-signals). 없으면 이 CLI 는 상태를 알려 준 적이 없다 */
+  signal: z.object({ state: CliState, at: z.iso.datetime(), message: z.string().max(CLI_MESSAGE_MAX + 1).optional() }).optional(),
 });
 export type AgentPane = z.infer<typeof AgentPaneSchema>;
 /** 한 호스트에서 살핀 에이전트(agents.ts AgentProbe) */

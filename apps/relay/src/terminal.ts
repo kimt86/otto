@@ -22,10 +22,23 @@ export interface TerminalHandlers {
   onDisconnected(err: string): void;
 }
 
+/** 새 칸에서 CLI 하나를 띄운다(지킴이) */
+export interface OpenAgent {
+  cwd: string;
+  /** agents.ts 의 id */
+  agent: string;
+  label: string;
+  /** 같은 key 로 두 번 불러도 칸은 하나 */
+  key?: string | undefined;
+  /** 워크스페이스 이름(worktree) */
+  workspace?: string | undefined;
+}
+
 export interface Terminal {
   // ── 목록·소식
   list(): Promise<HerdrPane[]>;
-  listAll(): Promise<{ claude: HerdrPane[]; agents: AgentPane[] }>;
+  /** partial: 한쪽을 못 읽었고 전에 안 값도 없다 — 여기 없는 세션을 끝난 것으로 보면 안 된다 */
+  listAll(): Promise<{ claude: HerdrPane[]; agents: AgentPane[]; partial?: string }>;
   subscribe(handlers: TerminalHandlers): () => void;
   // ── 치기
   /** 글을 넣고 Enter */
@@ -46,6 +59,12 @@ export interface Terminal {
   createTab(cwd: string, label: string): Promise<{ tabId: string; pane: string; newWorkspace?: string }>;
   startClaude(pane: string, name: string, args?: string[]): Promise<void>;
   startAgent(pane: string, name: string, kind: string): Promise<void>;
+  /** 지킴이에서 연다. 지킴이가 없으면 null — 그때는 createTab·startClaude(herdr) */
+  openAgent?(o: OpenAgent): Promise<{ pane: string } | null>;
+  /** 셸만 남은 칸에 한 줄 치고 Enter. 없으면 sendText 로 */
+  runInShell?(pane: string, line: string): Promise<void>;
+  /** since 뒤에 그 칸에서 그 세션의 Claude 가 떴으면 판. 알 길이 없는 칸이면 undefined */
+  claudeUp?(pane: string, sessionId: string, since: number): Promise<{ version: string | null } | null | undefined>;
   closePane(pane: string): Promise<void>;
   closeTab(tabId: string): Promise<void>;
   closeWorkspace(workspaceId: string): Promise<void>;
@@ -57,3 +76,6 @@ export interface Terminal {
   tabPaneCount(tabId: string): Promise<number>;
   workspaceTabCount(workspaceId: string): Promise<number>;
 }
+
+/** 칸을 만드는 것(herdr 의 탭·worktree)을 뺀 나머지 */
+export type PaneTerminal = Omit<Terminal, "createTab" | "startClaude" | "startAgent" | "createWorktree" | "removeWorktree">;
