@@ -250,7 +250,9 @@ export class KeeperTerminal implements PaneTerminal {
     const iso = (ms: number) => new Date(ms).toISOString();
     return this.client.sessions().map((s) => {
       const r = this.rows.get(s.id);
-      const agent = s.exited ? str(s.meta, "agent") : this.agentOf(s, r);
+      // 신뢰 질문이 떠 있는 동안은 상태 파일이 없어 세션을 모른다 — 그래도 앞에서 도는 것은 Claude 다
+      const starting = r?.procs?.foreground.some((p) => p.pid !== r.procs!.shellPid && /(^|\/)claude$/.test(p.name)) ? "claude" : null;
+      const agent = s.exited ? str(s.meta, "agent") : (this.agentOf(s, r) ?? starting);
       const workspace = str(s.meta, "workspace");
       return {
         pane: s.pane,

@@ -84,12 +84,12 @@ export function isTrustScreen(screen: string): boolean {
 }
 
 /**
- * 신뢰 화면에 보이는 폴더 경로. 「Accessing workspace:」 다음 빈 줄 뒤 경로 줄들(화면 폭에서 끊겨 여러 줄일 수 있음)을 이어 붙인다.
+ * 신뢰 화면에 보이는 폴더 경로. 「Accessing workspace:」(2.1.310) 또는 「Trust this folder?」(2.1.358) 다음 빈 줄 뒤 경로 줄들(화면 폭에서 끊겨 여러 줄일 수 있음)을 이어 붙인다.
  * 모르는 모양이면 null. 줄 끝·앞 공백은 버린다(경로 속 공백이 줄 경계에 걸리면 사라질 수 있어 비교는 sameTrustPath 로).
  */
 export function trustScreenPath(screen: string): string | null {
   const lines = screen.split("\n").map((l) => l.replace(/\s+$/, ""));
-  const at = lines.findIndex((l) => /^\s*Accessing workspace:\s*$/.test(l));
+  const at = lines.findIndex((l) => /^\s*(Accessing workspace:|Trust this folder\?)\s*$/.test(l));
   if (at < 0) return null;
   let i = at + 1;
   while (i < lines.length && !lines[i]!.trim()) i++;

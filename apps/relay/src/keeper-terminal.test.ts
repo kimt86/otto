@@ -196,7 +196,7 @@ describe("지킴이 클라이언트", () => {
     await g2.close();
   });
 
-  it("화면: 스냅숏이 늘 먼저, 출력은 빠짐없이. 보기는 치지 못한다. 끊기면 lost, 없으면 gone", async () => {
+  it("화면: 스냅숏이 늘 먼저, 출력은 빠짐없이. 보기도 칠 수 있다. 끊기면 lost, 없으면 gone", async () => {
     const f = fake.add();
     f.screen = "화면";
     await up();
@@ -208,10 +208,10 @@ describe("지킴이 클라이언트", () => {
     await vi.waitFor(() => expect(f.typed).toEqual(["ls\r"]));
     const b = client.openView(f.s.pane, { cols: 80, rows: 24, view: true }, { ...h, snapshot: () => {}, output: () => {}, closed: () => {} });
     await vi.waitFor(() => expect(fake.calls.filter((c) => c.op === "attach")).toHaveLength(2));
-    b.input("몰래");
+    b.input("폰");
     fake.output(f.s.id, "더");
     await vi.waitFor(() => expect(got.at(-1)).toBe("더"));
-    expect(f.typed).toHaveLength(1);
+    expect(f.typed).toEqual(["ls\r", "폰"]);
     await fake.close();
     await vi.waitFor(() => expect(got.at(-1)).toBe("lost"));
     client.openView("wkzzzzzz:p1", { cols: 80, rows: 24, view: true }, h);

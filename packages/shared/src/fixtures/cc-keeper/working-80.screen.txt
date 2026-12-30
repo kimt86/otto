@@ -1,0 +1,40 @@
+
+
+❯ /model                                                                        
+  ⎿  Set model to Sonnet 5.6 for this session only
+
+❯ /model                                                                        
+  ⎿  Set model to Haiku 5.5 for this session only
+
+❯ /effort                                                                       
+  ⎿  Set effort level to low (this session only): Quick, straightforward
+     implementation with minimal overhead
+
+❯ Run this bash command: touch perm.txt && ls | tee list.txt                    
+
+  Ran 1 shell command
+  ⎿  Allowed by PermissionRequest hook
+
+⏺ I ran touch perm.txt && ls | tee list.txt. The directory now contains made.txt
+  and perm.txt, and list.txt holds the same listing.
+
+✻ Worked for 1s · done 오후 11:41
+
+❯ /model 
+  ⎿  Kept model as Haiku 5.5
+
+❯ /effort                                                                       
+  ⎿  Cancelled
+
+❯ Run this bash command with a 60s timeout: sleep 14 && echo slept              
+
+⏺ Sleeping 14 seconds then printing slept · 7s
+  ⎿  $ sleep 14 && echo slept (7s)
+     (ctrl+b to run in background)
+
+✳ Puzzling… (10s · ↓ 115 tokens)
+
+──────────────────────────────────────────────────────────────────── 시험 세션 ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt · ← 5 agents

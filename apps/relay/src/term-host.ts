@@ -53,6 +53,7 @@ export class TermHost {
   private readonly d: TermHostDeps;
   private readonly views = new Map<string, View>();
   private timer: NodeJS.Timeout | undefined;
+  private lastList = "";
 
   constructor(d: TermHostDeps) {
     this.d = d;
@@ -91,12 +92,19 @@ export class TermHost {
   changed(): void {
     this.timer ??= setTimeout(() => {
       this.timer = undefined;
-      this.sendList();
+      this.sendList(true);
     }, LIST_MS);
   }
 
-  sendList(): void {
-    if (this.d.ready()) this.d.send({ t: "term.sessions", at: this.d.now(), available: this.d.client.available, sessions: this.d.term.terms(this.d.gate.locked.bind(this.d.gate)).slice(-TERMS_MAX) });
+  /** onlyChanged: 앞에 보낸 것과 마지막 출력 시각만 다르면 보내지 않는다(살펴보기는 5초마다 돈다) */
+  sendList(onlyChanged = false): void {
+    if (!this.d.ready()) return;
+    const available = this.d.client.available;
+    const sessions = this.d.term.terms(this.d.gate.locked.bind(this.d.gate)).slice(-TERMS_MAX);
+    const key = JSON.stringify([available, sessions.map((s) => ({ ...s, lastOutputAt: null }))]);
+    if (onlyChanged && key === this.lastList) return;
+    this.lastList = key;
+    this.d.send({ t: "term.sessions", at: this.d.now(), available, sessions });
   }
 
   /** core 와 끊김: 볼 사람이 없다. 터미널은 지킴이에서 그대로 돈다 */

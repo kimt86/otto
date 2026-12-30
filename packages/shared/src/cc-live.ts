@@ -425,6 +425,14 @@ export function parsePendingReply(text: string): string | null {
       blocks.push(cur);
       continue;
     }
+    // 2.1.358: 도는 도구의 머리가 「⏺ 하는 일 설명」이라 답 글처럼 생겼다(⏺ 는 깜박여 없을 때도 있다). 바로 아래(빈 줄 없이) ⎿ 가 오면 그 문단은 도구다
+    if (l.startsWith("  ⎿") && cur?.kind === "text" && cur.lines.at(-1) !== "") {
+      const head: string[] = cur.lines.splice(cur.lines.lastIndexOf("") + 1);
+      if (!cur.lines.length) blocks.pop();
+      cur = { kind: "other", lines: [...head, l] };
+      blocks.push(cur);
+      continue;
+    }
     // 들여 쓴 줄: 답 글 안 이어지는 줄이거나, 빈 줄 뒤 접힌 도구 묶음·도구 결과(⎿)면 따로
     if (FOLDED_TOOLS.test(l) || l.startsWith("  ⎿")) {
       if (cur?.kind === "text" && (FOLDED_TOOLS.test(l) || cur.lines.at(-1) === "")) {
