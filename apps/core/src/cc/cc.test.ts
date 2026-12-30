@@ -28,6 +28,8 @@ let cc: CcService;
 let port: number;
 const open: WebSocket[] = [];
 const stopFailures: string[] = [];
+/** 설치해서 붙인 다른 기기로 칠 이름 */
+const others = new Set<string>();
 
 beforeEach(async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "momo-cc-"));
@@ -41,7 +43,8 @@ beforeEach(async () => {
   hub = new RelayHub(repo, () => {});
   approvals = new ApprovalService({ repo, bus, policy: new PolicyFile(path.join(dir, "policy.yaml")) });
   stopFailures.length = 0;
-  cc = new CcService({ repo, bus, hub, approvals, policy: new CcPolicyFile(path.join(dir, "cc.yaml")), onStopFailure: (e) => stopFailures.push(e) });
+  others.clear();
+  cc = new CcService({ repo, bus, hub, approvals, policy: new CcPolicyFile(path.join(dir, "cc.yaml")), onStopFailure: (e) => stopFailures.push(e), otherMachine: (h) => others.has(h) });
   repo.createHost("mbp", hashToken(TOKEN));
   port = await hub.listen(0);
 });
@@ -414,6 +417,22 @@ describe("사용량(상태줄)", () => {
     await sleep();
     expect(cc.limits()).toEqual({ sevenDay: { percent: 17 }, at: T(4), host: "mbp" });
     expect(JSON.parse(repo.getKv("cc.limits")!)).not.toHaveProperty("fiveHour");
+  });
+});
+
+describe("다른 기기(O-120 §7)", () => {
+  it("설치해서 붙인 기기의 계정 사용량과 로그인 막힘은 전체 값에 쓰지 않는다. 세션 컨텍스트는 쓴다", async () => {
+    others.add("mbp");
+    const r = await relay();
+    await r.next((m) => m.t === "welcome");
+    const sid = "94f9ee7f-1d45-47c2-b3ca-8c4f9d3252c0";
+    r.send({ t: "event", seq: 1, at: T(1), ev: { hook: "SessionStart", sessionId: sid, pane: "w1:p1", cwd: "/p" } });
+    r.send({ t: "usage", at: T(2), sessionId: sid, ctx: { percent: 47 }, limits: { sevenDay: { percent: 99 } } });
+    r.send({ t: "event", seq: 2, at: T(3), ev: { hook: "StopFailure", sessionId: sid, pane: "w1:p1", cwd: "/p", error: "authentication_failed" } });
+    await sleep();
+    expect(repo.getCcSession("mbp", sid)).toMatchObject({ ctx: { percent: 47 }, state: "error" });
+    expect(cc.limits()).toBeNull();
+    expect(stopFailures).toEqual([]);
   });
 });
 

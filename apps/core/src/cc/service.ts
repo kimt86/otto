@@ -230,6 +230,7 @@ export class CcService implements RelaySink {
   private readonly statusWaitMs: number;
   /** 세션 턴이 오류로 끝났을 때(계정 복구 카드 — accounts.ts) */
   private readonly onStopFailure: ((error: string) => void) | undefined;
+  private readonly otherMachine: (host: string) => boolean;
 
   /** 상황 만들기 대기(세션마다 하나 — 새 Stop 이 오면 다시 잰다) */
   private readonly situationTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -264,6 +265,8 @@ export class CcService implements RelaySink {
     statusWaitMs?: number;
     situationDelayMs?: number;
     onStopFailure?: (error: string) => void;
+    /** 설치해서 붙인 다른 기기인가(O-120 §7). 그 기기의 계정은 다를 수 있어 계정 사용량·로그인 복구에 쓰지 않는다 */
+    otherMachine?: (host: string) => boolean;
     /** 결정 칸 머리에 받을 주인 이름(cfg.ownerName — OTTO_OWNER_NAME). 없으면 「사용자」만 */
     ownerName?: string;
   }) {
@@ -272,6 +275,7 @@ export class CcService implements RelaySink {
     this.contextRetryMs = deps.contextRetryMs ?? CONTEXT_RETRY_MS;
     this.statusWaitMs = deps.statusWaitMs ?? STATUS_SUMMARY_WAIT_MS;
     this.onStopFailure = deps.onStopFailure;
+    this.otherMachine = deps.otherMachine ?? (() => false);
     this.repo = deps.repo;
     this.bus = deps.bus;
     this.hub = deps.hub;
@@ -1379,7 +1383,7 @@ export class CcService implements RelaySink {
         if (Math.round(next.ctx!.percent) !== Math.round(s.ctx?.percent ?? -1)) changed = true;
       }
     }
-    if (m.limits) {
+    if (m.limits && !this.otherMachine(host)) {
       const prev = this.limits();
       if (!prev || m.at >= prev.at) {
         // 7일만 오고 5시간이 없으면 5시간 제한이 없는 계정(울트라 — 상태줄 rate_limits 에 five_hour 칸 자체가 없음, 11-07) → 옛 5시간을 지운다.
@@ -1424,7 +1428,7 @@ export class CcService implements RelaySink {
     else if (ev.hook === "UserPromptSubmit") {
       this.withdrawDecisions(host, ev.sessionId, t("coreWork.ccWithdrawNewPrompt"));
       if (ev.prompt) void this.updateTaskLine(host, ev.sessionId, ev.prompt, at);
-    } else if (ev.hook === "StopFailure" && ev.error) this.onStopFailure?.(ev.error);
+    } else if (ev.hook === "StopFailure" && ev.error && !this.otherMachine(host)) this.onStopFailure?.(ev.error);
   }
 
   /**

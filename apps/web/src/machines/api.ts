@@ -1,0 +1,42 @@
+// 기기(O-120) API — core modules/machines.ts. 막힌 까닭(어느 칸인지, 이미 있는 기기의 id)을 화면이 써야 해서 400·409 의 본문을 그대로 돌려준다.
+import type { MachineCheck, MachineFail, MachineField, MachineInput, MachineList, MachineScan, MachineSources } from "@otto/shared/machines";
+import { call, ConflictError } from "../api.ts";
+
+const at = (id: string, what = "") => `/api/machines/${encodeURIComponent(id)}${what}`;
+const post = (body?: unknown): RequestInit => ({ method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+
+export interface SaveError {
+  error: string;
+  field?: MachineField;
+  /** 이미 넣은 기기(error: exists) */
+  id?: string;
+  /** 경유로 쓰는 기기 이름들(error: used_as_jump) */
+  names?: string[];
+}
+export type Saved = { ok: true; id: string } | ({ ok: false } & SaveError);
+
+/** 400·409 를 값으로 */
+async function orWhy<T>(run: Promise<T>): Promise<{ ok: true; value: T } | ({ ok: false } & SaveError)> {
+  try {
+    return { ok: true, value: await run };
+  } catch (e) {
+    if (!(e instanceof ConflictError)) throw e;
+    const b = e.body as Partial<SaveError>;
+    return { ...b, ok: false, error: typeof b.error === "string" ? b.error : "" };
+  }
+}
+
+export const machinesApi = {
+  list: () => call<MachineList>("/api/machines"),
+  sources: () => call<MachineSources>("/api/machines/sources"),
+  async save(id: string | null, v: MachineInput): Promise<Saved> {
+    const r = await orWhy<{ id?: string }>(id ? call<{ id?: string }>(at(id), { method: "PUT", body: JSON.stringify(v) }) : call<{ id?: string }>("/api/machines", post(v)));
+    return r.ok ? { ok: true, id: id ?? r.value.id ?? "" } : r;
+  },
+  remove: (id: string, keep: boolean) => orWhy(call(at(id, keep ? "?keep=1" : ""), { method: "DELETE" })),
+  scan: (id: string) => call<{ ok: true; scan: MachineScan } | { ok: false; fail: MachineFail }>(at(id, "/scan"), post()),
+  trust: (id: string, shown: string[], replace: boolean) => orWhy(call(at(id, "/trust"), post({ shown, replace }))),
+  test: (id: string) => call<MachineCheck>(at(id, "/test"), post()),
+  copyId: (id: string) => call<{ line: string }>(at(id, "/copy-id")),
+  ticket: (id: string, shellId: string) => call<{ token: string; path: string; host: string }>(at(id, "/ticket"), post({ shellId })),
+};

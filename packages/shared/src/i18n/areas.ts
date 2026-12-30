@@ -35,7 +35,7 @@ export const AREAS: readonly Area[] = [
   {
     id: "workshop",
     app: "web",
-    paths: [`${W}workshop`, `${W}projects/`, `${W}sessions.tsx`, `${W}new-session.tsx`, `${W}approvals.tsx`, `${W}cc.ts`, `${W}drafts.ts`, `${W}usage.ts`, `${W}higgsfield.tsx`, `${W}gemini.tsx`],
+    paths: [`${W}workshop`, `${W}machines/`, `${W}projects/`, `${W}sessions.tsx`, `${W}new-session.tsx`, `${W}approvals.tsx`, `${W}cc.ts`, `${W}drafts.ts`, `${W}usage.ts`, `${W}higgsfield.tsx`, `${W}gemini.tsx`],
     note: "작업실 — 방·세션 목록·승인함·자료실·사용량",
   },
   {

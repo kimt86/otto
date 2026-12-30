@@ -1,7 +1,7 @@
 // 도구 「원격 접속」 화면(O-115). 첫 화면은 맥마다 판 하나(이름 · 상태 · 화면 보기 · 터미널).
 // 「화면 보기」는 창 전체를 덮는 판 — 위에 한 줄(뒤로 · 이름 · 상태 · 단축키), 아래는 그 맥의 호스트가 내는 화면을 틀에 끼운 것.
 // 영상과 입력은 core 를 거치지 않는다: 틀 안의 화면이 테일스케일로 그 맥에 바로 붙는다.
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type RemoteMachine } from "../../api.ts";
 import { Icon } from "../../design/icon.tsx";
@@ -10,16 +10,15 @@ import { Page } from "../../design/page.tsx";
 import { Button, EmptyLine, WordLink } from "../../design/words.tsx";
 import { useT } from "../../i18n.ts";
 import type { ToolScreenProps } from "../registry.ts";
+import { machinesApi } from "../../machines/api.ts";
+import { machineHash as inMachines, newMachineHash } from "../../machines/model.ts";
+import { MachineShell } from "../../machines/shell.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { connectedFrom, loadRightOption, machineHash, machineState, remoteHash, remoteKeys, saveRightOption, toFrame, viewOfPath, type ToFrame } from "./model.ts";
 import "./remote.css";
 
-const ShellView = lazy(() => import("../../shell-view.tsx").then((m) => ({ default: m.ShellView })));
-
 /** 이만큼 지나도 안 이어지면 테일스케일을 보라고 알린다 */
 const STUCK_MS = 8_000;
-/** 맥 → 이 앱에서 연 셸 ID(앱을 띄운 동안만). 죽은 셸이면 core 가 새로 연다 */
-const shellsOf = new Map<string, string>();
 
 const goHome = () => {
   location.hash = remoteHash;
@@ -62,14 +61,26 @@ export function MachineCard({ m, onSaved }: { m: RemoteMachine; onSaved: () => v
       </div>
       <p className="t-body rm-card__state">{machineState(m)}</p>
       {m.self && m.screen && <p className="t-caption rm-card__how">{t("tools.rmSelfHow")}</p>}
-      {m.online && !m.screen && <p className="t-caption rm-card__how">{t("tools.rmNoHostHow")}</p>}
+      {m.online && !m.screen && m.screenUrl !== null && <p className="t-caption rm-card__how">{t("tools.rmNoHostHow")}</p>}
       {m.online && (
         <div className="rm-card__acts">
           {m.screen && m.screenUrl && <Button onClick={() => (location.hash = machineHash(m.id, "screen"))}>{t("tools.rmScreen")}</Button>}
-          <WordLink label={t("tools.rmSsh")} href={machineHash(m.id, "ssh")} />
+          {m.blocked && m.machineId ? <WordLink label={t("tools.rmMcFix")} href={inMachines(m.machineId)} seal /> : <WordLink label={t("tools.rmSsh")} href={machineHash(m.id, "ssh")} />}
         </div>
       )}
-      {m.online && !m.self && <UserName m={m} onSaved={onSaved} />}
+      {!m.self &&
+        (m.machineId ? (
+          <p className="t-caption rm-user">
+            <WordLink label={t("tools.rmMcEdit")} href={inMachines(m.machineId, "edit")} />
+          </p>
+        ) : (
+          m.online && (
+            <>
+              <UserName m={m} onSaved={onSaved} />
+              <WordLink label={t("tools.rmMcAdd")} href={newMachineHash(m.id)} />
+            </>
+          )
+        ))}
     </li>
   );
 }
@@ -153,27 +164,6 @@ export function RemoteStage({ m }: { m: RemoteMachine & { screenUrl: string } })
   );
 }
 
-function RemoteShell({ m, onError }: { m: RemoteMachine; onError: (e: unknown) => void }) {
-  const t = useT();
-  const [first] = useState(() => shellsOf.get(m.id) ?? "new");
-  const relay = useRef<string | null>(null);
-  const ticket = useCallback(
-    async (shellId: string) => {
-      const r = await api.remoteTicket(m.id, shellId);
-      relay.current = r.host;
-      return r;
-    },
-    [m.id],
-  );
-  return (
-    <div className="rm-stage rm-stage--ssh" role="dialog" aria-label={`${m.name} — ${t("tools.rmSsh")}`}>
-      <Suspense fallback={<div className="d-stage d-stage--paper shv" />}>
-        <ShellView host={m.name} shellId={first} hidden={false} onShellId={(id) => shellsOf.set(m.id, id)} onMinimize={goHome} backLabel={t("tools.rmBack")} place="side" ticket={ticket} killHost={() => relay.current} onError={onError} />
-      </Suspense>
-    </div>
-  );
-}
-
 export default function RemoteScreen({ path, onError }: ToolScreenProps) {
   const t = useT();
   const [machines, setMachines] = useState<RemoteMachine[] | null>(null);
@@ -195,7 +185,7 @@ export default function RemoteScreen({ path, onError }: ToolScreenProps) {
   useEffect(load, [load]);
   const at = viewOfPath(path);
   const m = at ? machines?.find((x) => x.id === at.id) : undefined;
-  const cover = m && at?.view === "ssh" ? <RemoteShell key={m.id} m={m} onError={onError} /> : m?.screenUrl && at?.view === "screen" ? <RemoteStage key={m.id} m={{ ...m, screenUrl: m.screenUrl }} /> : null;
+  const cover = m && at?.view === "ssh" ? <MachineShell key={m.id} id={m.machineId ?? m.id} name={m.name} label={t("tools.rmSsh")} backLabel={t("tools.rmBack")} onBack={goHome} ticket={m.machineId ? machinesApi.ticket : api.remoteTicket} onError={onError} /> : m?.screenUrl && at?.view === "screen" ? <RemoteStage key={m.id} m={{ ...m, screenUrl: m.screenUrl }} /> : null;
   return (
     <Page eyebrow={t("tools.title")} title={t("tools.rmName")} className="rm">
       {failed ? (
