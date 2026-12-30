@@ -533,6 +533,7 @@ export default {
   mcIWhat_program: "relay 와 지킴이",
   mcIWhat_relay: "relay 설정",
   mcIWhat_token: "이 OTTO 에 붙는 토큰 (나만 읽는 파일)",
+  mcIWhat_app: "맥의 허락을 받는 앱",
   mcIWhat_supervise: "로그인하면 켜기",
   mcIWhat_hooks: "Claude Code hook 과 상태줄 (원래 설정은 백업)",
   mcIWhat_keeper: "터미널 기록",

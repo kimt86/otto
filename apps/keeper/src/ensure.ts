@@ -4,6 +4,7 @@ import { closeSync, existsSync, openSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { encodeJson, FrameDecoder, KEEPER_PROTO, type KeeperHello, type KeeperOp, type KeeperResults } from "@otto/shared/keeper";
+import { appBin, appLaunch, isApp, ownerOf } from "./app.ts";
 import { baseEnv } from "./env.ts";
 import { currentGen, keeperDir, logFile, prepareDirs, setCurrentGen, sockPath } from "./paths.ts";
 import { foreignSource } from "./source.ts";
@@ -83,7 +84,19 @@ export async function ensureKeeper(o: EnsureOptions = {}): Promise<Ensured> {
     if (h) return { state: "running", hello: h };
     return { state: "failed", error: `${dir} is used by another checkout: ${other}. Start the keeper there, set OTTO_KEEPER_DIR to another folder, or run: keeper ensure --take-over` };
   }
-  const up = await hi();
+  let up = await hi();
+  const app = appBin(env);
+  let launch: Awaited<ReturnType<typeof appLaunch>> = null;
+  if (up && app && !isApp(await ownerOf(app, up.pid))) {
+    // 앱을 깔기 전에 뜬 지킴이. 도는 프로세스의 신분은 바꿀 수 없다 → 세션이 없을 때만 앱으로 다시 띄운다(있으면 지킴이가 거절한다)
+    launch = await appLaunch(app);
+    if (launch && (await ask(sock, "shutdown").then(() => true, () => false))) {
+      for (let i = 0; i < 60 && up; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        up = await hi();
+      }
+    }
+  }
   if (up) {
     // 물러났던 판으로 되돌린 경우: 다시 새 세션을 받게 한다
     setCurrentGen(dir, gen);
@@ -92,7 +105,8 @@ export async function ensureKeeper(o: EnsureOptions = {}): Promise<Ensured> {
   if (o.retry) clearStarts(dir);
   const log = openSync(logFile(dir), "a", 0o600);
   // detached = setsid: 부른 쪽(launchd 작업·relay·터미널)이 끝나거나 묶음째 신호를 받아도 지킴이는 남는다
-  const child = spawn(process.execPath, [...FLAGS, path.join(import.meta.dirname, "main.ts"), "run"], {
+  if (app) launch ??= await appLaunch(app);
+  const child = spawn(launch?.bin ?? process.execPath, [...(launch?.args ?? []), ...FLAGS, path.join(import.meta.dirname, "main.ts"), "run"], {
     detached: true,
     stdio: ["ignore", log, log],
     cwd: "/",
@@ -108,7 +122,7 @@ export async function ensureKeeper(o: EnsureOptions = {}): Promise<Ensured> {
     await new Promise((r) => setTimeout(r, 50));
     const h = await hi();
     if (h) {
-      if (h.pid === child.pid) return { state: "started", hello: h };
+      if (h.pid === child.pid || (launch?.parent && (await ownerOf(launch.bin, h.pid))?.ppid === child.pid)) return { state: "started", hello: h };
       // 다른 쪽이 먼저 떴다. 늦게 뜨는 내 것은 거둔다 — 남겨 두면 그 지킴이가 곧 끝났을 때 아무도 부르지 않은 것이 뜬다
       if (code === null) child.kill("SIGTERM");
       return { state: "running", hello: h };

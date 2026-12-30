@@ -3,6 +3,7 @@
 // @otto/shared 는 node_modules 안의 링크로 둔다: node 는 node_modules 안의 .ts 를 읽지 않지만 링크가 가리키는 자리는 읽는다.
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -108,7 +109,7 @@ const SECRETS: [RegExp, string][] = [
 export function secretIn(files: ReadonlyMap<string, { data: Buffer }>): string | null {
   for (const [name, { data }] of files) {
     if (NEVER.test(name)) return name;
-    if (/\.node$|spawn-helper$/.test(name)) continue;
+    if (/\.node$|spawn-helper$|\/MacOS\/otto-terminal$/.test(name)) continue;
     const text = data.toString("utf8");
     for (const [re, what] of SECRETS) if (re.test(text)) return `${name} (${what})`;
   }
@@ -118,10 +119,34 @@ export function secretIn(files: ReadonlyMap<string, { data: Buffer }>): string |
 const hash = (b: Buffer | string): string => createHash("sha256").update(b).digest("hex");
 const depVersion = (dir: string): string => (JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as { version: string }).version;
 
+/** 묶음 안에서 「OTTO 터미널」 앱이 놓이는 자리. 원격 맥의 설치 글이 여기서 ~/Applications 로 옮긴다 */
+export const MAC_APP = "apps/keeper/mac-app";
+/**
+ * 이 맥에 깔린 「OTTO 터미널」 앱(맥의 허락이 붙는 신분)을 서명한 그대로 보낸다: 원격 맥에는 서명 신분도 컴파일러도 없을 수 있다.
+ * 깔려 있지 않으면 비었다 — 그 기기의 허락은 node 에 붙는다.
+ */
+function macApp(): Map<string, { data: Buffer; mode: number }> {
+  const out = new Map<string, { data: Buffer; mode: number }>();
+  const app = process.env.OTTO_TERMINAL_APP ?? path.join(os.homedir(), "Applications", "OTTO 터미널.app"); // i18n-ignore — 앱 폴더 이름
+  if (process.platform !== "darwin" || !app || !existsSync(path.join(app, "Contents/MacOS/otto-terminal"))) return out;
+  const walk = (rel: string): void => {
+    for (const e of readdirSync(path.join(app, rel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory()) walk(r);
+      else if (e.isFile() && e.name !== ".DS_Store") out.set(`${MAC_APP}/${r}`, { data: readFileSync(path.join(app, r)), mode: r.startsWith("Contents/MacOS/") ? 0o755 : 0o644 });
+    }
+  };
+  walk("Contents");
+  return out;
+}
+/** 지금 만들면 앱이 들어가는가 */
+export const hasMacApp = (): boolean => macApp().size > 0;
+
 function versionOf(repo: string, t: Tree): string {
   const h = createHash("sha256");
   for (const f of [...t.sources, ...PACKAGES.map((p) => `${p}/package.json`)]) h.update(`${f}\0`).update(readFileSync(path.join(repo, f))).update("\0");
   for (const [n, d] of [...t.deps].sort()) h.update(`${n}@${depVersion(d)}\0`);
+  for (const [n, f] of macApp()) h.update(`${n}\0`).update(f.data);
   return h.digest("hex").slice(0, 12);
 }
 /** 지금 저장소로 만들면 될 판 이름. 내용에서 뽑으므로 손으로 올리지 않는다. 기기 종류와 상관없다 */
@@ -144,6 +169,7 @@ export function buildBundle(platform: string, repo = REPO): Bundle {
   if (pty && !platform.startsWith("darwin")) t.deps.set("node-addon-api", realpathSync(path.join(pty, "../node-addon-api")));
   for (const [name, dir] of t.deps)
     for (const f of depFiles(name, dir, platform)) add(`node_modules/${name}/${f}`, readFileSync(path.join(dir, f)), /\.node$|(?:^|\/)spawn-helper$/.test(f) ? 0o755 : 0o644);
+  if (platform.startsWith("darwin")) for (const [n, f] of macApp()) add(n, f.data, f.mode);
   const bad = secretIn(files);
   if (bad) throw new Error(`묶음에 비밀이나 보내지 않을 파일이 있음: ${bad}`); // i18n-ignore — 기록용
   const list = Object.fromEntries([...files].map(([n, f]) => [n, hash(f.data)]));

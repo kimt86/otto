@@ -23,6 +23,7 @@
 - 소켓 경로는 104바이트를 넘지 못한다(macOS). 넘으면 까닭을 적고 멈춘다.
 - **세대**: 새 판은 옛 지킴이를 끄지 않는다. 새 세대가 새 소켓으로 뜨고 새 세션을 받는다. 옛 세대는 새 세션을 받지 않고, 맡은 세션이 모두 끝나면 스스로 끝난다. 클라이언트는 `run/*.sock` 전부에 붙어 합쳐 본다. 같은 판이면 새로 띄우지 않는다.
 - **감독**: launchd(맥)·systemd --user(리눅스)는 짧은 `keeper ensure` 를 띄운다. ensure 는 지금 판의 지킴이가 없을 때만 새 세션(setsid)으로 떼어 띄운다. 감독 작업을 내려도 지킴이는 죽지 않아야 한다(launchd `AbandonProcessGroup`, systemd `KillMode=process`).
+- **맥의 허락**: 지킴이는 「OTTO 터미널」 앱(`com.akadia.otto-terminal`) 안에서 돈다. 문서·데스크탑 같은 허락이 node 가 아니라 이 앱에 붙는다. 까닭과 다시 허락해야 하는 때는 `apps/keeper/README.md`.
 - **환경**: 세션에 줄 환경은 요청이 정한다. 지킴이 자신의 환경에서 비밀(relay `shellEnv` 규칙)과 `CLAUDE*`·`HERDR*` 를 빼고 `TERM`·`COLORTERM`·`LANG`·`OTTO_PANE_ID`·`HERDR_PANE_ID`(= 칸 이름, 지금 hook 머리말이 이것을 읽는다)를 넣는다. `HERDR_ENV`·`HERDR_SOCKET_PATH` 는 넣지 않는다.
 - **칸 이름**: `wk<소문자 36진 id>:p1`. herdr 칸(`w2X:p7`)과 겹치지 않고 지금의 PANE_RE 를 통과한다. 재부팅 뒤 다시 연 세션도 같은 id 를 쓴다.
 - **화면**: `@xterm/headless` + serialize. 지난 줄 5,000줄. 붙는 순간의 화면과 그 뒤 출력은 빠짐도 겹침도 없어야 한다(스냅숏을 뜬 지점의 seq 부터 이어 보낸다).
@@ -127,6 +128,7 @@
 - 비밀번호 기기: 사용자가 OTTO 터미널에서 `ssh-copy-id` 를 직접 친다. OTTO 는 비밀번호를 받지도 넘기지도 않는다.
 - 설치(사용자가 무엇을 어디에 넣는지 본 뒤 허락): `~/.otto-remote/<판>/` 에 relay·지킴이와 필요한 것, 감독 등록, Claude Code hook. relay 토큰은 ssh 표준 입력으로만 넘기고 0600 파일(맥이면 Keychain 이 ssh 에서 잠겨 있을 수 있다)로 둔다. 지울 때는 넣은 것만 정확히 뺀다. settings.json 은 백업한다(`~/.otto-remote/settings.before`).
   - 새 판은 제 폴더에 다 넣고 해시를 맞춘 뒤 `current` 링크를 바꾼다. 새 판의 relay 가 붙지 못하면 앞 판으로 돌아가고, 처음 설치면 넣은 것을 도로 뺀다. 옛 지킴이에 세션이 남아 있으면 그 판의 폴더는 남긴다.
+  - 원격 맥에는 hub 에 깔린 「OTTO 터미널」 앱을 서명한 그대로 `~/Applications` 에 넣는다(설치 목록에 보인다). hub 에 없으면 넣지 않는다. 우리가 넣지 않은 앱이 이미 있으면 그대로 둔다. 허락은 그 맥의 화면에서 누른다.
   - 막는 것: node 없음·25 미만, 따로 설치한 OTTO relay, 깨진 settings.json, 맥에 로그인한 화면이 없음, 리눅스 linger 꺼짐. 저절로 고치지 않고 할 일을 보인다.
 - 연결: core 쪽이 기기마다 ssh 하나를 붙들고(`-R` 로 그 기기의 127.0.0.1 포트 → hub 8802) 끊기면 다시 붙는다. 기기에 바깥으로 열린 포트를 만들지 않는다.
 - 상태 낱말: 연결됨 · 연결하는 중 · 잠듦이나 꺼짐(닿지 않음) · 막힘(열쇠·지문·판 문제, 까닭과 할 일을 함께).

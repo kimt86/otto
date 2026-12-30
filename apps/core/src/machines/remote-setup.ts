@@ -4,6 +4,7 @@
 //   ~/.otto-remote/<판>/        relay·지킴이와 의존성(묶음 그대로)
 //   ~/.otto-remote/current      지금 도는 판(링크). 감독은 이 이름만 부르므로 올릴 때 다시 등록하지 않아도 된다
 //   ~/.otto-remote/relay/       relay 설정·토큰(0600)·상태줄 중계
+//   ~/Applications/OTTO 터미널.app   맥의 허락(문서·데스크탑…)이 붙는 앱. 이 맥에서 서명한 것을 그대로 옮긴다
 //   ~/.otto-remote/state.json   무엇을 넣었는지. 넣기 전에 적는다 — 중간에 끊겨도 지우기가 빠뜨리지 않는다
 // 순서: 옆 폴더(.new-…)에 풀고 해시·실행을 확인 → 이름 바꾸기 → 적기 → 설정·hook → 링크 → 감독. 다시 부르면 된 것은 건너뛴다.
 import { spawnSync } from "node:child_process";
@@ -28,6 +29,8 @@ export interface SetupState {
   made: string[];
   /** 지킴이 폴더를 우리가 만들었는가 */
   keeperDir: boolean;
+  /** 「OTTO 터미널」 앱을 우리가 넣었는가. 옛 판의 기록에는 없다 */
+  app?: boolean;
 }
 export type SetupBlock = "os" | "arch" | "disk" | "home" | "build_tools" | "no_systemd" | "linger" | "no_gui" | "other_relay" | "settings_broken";
 export interface SetupStatus {
@@ -391,6 +394,48 @@ async function freePort(want: number): Promise<number> {
 
 const originals = { json: at("relay/statusline-original.json"), cmd: at("relay/statusline-original.cmd"), before: at("settings.before") };
 
+// ── 「OTTO 터미널」 앱(맥) — 허락이 node 가 아니라 이 앱에 붙는다. 지킴이의 ensure 가 이 자리에서 찾는다 ──
+
+const APPS = path.join(HOME, "Applications");
+const APP = path.join(APPS, "OTTO 터미널.app"); // i18n-ignore — 앱 폴더 이름
+const OLD_APP = ".otto-terminal-old-";
+const appIn = (version: string): string => at(version, "apps/keeper/mac-app");
+const appFiles = (dir: string): Record<string, string> => {
+  const out: Record<string, string> = {};
+  const walk = (rel: string): void => {
+    for (const e of existsSync(path.join(dir, rel)) ? readdirSync(path.join(dir, rel), { withFileTypes: true }) : []) {
+      const r = path.join(rel, e.name);
+      if (e.isDirectory()) walk(r);
+      else if (e.isFile()) out[r] = sha(readFileSync(path.join(dir, r)));
+    }
+  };
+  walk("");
+  return out;
+};
+/** 같으면 두고, 다르면 갈아 끼운다. 도는 지킴이는 제 앱 파일이 남아 있어야 허락을 지키므로 옛 앱은 옆으로 옮겨만 둔다 */
+function putApp(version: string): void {
+  const from = appIn(version);
+  if (canon(appFiles(from)) === canon(appFiles(APP))) return;
+  mkdirs(APPS);
+  const fresh = path.join(APPS, `.otto-terminal-new-${process.pid}.app`);
+  rmSync(fresh, { recursive: true, force: true });
+  cpSync(from, fresh, { recursive: true });
+  const r = run("/usr/bin/codesign", ["--verify", "--strict", fresh]);
+  if (!r.ok) {
+    rmSync(fresh, { recursive: true, force: true });
+    throw new Fail("damaged", tail(r.err));
+  }
+  if (existsSync(APP)) renameSync(APP, path.join(APPS, `${OLD_APP}${Date.now()}.app`));
+  renameSync(fresh, APP);
+}
+/** 쓰는 지킴이가 없어진 옛 앱을 치운다 */
+function dropOldApps(): void {
+  for (const n of existsSync(APPS) ? readdirSync(APPS).filter((x) => x.startsWith(OLD_APP)) : []) {
+    const dir = path.join(APPS, n);
+    if (!run("/usr/sbin/lsof", ["-t", path.join(dir, "Contents/MacOS/otto-terminal")]).out.trim()) rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 async function activate(o: Extract<SetupRequest, { do: "activate" }>, hooks: Hooks, tee: Tee): Promise<Record<string, never>> {
   if (damaged(at(o.version), o.version) !== null) throw new Fail("damaged");
   const was = state();
@@ -399,7 +444,10 @@ async function activate(o: Extract<SetupRequest, { do: "activate" }>, hooks: Hoo
   const s: SetupState = { v: 1, machineId: o.machineId, host: o.host, port: o.port, hookPort: o.hookPort, version: o.version, done: false, made: was?.made ?? [], keeperDir: was?.keeperDir ?? !existsSync(KEEPER) };
   const files = superviseFiles();
   // 만들 것을 먼저 적는다
-  const plan = [...new Set([path.dirname(settingsFile), ...Object.keys(files).map((f) => path.dirname(f))])];
+  // 우리가 넣지 않은 앱이 이미 있으면 건드리지 않는다
+  const app = MAC && existsSync(appIn(o.version)) && (was?.app === true || !existsSync(APP));
+  if (app || was?.app) s.app = true;
+  const plan = [...new Set([path.dirname(settingsFile), ...(app ? [APPS] : []), ...Object.keys(files).map((f) => path.dirname(f))])];
   for (const d of plan) for (let x = d; !existsSync(x); x = path.dirname(x)) if (!s.made.includes(x)) s.made.push(x);
   if (!existsSync(settingsFile) && !s.made.includes(settingsFile)) s.made.push(settingsFile);
   saveState(s);
@@ -429,6 +477,8 @@ async function activate(o: Extract<SetupRequest, { do: "activate" }>, hooks: Hoo
   const clean = was ? hooks.removeRelayHooks(t.next, hooks.hookUrl(was.hookPort)) : t.next;
   const next = hooks.addRelayHooks(clean, url, o.permissionTimeoutS);
   if (JSON.stringify(next) !== JSON.stringify(settings)) put(settingsFile, `${JSON.stringify(next, null, 2)}\n`, existsSync(settingsFile) ? statSync(settingsFile).mode & 0o777 : 0o600);
+
+  if (app) putApp(o.version);
 
   step("start");
   const link = at(`.current-${process.pid}`);
@@ -475,6 +525,7 @@ async function answers(port: number): Promise<boolean> {
 function settle(version: string): { kept: string[] } {
   const s = keeperStatus(at(version));
   if (!s?.keepers) return { kept: versions() };
+  if (state()?.app) dropOldApps();
   const up = new Set(s.keepers.filter((k) => k.up).map((k) => k.gen));
   const kept: string[] = [];
   for (const n of readdirSync(ROOT)) {
@@ -532,6 +583,10 @@ function uninstall(allow: number | "any", hooks: Hooks, tee: Tee): { left: strin
   }
   for (const f of Object.keys(superviseFiles())) rmSync(f, { force: true });
   reload();
+  if (s.app) {
+    rmSync(APP, { recursive: true, force: true });
+    for (const n of existsSync(APPS) ? readdirSync(APPS).filter((x) => x.startsWith(OLD_APP)) : []) rmSync(path.join(APPS, n), { recursive: true, force: true });
+  }
   if (s.keeperDir) rmSync(KEEPER, { recursive: true, force: true });
   rmSync(ROOT, { recursive: true, force: true });
   // 우리가 만든 폴더라도 그 사이 다른 것이 들어 있으면 둔다

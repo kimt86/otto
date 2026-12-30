@@ -2,6 +2,8 @@
 // 지킴이 명령: ensure(없으면 띄움) · status · shutdown [--force] · run(본체 — ensure 가 부른다)
 import { spawnSync } from "node:child_process";
 import os from "node:os";
+import path from "node:path";
+import { appBin, appStatus, isApp, ownerOf } from "./app.ts";
 import { ask, ensureKeeper, EXIT_HALTED } from "./ensure.ts";
 import { currentGen, generations, keeperDir, sockPath } from "./paths.ts";
 import { foreignSource } from "./source.ts";
@@ -22,7 +24,8 @@ const dir = keeperDir();
 
 async function run(): Promise<number | null> {
   const { Keeper } = await import("./keeper.ts");
-  process.title = "otto-keeper";
+  // 맥에서 이름을 바꾸면 LaunchServices 에 오른다. 앱 안에서는 「화면이 있는 앱」이 되어 로그아웃 때 끝내라는 물음을 받는데, 지킴이는 답하지 못한다
+  if (path.basename(process.execPath) !== "otto-terminal") process.title = "otto-keeper";
   const k = new Keeper({ dir, gen: generation() });
   // 예외 하나로 모든 세션을 잃지 않는다
   process.on("uncaughtException", (e) => k.log(`잡지 못한 예외: ${e?.stack ?? String(e)}`));
@@ -77,11 +80,15 @@ async function status(): Promise<number> {
       ),
     ),
   );
+  // 맥의 허락(문서·데스크탑…)은 지킴이를 띄운 앱에 붙는다
+  const bin = appBin();
+  const app = bin ? await appStatus(bin) : null;
+  const outside = bin ? (await Promise.all(keepers.map(async (k) => (k.up && !isApp(await ownerOf(bin, k.pid)) ? [k.gen] : [])))).flat() : [];
   const starts = readStarts(dir);
   const halted = !!starts?.halted && !haltOver(starts);
   const source = foreignSource(dir);
   const linger = lingerOff();
-  if (has("--json")) console.log(JSON.stringify({ dir, mine: generation(), halted, lingerOff: linger, otherSource: source, keepers }, null, 2));
+  if (has("--json")) console.log(JSON.stringify({ dir, mine: generation(), halted, lingerOff: linger, otherSource: source, app: app && { ...app, outside }, keepers }, null, 2));
   else {
     if (!keepers.length) console.log("no keeper is running");
     for (const k of keepers) {
@@ -92,6 +99,13 @@ async function status(): Promise<number> {
       console.log(`${k.gen}  version ${k.version} · pid ${k.pid} · ${k.sessions.filter((s) => !s.exited).length} running, ${k.sessions.filter((s) => s.exited).length} ended${k.current ? " · takes new sessions" : " · old, stops when its sessions end"}`);
       for (const s of k.sessions) console.log(`  ${s.pane}  ${s.exited ? "ended" : s.busy ? "busy" : "quiet"}  ${s.cols}x${s.rows}  ${s.label ?? s.title}  ${s.cwd}`);
     }
+    if (app) {
+      const say = { granted: "allowed", denied: "not allowed", unknown: "not asked yet" };
+      console.log(`permissions of ${app.path}: ${app.access ? Object.entries(app.access).map(([k, v]) => `${k} ${say[v]}`).join(" · ") : "unknown"}`);
+      if (app.signed === "adhoc") console.log("warning: the app is signed adhoc — macOS forgets its permissions whenever it is rebuilt");
+      if (app.signed === "broken") console.log("warning: the app's signature is broken. Run: scripts/otto-terminal-app.sh install");
+      for (const g of outside) console.log(`warning: ${g} was not started by the app, so its sessions do not have these permissions. It is restarted by itself once it has no sessions`);
+    } else if (process.platform === "darwin") console.log("warning: OTTO 터미널.app is not installed, so permissions go to node and are lost when node is upgraded. Run: scripts/otto-terminal-app.sh install"); // i18n-ignore — 앱 폴더 이름
     if (source) console.log(`this folder is used by another checkout: ${source}`);
     if (halted) console.log(`stopped after repeated crashes — run: keeper ensure --retry`);
     if (linger) console.log("warning: lingering is off, so sessions end when you log out. Run: loginctl enable-linger");

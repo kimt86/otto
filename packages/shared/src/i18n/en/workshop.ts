@@ -520,6 +520,7 @@ export default {
   mcIWhat_program: "Relay and terminal keeper",
   mcIWhat_relay: "Relay settings",
   mcIWhat_token: "Token for this OTTO (a file only you can read)",
+  mcIWhat_app: "App that holds macOS permissions",
   mcIWhat_supervise: "Start at login",
   mcIWhat_hooks: "Claude Code hooks and status line (your settings are backed up)",
   mcIWhat_keeper: "Terminal records",

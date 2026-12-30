@@ -129,7 +129,7 @@ export interface InstallFail {
 
 /** 허락 화면에 보이는 한 줄: 무엇을 어디에 */
 export interface InstallItem {
-  what: "program" | "relay" | "token" | "supervise" | "hooks" | "keeper";
+  what: "program" | "relay" | "token" | "supervise" | "hooks" | "keeper" | "app";
   where: string[];
 }
 export interface InstallPlan {
