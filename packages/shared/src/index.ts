@@ -47,4 +47,5 @@ export * from "./cc-tokens.ts";
 export * from "./redact.ts";
 export * from "./workspace.ts";
 export * from "./agents.ts";
+export * from "./cli-signals.ts";
 export * from "./acp.ts";

@@ -26,6 +26,7 @@ You need herdr 0.7.5 or newer and an up-to-date relay. With an older relay, the 
 | OpenCode | OpenCode | `curl -fsSL https://opencode.ai/v2/install \| bash` or `brew install opencode` | `opencode auth login` | `opencode auth list` | [docs](https://opencode.ai/docs) |
 | Grok Build | xAI | `curl -fsSL https://x.ai/cli/unified/install.sh \| bash` | `grok login` | `grok version` | [docs](https://docs.grok.com/build/overview) |
 | Cursor Agent | Cursor | see the docs | see the docs | `cursor-agent --version` | [docs](https://cursor.com/cli) |
+| GitHub Copilot CLI | GitHub | `npm install -g @github/copilot` or `brew install --cask copilot-cli` | `copilot login` | `copilot --version` | [docs](https://docs.github.com/en/copilot/how-tos/copilot-cli) |
 
 Commands come from each vendor's official docs (December 2026). Where we could not confirm a command, the app shows only the docs link. If a command has changed, follow the official docs; the catalog lives in `packages/shared/src/agents.ts`.
 
@@ -53,6 +54,27 @@ Notes:
 | Remote Control (keep-alive) | yes | no | no |
 
 ACP sessions survive a relay restart: the relay remembers them and reopens the conversation (`session/load`) the next time you open or message it. Attaching files other than images is not available in ACP sessions yet.
+
+## How terminal agents report their status
+
+When an agent runs in a terminal, OTTO reads its status from the CLI's official hooks (or plugin) instead of guessing from the screen. The receiver and the code that edits the settings exist, but they are **not switched on yet**. Once there is a screen for it, OTTO will show what changes and ask before adding anything.
+
+| Agent | Signal | Knows "waiting" | Knows "interrupted" | Added to | Reopen a conversation |
+|---|---|---|---|---|---|
+| Claude Code | state file | yes | yes | — | `claude --resume <id>` |
+| Codex CLI | hooks | yes | yes | `~/.codex/hooks.json` (or `config.toml` if you keep hooks there) | `codex resume <id>` |
+| OpenCode 2 | plugin | yes | yes | `~/.config/opencode/plugins/otto-signals/` | `opencode --session <id>` |
+| Grok Build | hooks | yes | yes | `~/.grok/hooks/otto-signals.json` | `grok --resume <id>` |
+| GitHub Copilot CLI | hooks | yes | no | `~/.copilot/hooks/otto-signals.json` | `copilot --resume=<id>` |
+| Gemini CLI | hooks | yes | no | `~/.gemini/settings.json` | `gemini --resume <id>` |
+| Antigravity CLI | hooks | no | yes | `~/.gemini/config/hooks.json` | `agy --conversation <id>` |
+| Cursor Agent | hooks | no | yes | `~/.cursor/hooks.json` | unknown (not found in the official docs) |
+
+- The table follows the official docs as of December 2026. Only **OpenCode 2.2.5** and **GitHub Copilot CLI 1.0.22** were actually run to watch the signals. The others were tested only with example payloads from the docs.
+- Where **"waiting"** is "no", the agent looks busy even while it asks for permission.
+- Where **"interrupted"** is "no", the agent keeps its previous status after Esc until you send the next message.
+- **Codex CLI** runs a new hook only after you approve it. After adding it, open `/hooks` in Codex and approve it.
+- Without a conversation ID, OTTO can use `codex resume --last`, `claude --continue` or `grok --continue` (the latest in this folder). It does not do so when another pane uses the same folder, because that could open the wrong conversation. For the other agents "latest in this folder" is not certain, so OTTO reopens them only by ID.
 
 ## Step by step
 
