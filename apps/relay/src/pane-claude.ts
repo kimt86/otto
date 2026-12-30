@@ -5,7 +5,14 @@ import { isKeeperPane } from "@otto/shared/keeper";
 import type { ClaudeProcess, SessionStates } from "./session-states.ts";
 import { t as tr } from "./i18n.ts";
 
-export class PaneRefused extends Error {}
+/** none: Claude 가 없음 · other: 다른 세션이 돌고 있음 · unknown: 확인하지 못함 */
+export class PaneRefused extends Error {
+  readonly why: "none" | "other" | "unknown";
+  constructor(message: string, why: "none" | "other" | "unknown" = "none") {
+    super(message);
+    this.why = why;
+  }
+}
 
 export interface PaneProcs {
   paneProcesses(pane: string): Promise<{ shellPid: number | null; foreground: number[]; names?: string[] }>;
@@ -66,7 +73,7 @@ export class PaneGate {
       p = await this.procs.paneProcesses(pane);
     } catch (e) {
       if (!strict) return;
-      throw new PaneRefused(tr("relay.gateUnknown", { error: e instanceof Error ? e.message : String(e) }));
+      throw new PaneRefused(tr("relay.gateUnknown", { error: e instanceof Error ? e.message : String(e) }), "unknown");
     }
     let claude = claudeAmong(p.foreground, this.states);
     if (!claude) {
@@ -75,7 +82,7 @@ export class PaneGate {
       claude = claudeAmong(p.foreground, this.states);
     }
     if (claude) {
-      if (sessionId && claude.sessionId !== sessionId) throw new PaneRefused(tr("relay.gateOtherSession"));
+      if (sessionId && claude.sessionId !== sessionId) throw new PaneRefused(tr("relay.gateOtherSession"), "other");
       return;
     }
     if (strict || (p.shellPid !== null && p.foreground.length > 0 && p.foreground.every((pid) => pid === p.shellPid))) throw new PaneRefused(tr("relay.gateNoClaude"));

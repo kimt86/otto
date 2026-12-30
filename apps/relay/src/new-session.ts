@@ -137,6 +137,10 @@ export function startScreen(screen: string): StartScreen {
 }
 
 export interface StartHerdr {
+  /** 지킴이에서 칸을 열고 바로 띄운다. null 이면 지킴이가 없다 — 아래 herdr 길로 */
+  openAgent?(o: { cwd: string; agent: string; label: string; key?: string | undefined; workspace?: string | undefined }): Promise<{ pane: string } | null>;
+  /** 띄우고 이름·첫 요청을 넣는 동안 그 칸의 사람 입력을 막는다. 돌려준 함수로 푼다 */
+  hold?(pane: string): () => void;
   /** 그 폴더의 워크스페이스에 새 탭. 맞는 워크스페이스가 없어 새로 열었으면 newWorkspace */
   createTab(cwd: string, label: string): Promise<{ tabId: string; pane: string; newWorkspace?: string }>;
   startClaude(pane: string, name: string): Promise<void>;
@@ -233,7 +237,7 @@ export class SessionStarter {
    * 미리 신뢰 기록(~/.claude.json)으로 거절하지 않는다(2026-10-26 신뢰카드). 신뢰 질문이 뜨면 아무 키도 누르지 않고 탭을 둔 채
    * { trust } 를 돌려준다 — 사용자가 카드로 답하면 answerTrust 가 잇는다. trustWaitMs 안에 답이 없으면 탭을 닫는다.
    */
-  async start(cwd: string, prompt?: string, name?: string, worktree?: { branch: string; base?: string | undefined }, agent?: string): Promise<StartOutcome> {
+  async start(cwd: string, prompt?: string, name?: string, worktree?: { branch: string; base?: string | undefined }, agent?: string, key?: string): Promise<StartOutcome> {
     const written = cwd;
     if (cwd === "~" || cwd.startsWith("~/")) cwd = path.join(os.homedir(), cwd.slice(1));
     let dir: string;
@@ -246,7 +250,8 @@ export class SessionStarter {
 
     const label = path.basename(dir) || dir;
     // worktree: 저장소 안 .momo-worktrees/<브랜치> 에 새 작업 폴더(worktree 는 저장소의 신뢰를 이어받는다), git 이 그 폴더를 무시하게
-    let opened: { pane: string; close: () => Promise<void>; extra: { workspace?: string; worktreePath?: string }; runDir: string };
+    let opened: { pane: string; close: () => Promise<void>; extra: { workspace?: string; worktreePath?: string }; runDir: string; launched?: boolean };
+    const kind = agent || "claude";
     if (worktree) {
       const wt = path.join(dir, WORKTREES_DIR, worktree.branch.replace(/[/]/g, "-"));
       excludeWorktrees(dir);
@@ -257,18 +262,52 @@ export class SessionStarter {
         await new Promise<void>((res) => execFile("git", ["-C", dir, "branch", "-d", worktree.branch], () => res()));
       };
       opened = { pane: r.pane, close, extra: { workspace: r.workspace, worktreePath: wt }, runDir: wt };
-    } else {
-      const t = await this.herdr.createTab(dir, label);
-      const close = t.newWorkspace ? () => this.herdr.closeWorkspace(t.newWorkspace!) : () => this.herdr.closeTab(t.tabId);
-      opened = { pane: t.pane, close, extra: {}, runDir: dir };
+      // 지킴이가 있으면 작업 폴더만 만들어졌다(칸 없음) — 거기서 연다
+      if (!r.pane) {
+        const label = name?.trim() || worktree.branch;
+        const k = await Promise.resolve(this.herdr.openAgent?.({ cwd: wt, agent: kind, label, key, workspace: label })).catch(async (e: unknown) => {
+          await close().catch(() => {});
+          throw new StartError(tr("relay.startFailed", { error: errText(e) }));
+        });
+        if (!k) {
+          await close().catch(() => {});
+          throw new StartError(tr("relay.startFailed", { error: tr("relay.keeperDown") }));
+        }
+        opened = { ...opened, pane: k.pane, launched: true };
+      }
+    } else if (this.herdr.openAgent) {
+      const k = await this.herdr.openAgent({ cwd: dir, agent: kind, label: name?.trim() || label, key }).catch((e: unknown) => {
+        throw new StartError(tr("relay.startFailed", { error: errText(e) }));
+      });
+      opened = k ? { pane: k.pane, close: () => this.herdr.closeTab(k.pane), extra: {}, runDir: dir, launched: true } : await this.openTab(dir, label);
+    } else opened = await this.openTab(dir, label);
+    const release = this.herdr.hold?.(opened.pane);
+    try {
+      return await this.launch(opened, { kind, label, name, prompt, paths: worktree ? [opened.runDir] : [dir, cwd, written] });
+    } finally {
+      release?.();
     }
+  }
+
+  /** herdr 새 탭 */
+  private async openTab(dir: string, label: string) {
+    const t = await this.herdr.createTab(dir, label);
+    const close = t.newWorkspace ? () => this.herdr.closeWorkspace(t.newWorkspace!) : () => this.herdr.closeTab(t.tabId);
+    return { pane: t.pane, close, extra: {}, runDir: dir };
+  }
+
+  private async launch(
+    opened: { pane: string; close: () => Promise<void>; extra: { workspace?: string; worktreePath?: string }; runDir: string; launched?: boolean },
+    o: { kind: string; label: string; name: string | undefined; prompt: string | undefined; paths: string[] },
+  ): Promise<StartOutcome> {
+    const { name, prompt, label } = o;
     const { pane } = opened;
     // Claude 가 아닌 에이전트(O-55): Claude 전용 단계(신뢰 카드·/rename·입력칸 기다림)는 건너뛴다
-    if (agent && agent !== "claude") return this.startOther(opened, agent, name?.trim() || label, prompt);
+    if (o.kind !== "claude") return this.startOther(opened, o.kind, name?.trim() || label, prompt);
     try {
-      await this.startUnique(pane, agentName(name?.trim() || label));
+      if (!opened.launched) await this.startUnique(pane, agentName(name?.trim() || label));
       const screen = await this.waitScreen(pane);
-      if (screen === "trust") return { trust: this.holdTrust(opened, worktree ? [opened.runDir] : [dir, cwd, written], name, prompt) };
+      if (screen === "trust") return { trust: this.holdTrust(opened, o.paths, name, prompt) };
       return { pane, ...opened.extra, ...(await this.finish(pane, screen, name, prompt)) };
     } catch (e) {
       if (e instanceof StartError) throw e;
@@ -283,11 +322,11 @@ export class SessionStarter {
    * 처음 여는 폴더에서 에이전트가 묻는 창(agy 의 「Do you trust …」 등 — herdr 상태 blocked)은 OTTO 가 답하지 않는다: 첫 요청을 보내지 않고
    * 메모로 알려, 사용자가 화면 보기에서 키로 답한다. 띄우다 실패하면 탭을 닫는다.
    */
-  private async startOther(opened: { pane: string; close: () => Promise<void>; extra: { workspace?: string; worktreePath?: string } }, kind: string, label: string, prompt: string | undefined): Promise<StartOutcome> {
+  private async startOther(opened: { pane: string; close: () => Promise<void>; extra: { workspace?: string; worktreePath?: string }; launched?: boolean }, kind: string, label: string, prompt: string | undefined): Promise<StartOutcome> {
     const { pane } = opened;
-    if (!this.herdr.startAgent) throw new StartError(tr("relay.startFailed", { error: "startAgent" }));
+    if (!opened.launched && !this.herdr.startAgent) throw new StartError(tr("relay.startFailed", { error: "startAgent" }));
     try {
-      await this.startUnique(pane, agentName(label), kind);
+      if (!opened.launched) await this.startUnique(pane, agentName(label), kind);
     } catch (e) {
       await opened.close().catch(() => {});
       throw new StartError(tr("relay.startFailed", { error: e instanceof Error ? e.message : String(e) }));
@@ -386,7 +425,11 @@ export class SessionStarter {
       await p.close().catch(() => {});
       throw new StartError(tr("relay.trustNoCursor"));
     }
-    await this.herdr.sendKeys(p.pane, keys);
+    const release = this.herdr.hold?.(p.pane);
+    await this.herdr.sendKeys(p.pane, keys).catch((e: unknown) => {
+      release?.();
+      throw e;
+    });
     this.log(`신뢰 수락 ${p.pane} — ${keys.join(" ")} 보냄`);
     try {
       const screen = await this.waitScreen(p.pane, true);
@@ -398,6 +441,8 @@ export class SessionStarter {
     } catch (e) {
       if (e instanceof StartError) throw e;
       throw new StartError(tr("relay.trustContinueFailed", { error: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      release?.();
     }
   }
 
@@ -466,7 +511,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
  */
 export async function startReply(starter: Pick<SessionStarter, "start">, m: Extract<CoreToRelay, { t: "session.start" }>): Promise<Extract<RelayToCore, { t: "session.start.result" }>> {
   try {
-    const r = await starter.start(m.cwd, m.prompt, m.name, m.worktree, m.agent);
+    const r = await starter.start(m.cwd, m.prompt, m.name, m.worktree, m.agent, m.cmdId);
     if ("trust" in r) return { t: "session.start.result", cmdId: m.cmdId, ok: false, error: trustWaitMessage(), pane: r.trust.pane, trust: r.trust };
     return {
       t: "session.start.result",

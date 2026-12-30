@@ -710,6 +710,10 @@ export const TermInfo = z.object({
 });
 export type TermInfo = z.infer<typeof TermInfo>;
 
+/** CLI 신호를 넣거나 뺄 때 바뀌는 파일 하나. 더하고 빼는 줄 말고는 싣지 않는다(설정 파일에 열쇠가 있을 수 있다) */
+export const SignalChange = z.object({ file: z.string().max(1000), created: z.boolean(), deleted: z.boolean(), added: z.array(z.string().max(700)).max(300), removed: z.array(z.string().max(700)).max(300) });
+export type SignalChange = z.infer<typeof SignalChange>;
+
 export const RelayToCore = z.discriminatedUnion("t", [
   z.object({
     t: z.literal("hello"),
@@ -821,6 +825,17 @@ export const RelayToCore = z.discriminatedUnion("t", [
   /** 그 화면이 떨어짐. ended: 프로그램이 끝남(code·signal) · gone: 없는 칸 · lost: 지킴이와 끊김(다시 붙으면 된다) */
   z.object({ t: z.literal("term.closed"), viewId: TermViewId, reason: z.enum(["ended", "gone", "lost"]), code: z.number().int().nullable().optional(), signal: z.string().max(40).nullable().optional() }),
   z.object({ t: z.literal("term.open.result"), cmdId: z.string(), ok: z.boolean(), pane: TermPane.optional(), error: z.string().max(500).optional() }),
+  /** signals.plan·signals.apply 의 답. changes: 바뀔(아직 안 바뀐) 파일마다 더하고 빼는 줄만. token 은 이 내용에만 맞는다 */
+  z.object({
+    t: z.literal("signals.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    state: z.enum(["on", "partial", "off", "broken"]).optional(),
+    files: z.array(z.string().max(1000)).max(20).optional(),
+    changes: z.array(SignalChange).max(20).optional(),
+    token: z.string().max(100).optional(),
+    error: z.string().max(500).optional(),
+  }),
   /** live.watch 한 칸의 진행 상태(바뀔 때마다) */
   z.object({ t: z.literal("live.push"), at: z.iso.datetime(), pane: z.string().min(1).max(100), sessionId: z.string().min(1).max(100), live: LiveState }),
   /** 세션 기록의 토큰 사용량 한 묶음(core caps cc.tokens 일 때만). batch: 이 묶음 이름 — core 가 tokens.ack 로 돌려준다 */
@@ -1028,6 +1043,9 @@ export const CoreToRelay = z.discriminatedUnion("t", [
   /** 터미널 끝내기(안의 프로그램도 끝난다). 이미 끝난 것이면 목록에서 뺀다. 답은 prompt.result */
   z.object({ t: z.literal("term.close"), cmdId: z.string(), pane: TermPane }),
   z.object({ t: z.literal("term.label"), cmdId: z.string(), pane: TermPane, label: TermLabel }),
+  /** CLI 신호(O-120 §5): 넣거나(on) 빼면 바뀔 내용 보기 / 사용자가 본 그 내용(token)대로 쓰기. 답은 signals.result. relay caps term */
+  z.object({ t: z.literal("signals.plan"), cmdId: z.string(), agent: AgentIdShape, on: z.boolean() }),
+  z.object({ t: z.literal("signals.apply"), cmdId: z.string(), agent: AgentIdShape, on: z.boolean(), token: z.string().min(1).max(100) }),
   /** 진행 상태 밀어 주기: ttlMs 동안(0 이면 그만). 칸들은 live 와 같다. 지킴이 칸이 아니면 relay 는 아무것도 하지 않는다 */
   z.object({
     t: z.literal("live.watch"),

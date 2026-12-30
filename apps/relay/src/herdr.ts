@@ -13,6 +13,7 @@ import { realpathSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { AGENT_ID_PATTERN, cleanHerdrTitle, HerdrStatus, type AgentPane, type HerdrPane } from "@otto/shared";
+import { isKeeperPane } from "@otto/shared/keeper";
 import { t as tr } from "./i18n.ts";
 import type { PaneInfo, Terminal, TerminalHandlers } from "./terminal.ts";
 
@@ -98,11 +99,12 @@ export function pickWorkspace(dir: string, workspaces: RawWorkspace[], realpath:
  * (pane 이 살아 있으면 hook 을 믿는다 — /clear 직후 herdr 가 옛 세션 ID 를 보내는 때 등).
  */
 export function currentPane(panes: Iterable<HerdrPane>, sessionId: string, hookPane: string | null): string | null {
-  if (!hookPane || !sessionId) return hookPane;
+  // 지킴이 칸은 옮겨지지 않는다. 옮긴 것은 herdr 칸끼리뿐이다
+  if (!hookPane || !sessionId || isKeeperPane(hookPane)) return hookPane;
   let moved: string | null = null;
   for (const p of panes) {
     if (p.pane === hookPane) return hookPane;
-    if (p.sessionId === sessionId) moved ??= p.pane;
+    if (p.sessionId === sessionId && !isKeeperPane(p.pane)) moved ??= p.pane;
   }
   return moved ?? hookPane;
 }

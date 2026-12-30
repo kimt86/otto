@@ -63,6 +63,8 @@ export interface Terminal {
   openAgent?(o: OpenAgent): Promise<{ pane: string } | null>;
   /** 셸만 남은 칸에 한 줄 치고 Enter. 없으면 sendText 로 */
   runInShell?(pane: string, line: string): Promise<void>;
+  /** 그 세션을 다시 여는 명령. herdr 칸이면 null */
+  resumeCommand?(pane: string, sessionId: string, mode: string | null): string | null;
   /** since 뒤에 그 칸에서 그 세션의 Claude 가 떴으면 판. 알 길이 없는 칸이면 undefined */
   claudeUp?(pane: string, sessionId: string, since: number): Promise<{ version: string | null } | null | undefined>;
   closePane(pane: string): Promise<void>;

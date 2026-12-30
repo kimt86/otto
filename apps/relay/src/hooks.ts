@@ -109,6 +109,8 @@ export interface HookSink {
   event(ev: HookEvent): void;
   permRequest(r: PermRequest): void;
   permClosed(reqId: string, reason: "terminal" | "timeout"): void;
+  /** hook 이 실어 온 지금 권한 모드 */
+  mode?(sessionId: string, mode: string): void;
 }
 
 interface Held {
@@ -149,14 +151,17 @@ export class HookServer {
   /** 그 세션의 터미널에 답을 기다리는 창이 떠 있나. 모르면 null */
   private readonly asking: ((sessionId: string, pane: string | null) => Promise<boolean | null>) | undefined;
   private readonly recheckMs: number;
+  /** 다른 CLI 의 신호를 받는 곳(/cli-hooks/<cli> — cli-signals) */
+  private readonly cliSignals: { handle(req: IncomingMessage, res: ServerResponse): boolean } | undefined;
   /** 창이 사라졌는지 보는 중인 세션 */
   private readonly checking = new Set<string>();
 
   constructor(
     sink: HookSink,
-    opts: { holdMs: number; background?: (sessionId: string) => boolean; asking?: (sessionId: string, pane: string | null) => Promise<boolean | null>; recheckMs?: number },
+    opts: { holdMs: number; background?: (sessionId: string) => boolean; asking?: (sessionId: string, pane: string | null) => Promise<boolean | null>; recheckMs?: number; cliSignals?: { handle(req: IncomingMessage, res: ServerResponse): boolean } },
   ) {
     this.asking = opts.asking;
+    this.cliSignals = opts.cliSignals;
     this.recheckMs = opts.recheckMs ?? GONE_RECHECK_MS;
     this.sink = sink;
     this.holdMs = opts.holdMs;
@@ -254,6 +259,7 @@ export class HookServer {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (this.cliSignals?.handle(req, res)) return;
     // 브라우저가 보낸 요청(웹 페이지의 localhost 위조 요청)은 받지 않는다. Claude Code 는 Origin 을 붙이지 않는다.
     if (req.method !== "POST" || req.url !== "/hooks" || req.headers.origin || !String(req.headers["content-type"] ?? "").startsWith("application/json")) {
       res.writeHead(404).end();
@@ -266,6 +272,12 @@ export class HookServer {
       res.writeHead(400).end();
       return;
     }
+    // Grok CLI 는 ~/.claude/settings.json 의 hook 도 돌린다(그쪽 문서 — cli-signals/grok.ts). 본문이 camelCase 라 이 둘로 가린다.
+    // 받으면 있지도 않은 Claude 세션이 생기고 그 칸의 진짜 세션이 끝난 것이 된다
+    if ("hookEventName" in body && "sessionId" in body) {
+      res.writeHead(200).end();
+      return;
+    }
     // 자동 실행(claude -p·Agent SDK)은 OTTO 가 없을 때와 똑같이: 붙잡지도 core 로 넘기지도 않는다(사용자 10-26 「자동 세션은 빼자」)
     if (isAutomated(req.headers["x-claude-entrypoint"])) {
       res.writeHead(200).end();
@@ -276,6 +288,7 @@ export class HookServer {
     // 백그라운드 세션은 데몬을 띄운 터미널의 칸을 물려받아 싣는다 → herdr 밖 세션으로 본다
     const bg = this.background(typeof body.session_id === "string" ? body.session_id : "");
     const pane = bg ? null : headerPane;
+    if (typeof body.session_id === "string" && typeof body.permission_mode === "string") this.sink.mode?.(body.session_id, body.permission_mode);
 
     if (body.hook_event_name === "PermissionRequest") {
       this.holdPermission(body, pane, res);

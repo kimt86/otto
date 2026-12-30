@@ -5,7 +5,7 @@
 import os from "node:os";
 import path from "node:path";
 import { readFileSync, statSync } from "node:fs";
-import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_LIVE_STATE, CORE_CAP_SHELL_BIN, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
+import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_LIVE_STATE, CORE_CAP_SHELL_BIN, CORE_CAP_TERM, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
 import { encodeRelayShell } from "@otto/shared/shell-wire";
 import { withAgentMeta } from "./agent-meta.ts";
 import { EventBuffer } from "./buffer.ts";
@@ -14,6 +14,16 @@ import { CoreLink } from "./core-link.ts";
 import { currentPane, HerdrClient } from "./herdr.ts";
 import { HookServer } from "./hooks.ts";
 import type { Terminal } from "./terminal.ts";
+import { CliSignals } from "./cli-signals/index.ts";
+import { KeeperClient, keeperDir } from "./keeper-client.ts";
+import { handleShell, KeeperShells } from "./keeper-shells.ts";
+import { KeeperTerminal } from "./keeper-terminal.ts";
+import { LivePush } from "./live-push.ts";
+import { MixedTerminal } from "./mixed-terminal.ts";
+import { PaneGate, PaneRefused } from "./pane-claude.ts";
+import { answerSignals } from "./signal-setup.ts";
+import { TermHost } from "./term-host.ts";
+import { Worktrees } from "./worktree.ts";
 import { SessionStates } from "./session-states.ts";
 import { readKinds, SessionKinds } from "./session-kind.ts";
 import { switchMode } from "./mode-switch.ts";
@@ -57,12 +67,34 @@ if (!token) {
   process.exit(78); // launchd 가 너무 자주 다시 띄우지 않게(ThrottleInterval) 설정 오류 코드로 끝낸다
 }
 
+/** 새 세션을 띄우고 이름·첫 요청을 넣는 동안에도 그 칸을 잠근다 */
+function withHold(t: Terminal, g: PaneGate): Terminal & { hold(pane: string): () => void } {
+  return Object.assign(Object.create(t) as Terminal, { hold: (pane: string) => g.hold(pane) });
+}
+
 const buffer = new EventBuffer(cfg.dir);
-const herdr: Terminal = new HerdrClient(process.env.HERDR_SOCKET_PATH ?? path.join(os.homedir(), ".config/herdr/herdr.sock"));
 const now = () => new Date().toISOString();
+const herdrOnly = new HerdrClient(process.env.HERDR_SOCKET_PATH ?? path.join(os.homedir(), ".config/herdr/herdr.sock"));
+// 지킴이 터미널(O-120): 새 세션은 지킴이에서 연다. 지킴이가 없으면 herdr 에서. OTTO_TERMINAL=herdr 면 지킴이를 아예 쓰지 않는다(되돌리기)
+const useKeeper = process.env.OTTO_TERMINAL !== "herdr";
+// 세션 상태(O-119): Claude Code 가 스스로 적는 파일. 여기 있는 세션은 herdr 의 짐작을 쓰지 않는다
+const states: SessionStates = new SessionStates(path.join(os.homedir(), ".claude", "sessions"), (sessions) => {
+  if (link.hasCoreCap(CORE_CAP_LIVE_STATE)) send({ t: "sessions.live", at: now(), sessions });
+  for (const s of sessions) hooks.paneStatus(s.sessionId, s.status === "waiting" ? "blocked" : s.status === "busy" ? "working" : "idle");
+  keeperTerm.statesChanged();
+});
+const cliSignals = new CliSignals((s) => {
+  log(`CLI 신호 ${s.agent} ${s.state} ${s.pane}`);
+  keeperTerm.signalChanged(s.pane);
+});
+const keeper = new KeeperClient({ dir: keeperDir(), client: `relay/${version}`, log });
+const keeperTerm = new KeeperTerminal(keeper, states, { log, signals: cliSignals, claudeCommand: process.env.OTTO_CLAUDE_COMMAND });
+const herdr: Terminal = useKeeper ? new MixedTerminal(herdrOnly, keeperTerm, new Worktrees(path.join(cfg.dir, "worktrees.json"))) : herdrOnly;
+// 세션에 치는 길은 모두 이 문을 지난다: 앞에서 도는 것이 그 세션의 Claude 인지 보고, 끝날 때까지 사람 입력을 막는다
+const gate = new PaneGate(herdr, states);
 const prompts = new PromptSender(herdr, path.join(cfg.dir, "uploads"));
 const transcripts = new TranscriptFinder();
-const starter = new SessionStarter(herdr, prompts, undefined, undefined, log);
+const starter = new SessionStarter(withHold(herdr, gate), prompts, undefined, undefined, log);
 const closer = new SessionCloser(herdr);
 // 세션 업데이트(11-12): /exit → 같은 칸에서 claude --resume → 권한 모드 되돌림. 상태줄 파일로 새 판을 읽는다
 const restarter = new SessionRestarter(herdr, (sid) => path.join(cfg.dir, "statusline", `${sid}.json`), undefined, log);
@@ -92,7 +124,13 @@ const tokens = new TokenSender({
 });
 // Remote Control 켜 두기(O-54): 정한 프로젝트의 세션에서 꺼지면 다시 켠다
 const remoteControl = new RemoteControlKeeper({
-  herdr,
+  herdr: {
+    list: () => herdr.list(),
+    readVisible: (pane) => herdr.readVisible(pane),
+    readVisibleAnsi: (pane) => herdr.readVisibleAnsi(pane),
+    prompt: (pane, text) => gate.run(pane, undefined, () => herdr.prompt(pane, text)),
+    sendKeys: (pane, keys) => gate.run(pane, undefined, () => herdr.sendKeys(pane, keys)),
+  },
   projects: cfg.remoteControlProjects ?? [],
   home: os.homedir(),
   sessions: () => readSessions(path.join(os.homedir(), ".claude", "sessions")),
@@ -171,6 +209,43 @@ const shells = new ShellHost(nodePtySpawn(), {
   },
 });
 
+// 지킴이가 있으면 OTTO 전용 셸도 지킴이 세션이다(keeper-shells.ts) — relay 를 다시 켜도 산다
+const keeperShells = useKeeper
+  ? new KeeperShells(keeper, keeperTerm, {
+      output: (shellId, data, replay) => {
+        if (link.hasCoreCap(CORE_CAP_SHELL_BIN)) link.sendBinary(encodeRelayShell(shellId, data, replay));
+        else send({ t: "shell.output", shellId, data: Buffer.from(data).toString("utf8"), replay });
+      },
+      exit: (shellId, code, reason) => {
+        log(`셸 끝 ${shellId.slice(0, 6)}: ${reason}`);
+        send({ t: "shell.exit", shellId, code, reason });
+      },
+    })
+  : null;
+const termOk = () => link.hasCoreCap(CORE_CAP_TERM);
+const terms = new TermHost({ client: keeper, term: keeperTerm, gate, send: (m) => send(m), sendBinary: (b) => void link.sendBinary(b), ready: termOk, now, log });
+keeperTerm.onChanged(() => terms.changed());
+/** 그 칸의 진행 상태: 화면 + 세션 기록 끝의 서브 에이전트·쉘 */
+const liveOf = (pane: string, o?: { sessionId?: string | undefined; agents?: string[] | undefined }) => {
+  // 실행 중 서브 에이전트의 지금 도구(G7): 그 세션 기록 폴더의 subagents/agent-<id>.jsonl 끝에서
+  const file = o?.sessionId ? transcripts.find(o.sessionId) : null;
+  const subagents = file && o?.agents?.length ? () => readSubagentTools(file, o.sessionId!, o.agents!) : undefined;
+  // 지금 도는 쉘·모니터(2026-11-02): 같은 세션 기록 끝에서
+  const shells = file ? () => readRunningShells(file) : undefined;
+  return readLive(herdr, pane, { ...(subagents ? { subagents } : {}), ...(shells ? { shells } : {}) });
+};
+const livePush = new LivePush(
+  (m) => liveOf(m.pane, m),
+  (m) => {
+    if (termOk()) send(m);
+  },
+);
+keeper.listen({
+  event: (e) => {
+    if (e.ev === "screen") livePush.screen(e.session);
+  },
+});
+
 // 세션 이름(/rename)은 herdr 가 모른다 → 대화 기록에서 읽어 pane 정보에 붙인다.
 // 보낼 때는 읽어 둔 이름을 바로 붙이고(순서가 꼬이지 않게), 기록을 새로 읽어 이름이 바뀌었으면 그 pane 의 마지막 상태로 한 번 더 보낸다.
 const names = new SessionNames();
@@ -211,9 +286,14 @@ function watchName(p: HerdrPane): void {
 async function sendSnapshot(): Promise<void> {
   if (!link.isReady) return;
   try {
-    const { claude: panes, agents } = await herdr.listAll();
+    const { claude: panes, agents, partial } = await herdr.listAll();
     latest.clear();
-    send({ t: "snapshot", at: now(), available: true, panes: panes.map(withName) });
+    if (partial) {
+      // 한쪽(herdr)을 못 읽음: 목록 전체라고 하면 core 가 빠진 세션을 끝난 것으로 본다 → 아는 칸만 하나씩
+      send({ t: "snapshot", at: now(), available: false, panes: [] });
+      for (const p of panes) send({ t: "herdr", at: now(), pane: withName(p) });
+      log(`herdr 목록 실패: ${partial}`);
+    } else send({ t: "snapshot", at: now(), available: true, panes: panes.map(withName) });
     panes.forEach(herdrStatus);
     panes.forEach(watchName);
     agentPanes.clear();
@@ -227,11 +307,6 @@ async function sendSnapshot(): Promise<void> {
 }
 
 const sessionKinds = new SessionKinds(() => readKinds(path.join(os.homedir(), ".claude", "sessions")));
-// 세션 상태(O-119): Claude Code 가 스스로 적는 파일. 여기 있는 세션은 herdr 의 짐작을 쓰지 않는다
-const states: SessionStates = new SessionStates(path.join(os.homedir(), ".claude", "sessions"), (sessions) => {
-  if (link.hasCoreCap(CORE_CAP_LIVE_STATE)) send({ t: "sessions.live", at: now(), sessions });
-  for (const s of sessions) hooks.paneStatus(s.sessionId, s.status === "waiting" ? "blocked" : s.status === "busy" ? "working" : "idle");
-});
 /** herdr 가 본 상태는 상태 파일이 없는 세션(옛 Claude Code)에만 */
 const herdrStatus = (p: HerdrPane) => {
   if (!p.sessionId || !states.get(p.sessionId)) hooks.paneStatus(p.sessionId, p.status);
@@ -267,10 +342,12 @@ const hooks = new HookServer(
       log(`권한 요청 닫힘 ${reqId.slice(0, 8)} (${reason})`);
       send({ t: "perm.closed", reqId, reason });
     },
+    mode: (sessionId, mode) => keeperTerm.setMode(sessionId, mode),
   },
   {
     holdMs: cfg.holdSeconds * 1000,
     background: (id) => sessionKinds.isBackground(id),
+    cliSignals,
     asking: async (sessionId, hookPane) => {
       if (states.get(sessionId)?.status === "waiting") return true;
       const pane = currentPane(latest.values(), sessionId, hookPane);
@@ -295,6 +372,7 @@ const link: CoreLink = new CoreLink({
       const n = hooks.resendHeld();
       if (n) log(`기다리던 권한 요청 ${n}개를 core 에 다시 보냄`);
       void sendSnapshot();
+      terms.sendList();
       states.resend();
       usage.resend();
       tokens.onReady();
@@ -306,6 +384,9 @@ const link: CoreLink = new CoreLink({
     onDown: (reason) => {
       tokens.onDown();
       shells.detachAll();
+      keeperShells?.detachAll();
+      terms.detachAll();
+      livePush.stop();
       // 권한 요청은 놓지 않는다(터미널 대화상자는 그대로, 다시 붙으면 카드 다시)
       if (hooks.heldCount) log(`core 끊김(${reason}) — 기다리던 권한 요청 ${hooks.heldCount}개는 붙잡아 둠`);
     },
@@ -314,26 +395,26 @@ const link: CoreLink = new CoreLink({
       const r = hooks.decide(reqId, behavior, message, answers);
       send(r.ok ? { t: "perm.delivered", reqId, ok: true } : { t: "perm.delivered", reqId, ok: false, error: r.error });
     },
-    onPrompt: (cmdId, pane, text, images, files) => {
+    onPrompt: (cmdId, pane, text, images, files, sessionId) => {
       if (images.length) log(`사진 ${images.length}장과 함께 보냄 ${pane}`);
       if (files.length) log(`첨부 파일 ${files.length}개와 함께 보냄 ${pane}`);
-      prompts.send(pane, text, images, files).then(
+      gate.run(pane, sessionId, () => prompts.send(pane, text, images, files)).then(
         () => send({ t: "prompt.result", cmdId, ok: true }),
         (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: errText(e) }),
       );
     },
     // Esc 는 한 번만: 쉬고 있을 때 두 번이면 Claude Code 가 되감기 메뉴를 연다
-    onInterrupt: (cmdId, pane) => {
+    onInterrupt: (cmdId, pane, sessionId) => {
       log(`멈추기(Esc) ${pane}`);
-      herdr.sendKeys(pane, ["esc"]).then(
+      gate.run(pane, sessionId, () => herdr.sendKeys(pane, ["esc"])).then(
         () => send({ t: "prompt.result", cmdId, ok: true }),
         (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: errText(e) }),
       );
     },
     // 모델 바꾸기(그 세션만, 11-10): 같은 pane 에 겹쳐 보내지 않는다(core 도 세션마다 하나씩만 보낸다)
-    onModel: (cmdId, pane, family, label) => {
+    onModel: (cmdId, pane, family, label, sessionId) => {
       log(`모델 바꾸기 ${label ?? family} ${pane}`);
-      switchModel(herdr, pane, family, undefined, label).then(
+      gate.run(pane, sessionId, () => switchModel(herdr, pane, family, undefined, label)).then(
         (r) => {
           log(r.ok ? `모델 ${r.model}${r.changed ? "" : "(그대로)"} ${pane}` : `모델 바꾸기 실패 ${pane}: ${r.error}`);
           send(r.ok ? { t: "model.result", cmdId, ok: true, model: r.model, changed: r.changed, labels: r.labels, rows: r.rows } : { t: "model.result", cmdId, ok: false, error: r.error });
@@ -344,7 +425,7 @@ const link: CoreLink = new CoreLink({
     // 세션 업데이트(11-12): 쉬는 세션에 /exit → 같은 칸에서 claude --resume <세션> → 권한 모드 되돌림
     onRestart: (cmdId, pane, sessionId) => {
       log(`세션 업데이트 ${pane}`);
-      restarter.restart(pane, sessionId).then(
+      gate.run(pane, sessionId, () => restarter.restart(pane, sessionId)).then(
         (r) => {
           log(`세션 다시 띄움 ${pane} — 판 ${r.version ?? "모름"}${r.mode ? ` · 모드 ${r.mode}` : ""}${r.note ? ` — ${r.note}` : ""}`);
           send({ t: "session.restart.result", cmdId, ok: true, ...r });
@@ -352,7 +433,7 @@ const link: CoreLink = new CoreLink({
         },
         (e: unknown) => {
           log(`세션 업데이트 안 함 ${pane}: ${errText(e)}`);
-          send({ t: "session.restart.result", cmdId, ok: false, error: e instanceof RestartError ? e.message : tr("relay.restartFailed", { error: errText(e) }) });
+          send({ t: "session.restart.result", cmdId, ok: false, error: e instanceof RestartError || e instanceof PaneRefused ? e.message : tr("relay.restartFailed", { error: errText(e) }) });
           void sendSnapshot();
         },
       );
@@ -377,9 +458,9 @@ const link: CoreLink = new CoreLink({
       });
     },
     // effort 바꾸기(11-12): /effort 슬라이더에서 고르고 s — 그 세션만(설정 파일 그대로)
-    onEffort: (cmdId, pane, level) => {
+    onEffort: (cmdId, pane, level, sessionId) => {
       log(`effort 바꾸기 ${level} ${pane}`);
-      switchEffort(herdr, pane, level).then(
+      gate.run(pane, sessionId, () => switchEffort(herdr, pane, level)).then(
         (r) => {
           log(r.ok ? `effort ${r.level}${r.changed ? "" : "(그대로)"} ${pane}` : `effort 바꾸기 실패 ${pane}: ${r.error}`);
           send(r.ok ? { t: "effort.result", cmdId, ok: true, level: r.level, changed: r.changed } : { t: "effort.result", cmdId, ok: false, error: r.error });
@@ -388,41 +469,29 @@ const link: CoreLink = new CoreLink({
       );
     },
     // 권한 모드 바꾸기(11-10): Shift+Tab 을 상태 줄이 그 모드가 될 때까지
-    onMode: (cmdId, pane, mode) => {
+    onMode: (cmdId, pane, mode, sessionId) => {
       log(`모드 바꾸기 ${mode} ${pane}`);
-      switchMode(herdr, pane, mode).then(
+      gate.run(pane, sessionId, () => switchMode(herdr, pane, mode)).then(
         (r) => {
           log(r.ok ? `모드 ${r.mode}${r.changed ? "" : "(그대로)"} ${pane}` : `모드 바꾸기 실패 ${pane}: ${r.error}`);
+          const sid = r.ok ? (sessionId ?? keeperTerm.sessionOf(pane)) : null;
+          if (r.ok && sid) keeperTerm.setMode(sid, r.mode);
           send(r.ok ? { t: "mode.result", cmdId, ok: true, mode: r.mode, changed: r.changed } : { t: "mode.result", cmdId, ok: false, error: r.error, ...(r.mode ? { mode: r.mode } : {}) });
         },
         (e: unknown) => send({ t: "mode.result", cmdId, ok: false, error: errText(e) }),
       );
     },
     onShell: (m) => {
-      switch (m.t) {
-        case "shell.open":
-          log(`셸 열기 ${m.shellId.slice(0, 6)} ${m.cols}×${m.rows}`);
-          shells.open(m.shellId, m.cols, m.rows, m.cwd);
-          return;
-        case "shell.input":
-          shells.input(m.shellId, m.data);
-          return;
-        case "shell.resize":
-          shells.resize(m.shellId, m.cols, m.rows);
-          return;
-        case "shell.detach":
-          shells.detach(m.shellId);
-          return;
-        case "shell.flow":
-          shells.flow(m.shellId, m.paused);
-          return;
-        case "shell.kill":
-          shells.kill(m.shellId);
-          return;
-        case "shell.list":
-          send({ t: "shell.list.result", cmdId: m.cmdId, shells: shells.list() });
-          return;
-      }
+      if (m.t === "shell.open") log(`셸 열기 ${m.shellId.slice(0, 6)} ${m.cols}×${m.rows}`);
+      handleShell(m, shells, keeperShells, () => keeper.available, (cmdId, list) => send({ t: "shell.list.result", cmdId, shells: list }));
+    },
+    onTerm: (m) => terms.handle(m),
+    onLiveWatch: (m) => livePush.watch(m),
+    // 사용자의 CLI 설정 파일은 사용자가 본 그 내용일 때만 쓴다(signal-setup.ts). 기록에는 종류만
+    onSignals: (m) => {
+      const r = answerSignals(m, { home: os.homedir(), env: process.env, port: cfg.hookPort, stateDir: cfg.dir, now: () => new Date() });
+      if (m.t === "signals.apply") log(`CLI 신호 ${m.on ? "넣기" : "빼기"} ${m.agent} — ${r.ok ? "됨" : r.error}`);
+      send(r);
     },
     onWorktreeRemove: (cmdId, workspace) => {
       log(`worktree 치우기 ${workspace}`);
@@ -431,9 +500,18 @@ const link: CoreLink = new CoreLink({
         (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: errText(e) }),
       );
     },
-    onSessionExit: (cmdId, pane) => {
+    onSessionExit: (cmdId, pane, sessionId) => {
       log(`세션 닫기(/exit) ${pane}`);
-      closer.exit(pane).then(
+      const release = gate.hold(pane);
+      gate
+        .check(pane, sessionId)
+        // Claude 가 이미 없는 칸이면 closer 가 그렇다고 답한다. 다른 세션이거나 확인하지 못했으면 여기서 멈춘다
+        .catch((e: unknown) => {
+          if (!(e instanceof PaneRefused) || e.why !== "none") throw e;
+        })
+        .then(() => closer.exit(pane))
+        .finally(release)
+        .then(
         (r) => {
           log(`세션 닫음 ${pane}${r.tabClosed ? " — 탭도 닫음" : ""}${r.note ? ` — ${r.note}` : ""}`);
           send({ t: "session.exit.result", cmdId, ok: true, tabClosed: r.tabClosed, ...(r.note ? { note: r.note } : {}) });
@@ -442,7 +520,7 @@ const link: CoreLink = new CoreLink({
         },
         (e: unknown) => {
           log(`세션 닫기 안 함 ${pane}: ${errText(e)}`);
-          send({ t: "session.exit.result", cmdId, ok: false, error: e instanceof ExitError ? e.message : tr("relay.exitFailed", { error: errText(e) }) });
+          send({ t: "session.exit.result", cmdId, ok: false, error: e instanceof ExitError || e instanceof PaneRefused ? e.message : tr("relay.exitFailed", { error: errText(e) }) });
         },
       );
     },
@@ -491,12 +569,7 @@ const link: CoreLink = new CoreLink({
     },
     // 화면 진행 상태: 1~2초마다 오므로 성공은 기록하지 않는다(원문 7절). 화면 원문은 보내지 않고 푼 값만
     onLive: (cmdId, pane, o) => {
-      // 실행 중 서브 에이전트의 지금 도구(G7): 그 세션 기록 폴더의 subagents/agent-<id>.jsonl 끝에서
-      const file = o?.sessionId ? transcripts.find(o.sessionId) : null;
-      const subagents = file && o?.agents?.length ? () => readSubagentTools(file, o.sessionId!, o.agents!) : undefined;
-      // 지금 도는 쉘·모니터(2026-11-02): 같은 세션 기록 끝에서
-      const shells = file ? () => readRunningShells(file) : undefined;
-      readLive(herdr, pane, { ...(subagents ? { subagents } : {}), ...(shells ? { shells } : {}) }).then(
+      liveOf(pane, o).then(
         (r) => send(r.ok ? { t: "live.result", cmdId, ok: true, live: r.live } : { t: "live.result", cmdId, ok: false, error: r.error }),
         (e: unknown) => send({ t: "live.result", cmdId, ok: false, error: tr("relay.liveFailed", { error: errText(e) }) }),
       );
@@ -625,12 +698,13 @@ const link: CoreLink = new CoreLink({
 });
 
 states.start();
+if (useKeeper) keeper.start();
 const stopHerdr = herdr.subscribe({
   onConnected: () => {
-    log("herdr 구독 시작");
+    log("터미널 소식 받기 시작");
     void sendSnapshot();
   },
-  onDisconnected: (err) => log(`herdr 구독 끊김: ${err}`),
+  onDisconnected: (err) => log(`터미널 소식 끊김: ${err}`),
   onUpdate: (u) => {
     if (u.kind === "pane") {
       send({ t: "herdr", at: now(), pane: withName(u.pane) });
@@ -673,6 +747,11 @@ function shutdown(sig: string) {
   tokens.stop();
   remoteControl.stop();
   shells.killAll();
+  // 지킴이의 칸은 그대로 둔다 — 화면만 뗀다
+  terms.stop();
+  keeperShells?.detachAll();
+  livePush.stop();
+  keeper.stop();
   acp.stopAll();
   stopHerdr();
   states.stop();

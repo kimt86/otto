@@ -12,19 +12,19 @@ export interface LinkHandlers {
   /** core 가 토큰 기록 묶음을 받았다(caps cc.tokens) */
   onTokensAck?(batch: string): void;
   onDecision(reqId: string, behavior: "allow" | "deny", message: string | undefined, answers?: AskAnswers): void;
-  onPrompt(cmdId: string, pane: string, text: string, images: PromptImage[], files: PromptFile[]): void;
-  onInterrupt(cmdId: string, pane: string): void;
+  onPrompt(cmdId: string, pane: string, text: string, images: PromptImage[], files: PromptFile[], sessionId?: string): void;
+  onInterrupt(cmdId: string, pane: string, sessionId?: string): void;
   /** 모델을 그 세션만 바꾼다(model-switch.ts). 없으면(시험용 핸들러) 모른다고 답한다 */
-  onModel?(cmdId: string, pane: string, family: ModelFamily, label?: string): void;
-  onEffort?(cmdId: string, pane: string, level: EffortLevel): void;
+  onModel?(cmdId: string, pane: string, family: ModelFamily, label?: string, sessionId?: string): void;
+  onEffort?(cmdId: string, pane: string, level: EffortLevel, sessionId?: string): void;
   onRestart?(cmdId: string, pane: string, sessionId: string): void;
   onInstallUpdate?(cmdId: string): void;
   /** 권한 모드 바꾸기(mode-switch.ts). 없으면 모른다고 답한다 */
-  onMode?(cmdId: string, pane: string, mode: SettableMode): void;
+  onMode?(cmdId: string, pane: string, mode: SettableMode, sessionId?: string): void;
   /** worktree 작업 공간 치우기 */
   onWorktreeRemove(cmdId: string, workspace: string): void;
   /** 세션 닫기(쉬는 Claude Code 에 /exit) */
-  onSessionExit(cmdId: string, pane: string): void;
+  onSessionExit(cmdId: string, pane: string, sessionId?: string): void;
   onTranscript(cmdId: string, sessionId: string, opts: { before?: number; after?: number; limit: number }): void;
   /** OTTO 전용 셸 */
   onShell(m: Extract<CoreToRelay, { t: `shell.${string}` }>): void;
@@ -50,6 +50,12 @@ export interface LinkHandlers {
   onDirs?(m: Extract<CoreToRelay, { t: "dirs" }>): void;
   /** 다른 회사 에이전트(O-55): 다시 살피기 · 화면 읽기 · 키 · 글 · 닫기 */
   onAgent?(m: Extract<CoreToRelay, { t: "agents.probe" | "agent.screen" | "agent.keys" | "agent.text" | "agent.close" }>): void;
+  /** 터미널(caps term, O-120) */
+  onTerm?(m: Extract<CoreToRelay, { t: `term.${string}` }>): void;
+  /** 진행 상태 밀어 주기(caps term) */
+  onLiveWatch?(m: Extract<CoreToRelay, { t: "live.watch" }>): void;
+  /** CLI 신호 켜기·끄기(caps term) */
+  onSignals?(m: Extract<CoreToRelay, { t: `signals.${string}` }>): void;
   /** ACP 세션(O-58): 띄우기 · 보내기 · 멈추기 · 바꾸기 · 승인 답 · 닫기 · 판 맞추기 */
   onAcp?(m: AcpCommandMsg): void;
 }
@@ -73,6 +79,9 @@ export interface LinkOptions {
   WebSocketImpl?: typeof WebSocket;
   log?: (msg: string) => void;
 }
+
+/** 있을 때만 넘기는 마지막 인자 */
+const only = (v: string | undefined): [] | [string] => (v === undefined ? [] : [v]);
 
 export function backoffMs(attempt: number): number {
   return Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
@@ -203,13 +212,13 @@ export class CoreLink {
         this.o.handlers.onDecision(m.reqId, m.behavior, m.message, m.answers);
         return;
       case "prompt":
-        this.o.handlers.onPrompt(m.cmdId, m.pane, m.text, m.images, m.files ?? []);
+        this.o.handlers.onPrompt(m.cmdId, m.pane, m.text, m.images, m.files ?? [], ...only(m.sessionId));
         return;
       case "interrupt":
-        this.o.handlers.onInterrupt(m.cmdId, m.pane);
+        this.o.handlers.onInterrupt(m.cmdId, m.pane, ...only(m.sessionId));
         return;
       case "mode.set":
-        if (this.o.handlers.onMode) this.o.handlers.onMode(m.cmdId, m.pane, m.mode);
+        if (this.o.handlers.onMode) this.o.handlers.onMode(m.cmdId, m.pane, m.mode, ...only(m.sessionId));
         else this.ws?.send(JSON.stringify({ t: "mode.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownMode") } satisfies RelayToCore));
         return;
       case "session.restart":
@@ -221,18 +230,18 @@ export class CoreLink {
         else this.ws?.send(JSON.stringify({ t: "cc.install.update.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownInstallUpdate") } satisfies RelayToCore));
         return;
       case "effort.set":
-        if (this.o.handlers.onEffort) this.o.handlers.onEffort(m.cmdId, m.pane, m.level);
+        if (this.o.handlers.onEffort) this.o.handlers.onEffort(m.cmdId, m.pane, m.level, ...only(m.sessionId));
         else this.ws?.send(JSON.stringify({ t: "effort.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownEffort") } satisfies RelayToCore));
         return;
       case "model.set":
-        if (this.o.handlers.onModel) this.o.handlers.onModel(m.cmdId, m.pane, m.family, m.label);
+        if (this.o.handlers.onModel) this.o.handlers.onModel(m.cmdId, m.pane, m.family, m.label, ...only(m.sessionId));
         else this.ws?.send(JSON.stringify({ t: "model.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownModel") } satisfies RelayToCore));
         return;
       case "worktree.remove":
         this.o.handlers.onWorktreeRemove(m.cmdId, m.workspace);
         return;
       case "session.exit":
-        this.o.handlers.onSessionExit(m.cmdId, m.pane);
+        this.o.handlers.onSessionExit(m.cmdId, m.pane, ...only(m.sessionId));
         return;
       case "transcript":
         this.o.handlers.onTranscript(m.cmdId, m.sessionId, {
@@ -291,6 +300,23 @@ export class CoreLink {
         if (this.o.handlers.onAgent) this.o.handlers.onAgent(m);
         else if (m.t === "agent.screen") this.ws?.send(JSON.stringify({ t: "agent.screen.result", cmdId: m.cmdId, ok: false, error: "agents" } satisfies RelayToCore));
         else if (m.t !== "agents.probe") this.ws?.send(JSON.stringify({ t: "prompt.result", cmdId: m.cmdId, ok: false, error: "agents" } satisfies RelayToCore));
+        return;
+      case "term.attach":
+      case "term.input":
+      case "term.resize":
+      case "term.flow":
+      case "term.detach":
+      case "term.open":
+      case "term.close":
+      case "term.label":
+        this.o.handlers.onTerm?.(m);
+        return;
+      case "live.watch":
+        this.o.handlers.onLiveWatch?.(m);
+        return;
+      case "signals.plan":
+      case "signals.apply":
+        this.o.handlers.onSignals?.(m);
         return;
       case "acp.start":
       case "acp.prompt":
