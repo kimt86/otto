@@ -43,6 +43,7 @@ import {
   type MemoItem,
   type FilesOp,
   type HerdrPane,
+  type LiveSession,
   type HookEvent,
   type LiveState,
   type ModelFamily,
@@ -81,6 +82,8 @@ export interface RelaySink {
   herdr(host: string, at: string, pane: HerdrPane): void;
   herdrClosed(host: string, at: string, pane: string): void;
   snapshot(host: string, at: string, available: boolean, panes: HerdrPane[]): void;
+  /** 살아 있는 Claude 세션 전부의 상태(O-119) */
+  liveStates(host: string, at: string, sessions: LiveSession[]): void;
   permRequest(host: string, r: PermRequest): void;
   permClosed(host: string, reqId: string, reason: "terminal" | "timeout"): void;
   usage(host: string, m: Extract<RelayToCore, { t: "usage" }>): void;
@@ -753,6 +756,9 @@ export class RelayHub {
       case "snapshot":
         this.repo.touchHost(host);
         this.sink?.snapshot(host, m.at, m.available, m.panes.map((p) => this.repoRootOk(host, p)));
+        return;
+      case "sessions.live":
+        this.sink?.liveStates(host, m.at, m.sessions);
         return;
       case "perm.request":
         this.sink?.permRequest(host, m);

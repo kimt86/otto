@@ -4,6 +4,7 @@
 import {
   applyContext,
   applyHerdr,
+  applyLive,
   applyHook,
   applyPermissionRequest,
   decidePermission,
@@ -12,7 +13,7 @@ import {
   type CcPolicyFile,
   type CcSession,
 } from "@otto/connector-claude-code";
-import { type EffortLevel, isOlder, CAP_MODEL_LABEL, AGENT_ID_RE, AskAnswers, DOC_READ_MAX, b64Bytes, modelLabel, MODE_LABEL, type SettableMode, familyOf, newestLabels, MODEL_FAMILIES, type ModelFamily, LIVE_SUBAGENTS_MAX, docRawType, filePathShape, mergeCommands, SessionName, sessionDisplayName, StartCwd, TRUST_ACCEPT_KEY, trustLines, trustRisky, type AskQuestion, type HerdrPane, type HookEvent, type PermRequest, type PromptFile, type PromptImage, type RelayToCore, type TrustAsk, type TrustSpot, type UsageLimits } from "@otto/shared";
+import { type EffortLevel, isOlder, CAP_MODEL_LABEL, AGENT_ID_RE, AskAnswers, DOC_READ_MAX, b64Bytes, modelLabel, MODE_LABEL, type SettableMode, familyOf, newestLabels, MODEL_FAMILIES, type ModelFamily, LIVE_SUBAGENTS_MAX, docRawType, filePathShape, mergeCommands, SessionName, sessionDisplayName, StartCwd, TRUST_ACCEPT_KEY, trustLines, trustRisky, type AskQuestion, type HerdrPane, type HookEvent, type LiveSession, type PermRequest, type PromptFile, type PromptImage, type RelayToCore, type TrustAsk, type TrustSpot, type UsageLimits } from "@otto/shared";
 import type { ApprovalService } from "../approvals/service.ts";
 import type { Approval, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
@@ -177,6 +178,8 @@ const LIMITS_KEY = "cc.limits";
 const MAX_WORKSPACES = 1000;
 /** 스냅샷에 없어도 이 시간 안에 소식이 온 세션은 끝내지 않는다 */
 const SNAPSHOT_GRACE_MS = 30_000;
+/** 상태 파일이 쉬는 상태가 된 뒤 Stop hook 을 기다리는 시간(O-119) */
+export const LIVE_IDLE_WAIT_MS = 1_000;
 
 export class CcError extends Error {}
 
@@ -196,6 +199,8 @@ export const MODEL_LABELS_KEY = "cc.model.labels";
 export const MODEL_ROWS_KEY = "cc.model.rows";
 
 export class CcService implements RelaySink {
+  /** 호스트별 지금 살아 있는 세션의 상태(O-119). relay 가 끊기면 비운다 */
+  private readonly liveOf = new Map<string, Map<string, LiveSession>>();
   private readonly repo: Repo;
   private readonly bus: EventBus;
   private readonly hub: RelayHub;
@@ -1338,6 +1343,7 @@ export class CcService implements RelaySink {
   }
 
   hostDown(host: string): void {
+    this.liveOf.delete(host);
     // 신뢰 카드는 남긴다: relay 가 잠깐 끊겼다 붙어도 그 대기는 relay 에 살아 있고, 아니면 답할 때 실패·만료로 정리된다
     // ACP 승인(O-58)도 남긴다: relay 의 ACP 세션은 끊김을 견디고 다시 붙으면 acp.sessions 로 맞춘다
     for (const a of this.repo.listPendingCc(host)) if (a.action !== ACTION_TRUST && a.action !== ACTION_DECIDE && a.action !== ACTION_ACP_PERMISSION) this.approvals.close(a.id, "withdrawn", "core", t("coreWork.ccCloseRelayDown"));
@@ -1635,6 +1641,44 @@ export class CcService implements RelaySink {
     for (const a of this.pendingDecisions(host, sessionId)) this.approvals.close(a.id, "withdrawn", "core", reason);
   }
 
+  /**
+   * 살아 있는 Claude 세션 전부의 상태(O-119 — Claude Code 가 적는 파일). 여기 있는 세션의 상태는 이것과 hook 만 정하고 herdr 의 짐작은 쓰지 않는다.
+   * 모르는 세션은 만들지 않는다(hook·herdr 가 폴더·이름과 함께 만든다).
+   */
+  liveStates(host: string, at: string, sessions: LiveSession[]): void {
+    const before = this.liveOf.get(host);
+    const now = new Map(sessions.map((s) => [s.sessionId, s]));
+    this.liveOf.set(host, now);
+    for (const l of sessions) this.applyLiveTo(host, l, at);
+    // 있다가 없어짐 = 프로세스가 끝났거나 /clear 로 다른 세션이 됨. 처음 받은 목록으로는 끝내지 않는다
+    for (const id of before?.keys() ?? []) {
+      if (now.has(id)) continue;
+      const s = this.repo.getCcSession(host, id);
+      if (s && s.state !== "ended") this.put(endSession(s, at));
+    }
+  }
+
+  private applyLiveTo(host: string, l: LiveSession, at: string): void {
+    const s = this.repo.getCcSession(host, l.sessionId);
+    if (!s || s.agent) return;
+    // 막 쉬는 상태가 됨: Stop hook 이 「끝냄」과 마지막 답을 싣고 오는 중일 수 있다 → 잠깐 뒤에도 그대로면 그때(Esc 는 Stop 이 없다)
+    const wait = s.state === "working" && (l.status === "idle" || l.status === "shell") ? LIVE_IDLE_WAIT_MS - (Date.parse(at) - Date.parse(l.since)) : 0;
+    if (wait > 0) {
+      const timer = setTimeout(() => {
+        const cur = this.liveOf.get(host)?.get(l.sessionId);
+        if (cur && cur.status === l.status && cur.since === l.since) this.applyLiveTo(host, cur, new Date(Date.parse(at) + wait).toISOString());
+      }, wait);
+      timer.unref();
+      return;
+    }
+    const next = applyLive(s, l, at);
+    if (next !== s) this.put(next);
+  }
+
+  private isLive(host: string, sessionId: string): boolean {
+    return this.liveOf.get(host)?.has(sessionId) ?? false;
+  }
+
   herdr(host: string, at: string, pane: HerdrPane): void {
     if (!pane.sessionId) return; // Claude Code 가 막 시작해 세션 ID 가 아직 없음
     // 이 pane 은 hook 이 알려 준 다른 세션이 쓰고 있다 → herdr 가 늦게(또는 잘못) 보낸 다른 세션 ID 는 무시.
@@ -1642,7 +1686,7 @@ export class CcService implements RelaySink {
     if (this.hookOwner(host, pane.pane, pane.sessionId)) return;
     // 워크스페이스 이름: 옛 relay 는 이 필드가 없다 → 기억한 것도 지운다(폴더 이름으로)
     const wsChanged = this.rememberWorkspace(host, pane.sessionId, pane.workspace);
-    const next = applyHerdr(this.repo.getCcSession(host, pane.sessionId), host, { ...pane, sessionId: pane.sessionId }, at);
+    const next = applyHerdr(this.repo.getCcSession(host, pane.sessionId), host, { ...pane, sessionId: pane.sessionId, ...(this.isLive(host, pane.sessionId) ? { status: "unknown" as const } : {}) }, at);
     this.save(next, at);
     // 이름만 바뀐 것도 웹이 목록을 다시 읽게(상태는 그대로 — 알림은 state === prevState 를 건너뛴다)
     if (wsChanged) this.bus.publish("cc.session_updated", { host, sessionId: next.sessionId, state: next.state, prevState: next.state, workspace: true });
@@ -1655,7 +1699,7 @@ export class CcService implements RelaySink {
   snapshot(host: string, at: string, available: boolean, panes: HerdrPane[]): void {
     for (const p of panes) this.herdr(host, at, p);
     // herdr 밖 세션 중 오래 소식 없는 것(끝난 소식을 놓친 것) 정리 — 1분마다 오는 스냅숏에 얹는다
-    for (const s of this.repo.liveCcSessions(host)) if (isStaleOffHerdr(s, at)) this.put(endSession(s, at));
+    for (const s of this.repo.liveCcSessions(host)) if (!this.isLive(host, s.sessionId) && isStaleOffHerdr(s, at)) this.put(endSession(s, at));
     if (!available) return;
     // herdr 에서 보던 세션인데 목록에 없으면 끝난 것(pane 이 닫혔거나 다른 세션으로 바뀜).
     // 방금 소식이 온 세션은 빼 둔다: SessionStart hook 이 herdr 보다 먼저 새 세션을 알려 줄 수 있다.
@@ -1664,6 +1708,7 @@ export class CcService implements RelaySink {
     // hook 이 오는 세션은 그 pane 에 Claude 가 아예 없을 때만 끝낸다(다른 세션 ID 가 보이는 건 herdr 가 늦은 것).
     const claudePanes = new Set(panes.map((p) => p.pane));
     for (const s of this.repo.liveCcSessions(host)) {
+      if (this.isLive(host, s.sessionId)) continue;
       if (!s.viaHerdr || alive.has(`${s.pane}|${s.sessionId}`) || s.updatedAt > settled) continue;
       if (s.hooked && s.pane && claudePanes.has(s.pane)) continue;
       this.put(endSession(s, at));

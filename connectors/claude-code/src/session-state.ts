@@ -1,6 +1,6 @@
 // Claude Code 세션 상태 계산 (순수 함수). herdr 상태와 hooks 이벤트를 시각 순으로 합친다.
 // 이벤트는 늦게 도착할 수 있다(relay 버퍼 재전송) — 상태·요청·답은 각자 더 새로운 시각의 값만 받아들인다.
-import { cleanHerdrTitle, type CcSessionState, type ContextUsage, type HerdrPane, type HerdrStatus, type HookEvent } from "@otto/shared";
+import { cleanHerdrTitle, type CcSessionState, type ContextUsage, type HerdrPane, type HerdrStatus, type HookEvent, type LiveSession } from "@otto/shared";
 import { t } from "./i18n.ts";
 
 /** 서브 에이전트 하나(SubagentStart·SubagentStop hook 으로, 2026-10-21 S2a 계약 2) */
@@ -309,6 +309,21 @@ export function applyPermissionRequest(prev: CcSession | undefined, host: string
   let s = prev ?? blank(host, r.sessionId, at);
   s = { ...s, hooked: true, updatedAt: later(s.updatedAt, at), ...(r.cwd ? { cwd: r.cwd } : {}), ...(r.pane ? { pane: r.pane, viaHerdr: true } : {}) };
   return withState(s, "needs_attention", at);
+}
+
+/**
+ * Claude Code 가 적은 상태(O-119) 반영. at: relay 가 파일을 읽은 때, since: 그 상태가 된 때.
+ * hook 보다 새로 바뀌었거나, hook 뒤로 HOOK_SETTLE_MS 가 지났는데도 어긋나 있으면 파일을 믿는다(놓친 hook · 자동으로 허용한 권한).
+ * 「끝냄」은 쉬는 중의 한 갈래라 그대로 두고, 백그라운드 서브 에이전트를 기다리는 「작업 중」도 쉬는 상태로 바꾸지 않는다.
+ */
+export function applyLive(s: CcSession, l: LiveSession, at: string): CcSession {
+  if (l.since <= s.stateAt && Date.parse(at) - Date.parse(s.stateAt) < HOOK_SETTLE_MS && l.status !== "waiting") return s;
+  if (s.state === "ended" && l.since <= (s.endedAt ?? s.stateAt)) return s;
+  const idle = l.status === "idle" || l.status === "shell";
+  if (idle && (s.state === "done" || s.state === "error" || (s.state === "working" && (s.background ?? 0) > 0))) return s;
+  const next: CcSessionState = idle ? "waiting_input" : l.status === "busy" ? "working" : "needs_attention";
+  if (next === s.state) return s;
+  return { ...withState(s, next, later(l.since, s.stateAt)), updatedAt: later(s.updatedAt, l.since) };
 }
 
 /** herdr pane 상태 반영. pane 에 세션 ID 가 없으면(시작 중) 호출하지 않는다. */

@@ -539,7 +539,15 @@ void trustAskSame;
 /** 이 relay 가 hello 로 알리는 기능 전부 */
 export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH, CAP_DIRS, CAP_FILES_HOME];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
-export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS, CORE_CAP_ACP];
+/** 세션 상태 파일(O-119 sessions.live)을 아는 core — relay 는 이 caps 가 있을 때만 보낸다 */
+export const CORE_CAP_LIVE_STATE = "cc.live_state";
+export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS, CORE_CAP_ACP, CORE_CAP_LIVE_STATE];
+
+/** Claude Code 가 ~/.claude/sessions/<pid>.json 에 적는 상태. shell: 차례는 끝났고 백그라운드 셸만 돈다 */
+export const LiveSessionStatus = z.enum(["busy", "waiting", "idle", "shell"]);
+/** 살아 있는 세션 하나의 상태(O-119). since: 그 상태가 된 때 */
+export const LiveSession = z.object({ sessionId: z.string().min(1).max(100), status: LiveSessionStatus, since: z.iso.datetime(), waitingFor: z.string().max(100).optional() });
+export type LiveSession = z.infer<typeof LiveSession>;
 export const PDF_MIME = "application/pdf";
 
 /** base64 글이 디코드되면 몇 바이트인지(끝의 = 를 뺀다) */
@@ -738,6 +746,8 @@ export const RelayToCore = z.discriminatedUnion("t", [
     more: z.boolean().optional(),
     error: z.string().max(500).optional(),
   }),
+  /** 살아 있는 Claude 세션 전부의 상태(O-119, core caps cc.live_state 일 때만) — 바뀔 때마다·5초마다. 목록에 없으면 끝난 세션 */
+  z.object({ t: z.literal("sessions.live"), at: z.iso.datetime(), sessions: z.array(LiveSession).max(200) }),
   /** 에이전트 살핌(O-55, core caps agents 일 때만): 시작 때·6시간마다·agents.probe 답(cmdId) */
   z.object({ t: z.literal("agents.report"), at: z.iso.datetime(), cmdId: z.string().max(64).optional(), agents: z.array(AgentProbeSchema).max(40) }),
   /** Claude 가 아닌 herdr 에이전트 칸 전부(O-55, core caps agents 일 때만). available=false 면 herdr 에 못 붙음(목록을 지우지 않는다) */

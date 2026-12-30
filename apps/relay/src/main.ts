@@ -5,7 +5,7 @@
 import os from "node:os";
 import path from "node:path";
 import { readFileSync, statSync } from "node:fs";
-import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_SHELL_BIN, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
+import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_LIVE_STATE, CORE_CAP_SHELL_BIN, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
 import { encodeRelayShell } from "@otto/shared/shell-wire";
 import { withAgentMeta } from "./agent-meta.ts";
 import { EventBuffer } from "./buffer.ts";
@@ -13,6 +13,7 @@ import { loadRelayConfig } from "./config.ts";
 import { CoreLink } from "./core-link.ts";
 import { currentPane, HerdrClient } from "./herdr.ts";
 import { HookServer } from "./hooks.ts";
+import { SessionStates } from "./session-states.ts";
 import { readKinds, SessionKinds } from "./session-kind.ts";
 import { switchMode } from "./mode-switch.ts";
 import { switchModel } from "./model-switch.ts";
@@ -212,7 +213,7 @@ async function sendSnapshot(): Promise<void> {
     const { claude: panes, agents } = await herdr.listAll();
     latest.clear();
     send({ t: "snapshot", at: now(), available: true, panes: panes.map(withName) });
-    for (const p of panes) hooks.paneStatus(p.sessionId, p.status);
+    panes.forEach(herdrStatus);
     panes.forEach(watchName);
     agentPanes.clear();
     for (const a of agents) agentPanes.set(a.pane, a);
@@ -225,6 +226,15 @@ async function sendSnapshot(): Promise<void> {
 }
 
 const sessionKinds = new SessionKinds(() => readKinds(path.join(os.homedir(), ".claude", "sessions")));
+// 세션 상태(O-119): Claude Code 가 스스로 적는 파일. 여기 있는 세션은 herdr 의 짐작을 쓰지 않는다
+const states: SessionStates = new SessionStates(path.join(os.homedir(), ".claude", "sessions"), (sessions) => {
+  if (link.hasCoreCap(CORE_CAP_LIVE_STATE)) send({ t: "sessions.live", at: now(), sessions });
+  for (const s of sessions) hooks.paneStatus(s.sessionId, s.status === "waiting" ? "blocked" : s.status === "busy" ? "working" : "idle");
+});
+/** herdr 가 본 상태는 상태 파일이 없는 세션(옛 Claude Code)에만 */
+const herdrStatus = (p: HerdrPane) => {
+  if (!p.sessionId || !states.get(p.sessionId)) hooks.paneStatus(p.sessionId, p.status);
+};
 const hooks = new HookServer(
   {
     event: (raw) => {
@@ -261,6 +271,7 @@ const hooks = new HookServer(
     holdMs: cfg.holdSeconds * 1000,
     background: (id) => sessionKinds.isBackground(id),
     asking: async (sessionId, hookPane) => {
+      if (states.get(sessionId)?.status === "waiting") return true;
       const pane = currentPane(latest.values(), sessionId, hookPane);
       if (!pane) return null;
       const p = await herdr.paneInfo(pane);
@@ -283,6 +294,7 @@ const link: CoreLink = new CoreLink({
       const n = hooks.resendHeld();
       if (n) log(`기다리던 권한 요청 ${n}개를 core 에 다시 보냄`);
       void sendSnapshot();
+      states.resend();
       usage.resend();
       tokens.onReady();
       void sendInstall();
@@ -611,6 +623,7 @@ const link: CoreLink = new CoreLink({
   },
 });
 
+states.start();
 const stopHerdr = herdr.subscribe({
   onConnected: () => {
     log("herdr 구독 시작");
@@ -620,7 +633,7 @@ const stopHerdr = herdr.subscribe({
   onUpdate: (u) => {
     if (u.kind === "pane") {
       send({ t: "herdr", at: now(), pane: withName(u.pane) });
-      hooks.paneStatus(u.pane.sessionId, u.pane.status);
+      herdrStatus(u.pane);
       watchName(u.pane);
     } else if (u.kind === "closed") {
       latest.delete(u.pane);
@@ -661,6 +674,7 @@ function shutdown(sig: string) {
   shells.killAll();
   acp.stopAll();
   stopHerdr();
+  states.stop();
   hooks.close();
   link.stop();
   setTimeout(() => process.exit(0), 300).unref();
