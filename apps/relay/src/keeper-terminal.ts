@@ -22,9 +22,10 @@ export const ENDED_AFTER_MS = 20_000;
 /** resume 에 싣는 권한 모드(--permission-mode 값). 권한을 건너뛰는 모드는 저절로 되살리지 않는다 */
 const MODE_ARG: Partial<Record<PermissionMode, string>> = { auto: "auto", default: "manual", acceptEdits: "acceptEdits", plan: "plan" };
 
-export const resumeLine = (command: string, sessionId: string, mode: string | null): string => {
+/** args: 그 세션을 처음 띄울 때 준 인자(셸에 칠 모양 — 옮겨 온 세션만, move-session.ts) */
+export const resumeLine = (command: string, sessionId: string, mode: string | null, args: string | null = null): string => {
   const arg = mode ? MODE_ARG[mode as PermissionMode] : undefined;
-  return `${command} --resume ${sessionId}${arg ? ` --permission-mode ${arg}` : ""}`;
+  return `${command} --resume ${sessionId}${arg ? ` --permission-mode ${arg}` : ""}${args ? ` ${args}` : ""}`;
 };
 
 /** 띄우거나 이어 열 때 늘 붙이는 인자. agy: 여러 터미널이 한 서버를 나눠 쓰면 hook 이 남의 칸 이름을 싣는다(cli-signals/agy.ts) */
@@ -165,7 +166,7 @@ export class KeeperTerminal implements PaneTerminal {
     if (r.claude) {
       const c = r.claude;
       const mode = this.modes.get(c.sessionId) ?? (str(s.meta, "sessionId") === c.sessionId ? str(s.meta, "mode") : null);
-      this.setResume(s, resumeLine(this.claudeCommand, c.sessionId, mode), { agent: "claude", sessionId: c.sessionId, ...(mode ? { mode } : {}) });
+      this.setResume(s, resumeLine(this.claudeCommand, c.sessionId, mode, str(s.meta, "args")), { agent: "claude", sessionId: c.sessionId, ...(mode ? { mode } : {}) });
     } else if (isAgentId(agent)) {
       const sessionId = this.signals?.get(s.pane)?.sessionId ?? (str(s.meta, "agent") === agent ? str(s.meta, "sessionId") : null);
       // 같은 폴더에 같은 CLI 가 또 있으면 「가장 최근」이 어느 것인지 알 수 없다
@@ -181,7 +182,7 @@ export class KeeperTerminal implements PaneTerminal {
   }
 
   private clearResume(id: string, s: KeeperSession): void {
-    const { sessionId: _s, mode: _m, ...meta } = s.meta;
+    const { sessionId: _s, mode: _m, args: _a, ...meta } = s.meta;
     this.set(id, { resume: null, meta });
   }
 
@@ -484,6 +485,39 @@ export class KeeperTerminal implements PaneTerminal {
       ...(o.key ? { key: o.key } : {}),
     });
     return { pane: session.pane };
+  }
+
+  /** 있는 대화를 정해진 인자로 이어 연다(세션 옮기기). args: 껐다 켜진 뒤에 다시 열 때도 붙일 인자 */
+  async openConversation(o: { cwd: string; line: string; label: string; key: string; sessionId: string; mode: string; args: string | null; workspace: string | null }): Promise<string> {
+    const { session } = await this.client.create({
+      cwd: o.cwd,
+      command: `${this.claudeCommand} ${o.line}`,
+      cols: PANE_COLS,
+      rows: PANE_ROWS,
+      label: o.label.slice(0, 200),
+      meta: { agent: "claude", sessionId: o.sessionId, mode: o.mode, ...(o.args ? { args: o.args } : {}), ...(o.workspace ? { workspace: o.workspace.slice(0, 100) } : {}) },
+      resume: resumeLine(this.claudeCommand, o.sessionId, o.mode, o.args),
+      minCols: CLAUDE_MIN_COLS,
+      key: o.key,
+    });
+    return session.pane;
+  }
+
+  /** 그 key 로 연 살아 있는 칸(relay 가 다시 켜져 칸 이름을 잃었을 때) */
+  paneOfKey(key: string): string | null {
+    return this.client.sessions().find((s) => s.key === key && !s.exited)?.pane ?? null;
+  }
+
+  /** 살아 있는 칸인가. 모르면(지킴이와 끊김) 마지막으로 안 것 */
+  has(pane: string): boolean {
+    const s = this.client.get(pane);
+    return !!s && !s.exited;
+  }
+
+  /** 그 세션을 이 칸에서 다시 여는 줄 */
+  resumeFor(pane: string, sessionId: string, mode: string | null): string {
+    const s = this.client.get(pane);
+    return resumeLine(this.claudeCommand, sessionId, mode, s ? str(s.meta, "args") : null);
   }
 
   /** 터미널(셸 또는 직접 적은 명령) */

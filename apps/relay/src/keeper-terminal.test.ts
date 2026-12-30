@@ -76,6 +76,22 @@ describe("지킴이 칸", () => {
     expect(resumeLine("claude", "s", "default")).toBe("claude --resume s --permission-mode manual");
   });
 
+  it("옮겨 온 세션은 처음 띄운 인자를 붙여 다시 연다. 같은 key 로 두 번 열어도 칸은 하나다", async () => {
+    await up();
+    const o = { cwd: "/w/app", line: "--resume s1 --permission-mode auto --model m --settings 'a b'", label: "세션", key: "job:0", sessionId: "s1", mode: "auto", args: "--settings 'a b'", workspace: null };
+    const pane = await term.openConversation(o);
+    expect(await term.openConversation(o)).toBe(pane);
+    expect(term.paneOfKey("job:0")).toBe(pane);
+    const f = [...fake.sessions.values()].find((x) => x.s.pane === pane)!;
+    expect(f.s.command).toBe(`claude ${o.line}`);
+    expect(f.s.resume).toBe("claude --resume s1 --permission-mode auto --settings 'a b'");
+    runClaude(f, "s1");
+    term.setMode("s1", "plan");
+    await term.listAll();
+    await vi.waitFor(() => expect(fake.sessions.get(f.s.id)!.s.resume).toBe("claude --resume s1 --permission-mode plan --settings 'a b'"));
+    expect(term.resumeFor(pane, "s1", "default")).toBe("claude --resume s1 --permission-mode manual --settings 'a b'");
+  });
+
   it("Claude 가 끝난 칸에는 글·키를 한 글자도 치지 않는다", async () => {
     const f = fake.add();
     runClaude(f);

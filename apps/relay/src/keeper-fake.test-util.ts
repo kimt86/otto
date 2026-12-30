@@ -95,7 +95,7 @@ export class FakeKeeper {
       if (this.retired) return void no("retired");
       const old = r.key ? [...this.sessions.values()].find((f) => f.s.key === r.key) : undefined;
       if (old) return void ok({ session: old.s, existing: true });
-      const f = this.add({ cwd: r.cwd, command: r.command ?? null, argv: r.argv ?? null, label: r.label ?? null, meta: r.meta ?? {}, key: r.key ?? null, minCols: r.minCols ?? null, cols: r.cols, rows: r.rows });
+      const f = this.add({ cwd: r.cwd, command: r.command ?? null, argv: r.argv ?? null, label: r.label ?? null, meta: r.meta ?? {}, key: r.key ?? null, minCols: r.minCols ?? null, resume: r.resume ?? null, cols: r.cols, rows: r.rows });
       return void ok({ session: f.s, existing: false });
     }
     const id = keeperIdOf(r.session)!;

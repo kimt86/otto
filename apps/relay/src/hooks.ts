@@ -254,6 +254,11 @@ export class HookServer {
     }
   }
 
+  /** 그 세션이 답을 기다리는 권한 요청·질문이 있나 */
+  holds(sessionId: string): boolean {
+    return [...this.held.values()].some((h) => h.sessionId === sessionId);
+  }
+
   get heldCount(): number {
     return this.held.size;
   }

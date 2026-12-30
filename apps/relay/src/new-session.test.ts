@@ -150,6 +150,15 @@ describe("새 세션 띄우기", () => {
     expect(sent).toEqual(["w1:p9 테스트 돌려줘"]);
   });
 
+  it("셸이 claude 를 찾지 못하면 바로 그렇게 말하고 빈 칸을 닫는다(화면이 늦었다고 하지 않는다)", async () => {
+    const h = new FakeHerdr(["", "$ claude\nzsh: command not found: claude\n$ "]);
+    const sent: string[] = [];
+    const s = new SessionStarter(h, { send: async (_p, text) => void sent.push(text) }, trustJson, fast);
+    await expect(s.start(work, "테스트 돌려줘")).rejects.toThrow("이 칸의 셸이 claude 명령을 찾지 못했습니다");
+    expect(h.calls.at(-1)).toBe("close w1:t9");
+    expect(sent).toEqual([]);
+  });
+
   it("이름이 있으면 첫 요청 전에 /rename — 이름이 붙은 게 화면에 보인 뒤 첫 요청", async () => {
     const h = new FakeHerdr(["", INPUT_BOX, INPUT_BOX, `${INPUT_BOX}\n  ⎿  Session renamed to: momo-g2-plugin`]);
     const sent: string[] = [];
