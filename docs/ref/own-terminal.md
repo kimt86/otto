@@ -1,0 +1,81 @@
+# OTTO 자체 터미널 — 설계와 약속 (O-120)
+
+사용자 요구(2026-12-30): herdr 의존을 버린다. 세션이 도는 기기가 여럿이어도 OTTO 한 앱에서 한 곳에 있는 세션처럼 관리한다.
+기기 추가는 Termius 처럼. 어떤 코딩 CLI 를 띄워도 지원한다. 터미널 세션은 계속 살아 있어야 한다. 상태는 오류 없이 바로 보인다.
+
+정한 것: 「기기」 화면은 WORK 안(TOOL 「원격 접속」과 목록을 합친다). 기기·묶음·열쇠·경유 접속까지 만들고 포트 전달·SFTP·명령 모음은 뒤로 미룬다.
+재부팅 뒤에는 같은 대화로 다시 열고 입력을 기다린다(일을 저절로 시키지 않는다). 맥 터미널에서는 `otto attach` 로 붙는다.
+
+## 1. 부품
+
+```
+웹 ─ core(8800, hub 8802) ─ relay(기기마다) ─ 유닉스 소켓 ─ 지킴이(기기마다) ─ pty ─ CLI
+                             └ 다른 기기의 relay 는 core 쪽에서 연 `ssh -R` 안으로 hub 에 붙는다
+```
+
+- **지킴이**(`apps/keeper`, 이름 `@otto/keeper`): pty 를 붙들고 화면을 기억한다. 판단하지 않는다: Claude·승인·상태의 뜻을 모른다. 작게 두고 거의 고치지 않는다.
+- **relay**: 지금처럼 hook·기록·상태를 읽는다. herdr 대신 지킴이에 묻는다. 언제든 다시 켜도 된다.
+- **core·웹**: 지금 구조 그대로. 기기(host)는 이미 여럿을 받는다.
+
+## 2. 지킴이
+
+- 폴더 `~/.otto-keeper`(0700, `OTTO_KEEPER_DIR` 로 바꿈). 소켓 `run/<세대>.sock`(0600), 세션 기록 `sessions/<id>.json`(0600), 로그. TCP 포트를 열지 않는다.
+- 소켓 경로는 104바이트를 넘지 못한다(macOS). 넘으면 까닭을 적고 멈춘다.
+- **세대**: 새 판은 옛 지킴이를 끄지 않는다. 새 세대가 새 소켓으로 뜨고 새 세션을 받는다. 옛 세대는 새 세션을 받지 않고, 맡은 세션이 모두 끝나면 스스로 끝난다. 클라이언트는 `run/*.sock` 전부에 붙어 합쳐 본다. 같은 판이면 새로 띄우지 않는다.
+- **감독**: launchd(맥)·systemd --user(리눅스)는 짧은 `keeper ensure` 를 띄운다. ensure 는 지금 판의 지킴이가 없을 때만 새 세션(setsid)으로 떼어 띄운다. 감독 작업을 내려도 지킴이는 죽지 않아야 한다(launchd `AbandonProcessGroup`, systemd `KillMode=process`).
+- **환경**: 세션에 줄 환경은 요청이 정한다. 지킴이 자신의 환경에서 비밀(relay `shellEnv` 규칙)과 `CLAUDE*`·`HERDR*` 를 빼고 `TERM`·`COLORTERM`·`LANG`·`OTTO_PANE_ID`·`HERDR_PANE_ID`(= 칸 이름, 지금 hook 머리말이 이것을 읽는다)를 넣는다. `HERDR_ENV`·`HERDR_SOCKET_PATH` 는 넣지 않는다.
+- **칸 이름**: `wk<소문자 36진 id>:p1`. herdr 칸(`w2X:p7`)과 겹치지 않고 지금의 PANE_RE 를 통과한다. 재부팅 뒤 다시 연 세션도 같은 id 를 쓴다.
+- **화면**: `@xterm/headless` + serialize. 지난 줄 5,000줄. 붙는 순간의 화면과 그 뒤 출력은 빠짐도 겹침도 없어야 한다(스냅숏을 뜬 지점의 seq 부터 이어 보낸다).
+- **여러 화면**: 여럿이 함께 붙는다. 크기는 마지막에 키를 치거나 크기를 바꾼 화면을 따른다. 보기만 하는 화면(`view: true`)은 크기를 바꾸지 않는다.
+- **느린 화면**: pty 를 멈추지 않는다. 밀린 양이 1MB 를 넘는 화면에는 쌓인 것을 버리고 스냅숏을 다시 보낸다.
+- **쉰다고 끝내지 않는다.** 끝은 프로그램이 끝나거나 사용자가 닫을 때뿐이다. 끝난 세션의 마지막 화면은 24시간 보인다.
+- **재부팅·지킴이 죽음**: `sessions/<id>.json` 에 cwd·크기·이름·`resume`(다시 열 명령, relay 가 채움)이 있다. 뜰 때 주인 없는 기록이 있으면 셸을 그 폴더에서 열고 `resume` 이 있으면 그 명령을 친다. 그 밖에는 아무것도 치지 않는다. `restored: true` 로 알린다. 같은 세션을 두 번 열지 않는다(기록에 부팅 번호와 pid·시작 시각).
+  연달아 3번 안에 죽으면 멈추고 알린다.
+
+### 약속(프로토콜 1)
+
+소켓 위 프레임: `u32 길이(BE) · u8 종류 · 본문`. 종류 0 = JSON(UTF-8), 1 = 출력(`u8 id 길이 · id · u64 seq · 바이트`), 2 = 입력(`u8 id 길이 · id · 바이트`). 한 프레임 최대 8MB. seq 는 그 세션 출력의 바이트 자리다. 타입·검사는 `packages/shared/src/keeper.ts`(zod)에 두고 지킴이·relay·CLI·웹이 함께 쓴다.
+
+- 요청 `{id, op, …}` → 답 `{id, ok:true, …}` | `{id, ok:false, code, error}`
+  - `hello {proto:1, client}` → `{proto, version, gen, pid}`
+  - `list` → `{sessions: KeeperSession[]}`
+  - `create {cwd, argv?|command?, env?, cols, rows, label?, meta?, resume?}` → `{session}`. argv 는 셸을 거치지 않고 바로, command 는 로그인 셸에 한 줄 친다, 둘 다 없으면 로그인 셸.
+  - `attach {session, cols, rows, view?}` → `{session, seq, snapshot(ANSI)}` 그 뒤 종류 1 프레임. `detach {session}`
+  - `resize {session, cols, rows}` · `screen {session, format:"text"|"ansi", lines?}` → `{text, cols, rows, cursor}`
+  - `text {session, text, enter?, paste?}` — paste 는 괄호 붙여넣기(그 모드가 켜졌을 때만 감싼다) · `keys {session, keys[]}` — 키 이름은 herdr send_keys 와 같은 것(enter·esc·up·…)
+  - `procs {session}` → `{shellPid, foreground:[{pid,name}]}` · `kill {session, signal?}` · `remove {session}`(끝난 것만)
+  - `set {session, label?, meta?, resume?}` · `shutdown {force?}` — 사는 세션이 있으면 force 없이는 거절
+- 소식(모든 연결에) `{ev, …}`: `created`·`changed`(label·meta·title·cols·rows)·`exited {code, signal}`·`removed`·`activity {session, at, busy}`(출력이 나오기 시작함/1.5초 조용해짐)·`screen {session, rev}`(화면이 바뀜, 100ms 에 한 번까지)·`bell`·`notify {text}`(OSC 9·777)
+- `KeeperSession`: `{id, pane, label, cwd, argv|null, command|null, pid, startedAt, cols, rows, title, busy, lastOutputAt, exited:{at,code,signal}|null, restored, resume, meta}`
+
+## 3. relay
+
+- `apps/relay/src/terminal.ts` 의 `Terminal` 이 지금 HerdrClient 가 하는 일의 모양이다. 구현은 둘: 지금의 herdr, 새 `keeper-client.ts`. `MixedTerminal` 이 칸 이름 앞(`wk`)으로 나눠 보내고 목록을 합친다. herdr 가 없어도(소켓 없음) 정상이다.
+- 칸 ↔ Claude 세션: `~/.claude/sessions/<pid>.json` 의 pid 가 그 칸 pid 의 자손인지로 안다. hook 머리말의 칸 이름은 보조다.
+- 상태: Claude 는 상태 파일(O-119)과 hook. 다른 CLI 는 §5. 화면 글자로 상태를 짐작하지 않는다.
+- 새 세션은 지킴이에서 연다. Claude 세션의 `resume` 은 `claude --resume <id>`(권한 모드는 다시 맞춘다).
+- core 로 새 메시지: `term.*`(attach·input·resize·detach, 출력은 shell-wire 이진 프레임을 넓혀서)와 `screen` 밀어 주기. relay·core caps 로 옛 판과 섞여도 깨지지 않게.
+- ACP 세션과 붙잡아 둔 승인도 relay 를 다시 켰을 때 살아남아야 한다(4단계).
+
+## 4. 기기
+
+- core `apps/core/src/machines/`, kv `machines.v1`(마이그레이션 없음): `{id, name, address, port, user, auth:{kind:"key", path}|{kind:"agent"}|{kind:"config", alias}, group, jump, hostKey, installed}`. **열쇠 내용·비밀번호는 어디에도 저장하지 않는다.** 이 맥은 늘 첫 기기다.
+- ssh 는 시스템 `/usr/bin/ssh` 를 argv 로 부른다(셸 문자열을 만들지 않는다). `-` 로 시작하는 값은 거절. `BatchMode=yes`, `StrictHostKeyChecking=yes`, OTTO 전용 `UserKnownHostsFile`. 지문은 `ssh-keyscan` 으로 읽어 사용자가 확인한 것만 적는다. 바뀌면 붙지 않고 알린다.
+- 비밀번호 기기: 사용자가 OTTO 터미널에서 `ssh-copy-id` 를 직접 친다. OTTO 는 비밀번호를 받지도 넘기지도 않는다.
+- 설치(사용자가 무엇을 어디에 넣는지 본 뒤 허락): `~/.otto-remote/<판>/` 에 relay·지킴이와 필요한 것, 감독 등록, Claude Code hook. relay 토큰은 ssh 표준 입력으로만 넘기고 0600 파일(맥이면 Keychain 이 ssh 에서 잠겨 있을 수 있다)로 둔다. 지울 때는 넣은 것만 정확히 뺀다. settings.json 은 백업한다.
+- 연결: core 쪽이 기기마다 ssh 하나를 붙들고(`-R` 로 그 기기의 127.0.0.1 포트 → hub 8802) 끊기면 다시 붙는다. 기기에 바깥으로 열린 포트를 만들지 않는다.
+- 상태 낱말: 연결됨 · 연결하는 중 · 잠듦이나 꺼짐(닿지 않음) · 막힘(열쇠·지문·판 문제, 까닭과 할 일을 함께).
+
+## 5. 모든 CLI
+
+- 누구나: 띄우기·보기·치기·살아 있기·「글이 나오는 중/조용함/끝남」. 명령을 직접 적을 수 있다. 기다리는지는 모른다고 적는다.
+- 신호가 있는 CLI 는 `apps/relay/src/cli-signals/<cli>.ts` 어댑터가 `{pane, agent, sessionId?, state: working|waiting|idle|done|error, message?, at}` 로 바꾼다. 신호는 hookPort 의 `/cli-hooks/<cli>` 로 받는다. 칸은 `OTTO_PANE_ID` 머리말. 사용자의 CLI 설정 파일에는 허락 뒤에만 넣고, 원래 내용을 지키고, 뺄 수 있어야 한다.
+
+## 6. 모든 작업자의 규칙
+
+- 운영을 건드리지 않는다: `~/Projects/otto`(메인 트리) · `data/` · launchd · 포트 8800~8829·7681 · `~/.claude/settings.json` · `~/.otto-relay` · herdr 의 세션. herdr 소켓에 쓰지 않는다. 커밋은 제 브랜치에만, push·배포는 대장만.
+- 시험은 임시 폴더·임시 HOME·가짜 ssh. 포트는 맡은 범위만. 프로세스는 제가 띄운 PID 로만 끈다(`pkill`·`killall` 금지).
+- 실제 Claude 를 띄워야 하면 `--setting-sources project --model haiku` 로(운영 hook 에 기록이 섞이지 않게), 제 빈 폴더에서, 적게.
+- 공개 저장소다: 이름·이메일·테일넷·기기 이름·실제 경로의 계정 이름을 코드·시험·글에 넣지 않는다. 사람에게 보이는 글은 `packages/shared/src/i18n/{ko,en}`(키 양쪽 같게), 코드 안 한글은 `// i18n-ignore`.
+- 화면: `docs/design.md` 와 `design/tokens.css` 만. PC 먼저, 폰도 된다. 설명 글을 늘어놓지 않는다. 색만으로 뜻을 전하지 않는다. 1440·1920·390 폭에서 실제로 띄워 본다.
+- 끝낼 때: 맡은 것의 시험 + `pnpm typecheck` 통과 → 제 브랜치에 커밋(한국어, 무엇을 왜, 근거, 안 된 방법, 남은 일) → 보고: 만든 것, 직접 확인한 것과 결과, 확인하지 못한 것, 설계와 다르게 한 것과 까닭. 안 된 것을 된 것처럼 적지 않는다.
