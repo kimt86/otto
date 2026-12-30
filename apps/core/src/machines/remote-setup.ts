@@ -411,7 +411,7 @@ async function activate(o: Extract<SetupRequest, { do: "activate" }>, hooks: Hoo
   put(at("relay/config.json"), `${JSON.stringify({ host: o.host, coreUrl: `ws://127.0.0.1:${o.port}/relay`, hookPort: o.hookPort, holdSeconds: o.holdS, machineId: o.machineId }, null, 2)}\n`);
   const env = `export PATH=${sq(o.path)}\nN=${sq(process.execPath)}\nD=${sq(ROOT)}\n`;
   put(at("run-relay.sh"), `#!/bin/sh\numask 077\n${env}OTTO_RELAY_TOKEN=$(cat "$D/relay/token") || exit 78\nexport OTTO_RELAY_TOKEN OTTO_RELAY_DIR="$D/relay"\nexec "$N" "$D/current/apps/relay/src/main.ts"\n`, 0o700);
-  put(at("run-keeper.sh"), `#!/bin/sh\numask 077\n${env}exec "$N" "$D/current/apps/keeper/src/main.ts" ensure\n`, 0o700);
+  put(at("run-keeper.sh"), `#!/bin/sh\numask 077\n${env}exec "$N" "$D/current/apps/keeper/src/main.ts" ensure --take-over\n`, 0o700);
 
   mkdirs(path.dirname(settingsFile));
   const cmd = tee.teeCommand(at("relay"), HOME);
