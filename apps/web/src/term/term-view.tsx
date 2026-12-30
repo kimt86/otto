@@ -23,7 +23,8 @@ import { termTheme } from "../term-palette.ts";
 import { KEYS, withCtrl } from "../terminal-screen.ts";
 import { DAYLIGHT_EVENT } from "../ui/daylight.ts";
 import { REOPEN_EVENT } from "./events.ts";
-import { fitSize, FONT_MAX, FONT_MIN, sameSize, shrinkFont, type Cell } from "./fit.ts";
+import { BAR, fitSize, FONT_MAX, FONT_MIN, sameSize, shrinkFont, type Cell } from "./fit.ts";
+import { axisOf, followX, splitY, type Axis } from "./pan.ts";
 import { quiet } from "./quiet.ts";
 import { retryWait, TermSocket, type TermSize } from "./socket.ts";
 
@@ -41,6 +42,8 @@ const FALLBACK_FONTS = 'ui-monospace, "SF Mono", Menlo, monospace';
 /** 글꼴을 이만큼만 기다린다. 늦으면 시스템 글꼴로 붙고, 받아지면 바꾼다 */
 const FONT_WAIT_MS = 400;
 const HIDE_MS = 60_000;
+/** 친 뒤 이만큼은 커서를 가로로도 따라간다 */
+const TYPING_MS = 1500;
 const LONG_PRESS_MS = 450;
 const PICK_BACK = 500;
 const CAN = Uint8Array.of(0x18);
@@ -120,6 +123,12 @@ export function TermView({
   const ended = useRef(false);
   /** 넘치는 화면을 사람이 밀어 두었다 — 다음에 칠 때까지 커서를 따라가지 않는다 */
   const dragged = useRef(false);
+  /** 마지막으로 친 때 */
+  const typedAt = useRef(0);
+  /** 밀기를 휠로 넘기는 중 — 사람이 친 것이 아니니 커서를 따라가지 않는다 */
+  const wheeling = useRef(false);
+  /** 한 줄이 못 되어 남은 세로 밀기(px) */
+  const rest = useRef(0);
   const lineInput = useRef<HTMLInputElement>(null);
   const findInput = useRef<HTMLInputElement>(null);
   const onErrorRef = useRef(onError);
@@ -144,14 +153,50 @@ export function TermView({
     if (r.width && r.height) cell.current = { width: r.width / x.cols, height: r.height / x.rows };
   }, []);
 
-  /** 줄여도 넘치는 화면은 밀어서 본다. 사람이 밀기 전에는 커서가 있는 줄을 따라간다 */
+  /** 줄여도 넘치는 화면은 밀어서 본다. 사람이 밀기 전에는 커서가 있는 줄을 따라가고, 가로는 치는 동안에만 따라간다(나오는 글마다 좌우로 흔들리지 않게) */
   const follow = useCallback(() => {
     const x = term.current;
     const w = wrap.current;
-    if (!x || !w || dragged.current || w.scrollHeight <= w.clientHeight + 1) return;
-    const row = w.scrollHeight / x.rows;
-    // 커서 아래에 두 줄을 더 보인다(코딩 CLI 는 입력 줄 밑에 안내 줄을 둔다)
-    w.scrollTop = Math.max(0, (x.buffer.active.cursorY + 3) * row - w.clientHeight);
+    if (!x || !w || dragged.current) return;
+    const b = x.buffer.active;
+    if (w.scrollHeight > w.clientHeight + 1) {
+      const row = w.scrollHeight / x.rows;
+      // 커서 아래에 두 줄을 더 보인다(코딩 CLI 는 입력 줄 밑에 안내 줄을 둔다)
+      w.scrollTop = Math.max(0, (b.cursorY + 3) * row - w.clientHeight);
+    }
+    if (w.scrollWidth > w.clientWidth + 1 && Date.now() - typedAt.current < TYPING_MS) w.scrollLeft = followX(b.cursorX, (w.scrollWidth - BAR) / x.cols, w.scrollLeft, w.clientWidth);
+  }, []);
+
+  /** 세로로 민다(아래로 +). 다 쓰지 못한 px 는 다음에 보탠다 */
+  const panY = useCallback((dy: number) => {
+    const x = term.current;
+    const w = wrap.current;
+    if (!x || !w) return;
+    dragged.current = true;
+    const row = (box.current?.querySelector(".xterm-screen")?.getBoundingClientRect().height ?? 0) / x.rows || 16;
+    const b = x.buffer.active;
+    const alt = b.type === "alternate";
+    const max = w.scrollHeight - w.clientHeight;
+    // 화면을 통째로 쓰는 프로그램은 지난 줄이 없으니 내릴 때도 화면이 먼저다
+    const p = alt && dy > 0 ? { screen: Math.min(dy, Math.max(0, max - w.scrollTop)), history: Math.max(0, dy - Math.max(0, max - w.scrollTop)) } : splitY(dy, w.scrollTop, max, alt ? 0 : Math.max(0, (b.baseY - b.viewportY) * row - rest.current));
+    w.scrollTop += p.screen;
+    if (!p.history) return;
+    rest.current += p.history;
+    const lines = Math.trunc(rest.current / row);
+    if (!lines) return;
+    rest.current -= lines * row;
+    // less·vim 에는 휠로 넘겨 그 프로그램이 스스로 넘기게 한다
+    if (alt) {
+      // 폰은 xterm 입력을 꺼 두었다(disableStdin). 휠이 만든 글자만 이 한 번 지나가게 한다
+      const off = !!x.options.disableStdin;
+      wheeling.current = true;
+      x.options.disableStdin = false;
+      const r = x.element!.querySelector(".xterm-screen")!;
+      const at = w.getBoundingClientRect();
+      r.dispatchEvent(new WheelEvent("wheel", { deltaY: lines, deltaMode: 1, bubbles: true, cancelable: true, clientX: at.left + at.width / 2, clientY: at.top + at.height / 2 }));
+      x.options.disableStdin = off;
+      wheeling.current = false;
+    } else x.scrollLines(lines);
   }, []);
 
   /** 서버가 정한 크기가 이 화면보다 크면 글자를 줄인다 */
@@ -183,7 +228,9 @@ export function TermView({
 
   const send = useCallback((data: string) => {
     if (lockedRef.current) return;
+    if (wheeling.current) return void sock.current?.input(data);
     dragged.current = false;
+    typedAt.current = Date.now();
     sock.current?.input(data);
   }, []);
 
@@ -338,6 +385,91 @@ export function TermView({
     };
     // autoFocus 는 처음 한 번만
   }, [touch, send, copy, measure, refit, follow]);
+
+  // ── 넘치는 화면 밀기. 휠은 xterm 보다 먼저 받아, 가로거나 화면을 밀 것이 남았을 때만 가로챈다 ──
+  useEffect(() => {
+    const w = wrap.current!;
+    let axis: Axis | null = null;
+    let wheelAt = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.isTrusted || e.ctrlKey) return;
+      const wide = w.scrollWidth > w.clientWidth + 1;
+      const tall = w.scrollHeight > w.clientHeight + 1;
+      if (!wide && !tall) return;
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
+      // 이어지는 한 번의 밀기는 처음 방향을 지킨다
+      if (e.timeStamp - wheelAt > 150) axis = null;
+      wheelAt = e.timeStamp;
+      axis ??= axisOf(dx, dy, 1);
+      if (!axis) return;
+      const px = e.deltaMode === 1 ? 16 : 1;
+      if (axis === "y") {
+        if (!tall) return;
+        panY(dy * px);
+      } else {
+        dragged.current = true;
+        w.scrollLeft += dx * px;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    w.addEventListener("wheel", onWheel, { capture: true, passive: false });
+
+    let from: { x: number; y: number; axis: Axis | null; at: number; v: number } | null = null;
+    let glide = 0;
+    const move = (a: Axis, d: number) => {
+      if (a === "y") panY(d);
+      else {
+        dragged.current = true;
+        w.scrollLeft += d;
+      }
+    };
+    const onStart = (e: globalThis.TouchEvent) => {
+      cancelAnimationFrame(glide);
+      const p = e.touches[0];
+      rest.current = 0;
+      from = p && e.touches.length === 1 ? { x: p.clientX, y: p.clientY, axis: null, at: e.timeStamp, v: 0 } : null;
+    };
+    const onMove = (e: globalThis.TouchEvent) => {
+      const p = e.touches[0];
+      if (!from || !p) return;
+      const dx = from.x - p.clientX;
+      const dy = from.y - p.clientY;
+      from.axis ??= axisOf(dx, dy);
+      if (!from.axis) return;
+      const d = from.axis === "x" ? dx : dy;
+      const ms = Math.max(1, e.timeStamp - from.at);
+      from = { x: p.clientX, y: p.clientY, axis: from.axis, at: e.timeStamp, v: 0.6 * (d / ms) + 0.4 * from.v };
+      move(from.axis!, d);
+    };
+    // 손을 떼면 하던 빠르기로 조금 더 간다
+    const onEnd = (e: globalThis.TouchEvent) => {
+      const f = from;
+      from = null;
+      if (!f?.axis || e.timeStamp - f.at > 80) return;
+      let v = f.v;
+      let last = performance.now();
+      const step = (now: number) => {
+        const ms = now - last;
+        last = now;
+        move(f.axis!, v * ms);
+        v *= 0.996 ** ms;
+        if (Math.abs(v) > 0.03) glide = requestAnimationFrame(step);
+      };
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) glide = requestAnimationFrame(step);
+    };
+    w.addEventListener("touchstart", onStart, { passive: true });
+    w.addEventListener("touchmove", onMove, { passive: true });
+    w.addEventListener("touchend", onEnd, { passive: true });
+    return () => {
+      cancelAnimationFrame(glide);
+      w.removeEventListener("wheel", onWheel, { capture: true });
+      w.removeEventListener("touchstart", onStart);
+      w.removeEventListener("touchmove", onMove);
+      w.removeEventListener("touchend", onEnd);
+    };
+  }, [panY]);
 
   // 글자 크기
   useEffect(() => {
@@ -641,13 +773,7 @@ export function TermView({
           else if (touch) focus();
         }}
         onTouchStart={onPressStart}
-        onTouchMove={(e) => {
-          dragged.current = true;
-          onPressMove(e);
-        }}
-        onWheel={() => {
-          dragged.current = true;
-        }}
+        onTouchMove={onPressMove}
         onTouchEnd={onPressEnd}
         onTouchCancel={onPressEnd}
       >

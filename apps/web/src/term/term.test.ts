@@ -7,6 +7,7 @@ import { ses } from "../cc-screen/test-fixtures.ts";
 import type { TermHost, TermInfo } from "./api.ts";
 import { fitSize, sameSize, shrinkFont } from "./fit.ts";
 import { findTerm, forgetCommand, isTermPane, looksSecret, looseTerms, recentCommands, rememberCommand, rememberView, termHash, termState, termSub, termTitle, viewOf } from "./model.ts";
+import { axisOf, followX, splitY } from "./pan.ts";
 import { quiet } from "./quiet.ts";
 import { railRows } from "./rail.tsx";
 import { chunks, liveSockets, retryWait, TermSocket, type TermSocketHandlers } from "./socket.ts";
@@ -27,14 +28,31 @@ describe("크기", () => {
     expect(fitSize({ width: 0, height: 0 }, cell)).toBeNull();
     expect(fitSize({ width: 60, height: 20 }, cell)).toEqual({ cols: 20, rows: 5 });
   });
-  it("다른 화면의 큰 크기는 글자를 줄여 보이고, 9 아래로는 줄이지 않는다", () => {
+  it("다른 화면의 큰 크기는 글자를 줄여 보이고, 11 아래로는 줄이지 않는다. 더 작게 고른 글자는 그대로", () => {
     expect(shrinkFont({ width: 854, height: 768 }, cell, 14, { cols: 100, rows: 30 })).toBe(14);
     expect(shrinkFont({ width: 854, height: 768 }, cell, 14, { cols: 150, rows: 48 })).toBe(11);
-    expect(shrinkFont({ width: 374, height: 600 }, cell, 12, { cols: 300, rows: 90 })).toBe(9);
+    expect(shrinkFont({ width: 374, height: 600 }, cell, 12, { cols: 120, rows: 36 })).toBe(11);
+    expect(shrinkFont({ width: 374, height: 600 }, cell, 10, { cols: 120, rows: 36 })).toBe(10);
   });
   it("같은 크기", () => {
     expect(sameSize({ cols: 1, rows: 2 }, { cols: 1, rows: 2 })).toBe(true);
     expect(sameSize(null, { cols: 1, rows: 2 })).toBe(false);
+  });
+});
+
+describe("밀기", () => {
+  it("한 번에 한 방향. 조금 움직인 것은 아직 모른다", () => {
+    expect([axisOf(3, 5), axisOf(20, 12), axisOf(-9, 12)]).toEqual([null, "x", "y"]);
+  });
+  it("올릴 때는 화면 → 지난 줄, 내릴 때는 지난 줄 → 화면", () => {
+    expect(splitY(-50, 30, 100, 0)).toEqual({ screen: -30, history: -20 });
+    expect(splitY(50, 0, 100, 20)).toEqual({ screen: 30, history: 20 });
+    expect(splitY(500, 90, 100, 0)).toEqual({ screen: 10, history: 0 });
+  });
+  it("커서가 밖이면 따라가고, 왼쪽 끝에서 보이면 왼쪽 끝", () => {
+    expect(followX(10, 6, 200, 374)).toBe(0);
+    expect(followX(80, 6, 0, 374)).toBe(80 * 6 + 24 - 374);
+    expect(followX(80, 6, 200, 374)).toBe(200);
   });
 });
 

@@ -70,7 +70,7 @@ export default {
 
   workshopStageLabel: "Session",
 
-  sessionsViewOnlyWhy: "This session was started outside herdr (web terminal or another terminal), so it's view-only.",
+  sessionsViewOnlyWhy: "This session was started in a terminal OTTO isn't connected to, so it's view-only.",
   sessionsStateNeedsAttention: "Needs you",
   sessionsStateError: "Error",
   sessionsStateDone: "Done",
@@ -355,7 +355,7 @@ export default {
   sessionsPageNoMacSub: "Install relay on a Mac and connect it, and its sessions gather here.",
   sessionsPageConnect: "Connect in Settings",
   sessionsPageNone: "No sessions running.",
-  sessionsPageNoneSub: "Start a new session, or run claude in herdr on your Mac.",
+  sessionsPageNoneSub: "Open a new one, or run claude in a terminal on a device.",
 
   askRowAria: "Awaiting approval — open session {title}{more}",
   askRowMoreAria: " +{n} more",

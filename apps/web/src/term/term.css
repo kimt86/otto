@@ -15,7 +15,9 @@
   flex: 1;
   min-height: 0;
   margin: var(--s-2) 0 var(--s-2) var(--s-4);
-  overflow: auto;
+  /* 미는 것은 term-view 가 한 방향씩만 한다 — 브라우저가 따로 밀지 않게 */
+  overflow: hidden;
+  touch-action: pinch-zoom;
   overscroll-behavior: contain;
   scrollbar-width: none;
 }

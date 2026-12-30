@@ -481,7 +481,7 @@ export function InfoCard({ s, now }: { s: CcSession; now: number }) {
             <dd className="ccs-info__mono">{s.branch}</dd>
           </>
         )}
-        <dt>pane</dt>
+        <dt>{t("session.sidePanelInfoPane")}</dt>
         <dd className="ccs-info__mono">{s.viaHerdr && s.pane ? s.pane : !s.viaHerdr ? t("session.sidePanelInfoNoPaneWhy", { why: viewOnlyWhy() }) : t("session.sidePanelInfoNoPane")}</dd>
         {s.ctx && s.state !== "ended" && (
           <>

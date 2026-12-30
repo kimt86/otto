@@ -510,7 +510,7 @@ export default {
   thisDevice: "(이 기기)",
   // 에이전트·계정(O-55)
   groupAgents: "에이전트·계정",
-  agentsSay: "OTTO 는 이 에이전트들을 각 맥의 herdr 탭에서 띄웁니다. 설치·로그인은 그 맥의 터미널에서 직접 해 주세요 — OTTO 는 비밀번호·토큰을 받지 않아요.",
+  agentsSay: "OTTO 는 이 에이전트들을 각 기기의 터미널에서 띄웁니다. 설치·로그인은 그 맥의 터미널에서 직접 해 주세요 — OTTO 는 비밀번호·토큰을 받지 않아요.",
   agentRelayOld: "relay 업데이트 필요",
   agentNotYet: "아직 못 살폈어요",
   agentNoMac: "붙은 맥 없음",

@@ -178,7 +178,7 @@ export default {
   noProjects: "홈에 보이는 프로젝트가 없습니다",
   pickSession: "보낼 Claude Code 세션",
   noSessionMatch: "「{query}」에 맞는 세션이 없습니다",
-  noSessions: "보낼 수 있는 세션이 없습니다(살아 있고 herdr 안에서 도는 세션만)",
+  noSessions: "보낼 수 있는 세션이 없습니다(살아 있고 OTTO 와 이어진 터미널의 세션만)",
   projectTarget: "{name} 프로젝트 — OTTO 가 세션을 고릅니다",
   clearProject: "프로젝트 지우기(OTTO 에게 말하기로)",
   sessionTarget: "→ {name} 에 바로 보냄",
