@@ -26,6 +26,8 @@ import { FilesService } from "../cc/files.ts";
 import { filesRoutes, keyViewRoutes } from "../api/files.ts";
 import { ShellService } from "../cc/shell.ts";
 import { ShellSocketServer } from "../cc/shell-ws.ts";
+import { TermService } from "../cc/term.ts";
+import { TermSocketServer } from "../cc/term-ws.ts";
 import { CcSummarizer } from "../cc/summary.ts";
 import { AgentTokenReader, TOKEN_KEEP_DAYS, TokenStore } from "../cc/tokens.ts";
 import { CC_GROUP, CC_GUIDE, ccTools } from "../cc/tools.ts";
@@ -54,6 +56,7 @@ interface Built {
   hub: RelayHub;
   cc: CcService;
   shells: ShellService;
+  terms: TermService;
   summarizer: CcSummarizer;
   tokens: TokenStore;
   files: FilesService;
@@ -82,6 +85,7 @@ export function createCcModule(): OttoModule {
       const acp = new AcpService({ repo, bus, hub, approvals });
       cc.setAcp(acp);
       const shells = new ShellService({ repo, hub, bus });
+      const terms = new TermService({ repo, hub, bus });
       // 가벼운 모델(light) 한 번 묻기 — 열쇠가 없으면 붙이지 않는다(대신 글만)
       const dirs = agentDirs(cfg);
       const askLight = hasBrain(cfg, "light")
@@ -108,13 +112,13 @@ export function createCcModule(): OttoModule {
       const files = new FilesService({ cc, hub, repo });
       // 다른 회사 에이전트(O-55): 살핀 값·Claude 가 아닌 칸 — Claude 세션(cc)과 따로
       const agents = new AgentService({ repo, bus, hub });
-      b = { hub, cc, shells, summarizer, tokens, files, agents, acp };
+      b = { hub, cc, shells, terms, summarizer, tokens, files, agents, acp };
     },
     routes: {
       web(ctx) {
         const { hub, cc, shells, summarizer } = b!;
         const app = new Hono();
-        app.route("/", ccRoutes({ repo: ctx.repo, bus: ctx.bus, cc, hub, shells, summarizer, agents: b!.agents }));
+        app.route("/", ccRoutes({ repo: ctx.repo, bus: ctx.bus, cc, hub, shells, terms: b!.terms, summarizer, agents: b!.agents }));
         app.route("/", ccNoteRoutes({ repo: ctx.repo, bus: ctx.bus, cc }));
         app.route("/", filesRoutes({ files: b!.files, cfg: ctx.cfg, identify: ctx.identify, log: ctx.log }));
         return app;
@@ -128,8 +132,10 @@ export function createCcModule(): OttoModule {
       b!.hub.attach(servers.relay);
       // 셸 화면 WebSocket(ttyd 식 이진 프레임 — cc/shell-ws.ts)은 웹 리스너(Access 뒤)의 SHELL_WS_PATH 하나만. 다른 경로는 g2 모듈이 끊는다
       const shellWs = new ShellSocketServer(b!.shells);
+      // 지킴이 터미널(O-120, TERM_WS_PATH)도 같은 길 — 한 번 쓰는 표로 확인한다
+      const termWs = new TermSocketServer(b!.terms);
       servers.web.on("upgrade", (req, socket, head) => {
-        if (shellWs.upgrade(req, socket, head)) return;
+        if (shellWs.upgrade(req, socket, head) || termWs.upgrade(req, socket, head)) return;
         // 받을 이가 나뿐이면 끊는다(g2·받아쓰기 모듈이 없는 구성)
         if (servers.web.listenerCount("upgrade") <= 1) socket.destroy();
       });

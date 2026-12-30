@@ -3,9 +3,11 @@
 import type { Repo, StoredEvent } from "../db/repo.ts";
 
 type Listener = (e: StoredEvent) => void;
+type PassingListener = (type: string, data: object) => void;
 
 export class EventBus {
   private readonly listeners = new Set<Listener>();
+  private readonly passing = new Set<PassingListener>();
 
   private readonly repo: Repo;
 
@@ -17,6 +19,16 @@ export class EventBus {
     const e = this.repo.appendEvent(type, data);
     for (const l of this.listeners) l(e);
     return e;
+  }
+
+  /** 지나가는 소식: 기록하지 않고 지금 붙어 있는 화면에만. 끊긴 사이의 것은 다시 오지 않는다(진행 화면·터미널 목록) */
+  pass(type: string, data: object): void {
+    for (const l of this.passing) l(type, data);
+  }
+
+  onPassing(l: PassingListener): () => void {
+    this.passing.add(l);
+    return () => this.passing.delete(l);
   }
 
   subscribe(l: Listener): () => void {

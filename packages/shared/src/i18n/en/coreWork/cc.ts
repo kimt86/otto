@@ -222,6 +222,11 @@ export default {
   ccLeftReply: "Left a reply",
 
   // shell.ts·shell-ws.ts
+  ccOwTerm: "terminals",
+  ccTermOpenFailed: "Couldn't open the terminal",
+  ccTermGone: "That terminal doesn't exist",
+  ccTermLost: "Lost the terminal. Reconnecting.",
+  ccSignalsFailed: "Couldn't check the CLI signal setup",
   ccShellOpenedElsewhere: "This shell was opened in another window",
   ccShellRelayLost: "Lost the connection to the relay on {host}. You can pick up where you left off once it reconnects.",
   ccShellClosed: "The shell screen was closed",

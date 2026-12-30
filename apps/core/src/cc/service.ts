@@ -13,7 +13,8 @@ import {
   type CcPolicyFile,
   type CcSession,
 } from "@otto/connector-claude-code";
-import { type EffortLevel, isOlder, CAP_MODEL_LABEL, AGENT_ID_RE, AskAnswers, DOC_READ_MAX, b64Bytes, modelLabel, MODE_LABEL, type SettableMode, familyOf, newestLabels, MODEL_FAMILIES, type ModelFamily, LIVE_SUBAGENTS_MAX, docRawType, filePathShape, mergeCommands, SessionName, sessionDisplayName, StartCwd, TRUST_ACCEPT_KEY, trustLines, trustRisky, type AskQuestion, type HerdrPane, type HookEvent, type LiveSession, type PermRequest, type PromptFile, type PromptImage, type RelayToCore, type TrustAsk, type TrustSpot, type UsageLimits } from "@otto/shared";
+import { type EffortLevel, isOlder, type LiveState, CAP_MODEL_LABEL, AGENT_ID_RE, AskAnswers, DOC_READ_MAX, b64Bytes, modelLabel, MODE_LABEL, type SettableMode, familyOf, newestLabels, MODEL_FAMILIES, type ModelFamily, LIVE_SUBAGENTS_MAX, docRawType, filePathShape, mergeCommands, SessionName, sessionDisplayName, StartCwd, TRUST_ACCEPT_KEY, trustLines, trustRisky, type AskQuestion, type HerdrPane, type HookEvent, type LiveSession, type PermRequest, type PromptFile, type PromptImage, type RelayToCore, type TrustAsk, type TrustSpot, type UsageLimits } from "@otto/shared";
+import { isKeeperPane } from "@otto/shared/keeper";
 import type { ApprovalService } from "../approvals/service.ts";
 import type { Approval, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
@@ -197,6 +198,10 @@ export function closeBlock(s: Pick<CcSession, "state" | "background">, o: { pend
 export const MODEL_LABELS_KEY = "cc.model.labels";
 /** 선택 창의 판 줄 전부(창 순서 — 11-12 판 고르기) */
 export const MODEL_ROWS_KEY = "cc.model.rows";
+
+const runningAgents = (s: CcSession): string[] => (s.subagents ?? []).filter((a) => a.state === "running" && AGENT_ID_RE.test(a.id)).map((a) => a.id).slice(-LIVE_SUBAGENTS_MAX);
+/** 웹은 20초마다 다시 물어본다 — 한 번 놓쳐도 끊기지 않게 */
+const LIVE_WATCH_MS = 60_000;
 
 export class CcService implements RelaySink {
   /** 호스트별 지금 살아 있는 세션의 상태(O-119). relay 가 끊기면 비운다 */
@@ -451,7 +456,7 @@ export class CcService implements RelaySink {
     if (this.switching.has(key)) return fail(t("coreWork.ccAlreadySwitching"));
     this.switching.add(key);
     try {
-      const d = await this.hub.setMode(host, s.pane, mode);
+      const d = await this.hub.setMode(host, s.pane, mode, sessionId);
       if (!d.ok) {
         this.repo.audit(actor, "cc.mode.failed", key, { mode, error: d.error, ...(d.mode ? { now: d.mode } : {}) });
         return d;
@@ -585,7 +590,7 @@ export class CcService implements RelaySink {
     if (this.switching.has(key)) return fail(t("coreWork.ccAlreadySwitchingModel"));
     this.switching.add(key);
     try {
-      const d = await this.hub.setModel(host, s.pane, family, label);
+      const d = await this.hub.setModel(host, s.pane, family, label, sessionId);
       // 옛 판으로 떠 있는 세션은 새 모델 줄이 없다(12-22 사용자 「오토앱 세션에서 모델이 안바껴」 — 2.1.353 세션에 Opus 5.6) → 업데이트하라고 알린다
       if (!d.ok) return fail(label && this.sessionOutdated(host, sessionId) ? t("coreWork.ccModelNeedsUpdate", { error: d.error, version: this.versionOf(host, sessionId) ?? "", installed: this.installOf(host)?.installed ?? "" }) : d.error);
       this.switched.set(key, { model: d.model, at: new Date().toISOString() });
@@ -637,7 +642,7 @@ export class CcService implements RelaySink {
     if (this.effortSwitching.has(key) || this.switching.has(key)) return fail(t("coreWork.ccAlreadySwitchingEffort"));
     this.effortSwitching.add(key);
     try {
-      const d = await this.hub.setEffort(host, s.pane, level);
+      const d = await this.hub.setEffort(host, s.pane, level, sessionId);
       if (!d.ok) return fail(d.error);
       this.noteEffort(host, sessionId, d.level, new Date().toISOString());
       // 앱에서 그 세션만 바꾼 단계 — 세션 업데이트 뒤 이것만 다시 맞춘다(core 가 다시 떠도 남게 kv)
@@ -748,14 +753,14 @@ export class CcService implements RelaySink {
       const notes: string[] = d.note ? [d.note] : [];
       const fam = wantModel ? familyOf(wantModel.model) : null;
       if (fam) {
-        const r = await this.hub.setModel(host, s.pane, fam, this.hub.hasCap(host, CAP_MODEL_LABEL) ? wantModel!.model : undefined);
+        const r = await this.hub.setModel(host, s.pane, fam, this.hub.hasCap(host, CAP_MODEL_LABEL) ? wantModel!.model : undefined, sessionId);
         if (r.ok) {
           restored.model = r.model;
           this.switched.set(key, { model: r.model, at: new Date().toISOString() });
         } else notes.push(t("coreWork.ccRestoreModelFailed", { model: wantModel!.model, error: r.error }));
       }
       if (wantEffort) {
-        const r = await this.hub.setEffort(host, s.pane, wantEffort.level);
+        const r = await this.hub.setEffort(host, s.pane, wantEffort.level, sessionId);
         if (r.ok) {
           restored.effort = r.level;
           this.efforts.set(key, { level: r.level, at: new Date().toISOString() });
@@ -802,7 +807,7 @@ export class CcService implements RelaySink {
     if (!s) return fail(t("coreWork.ccSessionNotFound"));
     if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
     if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrSend"));
-    const d = await this.hub.sendPrompt(host, s.pane, text, images, files);
+    const d = await this.hub.sendPrompt(host, s.pane, text, images, files, sessionId);
     if (!d.ok) return fail(d.error);
     this.repo.audit(actor, "cc.prompt.sent", `${host}/${sessionId}`, { title: s.name || s.title, pane: s.pane, text: cut(text, 2000), ...attached });
     // OTTO가 시킨 일 → 이 세션의 소식(끝남·막힘)은 OTTO가 사용자에게 보고한다(momo/reporter.ts)
@@ -825,7 +830,7 @@ export class CcService implements RelaySink {
     if (!s) return fail(t("coreWork.ccSessionNotFound"));
     if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
     if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrStop"));
-    const d = await this.hub.interrupt(host, s.pane);
+    const d = await this.hub.interrupt(host, s.pane, sessionId);
     if (!d.ok) return fail(d.error);
     this.repo.audit(actor, "cc.interrupt.sent", `${host}/${sessionId}`, { title: s.name || s.title, pane: s.pane, state: s.state });
     return d;
@@ -858,7 +863,7 @@ export class CcService implements RelaySink {
     };
     const blocked = this.closeCheck(host, sessionId);
     if (blocked || !s?.pane) return fail(blocked ?? t("coreWork.ccSessionNotFound"));
-    const r = await this.hub.exitSession(host, s.pane);
+    const r = await this.hub.exitSession(host, s.pane, sessionId);
     if (!r.ok) return fail(r.error);
     this.repo.audit(actor, "cc.session.closed", `${host}/${sessionId}`, { title: s.name || s.title, pane: s.pane, tabClosed: r.tabClosed, ...(r.note ? { note: r.note } : {}) });
     const now = this.repo.getCcSession(host, sessionId);
@@ -940,7 +945,7 @@ export class CcService implements RelaySink {
     if (!s.viaHerdr || !s.pane) return Promise.resolve({ ok: false, notFound: true, error: t("coreWork.ccOutsideHerdrLive") });
     // 실행 중 서브 에이전트의 지금 도구도 relay 가 읽게(G7 — 옛 relay 는 이 칸을 버린다)
     // relay 스키마에 맞지 않는 id 가 하나라도 있으면 명령 전체가 버려지므로 모양을 먼저 거른다
-    const agents = (s.subagents ?? []).filter((a) => a.state === "running" && AGENT_ID_RE.test(a.id)).map((a) => a.id).slice(-LIVE_SUBAGENTS_MAX);
+    const agents = runningAgents(s);
     const key = `${host}/${sessionId}/${s.pane}/${agents.join(",")}`;
     const hit = this.liveCache.get(key);
     if (hit && (hit.doneAt === null || now - hit.doneAt < LIVE_CACHE_MS)) return hit.promise;
@@ -953,6 +958,21 @@ export class CcService implements RelaySink {
     });
     this.liveCache.set(key, entry);
     return entry.promise;
+  }
+
+  /**
+   * 그 세션의 진행 상태를 바뀔 때마다 받는다(O-120 — 지킴이 칸이고 relay 가 알 때만 true). LIVE_WATCH_MS 동안이고, 웹이 물어볼 때마다 이어진다.
+   * 온 것은 기록하지 않고 붙어 있는 화면에만 지나가는 소식(cc.live)으로 보낸다.
+   */
+  watchLive(host: string, sessionId: string): boolean {
+    const s = this.repo.getCcSession(host, sessionId);
+    if (!s?.pane || s.state === "ended" || s.agent || !isKeeperPane(s.pane)) return false;
+    const agents = runningAgents(s);
+    return this.hub.sendTerm(host, { t: "live.watch", pane: s.pane, sessionId, ...(agents.length ? { agents } : {}), ttlMs: LIVE_WATCH_MS });
+  }
+
+  livePush(host: string, sessionId: string, live: LiveState): void {
+    this.bus.pass("cc.live", { host, sessionId, live });
   }
 
   /**
@@ -1263,7 +1283,7 @@ export class CcService implements RelaySink {
     if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrChange"));
     // 권한·질문 대화상자가 떠 있으면 넣은 글이 그 대화상자의 답으로 읽힐 수 있다
     if (s.state === "needs_attention") return fail(t("coreWork.ccWaitingAnswerChange"));
-    const d = await this.hub.sendPrompt(host, s.pane, `/rename ${parsed.data}`);
+    const d = await this.hub.sendPrompt(host, s.pane, `/rename ${parsed.data}`, [], [], sessionId);
     if (!d.ok) return fail(d.error);
     this.repo.audit(actor, "cc.session.renamed", `${host}/${sessionId}`, { from: s.name || s.title || null, to: parsed.data, pane: s.pane });
     return d;

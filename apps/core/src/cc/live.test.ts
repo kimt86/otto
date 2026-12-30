@@ -26,6 +26,7 @@ const LIVE: LiveState = { ...EMPTY_LIVE, busy: true, verb: "Wrangling", elapsedS
 let repo: Repo;
 let hub: RelayHub;
 let cc: CcService;
+let bus: EventBus;
 let port: number;
 let logs: string[];
 const open: WebSocket[] = [];
@@ -35,7 +36,7 @@ beforeEach(async () => {
   writeFileSync(path.join(dir, "policy.yaml"), "auto_approve: []\n");
   writeFileSync(path.join(dir, "cc.yaml"), "auto_allow:\n  tools: [Read]\n");
   repo = new Repo(openDb(":memory:"));
-  const bus = new EventBus(repo);
+  bus = new EventBus(repo);
   logs = [];
   hub = new RelayHub(repo, (m) => logs.push(m));
   const approvals = new ApprovalService({ repo, bus, policy: new PolicyFile(path.join(dir, "policy.yaml")) });
@@ -120,6 +121,24 @@ describe("GET /cc/sessions/:host/:sessionId/live", () => {
     expect(q3.pane).toBe("w1:p2");
     r.send({ t: "live.result", cmdId: q3.cmdId, ok: true, live: EMPTY_LIVE });
     expect(await d).toEqual({ ok: true, live: EMPTY_LIVE });
+  });
+
+  it("지킴이 칸이면 답에 push 를 붙이고 바뀔 때마다 지나가는 소식으로 온다(O-120). herdr 칸은 그대로", async () => {
+    const r = await relay([...CAPS, "term"]);
+    r.send({ t: "herdr", at, pane: herdrPane(SID, "wkabc123:p1") });
+    await sleep();
+    const res = routes().request(`/cc/sessions/mbp/${SID}/live`);
+    r.send({ t: "live.result", cmdId: (await r.nthLive(1)).cmdId, ok: true, live: LIVE });
+    expect(await (await res).json()).toEqual({ ...LIVE, push: true });
+    await sleep();
+    expect(r.got.at(-1)).toEqual({ t: "live.watch", pane: "wkabc123:p1", sessionId: SID, ttlMs: 60_000 });
+    const seen: unknown[] = [];
+    bus.onPassing((t, d) => seen.push([t, d]));
+    const last = bus.lastId();
+    r.send({ t: "live.push", at, pane: "wkabc123:p1", sessionId: SID, live: LIVE });
+    await sleep();
+    expect(seen).toEqual([["cc.live", { host: "mbp", sessionId: SID, live: LIVE }]]);
+    expect(bus.lastId()).toBe(last);
   });
 
   it("옛 relay(caps 에 cc.live 없음): relay 에 묻지 않고 409 「relay 업데이트가 필요합니다」", async () => {

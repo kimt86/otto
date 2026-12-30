@@ -19,6 +19,7 @@ import {
   CAP_ICON,
   CAP_MEMO,
   CAP_DIRS,
+  CAP_TERM,
   CAP_TRUST,
   CAP_MODEL,
   CAP_MODEL_LABEL,
@@ -57,11 +58,12 @@ import {
   type ShellInfo,
   type StatusDoc,
   type TranscriptPage,
+  type SignalChange,
   type TrustAsk,
   type TokenRecord,
 } from "@otto/shared";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
-import { decodeRelayShell } from "@otto/shared/shell-wire";
+import { decodeRelayShell, decodeRelayTerm } from "@otto/shared/shell-wire";
 import type { Repo } from "../db/repo.ts";
 import { language, t } from "../i18n.ts";
 
@@ -82,6 +84,8 @@ export interface RelaySink {
   herdr(host: string, at: string, pane: HerdrPane): void;
   herdrClosed(host: string, at: string, pane: string): void;
   snapshot(host: string, at: string, available: boolean, panes: HerdrPane[]): void;
+  /** 보고 있는 세션의 진행 상태가 바뀜(O-120 — watchLive 한 칸만) */
+  livePush?(host: string, sessionId: string, live: LiveState): void;
   /** 살아 있는 Claude 세션 전부의 상태(O-119) */
   liveStates(host: string, at: string, sessions: LiveSession[]): void;
   permRequest(host: string, r: PermRequest): void;
@@ -115,6 +119,19 @@ export interface ShellSink {
   exit(host: string, shellId: string, code: number | null, reason: string): void;
   hostDown(host: string): void;
 }
+
+/** 지킴이 터미널(O-120) 소식을 받는 쪽(TermService). 내용(data)은 지나가기만 한다 */
+export interface TermSink {
+  sessions(host: string, m: Extract<RelayToCore, { t: "term.sessions" }>): void;
+  data(host: string, viewId: string, data: Uint8Array, size?: { cols: number; rows: number }): void;
+  state(host: string, m: Extract<RelayToCore, { t: "term.state" }>): void;
+  closed(host: string, m: Extract<RelayToCore, { t: "term.closed" }>): void;
+  hostDown(host: string): void;
+}
+export type TermOpenReply = { ok: true; pane: string } | { ok: false; oldRelay?: boolean; error: string };
+/** CLI 신호를 넣거나 빼면 바뀔 것(own-terminal.md §3) */
+export type SignalsReply = { ok: true; state: NonNullable<SignalsResult["state"]>; files: string[]; changes: SignalChange[]; token: string } | { ok: false; oldRelay?: boolean; error: string };
+type SignalsResult = Extract<RelayToCore, { t: "signals.result" }>;
 
 export type Delivery = { ok: true } | { ok: false; error: string };
 export type ShellListReply = { ok: true; shells: ShellInfo[] } | { ok: false; error: string };
@@ -180,7 +197,7 @@ export type AgentScreenReply = { ok: true; screen: string; status?: string } | {
 export type AgentsProbeReply = { ok: true } | { ok: false; oldRelay?: boolean; error: string };
 /** ACP 새 세션 답(O-58) */
 export type AcpStartReply = { ok: true; sessionId: string; note?: string } | { ok: false; error: string };
-export type Reply = DirsReply | AcpStartReply | AgentScreenReply | Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
+export type Reply = TermOpenReply | SignalsReply | DirsReply | AcpStartReply | AgentScreenReply | Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
 /** relay 가 화면 진행 상태를 읽어 답하기를 기다리는 시간(원문 3.3절) */
 export const LIVE_WAIT_MS = 5000;
 /** relay 가 명령·스킬 목록을 읽어 답하기를 기다리는 시간 */
@@ -207,6 +224,7 @@ export class RelayHub {
   private shellSink: ShellSink | undefined;
   private agentSink: AgentSink | undefined;
   private acpSink: AcpSink | undefined;
+  private termSink: TermSink | undefined;
   /** 토큰 사용량 기록을 받아 두는 곳(cc/tokens.ts TokenStore) */
   private tokenSink: { add(host: string, records: readonly TokenRecord[]): number } | undefined;
   private readonly conns = new Map<string, WebSocket>();
@@ -235,6 +253,48 @@ export class RelayHub {
 
   setAgentSink(sink: AgentSink): void {
     this.agentSink = sink;
+  }
+
+  setTermSink(sink: TermSink): void {
+    this.termSink = sink;
+  }
+
+  /** 터미널 메시지(붙기·입력·크기·멈춤·떠남)는 기다리지 않고 보낸다. relay 가 없거나 옛 판이면 false */
+  sendTerm(host: string, m: Extract<CoreToRelay, { t: "term.attach" | "term.input" | "term.resize" | "term.flow" | "term.detach" | "live.watch" }>): boolean {
+    const ws = this.conns.get(host);
+    if (!ws || !this.hasCap(host, CAP_TERM)) return false;
+    ws.send(JSON.stringify(m));
+    return true;
+  }
+
+  private termGate(host: string): { ok: false; oldRelay: true; error: string } | null {
+    return this.conns.has(host) && !this.hasCap(host, CAP_TERM) ? { ok: false, oldRelay: true, error: oldRelay(host, t("coreWork.ccOwTerm")) } : null;
+  }
+
+  openTerm(host: string, o: Omit<Extract<CoreToRelay, { t: "term.open" }>, "t" | "cmdId">): Promise<TermOpenReply> {
+    const cmdId = randomBytes(12).toString("base64url");
+    return Promise.resolve(this.termGate(host) ?? this.request<TermOpenReply>(host, `term:${cmdId}`, { t: "term.open", cmdId, ...o }, 30_000));
+  }
+
+  closeTerm(host: string, pane: string): Promise<Delivery> {
+    const cmdId = randomBytes(12).toString("base64url");
+    return Promise.resolve(this.termGate(host) ?? this.request(host, `cmd:${cmdId}`, { t: "term.close", cmdId, pane }, 20_000));
+  }
+
+  labelTerm(host: string, pane: string, label: string): Promise<Delivery> {
+    const cmdId = randomBytes(12).toString("base64url");
+    return Promise.resolve(this.termGate(host) ?? this.request(host, `cmd:${cmdId}`, { t: "term.label", cmdId, pane, label }, 10_000));
+  }
+
+  /** CLI 신호를 넣거나 뺄 때 바뀔 내용(token 없음) 또는 사용자가 본 그 내용대로 쓰기(token) */
+  signals(host: string, agent: string, on: boolean, token?: string): Promise<SignalsReply> {
+    const cmdId = randomBytes(12).toString("base64url");
+    return Promise.resolve(this.termGate(host) ?? this.request<SignalsReply>(host, `sig:${cmdId}`, token ? { t: "signals.apply", cmdId, agent, on, token } : { t: "signals.plan", cmdId, agent, on }, 15_000));
+  }
+
+  /** 그 칸 앞에서 도는 것이 이 세션일 때만 보내라는 표(relay 가 알 때만 싣는다) */
+  private only(host: string, sessionId: string | undefined): { sessionId?: string } {
+    return sessionId && this.hasCap(host, CAP_TERM) ? { sessionId } : {};
   }
 
   setAcpSink(sink: AcpSink): void {
@@ -351,7 +411,7 @@ export class RelayHub {
    * PDF 가 없으면 files 필드를 빼서 예전 모양 그대로 보낸다. PDF 가 있는데 relay 가 prompt.files 를 모르면(옛 relay —
    * 모르는 필드를 조용히 버려 글만 가 버린다) 보내지 않고 실패로 돌려준다.
    */
-  sendPrompt(host: string, pane: string, text: string, images: PromptImage[] = [], files: PromptFile[] = []): Promise<Delivery> {
+  sendPrompt(host: string, pane: string, text: string, images: PromptImage[] = [], files: PromptFile[] = [], sessionId?: string): Promise<Delivery> {
     let out = files;
     if (files.length && this.conns.has(host) && !this.hasCap(host, CAP_PROMPT_ANY_FILE)) {
       // 옛 relay(caps 없음): 파일을 모르는 필드로 버려 글만 가 버린다 → 보내지 않는다
@@ -363,7 +423,7 @@ export class RelayHub {
       out = files.map((f) => (f.mime === PDF_MIME ? f : { ...f, mime: PDF_MIME }));
     }
     const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `cmd:${cmdId}`, { t: "prompt", cmdId, pane, text, images, ...(out.length ? { files: out } : {}) }, out.length ? 60_000 : 30_000);
+    return this.request(host, `cmd:${cmdId}`, { t: "prompt", cmdId, pane, ...this.only(host, sessionId), text, images, ...(out.length ? { files: out } : {}) }, out.length ? 60_000 : 30_000);
   }
 
   /** 세션 폴더의 상태 문서(CURRENT.md, 없으면 HANDOFF.md). relay 가 status.doc 을 알아야 한다. */
@@ -452,33 +512,33 @@ export class RelayHub {
   }
 
   /** 세션이 하던 일을 멈춘다(pane 에 Esc) */
-  interrupt(host: string, pane: string): Promise<Delivery> {
+  interrupt(host: string, pane: string, sessionId?: string): Promise<Delivery> {
     const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `cmd:${cmdId}`, { t: "interrupt", cmdId, pane }, 10_000);
+    return this.request(host, `cmd:${cmdId}`, { t: "interrupt", cmdId, pane, ...this.only(host, sessionId) }, 10_000);
   }
 
   /** 세션 모델을 그 세션만 바꾼다(relay 가 /model 선택 창에서 고르고 s — @otto/shared cc-model.ts). relay 가 cc.model 을 알아야 한다 */
   /** 세션 effort 를 그 세션만 바꾼다(relay caps cc.effort 일 때만 — /effort 슬라이더에서 s) */
-  setEffort(host: string, pane: string, level: EffortLevel): Promise<EffortReply> {
+  setEffort(host: string, pane: string, level: EffortLevel, sessionId?: string): Promise<EffortReply> {
     if (this.conns.has(host) && !this.hasCap(host, CAP_EFFORT)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwEffort")) });
     const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `effort:${cmdId}`, { t: "effort.set", cmdId, pane, level }, 40_000);
+    return this.request(host, `effort:${cmdId}`, { t: "effort.set", cmdId, pane, ...this.only(host, sessionId), level }, 40_000);
   }
 
   /** label(「Fable 5.2」)은 relay 가 판 이름 고르기(cc.model.label)를 알 때만 보낸다 — 옛 relay 는 그 칸을 버려 종류의 첫 줄로 가 버리므로 보내지 않고 거절 */
-  setModel(host: string, pane: string, family: ModelFamily, label?: string): Promise<ModelReply> {
+  setModel(host: string, pane: string, family: ModelFamily, label?: string, sessionId?: string): Promise<ModelReply> {
     if (this.conns.has(host) && !this.hasCap(host, CAP_MODEL)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwModel")) });
     if (label && this.conns.has(host) && !this.hasCap(host, CAP_MODEL_LABEL)) return Promise.resolve({ ok: false, oldLabel: true, error: oldRelay(host, t("coreWork.ccOwModelLabel")) });
     const cmdId = randomBytes(12).toString("base64url");
     // relay 쪽은 단계마다 최대 5초씩 기다린다(선택 창·커서·결과·확인 창) — 넉넉히
-    return this.request(host, `model:${cmdId}`, { t: "model.set", cmdId, pane, family, ...(label ? { label } : {}) }, 40_000);
+    return this.request(host, `model:${cmdId}`, { t: "model.set", cmdId, pane, ...this.only(host, sessionId), family, ...(label ? { label } : {}) }, 40_000);
   }
 
   /** 세션 권한 모드를 바꾼다(relay 가 Shift+Tab 을 상태 줄이 그 모드가 될 때까지 — @otto/shared cc-mode.ts). relay 가 cc.mode 를 알아야 한다 */
-  setMode(host: string, pane: string, mode: SettableMode): Promise<ModeReply> {
+  setMode(host: string, pane: string, mode: SettableMode, sessionId?: string): Promise<ModeReply> {
     if (this.conns.has(host) && !this.hasCap(host, CAP_MODE)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwMode")) });
     const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `mode:${cmdId}`, { t: "mode.set", cmdId, pane, mode }, 30_000);
+    return this.request(host, `mode:${cmdId}`, { t: "mode.set", cmdId, pane, ...this.only(host, sessionId), mode }, 30_000);
   }
 
   /** 세션 대화 기록 한 쪽을 relay 에게서 받는다 */
@@ -621,9 +681,9 @@ export class RelayHub {
     return this.request(host, `install:${cmdId}`, { t: "cc.install.update", cmdId }, 300_000);
   }
 
-  exitSession(host: string, pane: string): Promise<ExitReply> {
+  exitSession(host: string, pane: string, sessionId?: string): Promise<ExitReply> {
     const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `ex:${cmdId}`, { t: "session.exit", cmdId, pane }, 30_000);
+    return this.request(host, `ex:${cmdId}`, { t: "session.exit", cmdId, pane, ...this.only(host, sessionId) }, 30_000);
   }
 
   private request<R extends Reply>(host: string, key: string, m: CoreToRelay, timeoutMs: number): Promise<R> {
@@ -657,10 +717,13 @@ export class RelayHub {
 
     ws.on("message", (data, isBinary) => {
       if (this.closed) return;
-      // 이진 프레임은 셸 출력뿐(shell-wire.ts — hello 뒤에만)
+      // 이진 프레임은 셸·터미널 출력뿐(shell-wire.ts — hello 뒤에만)
       if (isBinary) {
-        const f = host ? decodeRelayShell(rawBytes(data)) : null;
+        const bytes = rawBytes(data);
+        const f = host ? decodeRelayShell(bytes) : null;
+        const tf = host && !f ? decodeRelayTerm(bytes) : null;
         if (f) this.shellSink?.output(host!, f.shellId, f.data, f.replay);
+        else if (tf) this.termSink?.data(host!, tf.viewId, tf.data, tf.size);
         else this.log(`relay 이진 메시지 형식 오류${host ? ` (${host})` : ""}`);
         return;
       }
@@ -732,6 +795,7 @@ export class RelayHub {
       this.shellSink?.hostDown(host);
       this.agentSink?.hostDown(host);
       this.acpSink?.hostDown(host);
+      this.termSink?.hostDown(host);
     });
     ws.on("error", () => {
       // close 가 뒤따라 온다
@@ -927,6 +991,24 @@ export class RelayHub {
         return;
       case "acp.start.result":
         this.settle(`acpst:${m.cmdId}`, m.ok && m.sessionId ? { ok: true, sessionId: m.sessionId, ...(m.note ? { note: m.note } : {}) } : { ok: false, error: m.error ?? t("coreWork.ccStartFailed") });
+        return;
+      case "term.sessions":
+        this.termSink?.sessions(host, m);
+        return;
+      case "term.state":
+        this.termSink?.state(host, m);
+        return;
+      case "term.closed":
+        this.termSink?.closed(host, m);
+        return;
+      case "term.open.result":
+        this.settle(`term:${m.cmdId}`, m.ok && m.pane ? { ok: true, pane: m.pane } : { ok: false, error: m.error ?? t("coreWork.ccTermOpenFailed") });
+        return;
+      case "signals.result":
+        this.settle(`sig:${m.cmdId}`, m.ok && m.state && m.token ? { ok: true, state: m.state, files: m.files ?? [], changes: m.changes ?? [], token: m.token } : { ok: false, error: m.error ?? t("coreWork.ccSignalsFailed") });
+        return;
+      case "live.push":
+        this.sink?.livePush?.(host, m.sessionId, m.live);
         return;
       case "agent.screen.result":
         this.settle(`ascr:${m.cmdId}`, m.ok && m.screen !== undefined ? { ok: true, screen: m.screen, ...(m.status ? { status: m.status } : {}) } : { ok: false, error: m.error ?? t("coreWork.ccAgentScreenFailed") });
