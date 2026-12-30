@@ -57,6 +57,62 @@
 - core 로 새 메시지: `term.*`(attach·input·resize·detach, 출력은 shell-wire 이진 프레임을 넓혀서)와 `screen` 밀어 주기. relay·core caps 로 옛 판과 섞여도 깨지지 않게.
 - ACP 세션과 붙잡아 둔 승인도 relay 를 다시 켰을 때 살아남아야 한다(4단계).
 
+### 웹이 부를 것 (약속)
+
+타입은 `@otto/shared` 의 `TermInfo`, 프레임은 `@otto/shared/shell-wire`(zod 없음 — 웹 번들에 넣어도 된다). 모두 웹 리스너(Access 뒤)이고 쓰기는 같은 출처만 받는다.
+실패는 `{ok:false, message}` 또는 `{error, message?}` 이고 `message` 를 그대로 보인다. `:pane` 은 주소에 넣을 때 `encodeURIComponent`(`wk…:p1` 의 콜론).
+
+**어느 세션에 터미널이 있나.** 세션(`GET /api/cc/sessions`)과 다른 에이전트 칸(`GET /api/agents/panes`)의 `pane` 이 지킴이 칸이면 실제 터미널이 있다: `isKeeperPane(pane)`(= `wk` 로 시작). herdr 칸·칸 없는 세션은 터미널 버튼을 두지 않는다.
+거꾸로 터미널에서 세션은 `TermInfo.sessionId`(kind `claude`) 로 간다.
+
+| 하는 일 | 부르는 것 | 답 |
+|---|---|---|
+| 터미널 목록 | `GET /api/cc/terms` | `{hosts:[{host, connected, available, terms: TermInfo[]}]}`. `available:false` 면 그 기기에 지킴이가 없거나(옛 relay 포함) 못 읽는 중 — 새 터미널 버튼을 끈다 |
+| 새 터미널 | `POST /api/cc/terms/:host` `{session?, cwd?, command?, label?, cols, rows, key?}` | `{ok:true, pane}`. `command` 가 없으면 로그인 셸, 있으면 로그인 셸에 그 한 줄을 친다(직접 적은 CLI). 폴더는 `session`(아는 세션의 폴더) 또는 `cwd`, 둘 다 없으면 홈. `key` 는 눌린 횟수를 하나로: 화면이 만든 임의 글(1~100자), 같은 key 면 이미 연 것을 돌려준다 |
+| 표에 있는 CLI 로 새 세션 | 지금의 `POST /api/cc/hosts/:host/sessions` `{cwd, prompt?, name?, agent?}` | 지금과 같다. 지킴이가 있으면 `pane` 이 지킴이 칸이다 |
+| 이름 | `PATCH /api/cc/terms/:host/:pane` `{label}` | `{ok:true}` |
+| 끝내기 | `DELETE /api/cc/terms/:host/:pane` | `{ok:true}`. 안의 프로그램도 끝난다. 이미 끝난 것이면 목록에서 뺀다. Claude 세션은 지금의 「세션 닫기」를 쓴다(기록이 정리된다) |
+| 붙을 표 | `POST /api/cc/terms/:host/:pane/ticket` | `{token, path}`. 한 번만, 60초 |
+
+`TermInfo`: `{pane, kind: "claude"|"agent"|"command"|"shell", agent, sessionId, label, title, cwd, workspace?, startedAt, cols, rows, busy, lastOutputAt, exited:{at,code,signal}|null, restored, locked}`.
+상태로 쓸 수 있는 것은 `busy`(글이 나오는 중)·`exited`·`restored`(다시 열림)뿐이다. Claude 는 세션의 상태를, 신호가 있는 CLI 는 `GET /api/agents/panes` 의 `status` 를 쓴다. `unknown` 은 「모름」으로 적는다.
+
+**소식**(`/api/events`): `cc.terms {host}` — 목록이 바뀜, 다시 부른다. `cc.live {host, sessionId, live}` — 아래. 둘 다 지나가는 소식이라 번호(id)가 없고, 끊긴 사이의 것은 다시 오지 않는다(다시 붙으면 한 번 부른다).
+
+**붙기**: `new WebSocket(path)`(`binaryType = "arraybuffer"`) → 첫 메시지로 글 JSON `{token, cols, rows, view, scrollback?}`. `view` 를 빼면 `true`. `scrollback` 은 지난 줄 수(0~5000, 기본 1000). 그 뒤는 모두 이진이고 첫 바이트가 명령이다.
+
+| core → 웹 (`decodeTermServer`) | 뜻 |
+|---|---|
+| `event ready {pane, view}` | 붙음 |
+| `event state {view, cols, rows, locked}` | 칸의 실제 크기와 잠금. 붙은 직후와 바뀔 때마다. **xterm 크기는 늘 이 값**이다 — 다른 화면이 크기를 정했을 수 있다. 화면보다 크면 줄여 보이거나 가로로 민다 |
+| `snapshot {cols, rows, data}` | `term.reset()` → `term.resize(cols, rows)` → `term.write(data)`. 처음에 한 번, 밀려서 쌓인 것을 버렸을 때 또 온다 |
+| `output {data}` | `term.write(data)` 그대로(UTF-8 바이트) |
+| `event exit {code, signal}` | 프로그램이 끝남. 마지막 화면은 그대로 둔다. 바로 뒤에 소켓이 1000 으로 닫힌다 |
+| `event closed {reason, retry}` | 화면만 떨어짐. `retry:true` 면 새 표를 받아 다시 붙는다(1초부터 늘려서). `false` 면 없는 칸이다 |
+
+| 웹 → core | 뜻 |
+|---|---|
+| `encodeInput(text)` | `term.onData` 의 글 그대로. 긴 붙여넣기는 `INPUT_CHUNK` 로 나눈다. 보기이거나 `locked` 면 버려진다 |
+| `encodeResize(cols, rows)` | 「이 화면에 맞추기」 상태에서만. 보기이면 버려진다 |
+| `encodeMode(view, cols, rows)` | 보기 ↔ 맞추기를 바꾼다. 다시 붙지 않아도 된다. 스냅숏과 `state` 가 새로 온다 |
+| `encodePause()` · `encodeResume()` | 못 그린 양이 많을 때(지금 `FlowControl` 그대로). 프로그램은 멈추지 않는다 |
+
+- 폰은 `view:true` 로 붙고 「이 화면에 맞추기」를 누르면 `encodeMode(false, …)`. PC 는 `view:false`.
+- `locked:true` 면 입력을 막고 「OTTO 가 조작 중」을 보인다. 보통 몇 초다.
+- 터미널이 되묻는 말에 답하지 않는다: xterm 의 `onData` 가 아니라 `parser` 가 만드는 답(DA·DSR·OSC 색)은 끈다. 지킴이가 이미 물음을 빼고 보내므로 보통은 생기지 않는다.
+- 표가 틀리거나 늦으면 소켓이 4001 로 닫힌다.
+
+**진행 화면 밀어 주기.** `GET /api/cc/sessions/:host/:sessionId/live` 의 답에 `push:true` 가 있으면 그 뒤 60초 동안 바뀔 때마다 `cc.live` 가 온다(`live` 는 그 답과 같은 모양). 웹은 `push` 가 있으면 물어보기를 20초로 늦춘다(이것이 이어 달라는 뜻도 된다). 없으면(herdr 칸·옛 relay) 지금 간격 그대로다.
+
+**CLI 신호 켜기**(사용자의 CLI 설정 파일에 hook 을 넣는다. 보여 주고 허락받은 뒤에만).
+
+| 하는 일 | 부르는 것 | 답 |
+|---|---|---|
+| 바뀔 내용 | `GET /api/agents/:host/:agent/signals?on=1`(빼기는 `on=0`) | `{ok:true, state: "on"\|"partial"\|"off"\|"broken", files: string[], changes: [{file, created, deleted, added: string[], removed: string[]}], token}`. 아무것도 쓰지 않는다. `changes` 가 비면 할 일이 없다 |
+| 넣기·빼기 | `POST /api/agents/:host/:agent/signals` `{on, token}` | 같은 모양. `token` 은 위에서 받은 것 — 그 사이 파일이 바뀌었으면 쓰지 않고 거절한다 |
+
+`changes` 에는 더하고 빼는 줄만 있다. 나머지 줄은 싣지 않는다(설정 파일에 열쇠가 들어 있을 수 있다). 넣은 뒤 그 CLI 안에서 한 번 더 허락해야 하면 `agentSpec(id).signal.approve` 에 명령이 있다.
+
 ## 4. 기기
 
 - core `apps/core/src/machines/`, kv `machines.v1`(마이그레이션 없음): `{id, name, address, port, user, auth:{kind:"key", path}|{kind:"agent"}|{kind:"config", alias}, group, jump, hostKey, installed}`. **열쇠 내용·비밀번호는 어디에도 저장하지 않는다.** 이 맥은 늘 첫 기기다.
