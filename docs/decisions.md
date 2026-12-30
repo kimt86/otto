@@ -1435,3 +1435,15 @@ launchctl bootstrap gui/$(id -u) "$P"
 - 조심: 이 파일은 Claude Code 의 공개된 약속이 아니다. 판이 바뀌어 status 가 없어지면 그 세션은 herdr·hook 길로 돌아간다. herdr 를 다 걷은 뒤에는 hook 만 남는다.
 - 남은 일: 보내기·화면 읽기·새 세션·닫기·다시 띄우기는 아직 herdr 를 거친다. 자체 터미널을 만들어 옮긴다.
 - 되돌리기: revert.
+
+## O-120 herdr 를 걷어 낸다 2 — OTTO 자체 터미널(지킴이)과 여러 기기 (2026-12-30 사용자 「일단 추천안대로 진행하자. 쭉 다 진행해」)
+
+- 정한 것 1: 터미널은 기기마다 하나인 지킴이(`apps/keeper`)가 붙든다. relay·core 를 다시 켜거나 화면을 닫아도 세션은 산다. 새 판은 옛 지킴이를 끄지 않고 나란히 뜬다. 재부팅 뒤에는 같은 대화로 다시 열고 입력을 기다린다. 약속은 `docs/ref/own-terminal.md`.
+- 정한 것 2: 세션 화면에서 「대화 | 터미널」을 오간다. 모든 기기의 Claude·다른 CLI·터미널이 한 목록에 선다. 옛 셸 창은 없앴다.
+- 정한 것 3: 「기기」는 WORK 안. 주소·계정·열쇠를 넣고 지문을 확인하면 ssh 로 들어간다. 허락하면 지킴이·relay 를 설치해 그 기기의 세션도 함께 보인다. 비밀번호와 열쇠 내용은 저장하지 않는다. 기기에 바깥으로 열린 포트를 만들지 않는다.
+- 정한 것 4: 어떤 CLI 든 띄운다. 신호가 있는 CLI 만 「기다림」을 알리고, 없는 것은 짐작하지 않는다. 신호는 허락받고 그 CLI 설정에 넣는다.
+- 정한 것 5: Claude 칸에 글을 보내기 직전에 그 세션의 Claude 가 앞에서 도는지 본다. 아니면 거절한다(글이 셸 명령이 되는 것을 막는다).
+- 안 된 것: 셸의 끝 코드로 오류를 가리려 했으나 zsh 는 닫혀도 1 이다. 신호와 `closed` 로만 가린다. `addon-serialize` 는 스크롤 구역·문자 집합을 빠뜨려 스냅숏을 직접 만든다.
+- 까는 법(이 맥): `scripts/launchd/com.akadia.otto-keeper.plist.template` 의 `__NODE__`(/opt/homebrew/bin/node)·`__REPO__`·`__HOME__` 를 채워 `~/Library/LaunchAgents` 에 두고 등록한다. `~/Library/Logs/otto` 가 있어야 한다.
+- 남은 일: herdr 의 세션 옮기기(`apps/relay/src/move-cli.ts`), 그 뒤 herdr 걷기. 다른 기기에서 실제로 써 보기.
+- 되돌리기: relay 에 `OTTO_TERMINAL=herdr` 를 주면 herdr 만 쓴다. 지킴이 안의 세션은 그대로 살아 있고 `otto attach` 로 붙는다. revert 하면 웹의 옛 셸도 돌아온다.
