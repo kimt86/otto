@@ -9,7 +9,7 @@
 //   돌던 것은 끄지 않고 새 ID 의 백그라운드 세션으로). 모르는 창이면 아무것도 고르지 않고 멈춘다.
 import type { HerdrStatus } from "@otto/shared";
 import { answerExitDialog } from "./exit-dialog.ts";
-import type { PaneInfo } from "./herdr.ts";
+import type { PaneInfo } from "./terminal.ts";
 import { t as tr } from "./i18n.ts";
 
 export class ExitError extends Error {}

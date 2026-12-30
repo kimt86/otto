@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HerdrStatus } from "@otto/shared";
 import { ExitError, SessionCloser, type ExitHerdr } from "./close-session.ts";
-import type { PaneInfo } from "./herdr.ts";
+import type { PaneInfo } from "./terminal.ts";
 
 const claude = (status: HerdrStatus): PaneInfo => ({ agent: "claude", status, tabId: "w1:t5", workspaceId: "w1" });
 const shell: PaneInfo = { agent: null, status: "unknown", tabId: "w1:t5", workspaceId: "w1" };

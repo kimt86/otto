@@ -13,6 +13,7 @@ import { loadRelayConfig } from "./config.ts";
 import { CoreLink } from "./core-link.ts";
 import { currentPane, HerdrClient } from "./herdr.ts";
 import { HookServer } from "./hooks.ts";
+import type { Terminal } from "./terminal.ts";
 import { SessionStates } from "./session-states.ts";
 import { readKinds, SessionKinds } from "./session-kind.ts";
 import { switchMode } from "./mode-switch.ts";
@@ -57,7 +58,7 @@ if (!token) {
 }
 
 const buffer = new EventBuffer(cfg.dir);
-const herdr = new HerdrClient(process.env.HERDR_SOCKET_PATH ?? path.join(os.homedir(), ".config/herdr/herdr.sock"));
+const herdr: Terminal = new HerdrClient(process.env.HERDR_SOCKET_PATH ?? path.join(os.homedir(), ".config/herdr/herdr.sock"));
 const now = () => new Date().toISOString();
 const prompts = new PromptSender(herdr, path.join(cfg.dir, "uploads"));
 const transcripts = new TranscriptFinder();

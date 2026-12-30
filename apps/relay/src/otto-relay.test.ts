@@ -8,7 +8,7 @@ import { EventBuffer } from "./buffer.ts";
 import { DEFAULTS, loadRelayConfig, relayDirFor } from "./config.ts";
 import { CoreLink } from "./core-link.ts";
 import { SessionCloser, type ExitHerdr } from "./close-session.ts";
-import type { PaneInfo } from "./herdr.ts";
+import type { PaneInfo } from "./terminal.ts";
 import { TEE_COMMAND, teeCommand, teeScript } from "./statusline-tee.ts";
 
 const dirs: string[] = [];

@@ -5,7 +5,7 @@
 // core 가 실행 중 서브 에이전트 id 를 실어 보내면 그 기록 끝의 마지막 도구를 subagents 로 붙인다(2026-11-01 G7, subagent-tools.ts) — 못 읽으면 그 칸만 뺀다.
 // 읽기만 한다(키를 보내지 않음). 다른 pane·셸은 읽지 않는다(agent 가 claude 가 아니면 거절).
 import { ansiCells, dialogStart, LIVE_PENDING_LINES, LiveState, parseLive, parsePendingReply, type LiveShell, type LiveSubagent } from "@otto/shared";
-import type { PaneInfo } from "./herdr.ts";
+import type { PaneInfo } from "./terminal.ts";
 import { t as tr } from "./i18n.ts";
 
 export interface LiveHerdr {

@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import type { HerdrPane } from "@otto/shared";
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanWorkspaceLabel, currentPane, HerdrClient, pickWorkspace, toPane, workspaceLabels, type HerdrUpdate } from "./herdr.ts";
+import { cleanWorkspaceLabel, currentPane, HerdrClient, pickWorkspace, toPane, workspaceLabels } from "./herdr.ts";
+import type { TerminalUpdate } from "./terminal.ts";
 
 // 실제 응답에서 두 워크스페이스만 남김(값·필드 모양 그대로)
 const AGENTS = [
@@ -181,7 +182,7 @@ async function until(cond: () => boolean, ms = 2000) {
 }
 
 function subscribe(client: HerdrClient, retryMs = 50) {
-  const got: HerdrUpdate[] = [];
+  const got: TerminalUpdate[] = [];
   let connected = 0;
   stops.push(client.subscribe({ onUpdate: (u) => got.push(u), onConnected: () => connected++, onDisconnected: () => {} }, retryMs));
   return { got, connected: () => connected };

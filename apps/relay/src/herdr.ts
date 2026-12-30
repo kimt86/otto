@@ -14,6 +14,7 @@ import net from "node:net";
 import path from "node:path";
 import { AGENT_ID_PATTERN, cleanHerdrTitle, HerdrStatus, type AgentPane, type HerdrPane } from "@otto/shared";
 import { t as tr } from "./i18n.ts";
+import type { PaneInfo, Terminal, TerminalHandlers } from "./terminal.ts";
 
 interface RawAgent {
   agent?: string | null;
@@ -143,21 +144,7 @@ export function toAgentPane(a: RawAgent, labels?: ReadonlyMap<string, string>): 
 
 export class HerdrError extends Error {}
 
-/** pane.get 에서 필요한 것: 그 pane 의 agent(없으면 null — 셸만 있음)·상태·탭·작업공간 */
-export interface PaneInfo {
-  agent: string | null;
-  status: HerdrStatus;
-  tabId: string | null;
-  workspaceId: string | null;
-}
-
-/**
- * workspaces: 워크스페이스가 생기거나 바뀌거나 닫힘 — 목록을 다시 읽어 보내면 된다.
- * agent: Claude 가 아닌 에이전트 칸(O-55) / plain: 에이전트가 없는 칸(에이전트가 끝났을 수 있음). 둘은 Claude 칸 소식(pane)과 따로 온다.
- */
-export type HerdrUpdate = { kind: "pane"; pane: HerdrPane } | { kind: "closed"; pane: string } | { kind: "workspaces" } | { kind: "agent"; pane: AgentPane } | { kind: "plain"; pane: string };
-
-export class HerdrClient {
+export class HerdrClient implements Terminal {
   private readonly socketPath: string;
   private seq = 0;
   /** 마지막으로 읽은 워크스페이스 이름(workspace_id 별). pane_updated 에 붙인다. */
@@ -350,7 +337,6 @@ export class HerdrClient {
     return { shellPid: info?.shell_pid ?? null, foreground: (info?.foreground_processes ?? []).map((x) => x.pid).filter((x): x is number => typeof x === "number") };
   }
 
-  /** 탭 안 pane 수 */
   /** 탭의 지금 이름과 pane 수(11-18 탭 이름 맞추기 — tab-names.ts) */
   async tabInfo(tabId: string): Promise<{ label: string; paneCount: number }> {
     const r = await this.request<{ tab?: { label?: string; pane_count?: number } }>("tab.get", { tab_id: tabId });
@@ -400,7 +386,7 @@ export class HerdrClient {
    * 상태 구독. 끊기면 retryMs 뒤 다시 붙고, 붙을 때마다 onConnected 를 부른다(그때 목록을 다시 보내면 된다).
    * 돌려주는 함수로 멈춘다.
    */
-  subscribe(handlers: { onUpdate(u: HerdrUpdate): void; onConnected(): void; onDisconnected(err: string): void }, retryMs = 5000): () => void {
+  subscribe(handlers: TerminalHandlers, retryMs = 5000): () => void {
     let stopped = false;
     let sock: net.Socket | undefined;
     let retry: NodeJS.Timeout | undefined;

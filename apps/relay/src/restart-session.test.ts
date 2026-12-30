@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { HerdrStatus } from "@otto/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { PaneInfo } from "./herdr.ts";
+import type { PaneInfo } from "./terminal.ts";
 import { RestartError, SessionRestarter, type RestartHerdr } from "./restart-session.ts";
 
 const SID = "7c430ab1-bb3a-47c0-9884-ce906ef6187d";
