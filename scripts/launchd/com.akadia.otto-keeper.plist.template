@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- OTTO 터미널 지킴이 LaunchAgent 템플릿(O-120). __NODE__·__REPO__·__HOME__ 를 채워 쓴다. 이 파일은 템플릿일 뿐, 등록하지 않는다.
+<!-- OTTO 터미널 지킴이 LaunchAgent 템플릿(O-120). __REPO__·__HOME__ 를 채워 쓴다. 이 파일은 템플릿일 뿐, 등록하지 않는다.
      짧은 ensure 만 돌린다: 지금 판의 지킴이가 없으면 떼어 띄우고 바로 끝난다. 지킴이가 죽었으면 1분 안에 다시 띄운다.
-     AbandonProcessGroup: 이 작업을 내려도 지킴이와 세션은 남는다. PATH 는 세션에 물려 가는 값이다. -->
+     AbandonProcessGroup: 이 작업을 내려도 지킴이와 세션은 남는다. PATH 는 세션에 물려 가는 값이다.
+     node 는 판 번호가 없는 자리로 적는다: Cellar 안의 자리는 brew upgrade 뒤에 사라진다.
+     __HOME__/Library/Logs/otto 폴더는 설치할 때 먼저 만든다. 없으면 launchd 가 이 작업을 띄우지 못한다. -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
   <string>com.akadia.otto-keeper</string>
   <key>ProgramArguments</key>
   <array>
-    <string>__NODE__</string>
+    <string>/opt/homebrew/bin/node</string>
     <string>__REPO__/apps/keeper/src/main.ts</string>
     <string>ensure</string>
   </array>

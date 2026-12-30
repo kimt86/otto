@@ -4,11 +4,14 @@ import { spawnSync } from "node:child_process";
 import os from "node:os";
 import { ask, ensureKeeper, EXIT_HALTED } from "./ensure.ts";
 import { currentGen, generations, keeperDir, sockPath } from "./paths.ts";
-import { MAX_CRASHES, readStarts } from "./starts.ts";
+import { foreignSource } from "./source.ts";
+import { haltOver, MAX_CRASHES, readStarts } from "./starts.ts";
 import { generation } from "./version.ts";
 
 const USAGE = `usage: keeper <command>
-  ensure [--retry]     start this version's keeper if it is not running (--retry: also after repeated crashes)
+  ensure [--retry] [--take-over]
+                       start this version's keeper if it is not running (--retry: also after repeated crashes;
+                       --take-over: even if another checkout uses this folder)
   status [--json]      list running keepers and their sessions
   shutdown [--force]   stop every keeper (--force: even if sessions are running — they are closed)
   run                  run in the foreground (used by ensure)`;
@@ -25,6 +28,7 @@ async function run(): Promise<number | null> {
   process.on("uncaughtException", (e) => k.log(`잡지 못한 예외: ${e?.stack ?? String(e)}`));
   process.on("unhandledRejection", (e) => k.log(`잡지 못한 거절: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`));
   process.on("SIGHUP", () => {});
+  process.on("SIGUSR2", () => {}); // 그대로 두면 죽는다
   process.on("SIGTERM", () => k.onTerm());
   process.on("SIGINT", () => k.onTerm());
   try {
@@ -43,9 +47,9 @@ async function run(): Promise<number | null> {
 }
 
 async function ensure(): Promise<number> {
-  const r = await ensureKeeper({ dir, retry: has("--retry") });
+  const r = await ensureKeeper({ dir, retry: has("--retry"), takeOver: has("--take-over") });
   if (r.state === "halted") {
-    console.error(`keeper crashed ${r.at.length} times in a row and was stopped. Look at the log, then run: keeper ensure --retry`);
+    console.error(`keeper crashed ${r.at.length} times in a row and was stopped. Look at the log, then run: keeper ensure --retry (it also tries again by itself after 10 minutes)`);
     return EXIT_HALTED;
   }
   if (r.state === "failed") {
@@ -73,9 +77,11 @@ async function status(): Promise<number> {
       ),
     ),
   );
-  const halted = readStarts(dir)?.halted ?? false;
+  const starts = readStarts(dir);
+  const halted = !!starts?.halted && !haltOver(starts);
+  const source = foreignSource(dir);
   const linger = lingerOff();
-  if (has("--json")) console.log(JSON.stringify({ dir, mine: generation(), halted, lingerOff: linger, keepers }, null, 2));
+  if (has("--json")) console.log(JSON.stringify({ dir, mine: generation(), halted, lingerOff: linger, otherSource: source, keepers }, null, 2));
   else {
     if (!keepers.length) console.log("no keeper is running");
     for (const k of keepers) {
@@ -86,6 +92,7 @@ async function status(): Promise<number> {
       console.log(`${k.gen}  version ${k.version} · pid ${k.pid} · ${k.sessions.filter((s) => !s.exited).length} running, ${k.sessions.filter((s) => s.exited).length} ended${k.current ? " · takes new sessions" : " · old, stops when its sessions end"}`);
       for (const s of k.sessions) console.log(`  ${s.pane}  ${s.exited ? "ended" : s.busy ? "busy" : "quiet"}  ${s.cols}x${s.rows}  ${s.label ?? s.title}  ${s.cwd}`);
     }
+    if (source) console.log(`this folder is used by another checkout: ${source}`);
     if (halted) console.log(`stopped after repeated crashes — run: keeper ensure --retry`);
     if (linger) console.log("warning: lingering is off, so sessions end when you log out. Run: loginctl enable-linger");
   }

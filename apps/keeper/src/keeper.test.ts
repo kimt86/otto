@@ -264,7 +264,7 @@ describe("빠짐도 겹침도 없다", () => {
     await up();
     const c = await connect();
     const cs = await Promise.all([connect(), connect(), connect()]);
-    const s = await make(c, { argv: [process.execPath, "--disable-warning=ExperimentalWarning", path.join(import.meta.dirname, "torrent.ts"), "3000"], cols: 100, rows: 30 });
+    const s = await make(c, { argv: [process.execPath, "--disable-warning=ExperimentalWarning", path.join(import.meta.dirname, "../scripts/torrent.ts"), "3000"], cols: 100, rows: 30 });
     await until("모두 안다", () => cs.every((x) => x.get(s.id)));
     const live = cs.map((x) => mirror(x, s, { cols: 100, rows: 30 }));
     let times = 0;

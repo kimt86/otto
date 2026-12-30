@@ -6,10 +6,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** 할 수 있는 일이 늘 때 올린다. 클라이언트는 hello.version 을 보고 옛 세대에 낮춰 쓴다 */
-export const KEEPER_VERSION = "1.0.0";
+export const KEEPER_VERSION = "1.1.0";
 
-/** 지킴이 프로세스가 부르지 않는 파일 */
-const NOT_KEEPER = new Set(["client.ts", "test-util.ts", "torrent.ts", "measure.ts"]);
+/** 지킴이 프로세스가 부르지 않는 파일. 여기와 시험 파일을 빼고 다 센다(parts.test.ts 가 실제로 부르는 것과 견준다) */
+const NOT_KEEPER = /^client\.ts$|(^|[.-])test([.-]|$)/;
+export const countsForGeneration = (f: string): boolean => f.endsWith(".ts") && !NOT_KEEPER.test(f);
 
 export function generation(env: NodeJS.ProcessEnv = process.env): string {
   if (env.OTTO_KEEPER_GEN) {
@@ -19,7 +20,7 @@ export function generation(env: NodeJS.ProcessEnv = process.env): string {
   const here = import.meta.dirname;
   const h = createHash("sha256");
   const files = readdirSync(here)
-    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !NOT_KEEPER.has(f))
+    .filter(countsForGeneration)
     .sort()
     .map((f) => path.join(here, f));
   files.push(path.join(here, "../package.json"), fileURLToPath(import.meta.resolve("@otto/shared/keeper")));

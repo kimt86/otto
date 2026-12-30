@@ -31,13 +31,21 @@ export const isKeeperPane = (s: string): boolean => KEEPER_PANE_RE.test(s);
 
 // ── 세션 ─────────────────────────────
 
-export const KeeperExit = z.object({ at: z.number(), code: z.number().nullable(), signal: z.string().nullable() });
+export const KeeperExit = z.object({
+  at: z.number(),
+  code: z.number().nullable(),
+  signal: z.string().nullable(),
+  /** 사용자가 닫았다(kill 요청). 셸은 닫혀도 코드 1 로 끝나므로 코드만 보면 오류 같다. 1.1.0 부터 — 옛 지킴이는 싣지 않는다 */
+  closed: z.literal(true).optional(),
+});
 export type KeeperExit = z.infer<typeof KeeperExit>;
 
 /** 붙이는 쪽(relay)이 마음대로 적는 쪽지. 지킴이는 뜻을 모른다 */
 export const KeeperMeta = z.record(z.string(), z.unknown());
 export type KeeperMeta = z.infer<typeof KeeperMeta>;
 
+// 이 모양은 디스크의 기록에도 들어가고 판이 다른 지킴이·클라이언트가 함께 읽는다.
+// 칸을 더할 때는 반드시 .optional() 로, 있던 칸은 지우거나 뜻을 바꾸지 않는다.
 export const KeeperSession = z.object({
   id: z.string().regex(KEEPER_ID_RE),
   pane: z.string(),
@@ -229,7 +237,7 @@ export const KeeperEvent = z.discriminatedUnion("ev", [
   z.object({ ev: z.literal("created"), session: KeeperSession }),
   /** label·meta·resume·title·cols·rows 가 바뀜 — 바뀐 뒤의 세션 전체 */
   z.object({ ev: z.literal("changed"), session: KeeperSession }),
-  z.object({ ev: z.literal("exited"), session: Sid, at: z.number(), code: z.number().nullable(), signal: z.string().nullable() }),
+  z.object({ ev: z.literal("exited"), session: Sid, ...KeeperExit.shape }),
   z.object({ ev: z.literal("removed"), session: Sid }),
   z.object({ ev: z.literal("activity"), session: Sid, at: z.number(), busy: z.boolean() }),
   z.object({ ev: z.literal("screen"), session: Sid, rev: z.number() }),

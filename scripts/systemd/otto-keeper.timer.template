@@ -5,6 +5,8 @@ Description=OTTO terminal keeper (ensure every minute)
 [Timer]
 OnStartupSec=5
 OnUnitInactiveSec=60
+# 기본값은 1분이라 그만큼 늦게 뜰 수 있다
+AccuracySec=5
 
 [Install]
 WantedBy=timers.target

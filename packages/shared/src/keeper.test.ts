@@ -107,4 +107,10 @@ describe("요청·소식 검사", () => {
   it("소식은 모르는 열쇠가 더 있어도 읽는다(새 판과 섞여도)", () => {
     expect(KeeperEvent.safeParse({ ev: "bell", session: "abcdef", more: 1 }).success).toBe(true);
   });
+
+  it("끝남의 closed 는 있어도 없어도 된다(옛 지킴이는 싣지 않는다)", () => {
+    const e = { ev: "exited", session: "abcdef1234", at: 1, code: 1, signal: null };
+    expect(KeeperEvent.parse(e)).toEqual(e);
+    expect(KeeperEvent.parse({ ...e, closed: true })).toEqual({ ...e, closed: true });
+  });
 });
