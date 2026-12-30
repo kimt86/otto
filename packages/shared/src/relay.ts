@@ -36,6 +36,13 @@
 //   core → acp.start → relay → acp.start.result : 에이전트를 세션마다 자식 프로세스로 띄워 session/new(이름·첫 요청이 있으면 이어서)
 //   core → acp.prompt / acp.cancel / acp.set / acp.perm.answer / acp.close → relay → prompt.result
 //   core → acp.sync(sessionId, epoch, rev) : core 가 가진 대화 칸 판 — relay 는 그 뒤에 바뀐 칸만(판이 다르면 처음부터) acp.items 로 보낸다
+//   터미널(O-120 — docs/ref/own-terminal.md §3). relay caps term 과 core caps term 이 둘 다 있을 때만.
+//     relay → term.sessions(지킴이 세션 전부 — 붙을 때·바뀔 때마다)
+//     core → term.attach(viewId, pane) → relay → 이진 프레임(shell-wire.ts encodeRelayTerm)·term.state·term.closed. viewId 하나 = 화면 하나, 한 칸에 여럿이 붙는다
+//     core → term.input / term.resize / term.flow / term.detach (답 없음)
+//     core → term.open → relay → term.open.result · core → term.close / term.label → relay → prompt.result
+//     core → live.watch(pane) → relay → live.push : 화면이 바뀔 때마다 푼 진행 상태를 바로 민다(지킴이 칸만)
+//   prompt·interrupt·*.set·session.exit 의 sessionId: 그 칸 앞에서 도는 것이 이 세션일 때만 보낸다(옛 relay 는 버린다)
 //
 // 섞여 도는 옛/새 버전(2026-10-21 NOTES: zod 는 모르는 필드를 조용히 버리고, 모르는 메시지 종류는 통째로 버린다):
 //   relay → tokens(batch, records) → core 가 저장 → tokens.ack(batch) : 세션 기록 토큰 사용량(core caps cc.tokens 일 때만, 2026-10-31)
@@ -54,6 +61,7 @@ import { PERMISSION_MODES, SETTABLE_MODES } from "./cc-mode.ts";
 import type { TokenRecord } from "./cc-tokens.ts";
 import { TRUST_COUNT_MAX, TRUST_ID_RE, TRUST_OUTCOMES, TRUST_SETTINGS_FILES, type TrustAsk, type TrustSpot } from "./cc-trust.ts";
 import { MEMO_LIST_MAX, MEMO_MAX, MemoItemSchema, MemoName } from "./cc-memo.ts";
+import { KEEPER_PANE_RE } from "./keeper.ts";
 import { DOC_PATH_MAX, DOC_READ_MAX, FILE_DIR_MAX, FILE_NAME_MAX, type DirEntry } from "./cc-docs.ts";
 import { EDIT_MAX, EDIT_TEXT_MAX, FILES_CHUNK_B64_MAX, FILES_DIR_MAX, FILES_FIND_MAX, FILES_NAME_MAX, FILES_PATH_MAX, FILES_QUERY_MAX, FILES_RAW_MAX, FILES_READ_MAX, RESOLVE_MAX, RESOLVE_PATH_MAX, homePathShape, relPathShape, scratchPathShape, type FileEntry } from "./files.ts";
 
@@ -536,12 +544,16 @@ const trustSpotSame: Same<z.infer<typeof TrustSpotSchema>, TrustSpot> = true;
 const trustAskSame: Same<z.infer<typeof TrustAskSchema>, TrustAsk> = true;
 void trustSpotSame;
 void trustAskSame;
+/** 지킴이 터미널(term.*)과 진행 상태 밀어 주기(live.watch)를 아는 relay(O-120). core 는 이 caps 가 있을 때만 보낸다 */
+export const CAP_TERM = "term";
+/** term.sessions·이진 터미널 프레임·live.push 를 아는 core(O-120) — relay 는 이 caps 가 있을 때만 보낸다 */
+export const CORE_CAP_TERM = "term";
 /** 이 relay 가 hello 로 알리는 기능 전부 */
-export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH, CAP_DIRS, CAP_FILES_HOME];
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH, CAP_DIRS, CAP_FILES_HOME, CAP_TERM];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
 /** 세션 상태 파일(O-119 sessions.live)을 아는 core — relay 는 이 caps 가 있을 때만 보낸다 */
 export const CORE_CAP_LIVE_STATE = "cc.live_state";
-export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS, CORE_CAP_ACP, CORE_CAP_LIVE_STATE];
+export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS, CORE_CAP_ACP, CORE_CAP_LIVE_STATE, CORE_CAP_TERM];
 
 /** Claude Code 가 ~/.claude/sessions/<pid>.json 에 적는 상태. shell: 차례는 끝났고 백그라운드 셸만 돈다 */
 export const LiveSessionStatus = z.enum(["busy", "waiting", "idle", "shell"]);
@@ -659,6 +671,42 @@ const ShellSize = { cols: z.number().int().min(10).max(500), rows: z.number().in
 export const ShellInfo = z.object({ shellId: ShellId, startedAt: z.iso.datetime(), attached: z.boolean(), ...ShellSize });
 export type ShellInfo = z.infer<typeof ShellInfo>;
 
+// ── 터미널(O-120) ──
+/** 지킴이 칸 이름 */
+export const TermPane = z.string().regex(KEEPER_PANE_RE);
+/** 화면 하나의 ID(core 가 만든다) */
+export const TermViewId = ShellId;
+export const TERMS_MAX = 200;
+export const TERM_COMMAND_MAX = 4000;
+/** 새 터미널에 칠 한 줄(제어 문자 없이) */
+// eslint-disable-next-line no-control-regex
+export const TermCommand = z.string().trim().min(1).max(TERM_COMMAND_MAX).regex(/^[^\u0000-\u001f\u007f]+$/);
+export const TermLabel = z.string().trim().min(1).max(100).regex(/^[^\r\n]+$/);
+/** 지킴이 세션 하나. kind: claude(Claude Code 가 앞에서 돈다) · agent(다른 CLI) · command(직접 적은 명령) · shell */
+export const TermInfo = z.object({
+  pane: TermPane,
+  kind: z.enum(["claude", "agent", "command", "shell"]),
+  agent: AgentIdShape.nullable(),
+  /** 그 칸의 Claude 세션 */
+  sessionId: z.string().max(100).nullable(),
+  label: z.string().max(200).nullable(),
+  title: z.string().max(300),
+  cwd: z.string().max(4096),
+  workspace: z.string().max(100).optional(),
+  startedAt: z.iso.datetime(),
+  cols: z.number().int(),
+  rows: z.number().int(),
+  /** 글이 나오는 중(1.5초 조용하면 false). 기다리는지는 모른다 */
+  busy: z.boolean(),
+  lastOutputAt: z.iso.datetime().nullable(),
+  exited: z.object({ at: z.iso.datetime(), code: z.number().int().nullable(), signal: z.string().max(40).nullable() }).nullable(),
+  /** 재부팅·지킴이 죽음 뒤 다시 연 것 */
+  restored: z.boolean(),
+  /** relay 가 자동으로 조작하는 중 — 사람 입력을 받지 않는다 */
+  locked: z.boolean(),
+});
+export type TermInfo = z.infer<typeof TermInfo>;
+
 export const RelayToCore = z.discriminatedUnion("t", [
   z.object({
     t: z.literal("hello"),
@@ -763,6 +811,15 @@ export const RelayToCore = z.discriminatedUnion("t", [
   /** 승인이 답 없이 끝남(cancelled: 멈추기 · ended: 프로세스가 끝남 · answered: 답함) */
   z.object({ t: z.literal("acp.perm.closed"), reqId: z.string().min(8).max(64), reason: z.enum(["answered", "cancelled", "ended"]) }),
   z.object({ t: z.literal("acp.start.result"), cmdId: z.string(), ok: z.boolean(), sessionId: AcpSessionId.optional(), note: z.string().max(300).optional(), error: z.string().max(500).optional() }),
+  /** 지킴이 세션 전부(core caps term 일 때만). available=false: 지킴이가 없거나 못 읽음 — 새 터미널을 열 수 없다(목록은 마지막으로 안 것) */
+  z.object({ t: z.literal("term.sessions"), at: z.iso.datetime(), available: z.boolean(), sessions: z.array(TermInfo).max(TERMS_MAX) }),
+  /** 붙은 화면 하나의 지금 크기·잠금(붙은 직후와 바뀔 때마다). 웹은 이 크기로 그린다 */
+  z.object({ t: z.literal("term.state"), viewId: TermViewId, view: z.boolean(), cols: z.number().int(), rows: z.number().int(), locked: z.boolean() }),
+  /** 그 화면이 떨어짐. ended: 프로그램이 끝남(code·signal) · gone: 없는 칸 · lost: 지킴이와 끊김(다시 붙으면 된다) */
+  z.object({ t: z.literal("term.closed"), viewId: TermViewId, reason: z.enum(["ended", "gone", "lost"]), code: z.number().int().nullable().optional(), signal: z.string().max(40).nullable().optional() }),
+  z.object({ t: z.literal("term.open.result"), cmdId: z.string(), ok: z.boolean(), pane: TermPane.optional(), error: z.string().max(500).optional() }),
+  /** live.watch 한 칸의 진행 상태(바뀔 때마다) */
+  z.object({ t: z.literal("live.push"), at: z.iso.datetime(), pane: z.string().min(1).max(100), sessionId: z.string().min(1).max(100), live: LiveState }),
   /** 세션 기록의 토큰 사용량 한 묶음(core caps cc.tokens 일 때만). batch: 이 묶음 이름 — core 가 tokens.ack 로 돌려준다 */
   z.object({ t: z.literal("tokens"), batch: z.string().min(1).max(60), records: z.array(TokenRecordSchema).max(TOKENS_BATCH_MAX) }),
   z.object({
@@ -886,6 +943,9 @@ export const SessionName = z
   .max(SESSION_NAME_MAX)
   .refine((s) => !/[\r\n]/.test(s) && !s.startsWith("/"), "이름은 한 줄이고 / 로 시작하지 않아야 합니다");
 
+/** 그 칸 앞에서 돌고 있어야 하는 Claude 세션. 다르거나 끝났으면 relay 가 아무것도 치지 않고 거절한다 */
+const PaneSession = z.string().min(1).max(100);
+
 export const CoreToRelay = z.discriminatedUnion("t", [
   /** caps: 이 core 가 아는 기능(예: hooks.subagent). 옛 core 는 보내지 않고, 옛 relay 는 이 필드를 버린다. */
   /**
@@ -909,13 +969,14 @@ export const CoreToRelay = z.discriminatedUnion("t", [
     t: z.literal("prompt"),
     cmdId: z.string(),
     pane: z.string(),
+    sessionId: PaneSession.optional(),
     text: z.string().max(MAX_PROMPT_CHARS),
     images: z.array(PromptImage).max(MAX_PROMPT_IMAGES).default([]),
     /** PDF. 없으면 필드를 아예 뺀다(옛 relay 와 섞여 돌 때 PDF 없는 요청은 예전 모양 그대로) */
     files: PromptFiles.optional(),
   }),
   /** 하던 일 멈추기: 세션 pane 에 Esc 한 번(Claude Code 가 지금 턴을 멈춘다). 답은 prompt.result */
-  z.object({ t: z.literal("interrupt"), cmdId: z.string(), pane: z.string() }),
+  z.object({ t: z.literal("interrupt"), cmdId: z.string(), pane: z.string(), sessionId: PaneSession.optional() }),
   /**
    * 세션 업데이트(relay caps cc.restart 일 때만, 11-12): 쉬는 세션에 /exit → 같은 칸의 셸에 `claude --resume <sessionId>` → 입력칸이 뜨면 권한 모드를 원래대로.
    * 일하는 중·답 기다림이면 하지 않는다. 답은 session.restart.result
@@ -924,11 +985,11 @@ export const CoreToRelay = z.discriminatedUnion("t", [
   /** 호스트의 Claude Code 설치 판 올리기(npm -g @anthropic-ai/claude-code@latest — relay 가 설치 방식을 알 때만). 답은 cc.install.update.result */
   z.object({ t: z.literal("cc.install.update"), cmdId: z.string() }),
   /** effort 를 그 세션만 바꾼다(cc-effort.ts — /effort 슬라이더에서 그 단계로 가서 s). 답은 effort.result. relay caps cc.effort 일 때만 */
-  z.object({ t: z.literal("effort.set"), cmdId: z.string(), pane: z.string(), level: z.enum(EFFORT_LEVELS) }),
+  z.object({ t: z.literal("effort.set"), cmdId: z.string(), pane: z.string(), sessionId: PaneSession.optional(), level: z.enum(EFFORT_LEVELS) }),
   /** 모델을 그 세션만 바꾼다(cc-model.ts — /model 선택 창에서 그 종류 줄로 가서 s, 확인 창이면 Yes). 답은 model.result. relay caps cc.model 일 때만 */
-  z.object({ t: z.literal("model.set"), cmdId: z.string(), pane: z.string(), family: z.enum(MODEL_FAMILIES), /** 그 종류 중 이 판 줄(「Fable 5.2」, relay caps cc.model.label). 없으면 그 종류의 첫 줄 */ label: z.string().max(40).optional() }),
+  z.object({ t: z.literal("model.set"), cmdId: z.string(), pane: z.string(), sessionId: PaneSession.optional(), family: z.enum(MODEL_FAMILIES), /** 그 종류 중 이 판 줄(「Fable 5.2」, relay caps cc.model.label). 없으면 그 종류의 첫 줄 */ label: z.string().max(40).optional() }),
   /** 권한 모드 바꾸기(cc-mode.ts — Shift+Tab 을 상태 줄이 그 모드가 될 때까지). 답은 mode.result. relay caps cc.mode 일 때만 */
-  z.object({ t: z.literal("mode.set"), cmdId: z.string(), pane: z.string(), mode: z.enum(SETTABLE_MODES) }),
+  z.object({ t: z.literal("mode.set"), cmdId: z.string(), pane: z.string(), sessionId: PaneSession.optional(), mode: z.enum(SETTABLE_MODES) }),
   /** before·after 가 없으면 끝에서부터 limit 칸. after 는 그 위치부터 끝까지(새로 붙은 것). */
   z.object({
     t: z.literal("transcript"),
@@ -949,6 +1010,29 @@ export const CoreToRelay = z.discriminatedUnion("t", [
   z.object({ t: z.literal("shell.flow"), shellId: ShellId, paused: z.boolean() }),
   z.object({ t: z.literal("shell.kill"), shellId: ShellId }),
   z.object({ t: z.literal("shell.list"), cmdId: z.string() }),
+  /**
+   * 터미널 화면 붙이기(relay caps term). 같은 viewId 로 다시 보내면 방식을 바꿔 다시 붙는다(보기 ↔ 쓰기).
+   * view: 보기만 — 칸 크기를 바꾸지 않고 입력을 받지 않는다. 답: 이진 스냅숏 → 출력…, term.state, 끝나면 term.closed
+   */
+  z.object({ t: z.literal("term.attach"), viewId: TermViewId, pane: TermPane, ...ShellSize, view: z.boolean(), scrollback: z.number().int().min(0).max(5000).optional() }),
+  z.object({ t: z.literal("term.input"), viewId: TermViewId, data: z.string().min(1).max(MAX_SHELL_INPUT) }),
+  z.object({ t: z.literal("term.resize"), viewId: TermViewId, ...ShellSize }),
+  /** 화면이 못 따라감 → paused=true. 프로그램은 멈추지 않는다: 밀린 것은 지킴이가 버리고 스냅숏을 다시 준다 */
+  z.object({ t: z.literal("term.flow"), viewId: TermViewId, paused: z.boolean() }),
+  z.object({ t: z.literal("term.detach"), viewId: TermViewId }),
+  /** 새 터미널: command 가 없으면 로그인 셸. key: 같은 key 로 두 번 보내도 하나만 연다. 답은 term.open.result */
+  z.object({ t: z.literal("term.open"), cmdId: z.string(), key: z.string().min(1).max(100).optional(), cwd: StartCwd.optional(), command: TermCommand.optional(), label: TermLabel.optional(), ...ShellSize }),
+  /** 터미널 끝내기(안의 프로그램도 끝난다). 이미 끝난 것이면 목록에서 뺀다. 답은 prompt.result */
+  z.object({ t: z.literal("term.close"), cmdId: z.string(), pane: TermPane }),
+  z.object({ t: z.literal("term.label"), cmdId: z.string(), pane: TermPane, label: TermLabel }),
+  /** 진행 상태 밀어 주기: ttlMs 동안(0 이면 그만). 칸들은 live 와 같다. 지킴이 칸이 아니면 relay 는 아무것도 하지 않는다 */
+  z.object({
+    t: z.literal("live.watch"),
+    pane: z.string().min(1).max(100),
+    sessionId: z.string().min(1).max(100),
+    agents: z.array(z.string().regex(AGENT_ID_RE)).max(LIVE_SUBAGENTS_MAX).optional(),
+    ttlMs: z.number().int().min(0).max(120_000),
+  }),
   /** recent: core 가 아는 최근 세션 폴더(앞에 보이게). relay 가 신뢰한 폴더인지 다시 걸러 준다. */
   z.object({ t: z.literal("session.folders"), cmdId: z.string(), recent: z.array(FolderPath).max(MAX_FOLDERS) }),
   /** 폴더 둘러보기(caps dirs.browse): path 는 ""·~·~/…·절대 경로(그 호스트의 홈 아래만). make 는 path 안에 name 폴더를 만들고 그 폴더 목록을 준다. 답은 dirs.result */
@@ -999,7 +1083,7 @@ export const CoreToRelay = z.discriminatedUnion("t", [
    * 세션 닫기: herdr 가 쉬는 중(idle·done)으로 보는 Claude Code 에만 /exit 를 보내 스스로 끝나게 한다(SessionEnd hook·기록 저장, claude --resume 으로 이어 할 수 있음).
    * 작업 중·응답 기다림이면 보내지 않는다. 프로세스를 죽이지 않는다(pane.close 는 안 씀). 답은 session.exit.result
    */
-  z.object({ t: z.literal("session.exit"), cmdId: z.string(), pane: z.string() }),
+  z.object({ t: z.literal("session.exit"), cmdId: z.string(), pane: z.string(), sessionId: PaneSession.optional() }),
   /** 상태 문서 읽기: cwd 는 core 가 아는 세션 폴더(웹이 준 경로가 아님). relay 는 폴더 밖을 가리키는 파일(symlink)을 거절한다. 답은 status.doc.result */
   z.object({ t: z.literal("status.doc"), cmdId: z.string(), cwd: FolderPath }),
   /** herdr 상태를 지금 다시 보냄(snapshot). 답은 prompt.result */

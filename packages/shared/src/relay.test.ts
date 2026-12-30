@@ -1,7 +1,12 @@
 // relay 프로토콜 중 PDF 첨부(prompt.files) 스키마: mime·개수·크기 한도와 옛/새 섞임.
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   b64Bytes,
+  CAP_TERM,
+  CORE_CAP_TERM,
+  CORE_CAPS,
+  RELAY_CAPS,
   CoreToRelay,
   isPdfData,
   isPdfFile,
@@ -100,5 +105,38 @@ describe("live 명령·결과의 서브 에이전트 칸(2026-11-01 G7, 선택 �
     const parsed = RelayToCore.parse({ ...hello, futureField: { a: 1 }, caps: ["prompt.files"] });
     expect(parsed).not.toHaveProperty("futureField");
     expect(parsed).toMatchObject({ caps: ["prompt.files"] });
+  });
+});
+
+describe("터미널(O-120) — 옛 판과 섞임", () => {
+  const at = "2026-12-30T10:00:00.000Z";
+  const term = { pane: "wkabc123:p1", kind: "shell", agent: null, sessionId: null, label: null, title: "", cwd: "/w", startedAt: at, cols: 80, rows: 24, busy: false, lastOutputAt: null, exited: null, restored: false, locked: false };
+
+  it("caps 로 서로 알린다. hello 상한(40)·welcome 상한(20) 안", () => {
+    expect(RELAY_CAPS).toContain(CAP_TERM);
+    expect(CORE_CAPS).toContain(CORE_CAP_TERM);
+    expect(RELAY_CAPS.length).toBeLessThanOrEqual(40);
+    expect(CORE_CAPS.length).toBeLessThanOrEqual(20);
+  });
+
+  it("옛 core → 새 relay: sessionId 없는 명령을 그대로 받는다", () => {
+    expect(CoreToRelay.parse({ t: "prompt", cmdId: "c", pane: "w1:p1", text: "x" })).not.toHaveProperty("sessionId");
+    expect(CoreToRelay.parse({ t: "session.exit", cmdId: "c", pane: "w1:p1" })).toEqual({ t: "session.exit", cmdId: "c", pane: "w1:p1" });
+  });
+
+  it("새 core → 옛 relay: 옛 스키마는 sessionId 칸만 버리고 명령은 받는다", () => {
+    const old = z.object({ t: z.literal("interrupt"), cmdId: z.string(), pane: z.string() });
+    expect(old.parse({ t: "interrupt", cmdId: "c", pane: "w1:p1", sessionId: "s1" })).toEqual({ t: "interrupt", cmdId: "c", pane: "w1:p1" });
+  });
+
+  it("칸 이름은 지킴이 것만, 명령은 한 줄만", () => {
+    const attach = { t: "term.attach", viewId: "view-0001", pane: "wkabc123:p1", cols: 80, rows: 24, view: true };
+    expect(CoreToRelay.safeParse(attach).success).toBe(true);
+    expect(CoreToRelay.safeParse({ ...attach, pane: "w2X:p7" }).success).toBe(false);
+    const open = { t: "term.open", cmdId: "c", cols: 80, rows: 24 };
+    expect(CoreToRelay.safeParse({ ...open, command: "codex --model x" }).success).toBe(true);
+    expect(CoreToRelay.safeParse({ ...open, command: "a\nb" }).success).toBe(false);
+    expect(RelayToCore.safeParse({ t: "term.sessions", at, available: true, sessions: [term] }).success).toBe(true);
+    expect(RelayToCore.safeParse({ t: "term.sessions", at, available: true, sessions: [{ ...term, pane: "w1:p1" }] }).success).toBe(false);
   });
 });

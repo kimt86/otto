@@ -6,6 +6,8 @@
 //   브라우저 → core: 첫 메시지만 글 JSON {token, cols, rows}(한 번 쓰는 표 — POST …/ticket 으로 받는다). 그 뒤는 이진:
 //     '0' INPUT + UTF-8 · '1' RESIZE + JSON {cols, rows} · '2' PAUSE · '3' RESUME   (ttyd 와 같은 글자)
 //   core → 브라우저(이진): '0' OUTPUT + 바이트 · '1' REPLAY + 바이트(화면을 지우고 다시 그림) · '2' EVENT + JSON(ready·exit·closed)
+//   터미널(TERM_WS_PATH, O-120)은 같은 글자에 둘을 더한다: 브라우저 → core '4' MODE + JSON {view, cols, rows} ·
+//     core → 브라우저 '3' SNAPSHOT + u16 cols + u16 rows + 바이트(화면을 되돌리고 그 크기로 다시 그림). EVENT 는 TermWireEvent
 // relay → core (relay 링크, caps shell.bin 일 때): 이진 [종류 1바이트][shellId 길이 1바이트][shellId ASCII][UTF-8 바이트]
 //
 // 흐름 제어(ttyd 기본값과 같음): 브라우저는 받은 바이트를 세다가 limit 을 넘을 때마다 write 콜백을 하나 걸고,
@@ -14,8 +16,11 @@
 /** 웹 리스너에서 셸 WebSocket 을 받는 경로(Access 뒤, 한 번 쓰는 표로 확인) */
 export const SHELL_WS_PATH = "/api/cc/shells/ws";
 
-export const ClientCmd = { input: 0x30, resize: 0x31, pause: 0x32, resume: 0x33 } as const;
-export const ServerCmd = { output: 0x30, replay: 0x31, event: 0x32 } as const;
+/** 지킴이 터미널 화면(O-120) */
+export const TERM_WS_PATH = "/api/cc/terms/ws";
+
+export const ClientCmd = { input: 0x30, resize: 0x31, pause: 0x32, resume: 0x33, mode: 0x34 } as const;
+export const ServerCmd = { output: 0x30, replay: 0x31, event: 0x32, snapshot: 0x33 } as const;
 
 /** core → 브라우저 EVENT 프레임 내용 */
 export type ShellWireEvent = { t: "ready"; shellId: string; created: boolean } | { t: "exit"; reason: string } | { t: "closed"; reason: string };
@@ -183,4 +188,91 @@ export class FlowControl {
     this.pending = 0;
     this.paused = false;
   }
+}
+
+// ── 터미널(O-120, TERM_WS_PATH) ──
+/**
+ * state: 칸의 실제 크기 — 웹은 이 크기로 그린다(다른 화면이 크기를 바꿀 수 있다). locked: OTTO 가 조작 중이라 입력을 받지 않는다.
+ * exit: 프로그램이 끝남. closed: 화면만 떨어짐 — retry 면 다시 붙어 볼 것(relay·지킴이가 다시 켜지는 중)
+ */
+export type TermWireEvent =
+  | { t: "ready"; pane: string; view: boolean }
+  | { t: "state"; view: boolean; cols: number; rows: number; locked: boolean }
+  | { t: "exit"; code: number | null; signal: string | null }
+  | { t: "closed"; reason: string; retry: boolean };
+
+export type TermClientFrame = ClientFrame | { t: "mode"; view: boolean; cols: number; rows: number };
+export type TermServerFrame = { t: "output"; data: Uint8Array } | { t: "snapshot"; cols: number; rows: number; data: Uint8Array } | { t: "event"; event: TermWireEvent };
+
+export const encodeMode = (view: boolean, cols: number, rows: number): Bytes => withCmd(ClientCmd.mode, enc.encode(JSON.stringify({ view, cols, rows })));
+
+export function decodeTermClient(frame: Uint8Array): TermClientFrame | null {
+  if (frame[0] !== ClientCmd.mode) return decodeClient(frame);
+  try {
+    const v = JSON.parse(dec.decode(frame.subarray(1))) as { view?: unknown; cols?: unknown; rows?: unknown };
+    return typeof v.view === "boolean" && Number.isInteger(v.cols) && Number.isInteger(v.rows) ? { t: "mode", view: v.view, cols: v.cols as number, rows: v.rows as number } : null;
+  } catch {
+    return null;
+  }
+}
+
+export const encodeTermEvent = (e: TermWireEvent): Bytes => withCmd(ServerCmd.event, enc.encode(JSON.stringify(e)));
+
+export function encodeSnapshot(cols: number, rows: number, data: Uint8Array): Bytes {
+  const out = new Uint8Array(5 + data.length);
+  const v = new DataView(out.buffer);
+  out[0] = ServerCmd.snapshot;
+  v.setUint16(1, cols);
+  v.setUint16(3, rows);
+  out.set(data, 5);
+  return out;
+}
+
+export function decodeTermServer(frame: Uint8Array): TermServerFrame | null {
+  if (frame[0] === ServerCmd.snapshot) {
+    if (frame.length < 5) return null;
+    const v = new DataView(frame.buffer, frame.byteOffset, 5);
+    return { t: "snapshot", cols: v.getUint16(1), rows: v.getUint16(3), data: frame.subarray(5) };
+  }
+  if (frame[0] === ServerCmd.output) return { t: "output", data: frame.subarray(1) };
+  if (frame[0] !== ServerCmd.event) return null;
+  try {
+    return { t: "event", event: JSON.parse(dec.decode(frame.subarray(1))) as TermWireEvent };
+  } catch {
+    return null;
+  }
+}
+
+/** relay → core 터미널 이진: [종류][viewId 길이][viewId][스냅숏이면 u16 cols · u16 rows][바이트]. 종류는 셸(1·2)과 겹치지 않는다 */
+export const RelayTermKind = { output: 3, snapshot: 4 } as const;
+export type RelayTermFrame = { viewId: string; data: Uint8Array; size?: { cols: number; rows: number } };
+
+/** size 가 있으면 스냅숏 */
+export function encodeRelayTerm(viewId: string, data: Uint8Array, size?: { cols: number; rows: number }): Bytes {
+  const id = enc.encode(viewId);
+  const head = 2 + id.length + (size ? 4 : 0);
+  const out = new Uint8Array(head + data.length);
+  out[0] = size ? RelayTermKind.snapshot : RelayTermKind.output;
+  out[1] = id.length;
+  out.set(id, 2);
+  if (size) {
+    const v = new DataView(out.buffer);
+    v.setUint16(2 + id.length, size.cols);
+    v.setUint16(4 + id.length, size.rows);
+  }
+  out.set(data, head);
+  return out;
+}
+
+export function decodeRelayTerm(frame: Uint8Array): RelayTermFrame | null {
+  const kind = frame[0];
+  if (kind !== RelayTermKind.output && kind !== RelayTermKind.snapshot) return null;
+  const n = frame[1] ?? 0;
+  const head = 2 + n + (kind === RelayTermKind.snapshot ? 4 : 0);
+  if (frame.length < head) return null;
+  const viewId = dec.decode(frame.subarray(2, 2 + n));
+  if (!SHELL_ID_RE.test(viewId)) return null;
+  if (kind === RelayTermKind.output) return { viewId, data: frame.subarray(head) };
+  const v = new DataView(frame.buffer, frame.byteOffset + 2 + n, 4);
+  return { viewId, data: frame.subarray(head), size: { cols: v.getUint16(0), rows: v.getUint16(2) } };
 }

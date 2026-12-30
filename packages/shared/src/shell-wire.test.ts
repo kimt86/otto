@@ -3,14 +3,21 @@ import {
   ClientCmd,
   decodeClient,
   decodeRelayShell,
+  decodeRelayTerm,
   decodeServer,
+  decodeTermClient,
+  decodeTermServer,
   encodeEvent,
   encodeInput,
+  encodeMode,
   encodeOutput,
   encodePause,
   encodeRelayShell,
+  encodeRelayTerm,
   encodeResize,
   encodeResume,
+  encodeSnapshot,
+  encodeTermEvent,
   FLOW,
   FlowControl,
 } from "./shell-wire.ts";
@@ -123,5 +130,38 @@ describe("흐름 제어(ttyd writeData)", () => {
     expect(t.fc.isPaused).toBe(false);
     t.done.shift()!(); // 지난 콜백이 늦게 와도 음수가 되지 않는다
     expect(t.fc.pendingCallbacks).toBe(0);
+  });
+});
+
+describe("터미널 프레임(O-120)", () => {
+  it("브라우저: MODE 를 더하고 나머지는 셸과 같다. 옛 셸 길은 MODE 를 모르는 글자로 버린다", () => {
+    expect(decodeTermClient(encodeMode(false, 120, 40))).toEqual({ t: "mode", view: false, cols: 120, rows: 40 });
+    expect(decodeTermClient(encodeResize(90, 30))).toEqual({ t: "resize", cols: 90, rows: 30 });
+    expect(decodeClient(encodeMode(true, 1, 1))).toBeNull();
+    expect(decodeTermClient(Uint8Array.of(ClientCmd.mode, 0x7b))).toBeNull();
+  });
+
+  it("스냅숏은 크기와 함께, 출력은 바이트 그대로", () => {
+    const f = decodeTermServer(encodeSnapshot(132, 43, te.encode("한글\x1b[1m")));
+    expect(f?.t === "snapshot" && [f.cols, f.rows, td.decode(f.data)]).toEqual([132, 43, "한글\x1b[1m"]);
+    const o = decodeTermServer(encodeOutput(te.encode("x")));
+    expect(o?.t === "output" && td.decode(o.data)).toBe("x");
+    expect(decodeTermServer(encodeTermEvent({ t: "exit", code: 0, signal: null }))).toEqual({ t: "event", event: { t: "exit", code: 0, signal: null } });
+    expect(decodeTermServer(encodeSnapshot(1, 1, te.encode("")).subarray(0, 3))).toBeNull();
+  });
+
+  it("relay → core: 셸 프레임과 종류가 달라 서로 잘못 읽지 않는다", () => {
+    const id = "view-0001";
+    const out = encodeRelayTerm(id, te.encode("출력"));
+    const snap = encodeRelayTerm(id, te.encode("화면"), { cols: 200, rows: 50 });
+    expect(decodeRelayTerm(out)).toMatchObject({ viewId: id });
+    expect(td.decode(decodeRelayTerm(out)!.data)).toBe("출력");
+    expect(decodeRelayTerm(out)!.size).toBeUndefined();
+    expect(decodeRelayTerm(snap)).toMatchObject({ viewId: id, size: { cols: 200, rows: 50 } });
+    expect(td.decode(decodeRelayTerm(snap)!.data)).toBe("화면");
+    // 옛 core 는 이 종류를 셸로 읽지 않는다
+    expect(decodeRelayShell(out)).toBeNull();
+    expect(decodeRelayTerm(encodeRelayShell(id, te.encode("x"), false))).toBeNull();
+    expect(decodeRelayTerm(snap.subarray(0, 8))).toBeNull();
   });
 });
