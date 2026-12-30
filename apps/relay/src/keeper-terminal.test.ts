@@ -141,6 +141,27 @@ describe("지킴이 칸", () => {
     expect(signals.size).toBe(0);
   });
 
+  it("알던 Claude 가 살아 있거나 셸이 조용하면 프로세스를 다시 읽지 않는다(ps 는 비싸다). 상태는 바로 바뀐다", async () => {
+    const f = fake.add();
+    fake.add();
+    runClaude(f);
+    await up();
+    await term.listAll();
+    const n = () => fake.calls.filter((c) => c.op === "procs").length;
+    const before = n();
+    const got: unknown[] = [];
+    term.onChanged(() => got.push(term.current().claude[0]?.status));
+    status.set("s1", "busy");
+    now += 1;
+    term.statesChanged();
+    expect(got.at(-1)).toBe("working");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(n()).toBe(before);
+    now += 60_000;
+    term.statesChanged();
+    await vi.waitFor(() => expect(n()).toBe(before + 2));
+  });
+
   it("agy 는 서버를 나눠 쓰지 않게 띄운다", async () => {
     await up();
     const { pane } = await term.openAgent({ cwd: "/w", agent: "agy", label: "x" });
@@ -159,6 +180,7 @@ describe("지킴이 칸", () => {
     term.statesChanged();
     await vi.waitFor(() => expect(got.at(-1)).toMatchObject({ pane: { status: "working" } }));
     bareShell(f);
+    claudes.clear(); // 끝나면 상태 파일도 사라진다
     term.statesChanged();
     await vi.waitFor(() => expect(got.slice(-2)).toEqual([{ kind: "plain", pane: f.s.pane }, { kind: "workspaces" }]));
     await term.closePane(f.s.pane);

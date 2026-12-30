@@ -44,7 +44,12 @@ interface Row {
   bareSince: number | null;
   busy: Promise<void> | null;
   again: boolean;
+  /** 프로세스를 마지막으로 읽기 시작한 때 */
+  readAt: number;
 }
+
+/** 아무 낌새가 없어도 이만큼마다 한 번은 프로세스를 새로 읽는다 */
+const FULL_READ_MS = 60_000;
 
 const str = (m: KeeperMeta, k: string): string | null => (typeof m[k] === "string" ? (m[k] as string) : null);
 
@@ -82,7 +87,7 @@ export class KeeperTerminal implements PaneTerminal {
 
   private row(id: string): Row {
     let r = this.rows.get(id);
-    if (!r) this.rows.set(id, (r = { claude: null, procs: null, sawAgent: false, bareSince: null, busy: null, again: false }));
+    if (!r) this.rows.set(id, (r = { claude: null, procs: null, sawAgent: false, bareSince: null, busy: null, again: false, readAt: 0 }));
     return r;
   }
 
@@ -105,13 +110,34 @@ export class KeeperTerminal implements PaneTerminal {
     return r.busy;
   }
 
+  /**
+   * 바뀌었을 만할 때만 프로세스를 다시 읽는다. ps 한 번이 CPU 0.2초라(프로세스 800개, 2026-12-30 실측) 세션마다 5초에 한 번이면 세션 열 개에 CPU 40% 를 쓴다.
+   * 그대로인 것: 알던 Claude 가 아직 살아 있다(상태 파일로 안다) · 읽은 뒤로 글이 나오지 않은 셸. 치기 직전에는 늘 새로 읽는다(claudeIn).
+   */
+  private glance(id: string): void {
+    const s = this.client.get(id);
+    if (!s || s.exited) return;
+    const r = this.row(id);
+    if (r.procs && !r.busy && this.now() - r.readAt < FULL_READ_MS) {
+      const c = claudeAmong(r.procs.foreground.map((x) => x.pid), this.states);
+      if (c || (!r.claude && !s.busy && (s.lastOutputAt ?? 0) < r.readAt)) {
+        r.claude = c;
+        this.keepResume(id, r);
+        return this.notify(id);
+      }
+    }
+    void this.refresh(id);
+  }
+
   /** 앞에서 도는 것이 셸뿐인가. 빈 목록은 모르는 것이고, argv 로 띄운 것은 첫 프로세스가 셸이 아니라 그 프로그램이다 */
   private bare(id: string, p: KeeperProcs): boolean {
     return !this.client.get(id)?.argv && p.foreground.length > 0 && p.foreground.every((x) => x.pid === p.shellPid);
   }
 
   private async read(id: string, r: Row): Promise<KeeperProcs> {
+    const at = this.now();
     const p = await this.client.call("procs", { session: id });
+    r.readAt = at;
     r.procs = p;
     const pids = p.foreground.map((x) => x.pid);
     let c = claudeAmong(pids, this.states);
@@ -165,7 +191,7 @@ export class KeeperTerminal implements PaneTerminal {
 
   /** 세션 상태 파일이 바뀜(SessionStates onChange) */
   statesChanged(): void {
-    for (const s of this.client.sessions()) if (!s.exited) void this.refresh(s.id);
+    for (const s of this.client.sessions()) this.glance(s.id);
   }
 
   /** 권한 모드를 알게 됨(hook · 모드 바꾸기) */
@@ -325,7 +351,7 @@ export class KeeperTerminal implements PaneTerminal {
       event: (e: KeeperEvent) => {
         if (e.ev === "created") void this.refresh(e.session.id);
         else if (e.ev === "changed") this.notify(e.session.id);
-        else if (e.ev === "activity") void this.refresh(e.session);
+        else if (e.ev === "activity") this.glance(e.session);
         else if (e.ev === "removed" || e.ev === "exited") this.closed(e.session);
       },
     });
