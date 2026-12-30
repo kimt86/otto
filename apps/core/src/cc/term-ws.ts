@@ -1,5 +1,5 @@
 // 지킴이 터미널 화면 WebSocket(웹 리스너 TERM_WS_PATH, O-120). 붙는 법·프레임은 docs/ref/own-terminal.md §3 「웹이 부를 것」.
-// 셸(shell-ws.ts)과 같은 길이다: Access 뒤 POST 로 한 번 쓰는 표를 받고, 첫 메시지로 낸다. 표가 틀리거나 늦으면 4001.
+// Access 뒤 POST 로 한 번 쓰는 표를 받고, 첫 메시지로 낸다. 표가 틀리거나 늦으면 4001.
 // 못 보낸 바이트가 SEND_HIGH 를 넘으면 relay 에 멈추라고 한다. 프로그램은 멈추지 않는다 — 밀린 것은 지킴이가 버리고 스냅숏을 새로 준다.
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
@@ -8,12 +8,28 @@ import { decodeTermClient, encodeOutput, encodeSnapshot, encodeTermEvent, TERM_W
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { t } from "../i18n.ts";
 import { rawBytes } from "./hub.ts";
-import { SEND_HIGH, SEND_LOW, splitInput } from "./shell-ws.ts";
 import type { TermEvent, TermService, TermSize, TermTarget } from "./term.ts";
 
 const HELLO_MS = 5_000;
+/** 소켓에 쌓인 못 보낸 바이트가 이보다 많으면 relay 를 멈추고, LOW 아래로 내려오면 푼다 */
+const SEND_HIGH = 1024 * 1024;
+const SEND_LOW = 256 * 1024;
 const clamp = (n: unknown, lo: number, hi: number, d: number) => (typeof n === "number" && Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d);
 const sizeOf = (m: { cols?: unknown; rows?: unknown }) => ({ cols: clamp(m.cols, 10, 500, 80), rows: clamp(m.rows, 4, 200, 24) });
+
+/** 긴 입력을 relay 한도(MAX_SHELL_INPUT 글자) 안으로 나눈다. 짝 글자(서로게이트)는 가르지 않는다 */
+export function splitInput(s: string, max = MAX_SHELL_INPUT): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < s.length) {
+    let end = Math.min(s.length, i + max);
+    const c = s.charCodeAt(end - 1);
+    if (end < s.length && c >= 0xd800 && c <= 0xdbff) end--;
+    out.push(s.slice(i, end));
+    i = end;
+  }
+  return out;
+}
 
 export class TermSocketServer {
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 4 * MAX_SHELL_INPUT, perMessageDeflate: false });

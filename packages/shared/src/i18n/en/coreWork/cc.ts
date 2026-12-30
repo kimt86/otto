@@ -227,9 +227,8 @@ export default {
   ccTermGone: "That terminal doesn't exist",
   ccTermLost: "Lost the terminal. Reconnecting.",
   ccSignalsFailed: "Couldn't check the CLI signal setup",
-  ccShellOpenedElsewhere: "This shell was opened in another window",
-  ccShellRelayLost: "Lost the connection to the relay on {host}. You can pick up where you left off once it reconnects.",
-  ccShellClosed: "The shell screen was closed",
+  /** 되살아난 ssh 터미널의 이름 */
+  mcCutLabel: "{name} (disconnected)",
 
   // demo-relay.ts — 미리 보기 가짜 relay
   ccDemoCannot: "Not available in the preview",

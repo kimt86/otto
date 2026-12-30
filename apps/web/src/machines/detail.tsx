@@ -128,6 +128,7 @@ export function MachineDetail({ m, all, installer, sessions, onReload, onRemoved
   const t = useT();
   const [step, setStep] = useState<Step>({ at: "idle" });
   const [asking, setAsking] = useState(false);
+  const [installAsk, setInstallAsk] = useState(false);
   const [used, setUsed] = useState<string | null>(null);
   const live = useRef(true);
   useEffect(() => {
@@ -189,6 +190,7 @@ export function MachineDetail({ m, all, installer, sessions, onReload, onRemoved
         <p className="mc-line">
           <StateMark m={m} />
           {m.self && <span className="t-caption">{t("workshop.mcHere")}</span>}
+          {m.cut && <span className="t-caption mc-cut">{t("workshop.mcCut")}</span>}
           {sessions > 0 && (
             <a className="t-caption" href="#/workshop/sessions">
               {t("workshop.mcSessions", { n: sessions })}
@@ -215,7 +217,12 @@ export function MachineDetail({ m, all, installer, sessions, onReload, onRemoved
         <FingerprintAsk scan={step.scan} known={m.fingerprints} onYes={() => yes(step.scan)} onNo={() => setStep({ at: "idle" })} />
       ) : (
         <div className="mc-acts">
-          {opensShell(m) && <Button onClick={() => (location.hash = machineHash(m.id, "ssh"))}>{t("workshop.mcOpen")}</Button>}
+          {opensShell(m) &&
+            (installAsk ? (
+              <WordLink label={t(m.cut ? "workshop.mcReopen" : "workshop.mcOpen")} href={machineHash(m.id, "ssh")} />
+            ) : (
+              <Button onClick={() => (location.hash = machineHash(m.id, "ssh"))}>{t(m.cut ? "workshop.mcReopen" : "workshop.mcOpen")}</Button>
+            ))}
           {!m.self &&
             (opensShell(m) ? (
               <WordLink label={t("workshop.mcCheck")} onClick={check} disabled={busy} />
@@ -235,7 +242,7 @@ export function MachineDetail({ m, all, installer, sessions, onReload, onRemoved
       )}
       {!m.self && (
         <>
-          <InstallSection m={m} all={all} installer={installer} onReload={onReload} onError={onError} />
+          <InstallSection m={m} all={all} installer={installer} onAsk={setInstallAsk} onReload={onReload} onError={onError} />
           <section>
             <h3 className="t-label">{t("workshop.mcInfo")}</h3>
             <p className="t-ui mc-door">{doorText(m)}</p>

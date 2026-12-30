@@ -12,7 +12,6 @@ import { EventBus } from "../events/bus.ts";
 import { PolicyFile } from "../policy/policy.ts";
 import { hashToken, RelayHub } from "./hub.ts";
 import { ACTION_PERMISSION, CcService, closeBlock, describeTool } from "./service.ts";
-import { ShellService, type ShellEvent } from "./shell.ts";
 import { ccRoutes } from "../api/cc.ts";
 import { PushService } from "../push/service.ts";
 import { MemorySecrets } from "../memory-secrets.ts";
@@ -1089,112 +1088,6 @@ describe("세션 관리(웹에서 이름 바꾸기·닫기)", () => {
     expect(closeBlock({ state: "needs_attention" }, none)).toMatch(/카드/);
     expect(closeBlock({ state: "working" }, none)).toMatch(/작업 중/);
     expect(closeBlock({ state: "done", background: 2 }, none)).toMatch(/작업 중/);
-  });
-});
-
-describe("OTTO 전용 셸", () => {
-  it("새 셸을 열고, 출력·입력·크기·떠남이 relay 로 오간다. 감사 로그엔 키 내용 없이 횟수만", async () => {
-    const shells = new ShellService({ repo, hub });
-    const r = await relay();
-    await r.next((m) => m.t === "welcome");
-    const seen: ShellEvent[] = [];
-    const listener = (e: ShellEvent) => seen.push(e);
-    const o = shells.open("mbp", null, { cols: 46, rows: 30 }, "me", listener);
-    expect(o).toMatchObject({ ok: true, created: true });
-    const id = (o as { shellId: string }).shellId;
-    expect(await r.next((m) => m.t === "shell.open")).toEqual({ t: "shell.open", shellId: id, cols: 46, rows: 30 });
-    r.send({ t: "shell.output", shellId: id, data: "tkuser ~ % ", replay: false });
-    await sleep();
-    expect(seen).toEqual([{ kind: "out", data: Buffer.from("tkuser ~ % "), replay: false }]);
-    expect(shells.input("mbp", id, "export PW=비밀\r")).toBe(true);
-    expect(shells.resize("mbp", id, { cols: 100, rows: 40 })).toBe(true);
-    await r.next((m) => m.t === "shell.resize");
-    shells.leave("mbp", id, listener);
-    await r.next((m) => m.t === "shell.detach");
-    expect(shells.input("mbp", id, "x")).toBe(false);
-    const audit = repo.listAudit();
-    expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(["cc.shell.started", "cc.shell.viewed"]));
-    expect(JSON.stringify(audit)).not.toContain("비밀");
-    expect(JSON.stringify(audit.find((a) => a.action === "cc.shell.viewed"))).toContain('"inputs":1');
-  });
-
-  it("다른 창에서 같은 셸을 열면 앞 창은 닫히고, 앞 창이 늦게 떠나도 새 창은 그대로. 셸이 끝나면 알린다", async () => {
-    const bus = new EventBus(repo);
-    const changed: unknown[] = [];
-    bus.subscribe((e) => e.type === "cc.shells_changed" && changed.push(e.data));
-    const shells = new ShellService({ repo, hub, bus });
-    const r = await relay();
-    await r.next((m) => m.t === "welcome");
-    const a: ShellEvent[] = [];
-    const b: ShellEvent[] = [];
-    const la = (e: ShellEvent) => a.push(e);
-    const lb = (e: ShellEvent) => b.push(e);
-    const id = (shells.open("mbp", null, { cols: 80, rows: 24 }, "me", la) as { shellId: string }).shellId;
-    expect(shells.open("mbp", id, { cols: 50, rows: 20 }, "me", lb)).toMatchObject({ ok: true, created: false });
-    expect(a).toEqual([{ kind: "closed", reason: expect.stringContaining("다른 창") }]);
-    shells.leave("mbp", id, la);
-    await sleep();
-    expect(r.got.filter((m) => m.t === "shell.detach")).toHaveLength(0);
-    expect(shells.input("mbp", id, "ls\r")).toBe(true);
-    r.send({ t: "shell.exit", shellId: id, code: 0, reason: "셸이 끝났습니다 (코드 0)" });
-    await sleep();
-    expect(b.at(-1)).toEqual({ kind: "exit", reason: "셸이 끝났습니다 (코드 0)" });
-    expect(repo.listAudit().map((x) => x.action)).toContain("cc.shell.ended");
-    // 새로 열 때 한 번, 끝날 때 한 번(다시 붙는 건 목록이 안 바뀌니 안 알림) — 웹 사이드바가 목록을 다시 읽는다
-    expect(changed).toEqual([{ host: "mbp" }, { host: "mbp" }]);
-  });
-
-  it("새 셸은 세션 폴더에서 열 수 있다(폴더는 core 가 아는 세션 것만), 다시 붙을 때는 폴더를 보내지 않는다", async () => {
-    const shells = new ShellService({ repo, hub });
-    const r = await relay();
-    await r.next((m) => m.t === "welcome");
-    const o = shells.open("mbp", null, { cols: 80, rows: 24 }, "me", () => {}, "/Users/tkuser/Projects/momo");
-    expect(await r.next((m) => m.t === "shell.open")).toMatchObject({ cwd: "/Users/tkuser/Projects/momo" });
-    const id = (o as { shellId: string }).shellId;
-    shells.open("mbp", id, { cols: 80, rows: 24 }, "me", () => {}, "/tmp");
-    await sleep();
-    const opens = r.got.filter((m) => m.t === "shell.open");
-    expect(opens).toHaveLength(2);
-    expect(opens[1]).not.toHaveProperty("cwd");
-  });
-
-  it("API: 목록, SSE 로 새 셸 열기(ready → out), 입력·끝내기", async () => {
-    const shells = new ShellService({ repo, hub });
-    const app = ccRoutes({ repo, bus, cc, hub, shells });
-    const r = await relay();
-    await r.next((m) => m.t === "welcome");
-    const listing = app.request("/cc/shells");
-    const q = (await r.next((m) => m.t === "shell.list")) as { cmdId: string };
-    r.send({ t: "shell.list.result", cmdId: q.cmdId, shells: [{ shellId: "abcdefgh1234", startedAt: T(1), attached: false, cols: 80, rows: 24 }] });
-    expect(await (await listing).json()).toEqual({ hosts: [{ host: "mbp", connected: true, shells: [expect.objectContaining({ shellId: "abcdefgh1234" })] }] });
-
-    const ac = new AbortController();
-    const res = await app.request("/cc/shells/mbp/new/stream?cols=46&rows=30", { signal: ac.signal });
-    const reader = res.body!.getReader();
-    let buf = "";
-    const until = async (re: RegExp) => {
-      while (!re.test(buf)) {
-        const { done, value } = await reader.read();
-        if (done) throw new Error(`스트림이 끝남: ${buf}`);
-        buf += new TextDecoder().decode(value);
-      }
-      return buf.match(re)!;
-    };
-    const ready = JSON.parse((await until(/event: ready\ndata: (.+)\n/))[1]!) as { shellId: string; created: boolean };
-    expect(ready.created).toBe(true);
-    await r.next((m) => m.t === "shell.open");
-    r.send({ t: "shell.output", shellId: ready.shellId, data: "하나 ", replay: false });
-    r.send({ t: "shell.output", shellId: ready.shellId, data: "둘", replay: false });
-    await until(/둘/);
-    expect(buf).toContain("하나 ");
-    const post = await app.request(`/cc/shells/mbp/${ready.shellId}/input`, { method: "POST", body: JSON.stringify({ data: "pwd\r" }) });
-    expect(post.status).toBe(200);
-    expect(await r.next((m) => m.t === "shell.input")).toMatchObject({ data: "pwd\r" });
-    expect((await app.request(`/cc/shells/mbp/${ready.shellId}`, { method: "DELETE" })).status).toBe(200);
-    expect(await r.next((m) => m.t === "shell.kill")).toMatchObject({ shellId: ready.shellId });
-    expect((await app.request("/cc/shells/mbp/new/stream?cols=2&rows=30")).status).toBe(400);
-    ac.abort();
-    await reader.cancel().catch(() => {});
   });
 });
 

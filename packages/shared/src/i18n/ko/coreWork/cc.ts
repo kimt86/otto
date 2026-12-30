@@ -224,9 +224,8 @@ export default {
   ccTermGone: "그 터미널이 없습니다",
   ccTermLost: "터미널과 끊겼습니다. 다시 연결합니다.",
   ccSignalsFailed: "CLI 신호 설정을 확인하지 못했습니다",
-  ccShellOpenedElsewhere: "다른 창에서 이 셸을 열었습니다",
-  ccShellRelayLost: "{host} relay 연결이 끊겼습니다. 다시 붙으면 이어서 쓸 수 있습니다.",
-  ccShellClosed: "셸 화면이 닫혔습니다",
+  /** 되살아난 ssh 터미널의 이름 */
+  mcCutLabel: "{name} (끊김)",
 
   // demo-relay.ts — 미리 보기 가짜 relay
   ccDemoCannot: "미리 보기에서는 할 수 없어요",

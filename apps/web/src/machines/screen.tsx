@@ -11,7 +11,7 @@ import { machinesApi } from "./api.ts";
 import { checkSoon, MachineDetail, StateMark } from "./detail.tsx";
 import { MachineFormView } from "./form.tsx";
 import { doorText, groupMachines, machineHash, machinesView, newMachineHash, opensShell, sessionCount, type MachinesView } from "./model.ts";
-import { MachineShell } from "./shell.tsx";
+import { OpenTerm } from "./open.tsx";
 import "./machines.css";
 
 /** 이보다 많으면 찾기 칸 */
@@ -31,6 +31,7 @@ function Row({ m, all, sessions, current }: { m: MachineView; all: readonly Mach
         <span className="t-body-strong mc-row__name">{m.name}</span>
         <span className="mc-line" id={`mc-d-${m.id}`}>
           <StateMark m={m} />
+          {m.cut && <span className="t-caption mc-cut">{t("workshop.mcCut")}</span>}
           {sessions > 0 && <span className="t-caption">{t("workshop.mcSessions", { n: sessions })}</span>}
           <span className="t-caption mc-row__door">{m.self ? t("workshop.mcHere") : [doorText(m), jump ? t("workshop.mcVia", { name: jump }) : ""].filter(Boolean).join(" · ")}</span>
         </span>
@@ -100,7 +101,7 @@ export function MachinesScreen({ path, sessions, onError }: { path: readonly str
   const id = "id" in at ? at.id : null;
   const m = id ? data?.machines.find((x) => x.id === id) : undefined;
   return (
-    <div className="mc" data-open={at.kind === "list" || at.kind === "ssh" || at.kind === "unknown" ? undefined : ""}>
+    <div className="mc" data-open={at.kind === "list" || at.kind === "unknown" ? undefined : ""}>
       <header className="mc-head">
         <div>
           <p className="t-label">{data ? t("workshop.mcCount", { n: count }) : t("workshop.mcReading")}</p>
@@ -118,7 +119,6 @@ export function MachinesScreen({ path, sessions, onError }: { path: readonly str
           </div>
         </div>
       ) : null}
-      {at.kind === "ssh" && m && <MachineShell key={m.id} id={m.id} name={m.name} label={t("workshop.mcOpen")} backLabel={t("workshop.mcBack")} onBack={goList} ticket={machinesApi.ticket} onError={onError} />}
     </div>
   );
 }
@@ -127,7 +127,12 @@ function Panel({ at, m, data, sources, sessions, load, onError }: { at: Machines
   const t = useT();
   if ("id" in at && !m) return <EmptyLine sentence={t("workshop.mcGone")} action={<WordLink label={t("workshop.mcBack")} href={WORKSHOP_MACHINES_HASH} />} />;
   if ((at.kind === "detail" || at.kind === "ssh") && m)
-    return <MachineDetail m={m} all={data.machines} installer={data.installer} sessions={sessionCount(m, sessions)} onReload={() => void load()} onRemoved={() => (goList(), void load())} onError={onError} />;
+    return (
+      <>
+        {at.kind === "ssh" && <OpenTerm open={() => machinesApi.term(m.id)} onError={onError} />}
+        <MachineDetail m={m} all={data.machines} installer={data.installer} sessions={sessionCount(m, sessions)} onReload={() => void load()} onRemoved={() => (goList(), void load())} onError={onError} />
+      </>
+    );
   if (!sources) return <p className="t-caption">{t("workshop.mcReading")}</p>;
   const editing = at.kind === "edit" && m ? m : null;
   return (

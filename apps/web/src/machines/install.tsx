@@ -100,7 +100,7 @@ function Failed({ f, all }: { f: InstallFail; all: readonly MachineView[] }) {
   );
 }
 
-export function InstallSection({ m, all, installer, onReload, onError }: { m: MachineView; all: readonly MachineView[]; installer: boolean; onReload: () => void; onError: (e: unknown) => void }) {
+export function InstallSection({ m, all, installer, onAsk, onReload, onError }: { m: MachineView; all: readonly MachineView[]; installer: boolean; /** 허락을 묻는 동안 true — 그때는 그 단추가 이 화면의 주 단추다 */ onAsk?: (on: boolean) => void; onReload: () => void; onError: (e: unknown) => void }) {
   const t = useT();
   const [ask, setAsk] = useState<Ask>({ at: "idle" });
   const live = useRef(true);
@@ -122,6 +122,9 @@ export function InstallSection({ m, all, installer, onReload, onError }: { m: Ma
       if (!r.ok) toast(t(r.error === "stale" ? "workshop.mcIStale" : "workshop.mcIw_other"));
       onReload();
     }, failed);
+
+  const asking = !m.job && ask.at === "install";
+  useEffect(() => onAsk?.(asking), [asking, onAsk]);
 
   const looking = ask.at === "plan" || ask.at === "count";
   const fail = ask.at === "fail" ? ask.fail : ask.at === "idle" ? m.installFail : null;
@@ -149,13 +152,9 @@ export function InstallSection({ m, all, installer, onReload, onError }: { m: Ma
         {ready && (
           <div className="mc-acts">
             {!m.installed ? (
-              <Button onClick={() => look("install")} busy={looking}>
-                {t(fail?.kind === "install" ? "workshop.mcIContinue" : "workshop.mcIStart")}
-              </Button>
+              <WordLink label={t(fail?.kind === "install" ? "workshop.mcIContinue" : "workshop.mcIStart")} onClick={() => look("install")} disabled={looking} />
             ) : m.upgrade ? (
-              <Button onClick={() => look("install")} busy={looking}>
-                {t("workshop.mcIUp")}
-              </Button>
+              <WordLink label={t("workshop.mcIUp")} onClick={() => look("install")} disabled={looking} seal />
             ) : (
               <WordLink label={t("workshop.mcIRepair")} onClick={() => look("install")} disabled={looking} />
             )}

@@ -75,6 +75,7 @@
 |---|---|---|
 | 터미널 목록 | `GET /api/cc/terms` | `{hosts:[{host, connected, available, terms: TermInfo[]}]}`. `available:false` 면 그 기기에 지킴이가 없거나(옛 relay 포함) 못 읽는 중 — 새 터미널 버튼을 끈다 |
 | 새 터미널 | `POST /api/cc/terms/:host` `{session?, cwd?, command?, label?, cols, rows, key?}` | `{ok:true, pane}`. `command` 가 없으면 로그인 셸, 있으면 로그인 셸에 그 한 줄을 친다(직접 적은 CLI). 폴더는 `session`(아는 세션의 폴더) 또는 `cwd`, 둘 다 없으면 홈. `key` 는 눌린 횟수를 하나로: 화면이 만든 임의 글(1~100자), 같은 key 면 이미 연 것을 돌려준다 |
+| 기기의 터미널 | `POST /api/machines/:id/term` · `POST /api/remote/machines/:id/term` | `{host, pane}`. 이미 열린 칸이 있으면 그것. 설치한 기기는 그 기기의 지킴이에 셸, 그 밖에는 이 맥의 지킴이에 core 가 만든 ssh 한 줄. 그 칸의 `TermInfo.machine` 이 기기 id 다(`self`, 넣지 않은 맥은 `tailnet:<이름>`). 되살아난 ssh 칸은 이 맥의 셸이라 이름 끝에 「(끊김)」을 붙이고, 다시 부르면 새 칸을 연다 |
 | 표에 있는 CLI 로 새 세션 | 지금의 `POST /api/cc/hosts/:host/sessions` `{cwd, prompt?, name?, agent?}` | 지금과 같다. 지킴이가 있으면 `pane` 이 지킴이 칸이다 |
 | 이름 | `PATCH /api/cc/terms/:host/:pane` `{label}` | `{ok:true}` |
 | 끝내기 | `DELETE /api/cc/terms/:host/:pane` | `{ok:true}`. 안의 프로그램도 끝난다. 이미 끝난 것이면 목록에서 뺀다. Claude 세션은 지금의 「세션 닫기」를 쓴다(기록이 정리된다) |
@@ -124,7 +125,9 @@
 - core `apps/core/src/machines/`, kv `machines.v1`(마이그레이션 없음): `{id, name, address, port, user, auth:{kind:"key", path}|{kind:"agent"}|{kind:"config", alias}, group, jump, hostKey, installed}`. **열쇠 내용·비밀번호는 어디에도 저장하지 않는다.** 이 맥은 늘 첫 기기다.
 - ssh 는 시스템 `/usr/bin/ssh` 를 argv 로 부른다(셸 문자열을 만들지 않는다). `-` 로 시작하는 값은 거절. `BatchMode=yes`, `StrictHostKeyChecking=yes`, OTTO 전용 `UserKnownHostsFile`. 지문은 `ssh-keyscan` 으로 읽어 사용자가 확인한 것만 적는다. 바뀌면 붙지 않고 알린다.
 - 비밀번호 기기: 사용자가 OTTO 터미널에서 `ssh-copy-id` 를 직접 친다. OTTO 는 비밀번호를 받지도 넘기지도 않는다.
-- 설치(사용자가 무엇을 어디에 넣는지 본 뒤 허락): `~/.otto-remote/<판>/` 에 relay·지킴이와 필요한 것, 감독 등록, Claude Code hook. relay 토큰은 ssh 표준 입력으로만 넘기고 0600 파일(맥이면 Keychain 이 ssh 에서 잠겨 있을 수 있다)로 둔다. 지울 때는 넣은 것만 정확히 뺀다. settings.json 은 백업한다.
+- 설치(사용자가 무엇을 어디에 넣는지 본 뒤 허락): `~/.otto-remote/<판>/` 에 relay·지킴이와 필요한 것, 감독 등록, Claude Code hook. relay 토큰은 ssh 표준 입력으로만 넘기고 0600 파일(맥이면 Keychain 이 ssh 에서 잠겨 있을 수 있다)로 둔다. 지울 때는 넣은 것만 정확히 뺀다. settings.json 은 백업한다(`~/.otto-remote/settings.before`).
+  - 새 판은 제 폴더에 다 넣고 해시를 맞춘 뒤 `current` 링크를 바꾼다. 새 판의 relay 가 붙지 못하면 앞 판으로 돌아가고, 처음 설치면 넣은 것을 도로 뺀다. 옛 지킴이에 세션이 남아 있으면 그 판의 폴더는 남긴다.
+  - 막는 것: node 없음·25 미만, 따로 설치한 OTTO relay, 깨진 settings.json, 맥에 로그인한 화면이 없음, 리눅스 linger 꺼짐. 저절로 고치지 않고 할 일을 보인다.
 - 연결: core 쪽이 기기마다 ssh 하나를 붙들고(`-R` 로 그 기기의 127.0.0.1 포트 → hub 8802) 끊기면 다시 붙는다. 기기에 바깥으로 열린 포트를 만들지 않는다.
 - 상태 낱말: 연결됨 · 연결하는 중 · 잠듦이나 꺼짐(닿지 않음) · 막힘(열쇠·지문·판 문제, 까닭과 할 일을 함께).
 

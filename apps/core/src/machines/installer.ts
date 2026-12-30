@@ -1,7 +1,7 @@
 // 기기에 relay·지킴이를 설치하고, 올리고, 지운다. 그 기기에서 하는 일은 remote-setup.ts, 여기는 차례와 되돌리기다(docs/ref/own-terminal.md §4 「설치」).
 //   살펴보기 → 묶음 올리기 → 풀고 확인(여기까지는 도는 것이 하나도 바뀌지 않는다) → 토큰·기록 → 연결 → 켜기 → relay 가 새 판으로 붙는지 확인 → 옛 판 치우기
 // 켠 뒤에 붙지 않으면 처음 설치는 도로 지우고, 올리기는 앞 판을 다시 켠다.
-import type { InstallFail, InstallItem, InstallPlan, InstallPlanResult, MachineInstalled, MachineJob, MachineStep } from "@otto/shared/machines";
+import type { InstallFail, InstallItem, InstallPlan, InstallPlanResult, MachineFail, MachineInstalled, MachineJob, MachineStep } from "@otto/shared/machines";
 import { buildBundle, bundleVersion, canBundle, REPO } from "./bundle.ts";
 import { newInstallId, type Machine } from "./model.ts";
 import { probe, setup, SetupError, upload, type Probe, type Remote } from "./remote.ts";
@@ -19,6 +19,8 @@ export interface InstallerDeps {
   revokeHost: (host: string) => void;
   /** 지금 붙은 relay 의 판. 붙지 않았으면 null */
   hostVersion: (host: string) => string | null;
+  /** 그 기기로 이어 둔 연결의 상태. 붙들고 있지 않으면 null */
+  link?: (id: string) => { state: string; fail: MachineFail | null } | null;
   /** 이 기기에서 찾은 CLI 가 있는가. 살펴보지 않았으면 null */
   hasCli: (id: string) => boolean | null;
   /** 끝맺지 못한 설치의 relay 이름을 적어 둔다 — core 가 도중에 꺼져도 다음에 토큰을 거둔다 */
@@ -226,7 +228,7 @@ export class MachineInstaller {
     try {
       await setup(remote, p.node, "activate", { ...on(version), ...(token ? { token } : {}) }, opt);
       step("connect");
-      await this.connected(host, version);
+      await this.connected(m.id, host, version);
     } catch (e) {
       step("undo");
       await this.undo(m, remote, p, e, keep && s.state!.version !== version && s.ready.includes(s.state!.version) ? { ...was, port: ports.port } : null, on, keep);
@@ -273,10 +275,13 @@ export class MachineInstaller {
     throw new SetupError("other", "host name");
   }
 
-  private async connected(host: string, version: string): Promise<void> {
+  /** 새 판의 relay 가 붙고, 연결이 그 기기의 포트가 바깥에 열리지 않은 것까지 확인할 때까지 */
+  private async connected(id: string, host: string, version: string): Promise<void> {
     const end = Date.now() + (this.d.connectMs ?? 90_000);
-    while (this.d.hostVersion(host) !== `0.0.0+${version}`) {
-      if (Date.now() > end) throw new SetupError("relay_silent");
+    for (;;) {
+      const link = this.d.link?.(id) ?? null;
+      if (this.d.hostVersion(host) === `0.0.0+${version}` && (!link || link.state === "connected")) return;
+      if (Date.now() > end) throw link?.fail ? new SetupError("ssh", "", link.fail) : new SetupError("relay_silent");
       if (this.closed) throw new SetupError("interrupted");
       await new Promise((r) => setTimeout(r, 200));
     }
@@ -285,7 +290,10 @@ export class MachineInstaller {
   async close(): Promise<void> {
     this.closed = true;
     // 하던 ssh 가 끝나기를 조금 기다린다. 그 기기 쪽 일은 연결이 끊겨도 끝까지 간다
-    await Promise.race([Promise.allSettled([...this.running]), new Promise((r) => setTimeout(r, 3_000).unref())]);
+    if (!this.running.size) return;
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([Promise.allSettled([...this.running]), new Promise((r) => (timer = setTimeout(r, 3_000)))]);
+    clearTimeout(timer);
   }
 }
 

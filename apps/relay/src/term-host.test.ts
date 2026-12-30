@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { CoreToRelay, RelayToCore, type LiveState } from "@otto/shared";
+import { CoreToRelay, RelayToCore, type LiveState, type TermInfo } from "@otto/shared";
 import { decodeRelayTerm } from "@otto/shared/shell-wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentPane } from "./herdr.ts";
@@ -43,12 +43,14 @@ afterEach(async () => {
 const td = new TextDecoder();
 function host() {
   const got: string[] = [];
+  const lists: TermInfo[][] = [];
   const h = new TermHost({
     client,
     term,
     gate,
     send: (m) => {
       expect(RelayToCore.safeParse(m).success).toBe(true);
+      if (m.t === "term.sessions") lists.push(m.sessions);
       if (m.t === "term.state") got.push(`state ${m.viewId} ${m.view ? "보기" : "쓰기"} ${m.cols}x${m.rows}${m.locked ? " 잠김" : ""}`);
       else if (m.t === "term.closed") got.push(`closed ${m.viewId} ${m.reason} ${m.code ?? "-"}`);
       else if (m.t === "term.open.result" || m.t === "prompt.result") got.push(`${m.t} ${m.ok}`);
@@ -62,7 +64,7 @@ function host() {
     log: () => {},
   });
   const say = (m: object) => h.handle(CoreToRelay.parse(m) as never);
-  return { h, got, say };
+  return { h, got, say, lists };
 }
 
 describe("터미널 화면", () => {
@@ -92,15 +94,17 @@ describe("터미널 화면", () => {
     h.stop();
   });
 
-  it("새 터미널: 없는 폴더면 열지 않는다. 끝내면 목록에서 빠진다", async () => {
-    const { h, got, say } = host();
+  it("새 터미널: 없는 폴더면 열지 않는다. 연 기기는 목록에 실린다. 끝내면 목록에서 빠진다", async () => {
+    const { h, got, say, lists } = host();
     say({ t: "term.open", cmdId: "c1", cwd: "/없는/폴더", cols: 80, rows: 24 });
     await vi.waitFor(() => expect(got).toEqual(["term.open.result false"]));
     expect(fake.sessions.size).toBe(0);
-    say({ t: "term.open", cmdId: "c2", cwd: dir, command: "htop", key: "k", cols: 80, rows: 24 });
+    say({ t: "term.open", cmdId: "c2", cwd: dir, command: "htop", key: "k", machine: "m_aaaaaaaaaa", cols: 80, rows: 24 });
     await vi.waitFor(() => expect(got.at(-1)).toBe("term.open.result true"));
     const [s] = client.sessions();
-    expect(s).toMatchObject({ command: "htop", cwd: dir });
+    expect(s).toMatchObject({ command: "htop", cwd: dir, meta: { machine: "m_aaaaaaaaaa" } });
+    h.sendList();
+    expect(lists.at(-1)).toMatchObject([{ kind: "command", machine: "m_aaaaaaaaaa" }]);
     say({ t: "term.close", cmdId: "c3", pane: s!.pane });
     await vi.waitFor(() => expect(got.at(-1)).toBe("prompt.result true"));
     expect(client.sessions()).toEqual([]);

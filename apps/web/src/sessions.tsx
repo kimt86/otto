@@ -2,7 +2,7 @@
 // 세션을 누르면 상세 화면(#/workshop/session/<호스트>/<세션>) — session-detail.tsx.
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { createContext, useContext } from "react";
-import type { CcSession, CcState, ShellInfo } from "./api.ts";
+import type { CcSession, CcState } from "./api.ts";
 import { tokensText } from "./usage.ts";
 import { language, t as tt, useT } from "./i18n.ts";
 import "./sessions.css";
@@ -78,8 +78,6 @@ export const TERM_ICON = (
     <path d="m6 8 2.5 2L6 12M10.5 12.5h3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
-
-export type HostShells = { host: string; connected: boolean; shells: ShellInfo[] };
 
 /** 컨텍스트 한 줄: "컨텍스트 47% · 466k/1M" */
 export function ctxText(c: NonNullable<CcSession["ctx"]>): string {

@@ -685,6 +685,8 @@ export const TERM_COMMAND_MAX = 4000;
 // eslint-disable-next-line no-control-regex
 export const TermCommand = z.string().trim().min(1).max(TERM_COMMAND_MAX).regex(/^[^\u0000-\u001f\u007f]+$/);
 export const TermLabel = z.string().trim().min(1).max(100).regex(/^[^\r\n]+$/);
+/** 어느 기기의 터미널로 연 것인지(machines/term.ts 가 정한다). 기기 id · self · tailnet:<이름> */
+export const TermMachine = z.string().regex(/^[A-Za-z0-9_.:-]{1,100}$/);
 /** 지킴이 세션 하나. kind: claude(Claude Code 가 앞에서 돈다) · agent(다른 CLI) · command(직접 적은 명령) · shell */
 export const TermInfo = z.object({
   pane: TermPane,
@@ -696,6 +698,8 @@ export const TermInfo = z.object({
   title: z.string().max(300),
   cwd: z.string().max(4096),
   workspace: z.string().max(100).optional(),
+  /** 「기기」에서 연 것이면 그 기기 */
+  machine: TermMachine.optional(),
   startedAt: z.iso.datetime(),
   cols: z.number().int(),
   rows: z.number().int(),
@@ -1041,7 +1045,7 @@ export const CoreToRelay = z.discriminatedUnion("t", [
   z.object({ t: z.literal("term.flow"), viewId: TermViewId, paused: z.boolean() }),
   z.object({ t: z.literal("term.detach"), viewId: TermViewId }),
   /** 새 터미널: command 가 없으면 로그인 셸. key: 같은 key 로 두 번 보내도 하나만 연다. 답은 term.open.result */
-  z.object({ t: z.literal("term.open"), cmdId: z.string(), key: z.string().min(1).max(100).optional(), cwd: StartCwd.optional(), command: TermCommand.optional(), label: TermLabel.optional(), ...ShellSize }),
+  z.object({ t: z.literal("term.open"), cmdId: z.string(), key: z.string().min(1).max(100).optional(), cwd: StartCwd.optional(), command: TermCommand.optional(), label: TermLabel.optional(), machine: TermMachine.optional(), ...ShellSize }),
   /** 터미널 끝내기(안의 프로그램도 끝난다). 이미 끝난 것이면 목록에서 뺀다. 답은 prompt.result */
   z.object({ t: z.literal("term.close"), cmdId: z.string(), pane: TermPane }),
   z.object({ t: z.literal("term.label"), cmdId: z.string(), pane: TermPane, label: TermLabel }),

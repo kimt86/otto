@@ -43,5 +43,6 @@ export const machinesApi = {
   /** 바로 답한다. 진행은 목록의 job·installFail 로 온다 */
   install: (id: string, version: string) => orWhy(call(at(id, "/install"), post({ version }))),
   uninstall: (id: string, allow: number | "any") => orWhy(call(at(id, "/uninstall"), post({ allow }))),
-  ticket: (id: string, shellId: string) => call<{ token: string; path: string; host: string }>(at(id, "/ticket"), post({ shellId })),
+  /** 터미널을 연다. 이미 열린 것이 있으면 그 칸 */
+  term: (id: string) => call<{ host: string; pane: string }>(at(id, "/term"), post()),
 };

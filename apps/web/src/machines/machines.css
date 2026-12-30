@@ -58,6 +58,11 @@
   }
 }
 
+/* 끊긴 터미널 — 글이 말하고 색은 거든다 */
+.mc-cut {
+  color: var(--seal);
+}
+
 /* ── 목록 줄 ── */
 .mc-row {
   display: flex;
@@ -346,14 +351,4 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* ── 터미널: 창 전체를 덮는 판(원격 접속도 쓴다) ── */
-.mc-shell {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: var(--paper);
 }

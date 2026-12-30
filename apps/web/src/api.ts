@@ -97,14 +97,6 @@ export interface Settings {
 
 export type CcState = "working" | "waiting_input" | "needs_attention" | "done" | "error" | "ended" | "unknown";
 
-export interface ShellInfo {
-  shellId: string;
-  startedAt: string;
-  attached: boolean;
-  cols: number;
-  rows: number;
-}
-
 export interface CcSession {
   host: string;
   sessionId: string;
@@ -1393,7 +1385,8 @@ export const api = {
   higgsfield: () => call<HiggsStatus>("/api/higgsfield"),
   remoteMachines: () => call<{ machines: RemoteMachine[] }>("/api/remote/machines"),
   remoteUser: (id: string, user: string) => call<{ ok: boolean }>(`/api/remote/machines/${encodeURIComponent(id)}/user`, { method: "PUT", body: JSON.stringify({ user }) }),
-  remoteTicket: (id: string, shellId: string) => call<{ token: string; path: string; host: string }>(`/api/remote/machines/${encodeURIComponent(id)}/ticket`, { method: "POST", body: JSON.stringify({ shellId }) }),
+  /** 터미널을 연다(이미 열린 것이 있으면 그 칸) */
+  remoteTerm: (id: string) => call<{ host: string; pane: string }>(`/api/remote/machines/${encodeURIComponent(id)}/term`, { method: "POST" }),
   accounts: () => call<AccountsState>("/api/accounts"),
   switchAccount: (id: string) => call<AccountsState>("/api/accounts/current", { method: "POST", body: JSON.stringify({ id }) }),
   recheckAccounts: () => call<AccountsState>("/api/accounts/recheck", { method: "POST" }),
@@ -1467,22 +1460,6 @@ export const api = {
   ccSessionsRecent: (q = "") => call<{ sessions: CcSession[] }>(`/api/cc/sessions/recent${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`),
   /** 세션 하나(목록에 없는 오래된·숨긴 세션) */
   ccSessionOne: (host: string, sessionId: string) => call<{ session: CcSession }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`),
-  /** 모모 전용 셸 */
-  shells: () => call<{ hosts: { host: string; connected: boolean; shells: ShellInfo[] }[] }>("/api/cc/shells"),
-  shellStreamUrl: (host: string, shellId: string, cols: number, rows: number, fromSession?: string | null) =>
-    `/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}/stream?cols=${cols}&rows=${rows}${fromSession ? `&session=${encodeURIComponent(fromSession)}` : ""}`,
-  shellInput: (host: string, shellId: string, data: string) =>
-    call<{ ok: boolean }>(`/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}/input`, {
-      method: "POST",
-      body: JSON.stringify({ data }),
-    }),
-  shellResize: (host: string, shellId: string, cols: number, rows: number) =>
-    call<{ ok: boolean }>(`/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}/resize`, {
-      method: "POST",
-      body: JSON.stringify({ cols, rows }),
-    }),
-  shellKill: (host: string, shellId: string) =>
-    call<{ ok: boolean }>(`/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}`, { method: "DELETE" }),
   /** 맥 폴더 둘러보기(새 프로젝트 시트, 홈 아래만). path 는 ""·~·~/…·절대 경로 — 답의 path 는 푼 절대 경로 */
   ccDirs: (host: string, path: string) => call<DirsView>(`/api/cc/hosts/${encodeURIComponent(host)}/dirs?path=${encodeURIComponent(path)}`),
   /** path 안에 name 폴더를 만들고 그 폴더의 목록 */

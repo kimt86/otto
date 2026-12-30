@@ -106,8 +106,6 @@ export default {
   ccBadFiles: "첨부 파일 형식이 맞지 않습니다",
   ccBadText: "보낼 글의 형식이 맞지 않습니다",
   ccBadContent: "보낼 내용의 형식이 맞지 않습니다",
-  shellSkipped: "[출력이 너무 많아 앞부분을 건너뜀]",
-  shellClosed: "셸 화면이 닫혔습니다",
   relayNotConnected: "relay 가 연결되어 있지 않습니다",
   notPdf: "{name}: PDF 파일이 아닙니다(내용이 %PDF- 로 시작하지 않음)",
   badModel: "모델은 opus·fable·sonnet·haiku 중 하나여야 합니다",

@@ -4,10 +4,8 @@ import {
   decodeClient,
   decodeRelayShell,
   decodeRelayTerm,
-  decodeServer,
   decodeTermClient,
   decodeTermServer,
-  encodeEvent,
   encodeInput,
   encodeMode,
   encodeOutput,
@@ -51,16 +49,13 @@ describe("셸 프레임(ttyd 식 첫 바이트 명령)", () => {
     expect(decodeClient(Uint8Array.of(ClientCmd.input))).toBeNull();
     expect(decodeClient(Uint8Array.of(ClientCmd.resize, 0x7b))).toBeNull();
     expect(decodeClient(Uint8Array.from([ClientCmd.resize, ...te.encode('{"cols":1.5,"rows":2}')]))).toBeNull();
-    expect(decodeServer(Uint8Array.of(0x39))).toBeNull();
   });
 
-  it("출력은 바이트 그대로 한 번만 감싼다(JSON·base64 없음), 다시 그리기·알림도", () => {
+  it("출력은 바이트 그대로 한 번만 감싼다(JSON·base64 없음)", () => {
     const bytes = te.encode("\x1b[1m굵게\x1b[0m");
     const f = encodeOutput(bytes);
     expect(f.length).toBe(bytes.length + 1);
-    expect(decodeServer(f)).toEqual({ t: "output", data: bytes });
-    expect(decodeServer(encodeOutput(bytes, true))?.t).toBe("replay");
-    expect(decodeServer(encodeEvent({ t: "ready", shellId: "abcdefgh", created: true }))).toEqual({ t: "event", event: { t: "ready", shellId: "abcdefgh", created: true } });
+    expect(decodeTermServer(f)).toEqual({ t: "output", data: bytes });
   });
 
   it("relay → core: [종류][ID 길이][ID][바이트]. 틀린 ID 는 null", () => {

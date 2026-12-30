@@ -10,9 +10,8 @@ import { Page } from "../../design/page.tsx";
 import { Button, EmptyLine, WordLink } from "../../design/words.tsx";
 import { useT } from "../../i18n.ts";
 import type { ToolScreenProps } from "../registry.ts";
-import { machinesApi } from "../../machines/api.ts";
 import { machineHash as inMachines, newMachineHash } from "../../machines/model.ts";
-import { MachineShell } from "../../machines/shell.tsx";
+import { OpenTerm } from "../../machines/open.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { connectedFrom, loadRightOption, machineHash, machineState, remoteHash, remoteKeys, saveRightOption, toFrame, viewOfPath, type ToFrame } from "./model.ts";
 import "./remote.css";
@@ -185,9 +184,10 @@ export default function RemoteScreen({ path, onError }: ToolScreenProps) {
   useEffect(load, [load]);
   const at = viewOfPath(path);
   const m = at ? machines?.find((x) => x.id === at.id) : undefined;
-  const cover = m && at?.view === "ssh" ? <MachineShell key={m.id} id={m.machineId ?? m.id} name={m.name} label={t("tools.rmSsh")} backLabel={t("tools.rmBack")} onBack={goHome} ticket={m.machineId ? machinesApi.ticket : api.remoteTicket} onError={onError} /> : m?.screenUrl && at?.view === "screen" ? <RemoteStage key={m.id} m={{ ...m, screenUrl: m.screenUrl }} /> : null;
+  const cover = m?.screenUrl && at?.view === "screen" ? <RemoteStage key={m.id} m={{ ...m, screenUrl: m.screenUrl }} /> : null;
   return (
     <Page eyebrow={t("tools.title")} title={t("tools.rmName")} className="rm">
+      {m && at?.view === "ssh" && <OpenTerm key={m.id} open={() => api.remoteTerm(m.id)} onError={onError} />}
       {failed ? (
         <EmptyLine sentence={t("tools.rmFailed")} action={<WordLink label={t("tools.rmRetry")} onClick={load} />} />
       ) : machines === null ? (

@@ -1,14 +1,16 @@
 // 지킴이 터미널(core 쪽, O-120 — docs/ref/own-terminal.md §3). 웹 화면 ↔ relay 를 잇는다.
-// 셸(shell.ts)과 다른 점: 한 칸을 여러 화면이 함께 보고, 화면마다 viewId 하나다. 지난 출력은 지킴이가 스냅숏으로 준다.
+// 한 칸을 여러 화면이 함께 보고, 화면마다 viewId 하나다. 지난 출력은 지킴이가 스냅숏으로 준다.
 // 내용은 지나가기만 한다 — 저장·로그·감사에 남기지 않는다. 감사에는 연 것·끝낸 것과 화면마다 입력 횟수·바이트만.
-// OTTO(에이전트)에게는 이 기능을 주지 않는다 — 셸과 같다.
+// OTTO(에이전트)에게는 이 기능을 주지 않는다.
 import { createHash, randomBytes } from "node:crypto";
 import type { CoreToRelay, TermInfo } from "@otto/shared";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { t } from "../i18n.ts";
 import type { Delivery, RelayHub, TermOpenReply, TermSink } from "./hub.ts";
-import { TICKET_TTL_MS } from "./shell.ts";
+
+/** 표는 이 안에 한 번만 쓸 수 있다(받아쓰기 dictate.ts 와 같은 60초) */
+const TICKET_TTL_MS = 60_000;
 
 export type TermEvent =
   | { kind: "output"; data: Uint8Array }

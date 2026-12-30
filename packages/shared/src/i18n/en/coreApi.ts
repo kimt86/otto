@@ -103,8 +103,6 @@ export default {
   ccBadFiles: "Invalid attachment format",
   ccBadText: "Invalid message format",
   ccBadContent: "Invalid content format",
-  shellSkipped: "[Too much output — skipped the beginning]",
-  shellClosed: "The shell was closed",
   relayNotConnected: "The relay isn't connected",
   notPdf: "{name}: not a PDF file (it doesn't start with %PDF-)",
   badModel: "Model must be one of opus·fable·sonnet·haiku",

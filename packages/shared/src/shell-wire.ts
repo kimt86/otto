@@ -2,38 +2,24 @@
 // ttyd 1.7.7(html/src/components/terminal/xterm/index.ts)처럼 이진 WebSocket 프레임의 첫 바이트가 명령이고, 나머지는 바이트 그대로다.
 // 출력은 JSON·base64 로 감싸지 않는다 — relay 가 만든 UTF-8 바이트가 core 를 거쳐 브라우저 xterm.write 까지 그대로 간다.
 //
-// 브라우저 ↔ core (웹 리스너 SHELL_WS_PATH):
+// 브라우저 ↔ core (웹 리스너 TERM_WS_PATH):
 //   브라우저 → core: 첫 메시지만 글 JSON {token, cols, rows}(한 번 쓰는 표 — POST …/ticket 으로 받는다). 그 뒤는 이진:
 //     '0' INPUT + UTF-8 · '1' RESIZE + JSON {cols, rows} · '2' PAUSE · '3' RESUME   (ttyd 와 같은 글자)
-//   core → 브라우저(이진): '0' OUTPUT + 바이트 · '1' REPLAY + 바이트(화면을 지우고 다시 그림) · '2' EVENT + JSON(ready·exit·closed)
-//   터미널(TERM_WS_PATH, O-120)은 같은 글자에 둘을 더한다: 브라우저 → core '4' MODE + JSON {view, cols, rows} ·
-//     core → 브라우저 '3' SNAPSHOT + u16 cols + u16 rows + 바이트(화면을 되돌리고 그 크기로 다시 그림). EVENT 는 TermWireEvent
+//     '4' MODE + JSON {view, cols, rows}
+//   core → 브라우저(이진): '0' OUTPUT + 바이트 · '2' EVENT + JSON(TermWireEvent) ·
+//     '3' SNAPSHOT + u16 cols + u16 rows + 바이트(화면을 되돌리고 그 크기로 다시 그림)
 // relay → core (relay 링크, caps shell.bin 일 때): 이진 [종류 1바이트][shellId 길이 1바이트][shellId ASCII][UTF-8 바이트]
 //
 // 흐름 제어(ttyd 기본값과 같음): 브라우저는 받은 바이트를 세다가 limit 을 넘을 때마다 write 콜백을 하나 걸고,
 // 화면이 못 따라가 걸린 콜백이 highWater 를 넘으면 PAUSE, lowWater 아래로 내려오면 RESUME 을 보낸다. relay 는 PAUSE 동안 pty 를 읽지 않는다.
 
-/** 웹 리스너에서 셸 WebSocket 을 받는 경로(Access 뒤, 한 번 쓰는 표로 확인) */
-export const SHELL_WS_PATH = "/api/cc/shells/ws";
-
 /** 지킴이 터미널 화면(O-120) */
 export const TERM_WS_PATH = "/api/cc/terms/ws";
 
 export const ClientCmd = { input: 0x30, resize: 0x31, pause: 0x32, resume: 0x33, mode: 0x34 } as const;
-export const ServerCmd = { output: 0x30, replay: 0x31, event: 0x32, snapshot: 0x33 } as const;
-
-/** core → 브라우저 EVENT 프레임 내용 */
-export type ShellWireEvent = { t: "ready"; shellId: string; created: boolean } | { t: "exit"; reason: string } | { t: "closed"; reason: string };
-
-/** 브라우저 → core 첫 메시지 */
-export interface ShellHello {
-  token: string;
-  cols: number;
-  rows: number;
-}
+export const ServerCmd = { output: 0x30, event: 0x32, snapshot: 0x33 } as const;
 
 export type ClientFrame = { t: "input"; data: Uint8Array } | { t: "resize"; cols: number; rows: number } | { t: "pause" } | { t: "resume" };
-export type ServerFrame = { t: "output"; data: Uint8Array } | { t: "replay"; data: Uint8Array } | { t: "event"; event: ShellWireEvent };
 
 /** 보낼 프레임(ArrayBuffer 위 — WebSocket.send 가 받는 꼴) */
 export type Bytes = Uint8Array<ArrayBuffer>;
@@ -84,28 +70,7 @@ export function decodeClient(frame: Uint8Array): ClientFrame | null {
 }
 
 /** core → 브라우저 출력 프레임(바이트는 한 번만 복사) */
-export const encodeOutput = (data: Uint8Array, replay = false): Bytes => withCmd(replay ? ServerCmd.replay : ServerCmd.output, data);
-export const encodeEvent = (e: ShellWireEvent): Bytes => withCmd(ServerCmd.event, enc.encode(JSON.stringify(e)));
-
-/** core → 브라우저 프레임 읽기(바이트는 복사하지 않고 그 자리를 가리킨다) */
-export function decodeServer(frame: Uint8Array): ServerFrame | null {
-  if (frame.length === 0) return null;
-  const body = frame.subarray(1);
-  switch (frame[0]) {
-    case ServerCmd.output:
-      return { t: "output", data: body };
-    case ServerCmd.replay:
-      return { t: "replay", data: body };
-    case ServerCmd.event:
-      try {
-        return { t: "event", event: JSON.parse(dec.decode(body)) as ShellWireEvent };
-      } catch {
-        return null;
-      }
-    default:
-      return null;
-  }
-}
+export const encodeOutput = (data: Uint8Array): Bytes => withCmd(ServerCmd.output, data);
 
 // ── relay → core 이진 출력 ──
 export const RelayShellKind = { output: 1, replay: 2 } as const;

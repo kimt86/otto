@@ -2,7 +2,7 @@
 //   - 칸의 Claude 는 앞 프로세스로 안다(pane-claude.ts). 상태는 Claude Code 가 적는 파일(session-states.ts)이고, 화면 글자로 짐작하지 않는다.
 //   - 치기(prompt·sendText·sendKeys)는 그때마다 앞 프로세스를 다시 본다. 셸만 남았으면 아무것도 치지 않는다. 셸에 치는 길은 runInShell 하나다.
 //   - 다시 열 명령(resume)은 세션 ID 나 권한 모드가 바뀔 때마다 고쳐 적고, 사용자가 끝낸 세션이면 비운다.
-import { agentOfCommand, AGENTS, agentSpec, cleanHerdrTitle, isAgentId, resumeCommand, type AgentPane, type CliState, type HerdrPane, type HerdrStatus, type PermissionMode, type TermInfo } from "@otto/shared";
+import { agentOfCommand, AGENTS, agentSpec, TermMachine, cleanHerdrTitle, isAgentId, resumeCommand, type AgentPane, type CliState, type HerdrPane, type HerdrStatus, type PermissionMode, type TermInfo } from "@otto/shared";
 import { paneOf, type KeeperEvent, type KeeperMeta, type KeeperProcs, type KeeperSession } from "@otto/shared/keeper";
 import { KeeperError, type KeeperClient } from "./keeper-client.ts";
 import type { CliSignals } from "./cli-signals/index.ts";
@@ -281,6 +281,7 @@ export class KeeperTerminal implements PaneTerminal {
       const r = this.rows.get(s.id);
       const agent = s.exited ? str(s.meta, "agent") : (this.agentOf(s, r) ?? claudeName(r));
       const workspace = str(s.meta, "workspace");
+      const machine = TermMachine.safeParse(s.meta.machine);
       return {
         pane: s.pane,
         kind: agent === "claude" ? "claude" : agent ? "agent" : s.argv || str(s.meta, "kind") === "command" ? "command" : "shell",
@@ -290,6 +291,7 @@ export class KeeperTerminal implements PaneTerminal {
         title: s.title.slice(0, 300),
         cwd: r?.claude?.cwd ?? s.cwd,
         ...(workspace ? { workspace: workspace.slice(0, 100) } : {}),
+        ...(machine.success ? { machine: machine.data } : {}),
         startedAt: iso(s.startedAt),
         cols: s.cols,
         rows: s.rows,

@@ -4,7 +4,7 @@
 // - setup: 서비스를 만들고(바깥을 건드리지 않음), 승인 행동(CcService 생성자)을 등록하고,
 //   cc 도구 묶음을 비서 레지스트리에 넣고(agent 모듈 뒤에 와야 함), ctx.services 에 cc·cc.send·cc.policy 등을 낸다.
 // - attach: U03 이 연 relay 리스너(127.0.0.1 전용)에 /relay WebSocket upgrade 를 붙인다(hello 토큰 = DB 해시 비교).
-//   웹 리스너에는 셸 화면 WebSocket(SHELL_WS_PATH — 한 번 쓰는 표로 확인, cc/shell-ws.ts)을 붙인다.
+//   웹 리스너에는 터미널 화면 WebSocket(TERM_WS_PATH — 한 번 쓰는 표로 확인, cc/term-ws.ts)을 붙인다.
 // - background(OTTO_BACKGROUND 가 켜졌을 때만): OTTO 에이전트 토큰 기록 읽기·토큰 기록 지우기.
 // 세션이 멈춘 글(onStopFailure — 로그인 복구·한도 알림)은 accounts 모듈(U10)이 ctx.services 의 "accounts" 로 받는다.
 import { CAP_ACP } from "@otto/shared";
@@ -24,8 +24,6 @@ import { CcService } from "../cc/service.ts";
 import { AgentService } from "../cc/agents.ts";
 import { FilesService } from "../cc/files.ts";
 import { filesRoutes, keyViewRoutes } from "../api/files.ts";
-import { ShellService } from "../cc/shell.ts";
-import { ShellSocketServer } from "../cc/shell-ws.ts";
 import { TermService } from "../cc/term.ts";
 import { TermSocketServer } from "../cc/term-ws.ts";
 import { CcSummarizer } from "../cc/summary.ts";
@@ -40,6 +38,8 @@ declare module "../core.ts" {
     cc: CcService;
     /** relay 연결(상태 문서·폴더 읽기 등 relay 에 묻기) */
     "cc.hub": RelayHub;
+    /** 지킴이 터미널 */
+    "cc.terms": TermService;
     /** Claude Code 토큰 기록(U10 사용량 API 가 읽는다) */
     "cc.tokens": TokenStore;
     /** 세션 요약·상황 줄 모델(U20·U42a 프로젝트에 시키기가 쓴다) */
@@ -55,7 +55,6 @@ export const AGENT_TOKENS_MORE_MS = 2_000;
 interface Built {
   hub: RelayHub;
   cc: CcService;
-  shells: ShellService;
   terms: TermService;
   summarizer: CcSummarizer;
   tokens: TokenStore;
@@ -84,7 +83,6 @@ export function createCcModule(): OttoModule {
       // ACP 세션(O-58 — Antigravity 등): 같은 세션 표·승인 카드에, 보내기·멈추기·모델·모드는 cc 가 agent 칸을 보고 넘긴다
       const acp = new AcpService({ repo, bus, hub, approvals });
       cc.setAcp(acp);
-      const shells = new ShellService({ repo, hub, bus });
       const terms = new TermService({ repo, hub, bus });
       // 가벼운 모델(light) 한 번 묻기 — 열쇠가 없으면 붙이지 않는다(대신 글만)
       const dirs = agentDirs(cfg);
@@ -105,20 +103,20 @@ export function createCcModule(): OttoModule {
       services.provide("cc.send", cc);
       services.provide("cc.policy", policy);
       services.provide("cc.hub", hub);
-      services.provide("cc.shells", shells);
+      services.provide("cc.terms", terms);
       services.provide("cc.tokens", tokens);
       services.provide("cc.summarizer", summarizer);
       // 세션 화면 파일 탭(O-24): relay files 명령 + 보기 열쇠(메모리)
       const files = new FilesService({ cc, hub, repo });
       // 다른 회사 에이전트(O-55): 살핀 값·Claude 가 아닌 칸 — Claude 세션(cc)과 따로
       const agents = new AgentService({ repo, bus, hub });
-      b = { hub, cc, shells, terms, summarizer, tokens, files, agents, acp };
+      b = { hub, cc, terms, summarizer, tokens, files, agents, acp };
     },
     routes: {
       web(ctx) {
-        const { hub, cc, shells, summarizer } = b!;
+        const { hub, cc, summarizer } = b!;
         const app = new Hono();
-        app.route("/", ccRoutes({ repo: ctx.repo, bus: ctx.bus, cc, hub, shells, terms: b!.terms, summarizer, agents: b!.agents }));
+        app.route("/", ccRoutes({ repo: ctx.repo, bus: ctx.bus, cc, hub, terms: b!.terms, summarizer, agents: b!.agents }));
         app.route("/", ccNoteRoutes({ repo: ctx.repo, bus: ctx.bus, cc }));
         app.route("/", filesRoutes({ files: b!.files, cfg: ctx.cfg, identify: ctx.identify, log: ctx.log }));
         return app;
@@ -130,12 +128,10 @@ export function createCcModule(): OttoModule {
     },
     attach(servers, ctx) {
       b!.hub.attach(servers.relay);
-      // 셸 화면 WebSocket(ttyd 식 이진 프레임 — cc/shell-ws.ts)은 웹 리스너(Access 뒤)의 SHELL_WS_PATH 하나만. 다른 경로는 g2 모듈이 끊는다
-      const shellWs = new ShellSocketServer(b!.shells);
-      // 지킴이 터미널(O-120, TERM_WS_PATH)도 같은 길 — 한 번 쓰는 표로 확인한다
+      // 터미널 화면 WebSocket(cc/term-ws.ts)은 웹 리스너(Access 뒤)의 TERM_WS_PATH 하나만. 다른 경로는 g2 모듈이 끊는다
       const termWs = new TermSocketServer(b!.terms);
       servers.web.on("upgrade", (req, socket, head) => {
-        if (shellWs.upgrade(req, socket, head) || termWs.upgrade(req, socket, head)) return;
+        if (termWs.upgrade(req, socket, head)) return;
         // 받을 이가 나뿐이면 끊는다(g2·받아쓰기 모듈이 없는 구성)
         if (servers.web.listenerCount("upgrade") <= 1) socket.destroy();
       });

@@ -1,7 +1,7 @@
 // 지킴이 터미널 core 쪽(O-120): 목록·표·붙기·보기↔맞추기·입력·흐름·끝, 진행 화면 밀어 주기, 세션 ID 싣기, CLI 신호 길.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { CAP_LIVE, CAP_TERM, type CoreToRelay, type RelayToCore, type TermInfo } from "@otto/shared";
+import { CAP_LIVE, CAP_TERM, MAX_SHELL_INPUT, type CoreToRelay, type RelayToCore, type TermInfo } from "@otto/shared";
 import { decodeTermServer, encodeInput, encodeMode, encodePause, encodeRelayTerm, encodeResize, encodeResume, TERM_WS_PATH } from "@otto/shared/shell-wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ccRoutes } from "../api/cc.ts";
@@ -10,7 +10,7 @@ import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
 import { hashToken, RelayHub } from "./hub.ts";
 import { TermService } from "./term.ts";
-import { TermSocketServer } from "./term-ws.ts";
+import { splitInput, TermSocketServer } from "./term-ws.ts";
 
 const TOKEN = "t".repeat(43);
 const PANE = "wkabc123:p1";
@@ -199,4 +199,12 @@ describe("relay 로 가는 것", () => {
     expect(await (await plan).json()).toMatchObject({ ok: true, state: "on", token: "tok" });
     expect((await call("POST", "/agents/mbp/gemini/signals", { on: true })).status).toBe(400);
   });
+});
+
+it("긴 붙여넣기는 relay 한도 안으로 나누고 짝 글자는 가르지 않는다", () => {
+  const s = "a".repeat(MAX_SHELL_INPUT - 1) + "😀" + "b".repeat(10);
+  const parts = splitInput(s);
+  expect(parts.join("")).toBe(s);
+  expect(parts.every((p) => p.length <= MAX_SHELL_INPUT)).toBe(true);
+  expect(parts[0]!.endsWith("a")).toBe(true);
 });

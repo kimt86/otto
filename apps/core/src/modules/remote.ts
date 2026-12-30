@@ -1,21 +1,13 @@
-// 원격 접속 모듈(O-115): GET /api/remote/machines · PUT /api/remote/machines/:id/user · POST /api/remote/machines/:id/ticket
-// 셸은 세션 화면 터미널과 같은 길(relay 의 zsh → cc/shell-ws.ts)을 쓰고, 다른 맥이면 첫 줄로 ssh 를 친다.
+// 원격 접속 모듈(O-115): GET /api/remote/machines · PUT /api/remote/machines/:id/user · POST /api/remote/machines/:id/term
+// 터미널은 「기기」와 같은 길(machines/term.ts)이다: 이 맥이면 셸, 다른 맥이면 이 맥의 지킴이에서 ssh 한 줄.
 // 목록은 「기기」(O-120, modules/machines.ts)와 하나다: 기기에 넣은 맥은 그 기록의 계정·지문으로 들어가고, 넣은 서버도 여기에 함께 나온다.
 // 아직 넣지 않은 맥은 전처럼 테일넷 이름과 remote.sshUsers 로 들어간다.
 // 테일스케일 CLI 가 없거나 OTTO_SECRETS=memory·OTTO_BACKGROUND=off 면 빈 목록이다.
 import { existsSync } from "node:fs";
 import { Hono } from "hono";
-import type { ShellService } from "../cc/shell.ts";
 import type { OttoModule } from "../core.ts";
 import { MACHINE_SELF } from "@otto/shared/machines";
-import { shellTicket } from "../machines/ticket.ts";
 import { REMOTE_USERS_KEY, RemoteService, tailscaleCli, validTailnet, type RemoteMachine, type ScreenProbe, type TailscaleRun } from "../remote/service.ts";
-
-declare module "../core.ts" {
-  interface ServiceMap {
-    "cc.shells": ShellService;
-  }
-}
 
 export function createRemoteModule(o: { run?: TailscaleRun; probe?: ScreenProbe } = {}): OttoModule {
   let svc: RemoteService | null = null;
@@ -72,28 +64,22 @@ export function createRemoteModule(o: { run?: TailscaleRun; probe?: ScreenProbe 
           const ok = twin ? twin.auth.kind !== "config" && ctx.services.get("machines")!.update(twin.id, { ...twin, user: body.user }).ok : await svc!.setUser(id, body.user);
           return ok ? c.json({ ok: true }) : c.json({ error: "bad_request" }, 400);
         });
-        r.post("/remote/machines/:id/ticket", async (c) => {
+        r.post("/remote/machines/:id/term", async (c) => {
           if (c.req.header("sec-fetch-site") === "cross-site") return c.json({ error: "forbidden" }, 403);
           const id = c.req.param("id");
           const ms = ctx.services.get("machines");
-          const shells = ctx.services.get("cc.shells");
-          const host = ms ? ms.localHost() : ctx.services.get("cc.hub")?.connectedHosts()[0];
-          if (!shells || !host) return c.json({ error: "unavailable" }, 503);
+          const terms = ctx.services.get("machines.terms");
+          if (!ms || !terms) return c.json({ error: "no_relay" }, 409);
           const twin = await twinOf(id);
-          let run: string | null;
-          if (twin) {
-            const x = ms!.shell(twin.id);
-            if (!x.ok) return c.json({ error: x.error }, x.error === "hostkey_unknown" ? 409 : 503);
-            run = x.run;
-          } else {
-            const target = await svc!.ssh(id).catch(() => undefined);
-            if (!target) return c.json({ error: "not_found" }, 404);
-            run = target.command;
-          }
-          const body = (await c.req.json().catch(() => null)) as { shellId?: unknown } | null;
-          const t = await shellTicket(shells, host, run, body?.shellId);
-          ctx.repo.audit("me", "remote.shell.ticket", id, { reattach: t.reattach });
-          return c.json({ token: t.token, path: t.path, host: t.host });
+          const mac = twin ? undefined : (await svc!.macs().catch(() => [])).find((m) => m.id === id);
+          if (!twin && !mac) return c.json({ error: "not_found" }, 404);
+          const at = ms.shell(twin ? twin.id : MACHINE_SELF);
+          if (!at.ok) return c.json({ error: at.error }, 409);
+          const run = twin ? at.run : ((await svc!.ssh(id))?.command ?? null);
+          const t = await terms.open({ machine: twin?.id ?? (mac!.self ? MACHINE_SELF : `tailnet:${id}`), name: twin?.name ?? mac!.name, host: at.host, run }, "me");
+          if (!t.ok) return c.json({ error: "failed", message: t.error }, 409);
+          ctx.repo.audit("me", "remote.terminal", id, { reused: t.reused });
+          return c.json({ host: t.host, pane: t.pane });
         });
         return r;
       },

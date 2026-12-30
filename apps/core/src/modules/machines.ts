@@ -5,7 +5,7 @@
 //   POST   /api/machines/:id/scan       지문 읽기      POST …/trust {shown, replace?}  지문 확인
 //   POST   /api/machines/:id/test       연결해 보기 + 살펴보기
 //   GET    /api/machines/:id/copy-id    사용자가 직접 칠 열쇠 등록 한 줄
-//   POST   /api/machines/:id/ticket     셸 표
+//   POST   /api/machines/:id/term       터미널 열기 → {host, pane}. 이미 열린 칸이 있으면 그것
 //   POST   /api/machines/:id/plan       설치하면 무엇을 어디에 넣는지·막힌 것(아무것도 바꾸지 않는다)
 //   POST   /api/machines/:id/install {version}      plan 을 본 뒤 설치·올리기 — 바로 답하고, 진행은 목록의 job·installFail 로
 //   POST   /api/machines/:id/uninstall {allow}      넣은 것 빼기. allow 는 닫아도 된다고 확인한 터미널 수(모르면 "any")
@@ -13,10 +13,11 @@
 import type { AddressInfo } from "node:net";
 import { Hono } from "hono";
 import type { OttoModule } from "../core.ts";
+import { t } from "../i18n.ts";
 import { hashToken, newRelayToken } from "../cc/hub.ts";
 import { MachineInstaller, type InstallerDeps } from "../machines/installer.ts";
 import { MachineService, type MachineDeps, type TailnetMac } from "../machines/service.ts";
-import { shellTicket } from "../machines/ticket.ts";
+import { MachineTerms } from "../machines/term.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -24,6 +25,7 @@ declare module "../core.ts" {
     machines: MachineService;
     /** 기기에 relay·지킴이를 설치하는 일 */
     "machines.installer": MachineInstaller;
+    "machines.terms": MachineTerms;
     /** 내 테일넷의 맥(원격 접속 모듈이 읽는다) */
     "remote.macs": () => Promise<TailnetMac[]>;
   }
@@ -48,6 +50,7 @@ export function createMachinesModule(o: Partial<MachineDeps> = {}, io: Partial<I
         connectedHosts: () => services.get("cc.hub")?.connectedHosts() ?? [],
         tailnet: async () => (await services.get("remote.macs")?.()) ?? [],
         installer: () => services.get("machines.installer"),
+        terms: () => services.get("machines.terms"),
         enabled: cfg.background && cfg.secrets !== "memory",
         now: ctx.now,
         log: ctx.log,
@@ -55,6 +58,16 @@ export function createMachinesModule(o: Partial<MachineDeps> = {}, io: Partial<I
       });
       const made = svc;
       services.provide("machines", made);
+      const terms = services.get("cc.terms");
+      if (terms) {
+        const mine = new MachineTerms(terms);
+        services.provide("machines.terms", mine);
+        ctx.bus.onPassing((type, data) => {
+          const host = (data as { host?: string }).host;
+          if (type !== "cc.terms" || !host || host !== made.localHost()) return;
+          if (mine.seen(host, (pane, label) => services.get("cc.hub")!.labelTerm(host, pane, label), (name) => t("coreWork.mcCutLabel", { name }))) ctx.bus.publish("machines.changed", {});
+        });
+      }
       const dropped = (host: string) => {
         repo.revokeHost(host);
         services.get("cc.hub")?.disconnect(host);
@@ -72,6 +85,7 @@ export function createMachinesModule(o: Partial<MachineDeps> = {}, io: Partial<I
         revokeHost: dropped,
         hostVersion: (host) => (services.get("cc.hub")?.isConnected(host) ? (repo.getHost(host)?.version ?? null) : null),
         hasCli: (id) => made.hasCli(id),
+        link: (id) => made.link(id),
         load: () => repo.getKv(INSTALLING_KEY) ?? null,
         save: (v) => repo.setKv(INSTALLING_KEY, v),
         audit: (what, id, detail) => repo.audit("me", `machine.${what}`, id, detail),
@@ -167,15 +181,16 @@ export function createMachinesModule(o: Partial<MachineDeps> = {}, io: Partial<I
           const x = begun(inst!.uninstall(c.req.param("id"), allow === "any" ? "any" : typeof allow === "number" && allow >= 0 ? Math.floor(allow) : 0));
           return c.json(x.body, x.code);
         });
-        r.post("/machines/:id/ticket", async (c) => {
+        r.post("/machines/:id/term", async (c) => {
           const id = c.req.param("id");
-          const shells = ctx.services.get("cc.shells");
+          const terms = ctx.services.get("machines.terms");
           const x = s.shell(id);
-          if (!x.ok) return c.json({ error: x.error }, x.error === "not_found" ? 404 : x.error === "hostkey_unknown" ? 409 : 503);
-          if (!shells) return c.json({ error: "no_relay" }, 503);
-          const t = await shellTicket(shells, x.host, x.run, (await body(c)).shellId);
-          audit("shell.ticket", id, { reattach: t.reattach });
-          return c.json({ token: t.token, path: t.path, host: t.host });
+          if (!x.ok) return c.json({ error: x.error }, x.error === "not_found" ? 404 : 409);
+          if (!terms) return c.json({ error: "no_relay" }, 409);
+          const o = await terms.open({ machine: id, name: s.machine(id)?.name ?? x.host, host: x.host, run: x.run }, "me");
+          if (!o.ok) return c.json({ error: "failed", message: o.error }, 409);
+          audit("terminal", id, { ssh: x.run !== null, reused: o.reused });
+          return c.json({ host: o.host, pane: o.pane });
         });
         return r;
       },

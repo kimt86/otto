@@ -8,6 +8,7 @@ import { classify } from "./fail.ts";
 import { fingerprint, matchKeys, readHostKeys } from "./hostkey.ts";
 import { INSPECT_COMMAND, INSPECT_SCRIPT, parseFacts } from "./inspect.ts";
 import type { MachineInstaller } from "./installer.ts";
+import type { MachineTerms } from "./term.ts";
 import type { Remote } from "./remote.ts";
 import { expandHome, jumpChain, MACHINES_BAD_KEY, MACHINES_KEY, MachineRow, MAX_MACHINES, newMachineId, parseInput, parseMachinesKv, sameDoor, shortHome, type HostKeyLine, type Machine } from "./model.ts";
 import { readConfigHosts, readKeys, type ConfigHost } from "./ssh-config.ts";
@@ -34,6 +35,7 @@ export interface MachineDeps {
   /** 내 테일넷의 맥(원격 접속 O-115 이 읽은 것). 못 읽으면 빈 목록 */
   tailnet: () => Promise<TailnetMac[]>;
   installer: () => MachineInstaller | undefined;
+  terms?: () => MachineTerms | undefined;
   /** ssh 를 부를까. 시험·미리 보기(비밀 저장소 memory, 뒤 작업 끔)에서는 false */
   enabled: boolean;
   now?: () => number;
@@ -263,6 +265,7 @@ export class MachineService {
       hosts: this.d.connectedHosts().filter((h) => !far.has(h)),
       facts: null,
       tailnet: macs.find((t) => t.self)?.id ?? null,
+      cut: false,
       job: null,
       installFail: null,
       upgrade: false,
@@ -292,10 +295,15 @@ export class MachineService {
       hosts: m.installed ? [m.installed.host] : [],
       facts: this.facts.get(m.id) ?? null,
       tailnet: macs.find((t) => !t.self && this.byTailnet(t)?.id === m.id)?.id ?? null,
+      cut: this.isCut(m.id),
       job: inst?.job(m.id) ?? null,
       installFail: inst?.fail(m.id) ?? null,
       upgrade: Boolean(newest && newest !== m.installed?.version),
     };
+  }
+
+  link(id: string): { state: MachineView["state"]; fail: MachineFail | null } | null {
+    return this.keeper?.status(id) ?? null;
   }
 
   private async state(m: Machine): Promise<Pick<MachineView, "state" | "fail">> {
@@ -443,10 +451,18 @@ export class MachineService {
    * 셸 표에 실을 것. 이 맥이면 run null(그냥 셸). 지문을 확인하지 않은 기기는 열지 않는다.
    * host 는 ssh 를 칠 이 맥의 relay — 설정 파일이 이 맥에 있으므로 다른 기기의 relay 로 보내지 않는다.
    */
+  private isCut(id: string): boolean {
+    const host = this.localHost();
+    return !!host && (this.d.terms?.()?.cut(host, id) ?? false);
+  }
+
+  /** 그 기기의 터미널을 열 자리. 설치한 기기의 relay 와 지킴이가 붙어 있으면 거기, 아니면 이 맥에서 ssh */
   shell(id: string): { ok: true; host: string; run: string | null } | { ok: false; error: "not_found" | "no_relay" | "hostkey_unknown" | "off" } {
     const m = this.machine(id);
     if (!m && id !== MACHINE_SELF) return { ok: false, error: "not_found" };
     if (m && !m.hostKey) return { ok: false, error: "hostkey_unknown" };
+    const far = m?.installed?.host;
+    if (far && this.d.connectedHosts().includes(far) && this.d.terms?.()?.ready(far)) return { ok: true, host: far, run: null };
     const host = this.localHost();
     if (!host) return { ok: false, error: "no_relay" };
     if (!m) return { ok: true, host, run: null };

@@ -2,13 +2,12 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { SHELL_WS_PATH } from "@otto/shared/shell-wire";
-import type { CoreToRelay, RelayToCore } from "@otto/shared";
 import type { MachineList, MachineScan } from "@otto/shared/machines";
 import { afterEach, describe, expect, it } from "vitest";
 import { hashToken } from "../cc/hub.ts";
 import { startCore, type RunningCore } from "../core.ts";
 import type { Runner } from "../machines/ssh.ts";
+import { fakeTermRelay } from "../machines/test-relay.ts";
 import { MODULES } from "./index.ts";
 import { createMachinesModule } from "./machines.ts";
 import { createRemoteModule } from "./remote.ts";
@@ -49,40 +48,18 @@ async function boot(tail = true) {
   });
   const base = `http://127.0.0.1:${core.ports.web}`;
   core.ctx.repo.createHost("mbp", hashToken(TOKEN));
-  const ws = new WebSocket(`ws://127.0.0.1:${core.ports.relay}/relay`);
-  sockets.push(ws);
-  const got: CoreToRelay[] = [];
-  const send = (m: RelayToCore) => ws.send(JSON.stringify(m));
-  ws.addEventListener("message", (e) => {
-    const m = JSON.parse(String(e.data)) as CoreToRelay;
-    got.push(m);
-    if (m.t === "shell.list") send({ t: "shell.list.result", cmdId: m.cmdId, shells: [] });
-  });
-  await new Promise((r) => ws.addEventListener("open", r));
-  send({ t: "hello", protocol: 1, host: "mbp", token: TOKEN, version: "0.1.0", epoch: "epoch-aaaa" });
-  await until(() => got.some((m) => m.t === "welcome"));
+  const relay = await fakeTermRelay(core.ports.relay!, "mbp", TOKEN);
+  sockets.push(relay.ws);
   const req = async (method: string, p: string, body?: unknown, headers: Record<string, string> = {}) => {
     const r = await fetch(`${base}/api${p}`, { method, headers: { "content-type": "application/json", ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: r.status, body: (await r.json()) as Record<string, unknown> };
   };
-  /** 표로 붙는다. 표가 틀리면 닫힌 번호 */
-  const attach = async (token: string) => {
-    const s = new WebSocket(`${base.replace("http", "ws")}${SHELL_WS_PATH}`);
-    sockets.push(s);
-    await new Promise((r) => s.addEventListener("open", r));
-    return await new Promise<number>((r) => {
-      s.addEventListener("close", (e) => r(e.code));
-      s.addEventListener("message", () => r(0));
-      s.send(JSON.stringify({ token, cols: 80, rows: 24 }));
-    });
-  };
-  const inputs = () => got.flatMap((m) => (m.t === "shell.input" ? [m.data] : []));
   const add = async (x: Record<string, unknown> = {}) => (await req("POST", "/machines", { name: "서버", address: "build.example.com", port: 22, user: "dev", auth: { kind: "agent" }, group: "", jump: null, ...x })).body.id as string;
   const trust = async (id: string) => {
     const s = (await req("POST", `/machines/${id}/scan`)).body.scan as MachineScan;
     return req("POST", `/machines/${id}/trust`, { shown: s.fingerprints.map((f) => f.sha256) });
   };
-  return { req, attach, inputs, add, trust };
+  return { req, relay, add, trust };
 }
 async function until(f: () => boolean) {
   for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 10));
@@ -90,34 +67,84 @@ async function until(f: () => boolean) {
 }
 
 describe("기기 모듈(O-120)", () => {
-  it("넣고 지문을 확인하면 누르는 대로 그 기기의 셸이 열린다. 표는 한 번만 쓴다", async () => {
+  it("넣고 지문을 확인하면 누르는 대로 이 맥의 지킴이에 ssh 칸이 열리고, 다시 누르면 그 칸이다", async () => {
     const r = await boot();
     const id = await r.add();
-    expect((await r.req("POST", `/machines/${id}/ticket`, {})).status).toBe(409);
+    const open = async (x: string, b: unknown = {}) => r.req("POST", `/machines/${x}/term`, b);
+    expect(await open(id)).toMatchObject({ status: 409, body: { error: "hostkey_unknown" } });
     expect((await r.trust(id)).status).toBe(200);
     expect((await r.req("POST", `/machines/${id}/test`)).body).toMatchObject({ ok: true, facts: { os: "Linux" } });
-    // 브라우저가 보낸 run 은 쓰이지 않는다
-    const t = (await r.req("POST", `/machines/${id}/ticket`, { run: "touch /tmp/pwn", shellId: "x;id" })).body;
-    expect(t).toMatchObject({ path: SHELL_WS_PATH, host: "mbp" });
-    expect(await r.attach(t.token as string)).toBe(0);
-    await until(() => r.inputs().length === 1);
-    expect(r.inputs()[0]).toMatch(new RegExp(`^exec '/usr/bin/ssh' '-F' '[^']+/machines/shell.conf' '--' 'otto-${id}'\r$`));
-    expect(await r.attach(t.token as string)).toBe(4001);
-    const self = (await r.req("POST", "/machines/self/ticket", {})).body;
-    expect(await r.attach(self.token as string)).toBe(0);
-    expect(r.inputs()).toHaveLength(1);
+    // 브라우저가 보낸 글은 쓰이지 않는다. 겹쳐 눌러도 하나다
+    const both = await Promise.all([open(id, { run: "touch /tmp/pwn", command: "id" }), open(id)]);
+    expect(both.map((x) => x.body)).toEqual([{ host: "mbp", pane: "wkaaaa01:p1" }, { host: "mbp", pane: "wkaaaa01:p1" }]);
+    expect(r.relay.opens()).toHaveLength(1);
+    expect(r.relay.opens()[0]).toMatchObject({ label: "서버", machine: id });
+    expect(r.relay.opens()[0]!.command).toMatch(new RegExp(`^exec '/usr/bin/ssh' '-F' '[^']+/machines/shell.conf' '--' 'otto-${id}'$`));
+    await new Promise((x) => setTimeout(x, 1100));
+    expect((await open(id)).body.pane).toBe("wkaaaa01:p1");
+    // 이 맥은 그냥 셸
+    expect((await open("self")).body).toEqual({ host: "mbp", pane: "wkaaaa02:p1" });
+    expect(r.relay.opens()[1]).not.toHaveProperty("command");
+  });
+
+  it("끊긴 ssh 는 저절로 다시 치지 않는다: 끊긴 줄로 두고 이름에 적고, 누르면 새 칸을 연다", async () => {
+    const r = await boot();
+    const id = await r.add();
+    await r.trust(id);
+    const open = async () => (await r.req("POST", `/machines/${id}/term`, {})).body.pane;
+    const cut = async () => ((await r.req("GET", "/machines")).body as unknown as MachineList).machines.find((m) => m.id === id)!.cut;
+    await open();
+    expect(await cut()).toBe(false);
+    // 이 맥이 다시 켜져 지킴이가 되살린 칸 — 안에는 이 맥의 셸이 돈다
+    const [t] = r.relay.terms;
+    t!.restored = true;
+    r.relay.list();
+    await until(() => t!.label === "서버 (끊김)");
+    expect(await cut()).toBe(true);
+    r.relay.list();
+    await new Promise((x) => setTimeout(x, 1100));
+    expect(t!.label).toBe("서버 (끊김)");
+    expect(r.relay.opens()).toHaveLength(1);
+    expect(await open()).toBe("wkaaaa02:p1");
+    expect(await cut()).toBe(false);
+    // 사용자가 끝낸 것은 끊긴 것이 아니다
+    for (const [code, want] of [[0, false], [255, true]] as const) {
+      r.relay.terms[1]!.exited = { at: new Date().toISOString(), code, signal: null };
+      r.relay.list();
+      await new Promise((x) => setTimeout(x, 30));
+      expect(await cut(), String(code)).toBe(want);
+    }
+  });
+
+  it("설치한 기기는 그 기기의 지킴이에서 셸을 연다. 그 relay 가 없으면 이 맥에서 ssh", async () => {
+    const r = await boot();
+    const id = await r.add();
+    await r.trust(id);
+    core!.ctx.repo.createHost("far", hashToken("f".repeat(43)));
+    core!.ctx.services.get("machines")!.setInstalled(id, { host: "far", version: "aaaaaaaaaaaa", port: 20001, at: Date.now(), machineId: "machine-id-aaaaaaaa" });
+    expect((await r.req("POST", `/machines/${id}/term`, {})).body.host).toBe("mbp");
+    const far = await fakeTermRelay(core!.ports.relay!, "far", "f".repeat(43), { machineId: "machine-id-aaaaaaaa" });
+    sockets.push(far.ws);
+    await new Promise((x) => setTimeout(x, 30));
+    expect((await r.req("POST", `/machines/${id}/term`, {})).body).toEqual({ host: "far", pane: "wkaaaa01:p1" });
+    expect(far.opens()[0]).not.toHaveProperty("command");
+    // 되살아난 셸은 그 기기의 것이라 그대로 쓴다
+    far.terms[0]!.restored = true;
+    far.list();
+    await new Promise((x) => setTimeout(x, 1100));
+    expect((await r.req("POST", `/machines/${id}/term`, {})).body.pane).toBe("wkaaaa01:p1");
   });
 
   it("막는 것: 다른 사이트 403(읽기도), 틀린 칸 400, 두 번 넣기 409, 모르는 기기 404", async () => {
     const r = await boot();
     for (const site of ["cross-site", "same-site"]) {
-      for (const [m, p] of [["GET", "/machines"], ["GET", "/machines/sources"], ["POST", "/machines"], ["POST", "/machines/self/ticket"]] as const) expect((await r.req(m, p, m === "GET" ? undefined : {}, { "sec-fetch-site": site })).status, `${site} ${p}`).toBe(403);
+      for (const [m, p] of [["GET", "/machines"], ["GET", "/machines/sources"], ["POST", "/machines"], ["POST", "/machines/self/term"]] as const) expect((await r.req(m, p, m === "GET" ? undefined : {}, { "sec-fetch-site": site })).status, `${site} ${p}`).toBe(403);
     }
     expect((await r.req("POST", "/machines", {}, { origin: "https://evil.example" })).status).toBe(403);
     expect(await r.req("POST", "/machines", { name: "x", address: "-oProxyCommand=id", port: 22, user: "a", auth: { kind: "agent" } })).toMatchObject({ status: 400, body: { field: "address" } });
     const id = await r.add();
     expect(await r.req("POST", "/machines", { name: "또", address: "build.example.com", port: 22, user: "dev", auth: { kind: "agent" } })).toMatchObject({ status: 409, body: { error: "exists", id } });
-    for (const p of ["scan", "trust", "test", "ticket"]) expect((await r.req("POST", `/machines/m_zzzzzzzzzz/${p}`, {})).status, p).toBe(404);
+    for (const p of ["scan", "trust", "test", "term"]) expect((await r.req("POST", `/machines/m_zzzzzzzzzz/${p}`, {})).status, p).toBe(404);
     expect((await r.req("DELETE", "/machines/self")).status).toBe(404);
   });
 
@@ -126,10 +153,10 @@ describe("기기 모듈(O-120)", () => {
     const id = await r.add({ auth: { kind: "key", path: "~/.ssh/id_ed25519" } });
     await r.trust(id);
     await r.req("POST", `/machines/${id}/test`);
-    await r.req("POST", `/machines/${id}/ticket`, {});
+    await r.req("POST", `/machines/${id}/term`, {});
     await r.req("DELETE", `/machines/${id}`);
     const rows = core!.ctx.repo.listAudit().filter((a) => a.action.startsWith("machine."));
-    expect(rows.map((a) => a.action).sort()).toEqual(["machine.added", "machine.removed", "machine.shell.ticket", "machine.tested", "machine.trusted"]);
+    expect(rows.map((a) => a.action).sort()).toEqual(["machine.added", "machine.removed", "machine.terminal", "machine.tested", "machine.trusted"]);
     expect(JSON.stringify(rows)).not.toMatch(/build\.example|dev|id_ed25519/);
   });
 
@@ -142,11 +169,10 @@ describe("기기 모듈(O-120)", () => {
     const rows = async () => (await r.req("GET", "/remote/machines")).body.machines as Record<string, unknown>[];
     expect((await rows()).map((m) => [m.id, m.name, m.machineId, m.screen, m.blocked ?? false])).toEqual([["home-mac", "home-mac", "self", true, false], ["laptop", "노트북", mac, true, true], [srv, "서버", srv, false, true]]);
     // 지문을 확인하기 전에는 원격 접속에서도 열리지 않는다
-    expect((await r.req("POST", "/remote/machines/laptop/ticket", {})).status).toBe(409);
+    expect((await r.req("POST", "/remote/machines/laptop/term", {})).status).toBe(409);
     await r.trust(mac);
-    expect(await r.attach((await r.req("POST", "/remote/machines/laptop/ticket", {})).body.token as string)).toBe(0);
-    await until(() => r.inputs().length === 1);
-    expect(r.inputs()[0]).toContain(`'otto-${mac}'`);
+    expect((await r.req("POST", "/remote/machines/laptop/term", {})).body).toMatchObject({ host: "mbp" });
+    expect(r.relay.opens()[0]).toMatchObject({ machine: mac, label: "노트북", command: expect.stringContaining(`'otto-${mac}'`) });
     // 여기서 이름을 바꿔도 기록은 하나다
     expect((await r.req("PUT", "/remote/machines/laptop/user", { user: "dev3" })).status).toBe(200);
     expect(((await r.req("GET", "/machines")).body as unknown as MachineList).machines.find((m) => m.id === mac)).toMatchObject({ user: "dev3", tailnet: "laptop" });

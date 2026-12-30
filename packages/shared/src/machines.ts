@@ -173,6 +173,8 @@ export interface MachineView {
   job: MachineJob | null;
   /** 마지막 설치 일이 멈춘 까닭. 다시 하면 지워진다 */
   installFail: InstallFail | null;
+  /** 이 맥에서 연 ssh 터미널이 끊긴 채인가. 저절로 다시 붙지 않는다 */
+  cut: boolean;
   /** 넣을 수 있는 더 새 판이 있는가 */
   upgrade: boolean;
 }

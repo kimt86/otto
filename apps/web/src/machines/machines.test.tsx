@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { INSTALL_REASONS, MACHINE_STEPS, MACHINE_REASONS, type InstallPlan, type MachineView } from "@otto/shared/machines";
-import type { CcSession } from "../api.ts";
+import { ConflictError, type CcSession } from "../api.ts";
 import { t } from "../i18n.ts";
 import { parentHash, parseHash } from "../nav.ts";
 import { paletteIdOf, screenItems } from "../palette.ts";
@@ -10,11 +10,12 @@ import { Facts, FingerprintAsk, MachineDetail } from "./detail.tsx";
 import { MachineFormView } from "./form.tsx";
 import { InstallSection, PlanAsk, RemoveAsk } from "./install.tsx";
 import { doorText, emptyForm, failText, formOf, groupMachines, inputOf, installFailText, machineHash, machinesView, opensShell, pickConfig, pickTailnet, sessionCount } from "./model.ts";
+import { openWhy } from "./open.tsx";
 import { MachineListView } from "./screen.tsx";
 
 const A = "m_aaaaaaaaaa";
 const B = "m_bbbbbbbbbb";
-const m = (x: Partial<MachineView> = {}): MachineView => ({ id: A, name: "빌드 서버", self: false, address: "build.example.com", port: 22, user: "dev", auth: { kind: "key", path: "~/.ssh/id_ed25519" }, group: "회사", jump: null, fingerprints: [], installed: null, state: "ready", fail: null, hosts: [], facts: null, tailnet: null, job: null, installFail: null, upgrade: false, ...x });
+const m = (x: Partial<MachineView> = {}): MachineView => ({ id: A, name: "빌드 서버", self: false, address: "build.example.com", port: 22, user: "dev", auth: { kind: "key", path: "~/.ssh/id_ed25519" }, group: "회사", jump: null, fingerprints: [], installed: null, state: "ready", fail: null, hosts: [], facts: null, tailnet: null, cut: false, job: null, installFail: null, upgrade: false, ...x });
 const self = m({ id: "self", name: "home", self: true, group: "", state: "connected", hosts: ["mbp"] });
 const s = (host: string, state = "working") => ({ host, state, sessionId: `${host}-${state}` }) as unknown as CcSession;
 const none = { tailnet: [], config: [], keys: [] };
@@ -75,6 +76,14 @@ describe("기기 — 그리기", () => {
     expect(h).toContain(`class="mc-row__in" href="${machineHash(B)}"`);
     for (const w of ["연결됨", "들어갈 수 있음", "막힘", "세션 1", "빌드 서버 경유"]) expect(h).toContain(w);
     expect(h).not.toContain("type=\"search\"");
+  });
+  it("끊긴 ssh 터미널은 끊긴 줄로 두고 「다시 접속」", () => {
+    expect(renderToStaticMarkup(<MachineListView machines={[self, m({ cut: true })]} sessions={[]} current={null} />)).toContain("터미널 끊김");
+    const d = (x: Partial<MachineView>) => renderToStaticMarkup(<MachineDetail m={m(x)} all={[self, m(x)]} installer sessions={0} onReload={noop} onRemoved={noop} onError={noop} />);
+    expect(d({ cut: true })).toContain("다시 접속");
+    expect(d({})).not.toContain("다시 접속");
+    expect(openWhy(new ConflictError("", null, { error: "no_relay" }), t)).toContain("relay");
+    expect(openWhy(new Error("x"), t)).toBe(t("workshop.mcOpenFail"));
   });
   it("지문: 처음이면 맞는지 묻고, 바뀌었으면 옛것과 새것을 함께 보이고 그만두기가 주 단추다", () => {
     const f = { type: "ssh-ed25519", sha256: "SHA256:new" };

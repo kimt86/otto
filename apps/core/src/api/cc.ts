@@ -1,8 +1,7 @@
 // Claude Code 세션·호스트 API (web 리스너 /api/*, Access 뒤). 웹 푸시 구독(/push*)은 U03 에서 api/push.ts 로 뗐다.
 import { Hono, type Context } from "hono";
-import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { AGENT_ID_PATTERN, AGENT_KEYS, AGENT_KEYS_MAX, AGENT_TEXT_MAX, DirName, EFFORT_LEVELS, MEMO_MAX, MemoName, DOC_PATH_MAX, DOC_RAW_MAX, DOC_READ_MAX, docRawType, Sha256, HostName, isPdfData, isPdfFile, MAX_PROMPT_CHARS, MAX_PROMPT_IMAGES, MAX_SHELL_INPUT, MODEL_FAMILIES, PromptFiles, SETTABLE_MODES, PromptImage, SESSION_ID_RE, SessionName, ShellId, StartCwd, TermCommand, TermLabel, TermPane } from "@otto/shared";
+import { AGENT_ID_PATTERN, AGENT_KEYS, AGENT_KEYS_MAX, AGENT_TEXT_MAX, DirName, EFFORT_LEVELS, MEMO_MAX, MemoName, DOC_PATH_MAX, DOC_RAW_MAX, DOC_READ_MAX, docRawType, Sha256, HostName, isPdfData, isPdfFile, MAX_PROMPT_CHARS, MAX_PROMPT_IMAGES, MODEL_FAMILIES, PromptFiles, SETTABLE_MODES, PromptImage, SESSION_ID_RE, SessionName, StartCwd, TermCommand, TermLabel, TermPane } from "@otto/shared";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { hashToken, newRelayToken, type Delivery, type RelayHub } from "../cc/hub.ts";
@@ -10,11 +9,9 @@ import type { TermService } from "../cc/term.ts";
 import type { CcService } from "../cc/service.ts";
 import type { AgentService } from "../cc/agents.ts";
 import type { CcSummarizer } from "../cc/summary.ts";
-import type { ShellEvent, ShellService } from "../cc/shell.ts";
-import { SHELL_WS_PATH, TERM_WS_PATH } from "@otto/shared/shell-wire";
+import { TERM_WS_PATH } from "@otto/shared/shell-wire";
 import { t as tr } from "../i18n.ts";
 
-const utf8 = new TextDecoder();
 
 /** files: 첨부 파일(선택, 아무 형식 — PDF 는 내용 검사). 형식이 틀리면 400 과 한국어 까닭(message) — 사진·글도 같게(2026-10-21 S3 고침) */
 const PromptBody = z
@@ -76,7 +73,6 @@ const ModeBody = z.object({ mode: z.enum(SETTABLE_MODES) });
 const AcpModelBody = z.object({ modelId: z.string().min(1).max(200) });
 const AcpModeBody = z.object({ modeId: z.string().min(1).max(200) });
 const RenameBody = z.object({ name: SessionName });
-const ShellInput = z.object({ data: z.string().min(1).max(MAX_SHELL_INPUT) });
 const TermOpenBody = z.object({
   session: z.string().regex(SESSION_ID_RE).optional(),
   cwd: StartCwd.optional(),
@@ -86,131 +82,19 @@ const TermOpenBody = z.object({
   cols: z.number().int().min(10).max(500),
   rows: z.number().int().min(4).max(200),
 });
-const ShellSize = z.object({ cols: z.coerce.number().int().min(10).max(500), rows: z.coerce.number().int().min(4).max(200) });
-/** 쌓인 셸 출력이 이보다 많으면(화면이 못 따라감) 앞부분을 버린다 */
-const SHELL_BACKLOG = 2 * 1024 * 1024;
 export function ccRoutes(deps: {
   repo: Repo;
   bus: EventBus;
   cc: CcService;
   hub: RelayHub;
-  shells?: ShellService;
   /** 지킴이 터미널(O-120) */
   terms?: TermService;
   summarizer?: CcSummarizer;
   /** 다른 회사 에이전트(O-55) */
   agents?: AgentService;
 }): Hono {
-  const { repo, bus, cc, hub, shells, terms, summarizer, agents } = deps;
+  const { repo, bus, cc, hub, terms, summarizer, agents } = deps;
   const app = new Hono();
-
-  // ── OTTO 전용 셸 ── 사용자가 웹에서 맥 zsh 에 직접 명령을 친다(cc/shell.ts)
-  /** 호스트마다 지금 떠 있는 셸 */
-  app.get("/cc/shells", async (c) => {
-    if (!shells) return c.json({ error: "not_found" }, 404);
-    const hosts = cc.hosts().filter((h) => !h.revokedAt);
-    const out = await Promise.all(
-      hosts.map(async (h) => {
-        if (!h.connected) return { host: h.name, connected: false, shells: [] };
-        const r = await shells.list(h.name);
-        return { host: h.name, connected: true, shells: r.ok ? r.shells : [] };
-      }),
-    );
-    return c.json({ hosts: out });
-  });
-
-  /**
-   * 셸 화면(SSE). shellId 가 new 면 새 셸 — ?session=<세션 ID> 면 그 세션 폴더에서 연다. events: ready {shellId, created} → out {data, replay}… → exit|closed {reason}
-   * 출력은 하나도 빼지 않고 순서대로 보낸다(밀리면 모아서 한 번에).
-   */
-  app.get("/cc/shells/:host/:shellId/stream", (c) => {
-    if (!shells) return c.json({ error: "not_found" }, 404);
-    if (c.req.header("sec-fetch-site") === "cross-site") return c.json({ error: "forbidden" }, 403);
-    const host = HostName.safeParse(c.req.param("host"));
-    const raw = c.req.param("shellId");
-    const shellId = raw === "new" ? null : ShellId.safeParse(raw);
-    const size = ShellSize.safeParse(c.req.query());
-    if (!host.success || (shellId && !shellId.success) || !size.success) return c.json({ error: "bad_request" }, 400);
-    // 시작 폴더는 웹이 주는 경로가 아니라 core 가 아는 세션의 폴더만
-    const from = c.req.query("session");
-    const cwd = from && SESSION_ID_RE.test(from) ? (repo.getCcSession(host.data, from)?.cwd ?? undefined) : undefined;
-    return streamSSE(c, async (stream) => {
-      let backlog = "";
-      let replay = false;
-      let end: Exclude<ShellEvent, { kind: "out" }> | undefined;
-      let wake: (() => void) | undefined;
-      const listener = (e: ShellEvent) => {
-        if (e.kind === "out") {
-          const text = utf8.decode(e.data);
-          if (e.replay) {
-            backlog = text;
-            replay = true;
-          } else {
-            backlog += text;
-            if (backlog.length > SHELL_BACKLOG) backlog = `\r\n\x1b[2m${tr("coreApi.shellSkipped")}\x1b[0m\r\n${backlog.slice(-SHELL_BACKLOG / 2)}`;
-          }
-        } else end = e;
-        wake?.();
-      };
-      const r = shells.open(host.data, shellId ? shellId.data : null, size.data, "me", listener, cwd);
-      if (!r.ok) {
-        await stream.writeSSE({ event: "closed", data: JSON.stringify({ reason: r.error }) });
-        return;
-      }
-      let alive = true;
-      stream.onAbort(() => {
-        alive = false;
-        shells.leave(host.data, r.shellId, listener);
-        wake?.();
-      });
-      await stream.writeSSE({ event: "ready", data: JSON.stringify({ shellId: r.shellId, created: r.created }) });
-      let lastPing = Date.now();
-      while (alive) {
-        if (backlog) {
-          const data = backlog;
-          const isReplay = replay;
-          backlog = "";
-          replay = false;
-          await stream.writeSSE({ event: "out", data: JSON.stringify({ data, replay: isReplay }) });
-        }
-        if (end && !backlog) {
-          await stream.writeSSE({ event: end.kind, data: JSON.stringify({ reason: end.reason }) });
-          return;
-        }
-        if (Date.now() - lastPing > 25_000) {
-          await stream.writeSSE({ event: "ping", data: "{}" });
-          lastPing = Date.now();
-        }
-        if (!backlog && !end && alive) {
-          await new Promise<void>((res) => {
-            const timer = setTimeout(res, 25_000);
-            wake = () => {
-              clearTimeout(timer);
-              res();
-            };
-          });
-          wake = undefined;
-        }
-      }
-    });
-  });
-
-  /**
-   * 셸 WebSocket(SHELL_WS_PATH — cc/shell-ws.ts)에 붙을 한 번 쓰는 표. Access 뒤·같은 출처 쓰기에서만 받는다.
-   * shellId 가 new 면 새 셸 — ?session=<세션 ID> 면 그 세션 폴더(core 가 아는 폴더만)에서 연다.
-   */
-  app.post("/cc/shells/:host/:shellId/ticket", (c) => {
-    if (!shells) return c.json({ error: "not_found" }, 404);
-    if (c.req.header("sec-fetch-site") === "cross-site") return c.json({ error: "forbidden" }, 403);
-    const host = HostName.safeParse(c.req.param("host"));
-    const raw = c.req.param("shellId");
-    const shellId = raw === "new" ? null : ShellId.safeParse(raw);
-    if (!host.success || (shellId && !shellId.success)) return c.json({ error: "bad_request" }, 400);
-    const from = c.req.query("session");
-    const cwd = !shellId && from && SESSION_ID_RE.test(from) ? (repo.getCcSession(host.data, from)?.cwd ?? undefined) : undefined;
-    const token = shells.issueTicket({ host: host.data, shellId: shellId ? shellId.data : null, ...(cwd ? { cwd } : {}) });
-    return c.json({ token, path: SHELL_WS_PATH });
-  });
 
   // ── 지킴이 터미널(O-120, docs/ref/own-terminal.md §3 「웹이 부를 것」) ──
   if (terms) {
@@ -249,30 +133,6 @@ export function ccRoutes(deps: {
       return reply(c, await terms.close(t.host, t.pane, "me"));
     });
   }
-
-  // 아래 SSE·POST 길은 이 판 앞의 웹(PWA 가 아직 옛 판을 들고 있을 때)을 위해 남긴다 — 새 웹은 WebSocket 만 쓴다
-  app.post("/cc/shells/:host/:shellId/input", async (c) => {
-    if (!shells) return c.json({ error: "not_found" }, 404);
-    const shellId = ShellId.safeParse(c.req.param("shellId"));
-    const body = ShellInput.safeParse(await c.req.json().catch(() => null));
-    if (!shellId.success || !body.success) return c.json({ error: "bad_request" }, 400);
-    return shells.input(c.req.param("host"), shellId.data, body.data.data) ? c.json({ ok: true }) : c.json({ ok: false, message: tr("coreApi.shellClosed") }, 409);
-  });
-
-  app.post("/cc/shells/:host/:shellId/resize", async (c) => {
-    if (!shells) return c.json({ error: "not_found" }, 404);
-    const shellId = ShellId.safeParse(c.req.param("shellId"));
-    const size = ShellSize.safeParse(await c.req.json().catch(() => null));
-    if (!shellId.success || !size.success) return c.json({ error: "bad_request" }, 400);
-    return shells.resize(c.req.param("host"), shellId.data, size.data) ? c.json({ ok: true }) : c.json({ ok: false, message: tr("coreApi.shellClosed") }, 409);
-  });
-
-  app.delete("/cc/shells/:host/:shellId", (c) => {
-    if (!shells) return c.json({ error: "not_found" }, 404);
-    const shellId = ShellId.safeParse(c.req.param("shellId"));
-    if (!shellId.success) return c.json({ error: "bad_request" }, 400);
-    return shells.kill(c.req.param("host"), shellId.data, "me") ? c.json({ ok: true }) : c.json({ ok: false, message: tr("coreApi.relayNotConnected") }, 409);
-  });
 
   // 목록에는 마지막 요청·답을 앞 LIST_TEXT_MAX 자만 싣는다 — 자동 실행 세션의 긴 요청 원문 때문에 목록이 15MB 가 되어
   // 세션 화면이 늦게 뜬 적이 있다(2026-10-26, research/2026-10-26-세션열기-속도/S-조사.md). 원문은 DB 와 대화 기록에 그대로.
