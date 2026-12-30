@@ -26,6 +26,7 @@ herdr 0.7.5 이상과 최신 relay 가 필요하다. 옛 relay 에서는 에이�
 | OpenCode | OpenCode | `curl -fsSL https://opencode.ai/v2/install \| bash` 또는 `brew install opencode` | `opencode auth login` | `opencode auth list` | [문서](https://opencode.ai/docs) |
 | Grok Build | xAI | `curl -fsSL https://x.ai/cli/unified/install.sh \| bash` | `grok login` | `grok version` | [문서](https://docs.grok.com/build/overview) |
 | Cursor Agent | Cursor | 문서 참고 | 문서 참고 | `cursor-agent --version` | [문서](https://cursor.com/cli) |
+| GitHub Copilot CLI | GitHub | `npm install -g @github/copilot` 또는 `brew install --cask copilot-cli` | `copilot login` | `copilot --version` | [문서](https://docs.github.com/en/copilot/how-tos/copilot-cli) |
 
 명령은 각 회사 공식 문서(2026년 12월)에서 가져왔다. 확인하지 못한 명령은 앱에 넣지 않았고, 공식 문서 링크만 보인다. 명령이 바뀌었으면 공식 문서를 따른다. 목록은 `packages/shared/src/agents.ts` 에 있다.
 
@@ -53,6 +54,27 @@ herdr 0.7.5 이상과 최신 relay 가 필요하다. 옛 relay 에서는 에이�
 | Remote Control 켜 두기 | 됨 | 안 됨 | 안 됨 |
 
 ACP 세션은 relay 를 다시 켜도 남는다. relay 가 세션을 기억했다가, 다음에 열거나 글을 보낼 때 대화를 다시 연다(`session/load`). ACP 세션에는 아직 그림 말고 다른 파일을 붙일 수 없다.
+
+## 터미널의 에이전트가 상태를 알리는 법
+
+에이전트가 터미널에서 돌 때 OTTO 는 화면을 짐작하지 않고 그 CLI 의 공식 hook(또는 플러그인)이 보내는 신호로 상태를 안다. 받는 곳과 설정에 넣는 코드는 있지만 **아직 켜지 않았다**. 켜는 화면이 나오면, 무엇이 바뀌는지 보인 뒤 허락을 받고 넣는다.
+
+| 에이전트 | 신호 | 「기다림」을 앎 | 「멈춤」을 앎 | 넣는 곳 | 대화 이어 열기 |
+|---|---|---|---|---|---|
+| Claude Code | 상태 파일 | 됨 | 됨 | — | `claude --resume <id>` |
+| Codex CLI | hook | 됨 | 됨 | `~/.codex/hooks.json`(`config.toml` 에 hook 을 적는 사람은 그 파일) | `codex resume <id>` |
+| OpenCode 2 | 플러그인 | 됨 | 됨 | `~/.config/opencode/plugins/otto-signals/` | `opencode --session <id>` |
+| Grok Build | hook | 됨 | 됨 | `~/.grok/hooks/otto-signals.json` | `grok --resume <id>` |
+| GitHub Copilot CLI | hook | 됨 | 안 됨 | `~/.copilot/hooks/otto-signals.json` | `copilot --resume=<id>` |
+| Gemini CLI | hook | 됨 | 안 됨 | `~/.gemini/settings.json` | `gemini --resume <id>` |
+| Antigravity CLI | hook | 안 됨 | 됨 | `~/.gemini/config/hooks.json` | `agy --conversation <id>` |
+| Cursor Agent | hook | 안 됨 | 됨 | `~/.cursor/hooks.json` | 모름(공식 문서에서 찾지 못함) |
+
+- 2026년 12월의 공식 문서로 채웠다. 실제로 띄워 신호를 본 것은 **OpenCode 2.2.5** 와 **GitHub Copilot CLI 1.0.22** 뿐이다. 나머지는 문서의 예시 본문으로만 시험했다.
+- **「기다림」이 안 되는 것**은 허락을 물을 때도 「일하는 중」으로 보인다.
+- **「멈춤」이 안 되는 것**은 Esc 로 멈춘 뒤에도 다음 요청을 보낼 때까지 앞 상태로 보인다.
+- **Codex CLI** 는 새 hook 을 사용자가 허락해야 돌린다. 넣은 뒤 Codex 에서 `/hooks` 를 열어 허락한다.
+- 대화 ID 를 모르면 `codex resume --last`·`claude --continue`·`grok --continue`(이 폴더의 가장 최근)를 쓴다. 같은 폴더에 다른 칸이 있으면 남의 대화를 열 수 있어 쓰지 않는다. 나머지 에이전트는 「이 폴더의 가장 최근」이 확실하지 않아 ID 로만 연다.
 
 ## 차례대로
 
