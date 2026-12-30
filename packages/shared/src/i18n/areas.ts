@@ -3,7 +3,7 @@
 // paths 는 저장소 뿌리 기준 앞머리(폴더는 / 로 끝)이고 위에서부터 먼저 맞는 자리가 가진다. 아무 데도 안 맞으면 앱의 misc 자리.
 // scripts/i18n-hangul.ts(남은 한글 세기)와 docs/open-items.md 작업 목록이 이 표를 쓴다.
 
-export type AreaApp = "web" | "core" | "g2" | "connectors" | "relay";
+export type AreaApp = "web" | "core" | "g2" | "connectors" | "relay" | "cli";
 
 export interface Area {
   /** 열쇠 앞머리(t("setup.title")) 이자 파일 이름 */
@@ -73,6 +73,7 @@ export const AREAS: readonly Area[] = [
   { id: "g2Hud", app: "g2", paths: ["apps/g2/src/"], note: "안경 앱 화면 글" },
   { id: "connectors", app: "connectors", paths: ["connectors/"], note: "Google·Claude Code 연결 글(도구 결과·오류)" },
   { id: "relay", app: "relay", paths: ["apps/relay/src/"], note: "relay(세션 다리) 글" },
+  { id: "term", app: "cli", paths: ["apps/cli/src/"], note: "otto attach·otto term — 맥 터미널에서 지킴이 세션 다루기" },
 ];
 
 /** 그 파일(저장소 뿌리 기준)이 든 자리. 없으면 null */

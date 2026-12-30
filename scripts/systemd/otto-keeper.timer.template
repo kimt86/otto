@@ -1,0 +1,10 @@
+# 지킴이가 죽었으면 1분 안에 다시 띄운다. ~/.config/systemd/user/otto-keeper.timer
+[Unit]
+Description=OTTO terminal keeper (ensure every minute)
+
+[Timer]
+OnStartupSec=5
+OnUnitInactiveSec=60
+
+[Install]
+WantedBy=timers.target

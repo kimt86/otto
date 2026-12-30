@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+// 지킴이 명령: ensure(없으면 띄움) · status · shutdown [--force] · run(본체 — ensure 가 부른다)
+import { spawnSync } from "node:child_process";
+import os from "node:os";
+import { ask, ensureKeeper, EXIT_HALTED } from "./ensure.ts";
+import { currentGen, generations, keeperDir, sockPath } from "./paths.ts";
+import { MAX_CRASHES, readStarts } from "./starts.ts";
+import { generation } from "./version.ts";
+
+const USAGE = `usage: keeper <command>
+  ensure [--retry]     start this version's keeper if it is not running (--retry: also after repeated crashes)
+  status [--json]      list running keepers and their sessions
+  shutdown [--force]   stop every keeper (--force: even if sessions are running — they are closed)
+  run                  run in the foreground (used by ensure)`;
+
+const [cmd, ...flags] = process.argv.slice(2);
+const has = (f: string): boolean => flags.includes(f);
+const dir = keeperDir();
+
+async function run(): Promise<number | null> {
+  const { Keeper } = await import("./keeper.ts");
+  process.title = "otto-keeper";
+  const k = new Keeper({ dir, gen: generation() });
+  // 예외 하나로 모든 세션을 잃지 않는다
+  process.on("uncaughtException", (e) => k.log(`잡지 못한 예외: ${e?.stack ?? String(e)}`));
+  process.on("unhandledRejection", (e) => k.log(`잡지 못한 거절: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`));
+  process.on("SIGHUP", () => {});
+  process.on("SIGTERM", () => k.onTerm());
+  process.on("SIGINT", () => k.onTerm());
+  try {
+    const r = await k.start();
+    if (r === "ok") return null;
+    if (r === "halted") {
+      k.log(`${MAX_CRASHES}번 잇달아 죽어 더 띄우지 않는다. 풀려면 keeper ensure --retry`);
+      return EXIT_HALTED;
+    }
+    return 0;
+  } catch (e) {
+    k.log(`뜨지 못함: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+    console.error(e instanceof Error ? e.message : String(e));
+    return 1;
+  }
+}
+
+async function ensure(): Promise<number> {
+  const r = await ensureKeeper({ dir, retry: has("--retry") });
+  if (r.state === "halted") {
+    console.error(`keeper crashed ${r.at.length} times in a row and was stopped. Look at the log, then run: keeper ensure --retry`);
+    return EXIT_HALTED;
+  }
+  if (r.state === "failed") {
+    console.error(r.error);
+    return 1;
+  }
+  console.log(`${r.state} · version ${r.hello.version} · generation ${r.hello.gen} · pid ${r.hello.pid}`);
+  return 0;
+}
+
+/** 리눅스: linger 가 꺼져 있으면 로그아웃(ssh 끊김) 때 systemd 가 세션을 모두 끝낸다 */
+function lingerOff(): boolean {
+  if (process.platform !== "linux") return false;
+  const r = spawnSync("loginctl", ["show-user", os.userInfo().username, "--property=Linger"], { encoding: "utf8" });
+  return r.status === 0 && /Linger=no/.test(r.stdout);
+}
+
+async function status(): Promise<number> {
+  const current = currentGen(dir);
+  const keepers = await Promise.all(
+    generations(dir).map((g) =>
+      ask(sockPath(dir, g), "list").then(
+        ({ hello, result }) => ({ gen: g, current: g === current, up: true as const, version: hello.version, pid: hello.pid, sessions: result.sessions }),
+        () => ({ gen: g, current: g === current, up: false as const }),
+      ),
+    ),
+  );
+  const halted = readStarts(dir)?.halted ?? false;
+  const linger = lingerOff();
+  if (has("--json")) console.log(JSON.stringify({ dir, mine: generation(), halted, lingerOff: linger, keepers }, null, 2));
+  else {
+    if (!keepers.length) console.log("no keeper is running");
+    for (const k of keepers) {
+      if (!k.up) {
+        console.log(`${k.gen}  not answering`);
+        continue;
+      }
+      console.log(`${k.gen}  version ${k.version} · pid ${k.pid} · ${k.sessions.filter((s) => !s.exited).length} running, ${k.sessions.filter((s) => s.exited).length} ended${k.current ? " · takes new sessions" : " · old, stops when its sessions end"}`);
+      for (const s of k.sessions) console.log(`  ${s.pane}  ${s.exited ? "ended" : s.busy ? "busy" : "quiet"}  ${s.cols}x${s.rows}  ${s.label ?? s.title}  ${s.cwd}`);
+    }
+    if (halted) console.log(`stopped after repeated crashes — run: keeper ensure --retry`);
+    if (linger) console.log("warning: lingering is off, so sessions end when you log out. Run: loginctl enable-linger");
+  }
+  return keepers.some((k) => k.up && k.current) ? 0 : 1;
+}
+
+async function shutdown(): Promise<number> {
+  let code = 0;
+  for (const g of generations(dir)) {
+    await ask(sockPath(dir, g), "shutdown", { force: has("--force") }, 15_000).then(
+      () => console.log(`${g}  stopped`),
+      (e: Error) => {
+        console.error(`${g}  ${e.message}`);
+        code = 1;
+      },
+    );
+  }
+  return code;
+}
+
+const table: Record<string, () => Promise<number | null>> = { run, ensure, status, shutdown };
+const f = cmd ? table[cmd] : undefined;
+if (!f) {
+  console.error(USAGE);
+  process.exitCode = 2;
+} else {
+  try {
+    const code = await f();
+    if (code !== null) process.exit(code);
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
+  }
+}
