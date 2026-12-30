@@ -1,14 +1,14 @@
-// 지킴이 재기: node apps/keeper/src/measure.ts — 임시 폴더에서 띄우고 끝나면 치운다.
+// 지킴이 재기: node apps/keeper/scripts/measure.ts — 임시 폴더에서 띄우고 끝나면 치운다.
 // 메모리·쉬는 CPU·되울림·붙는 시간·쏟아질 때의 되울림.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { performance as P } from "node:perf_hooks";
-import { KeeperClient } from "./client.ts";
-import { ask, ensureKeeper } from "./ensure.ts";
-import { sockPath } from "./paths.ts";
-import { Pty } from "./pty.ts";
+import { KeeperClient } from "../src/client.ts";
+import { ask, ensureKeeper } from "../src/ensure.ts";
+import { sockPath } from "../src/paths.ts";
+import { Pty } from "../src/pty.ts";
 
 const N = Number(process.argv[2] ?? 30);
 const dir = mkdtempSync(path.join(os.tmpdir(), "km-"));

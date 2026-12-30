@@ -1,5 +1,5 @@
 // 시험·측정용: 여러 CLI 처럼 쏟아 낸다. 글자·제어 문자열 가운데서 잘라 쓴다. 끝나면 제목에 「끝」을 적고 기다린다.
-import { cut, noise, rng } from "./test-util.ts";
+import { cut, noise, rng } from "../src/test-util.ts";
 
 const ms = Number(process.argv[2] ?? 2000);
 const r = rng(Number(process.argv[3] ?? 7));

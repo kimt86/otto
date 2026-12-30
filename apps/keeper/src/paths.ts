@@ -1,6 +1,6 @@
 // 지킴이 폴더와 그 안의 이름. 지킴이·ensure·클라이언트가 함께 쓴다(무거운 모듈을 부르지 않는다).
-//   run/<세대>.sock · run/<세대>.lock(사는 동안 쥔다) · run/current(새 세션을 받는 세대) · run/starts.json · sessions/<id>.json · sessions/<id>.screen(끝난 화면) · keeper.log
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+//   run/<세대>.sock · run/<세대>.lock(사는 동안 쥔다) · run/current(새 세션을 받는 세대) · run/source(어느 소스가 쓰나) · run/starts.json · sessions/<id>.json · sessions/<id>.screen(끝난 화면) · keeper.log
+import { chmodSync, closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -51,11 +51,34 @@ export function currentGen(dir: string): string | null {
     return null;
   }
 }
-export const setCurrentGen = (dir: string, gen: string): void => writeAtomic(currentFile(dir), `${gen}\n`);
+export function setCurrentGen(dir: string, gen: string): void {
+  if (currentGen(dir) !== gen) writeAtomic(currentFile(dir), `${gen}\n`);
+}
 
-/** 반쯤 쓴 파일이 남지 않게: 옆에 쓰고 이름을 바꾼다. 0600 */
-export function writeAtomic(file: string, data: string): void {
+/** 반쯤 쓴 파일이 남지 않게: 옆에 쓰고 이름을 바꾼다. 0600. sync: 이름을 바꾸기 전에 디스크까지 내린다(전원이 나가면 빈 파일이 남을 수 있다) */
+export function writeAtomic(file: string, data: string, sync = true): void {
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, data, { mode: 0o600 });
-  renameSync(tmp, file);
+  try {
+    const fd = openSync(tmp, "w", 0o600);
+    try {
+      writeFileSync(fd, data);
+      if (sync) fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+/** 그 자리에 지금 있는 것의 표지. 없으면 빈 글 — 지워졌다 다시 생긴 것을 가린다(리눅스는 번호를 곧바로 다시 쓰므로 태어난 때까지) */
+export function inode(p: string): string {
+  try {
+    const st = statSync(p);
+    return `${st.ino}:${st.birthtimeMs}`;
+  } catch {
+    return "";
+  }
 }

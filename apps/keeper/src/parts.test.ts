@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,13 +9,13 @@ import { tryLock } from "./lock.ts";
 import { parsePs, tree } from "./procs.ts";
 import { Starts } from "./starts.ts";
 import { prepareDirs } from "./paths.ts";
-import { generation } from "./version.ts";
+import { countsForGeneration, generation } from "./version.ts";
 
 describe("환경 거름", () => {
   it("§7 의 이름을 양쪽에서 모두 뺀다", () => {
-    const secret = Object.fromEntries(["OPENAI_API_KEY", "SOME_KEY", "GITHUB_PAT", "GH_TOKEN", "TOKENS_X", "MY_SECRET_ID", "DB_PASSWORD", "AWS_CREDENTIALS", "DATABASE_URL", "OTTO_X", "MOMO_X", "CLAUDE_CODE_X", "CLAUDECODE", "HERDR_SOCKET_PATH", "HERDR_ENV"].map((k) => [k, "x"]));
-    const e = sessionEnv({ ...secret, HOME: "/h", PATH: "/p", TMUX: "1", SSH_AUTH_SOCK: "/s" }, { ...secret, KEYBOARD: "ko", PATHS: "1" }, "abcdef");
-    expect(e).toEqual({ HOME: "/h", PATH: "/p", SSH_AUTH_SOCK: "/s", KEYBOARD: "ko", PATHS: "1", TERM: "xterm-256color", COLORTERM: "truecolor", LANG: "ko_KR.UTF-8", OTTO_PANE_ID: "wkabcdef:p1", HERDR_PANE_ID: "wkabcdef:p1" });
+    const secret = Object.fromEntries(["OPENAI_API_KEY", "SOME_KEY", "GITHUB_PAT", "GH_TOKEN", "TOKENS_X", "MY_SECRET_ID", "DB_PASSWORD", "AWS_CREDENTIALS", "DATABASE_URL", "OTTO_X", "MOMO_X", "CLAUDE_CODE_X", "CLAUDECODE", "HERDR_SOCKET_PATH", "HERDR_ENV", "SMTP_PASS", "SLACK_WEBHOOK_URL", "SENTRY_DSN", "NODE_OPTIONS", "AWS_ACCESS_KEY_ID"].map((k) => [k, "x"]));
+    const e = sessionEnv({ ...secret, HOME: "/h", PATH: "/p", USER: "u", LOGNAME: "u", SHELL: "/bin/sh", TMUX: "1", FOO: "1", SSH_AUTH_SOCK: "/s" }, { ...secret, KEYBOARD: "ko", PATHS: "1", TOKENIZERS_PARALLELISM: "1" }, "abcdef");
+    expect(e).toEqual({ HOME: "/h", PATH: "/p", USER: "u", LOGNAME: "u", SHELL: "/bin/sh", SSH_AUTH_SOCK: "/s", KEYBOARD: "ko", PATHS: "1", TOKENIZERS_PARALLELISM: "1", TERM: "xterm-256color", COLORTERM: "truecolor", LANG: "ko_KR.UTF-8", OTTO_PANE_ID: "wkabcdef:p1", HERDR_PANE_ID: "wkabcdef:p1" });
   });
 });
 
@@ -71,6 +71,17 @@ describe("잠금·세는 것", () => {
     expect(generation({})).toMatch(/^[0-9a-f]{10}$/);
     expect(() => generation({ OTTO_KEEPER_GEN: "../x" })).toThrow();
   });
+  it("세대는 지킴이가 실제로 부르는 파일 모두로, 그것만으로 센다", () => {
+    const seen = new Set<string>();
+    const walk = (f: string): void => {
+      if (seen.has(f)) return;
+      seen.add(f);
+      for (const m of readFileSync(path.join(import.meta.dirname, f), "utf8").matchAll(/(?:from|import\()\s*"\.\/([\w.-]+\.ts)"/g)) walk(m[1]!);
+    };
+    walk("main.ts");
+    expect(readdirSync(import.meta.dirname).filter(countsForGeneration).sort()).toEqual([...seen].sort());
+    for (const f of ["x.test.ts", "test-util.ts", "keeper-fake.test-util.ts"]) expect(countsForGeneration(f), f).toBe(false);
+  });
 });
 
 describe("감독 템플릿(파일만)", () => {
@@ -80,11 +91,13 @@ describe("감독 템플릿(파일만)", () => {
     const t = readFileSync(f, "utf8");
     expect(t).toMatch(/<string>ensure<\/string>/);
     expect(t).toMatch(/<key>AbandonProcessGroup<\/key>\s*<true\/>/);
+    expect(t).toContain("<string>/opt/homebrew/bin/node</string>");
     if (process.platform === "darwin") expect(String(execFileSync("plutil", ["-lint", f]))).toMatch(/OK/);
   });
   it("systemd: KillMode=process", () => {
     const t = readFileSync(path.join(root, "systemd/otto-keeper.service.template"), "utf8");
     expect(t).toMatch(/^KillMode=process$/m);
     expect(t).toMatch(/main\.ts ensure$/m);
+    expect(readFileSync(path.join(root, "systemd/otto-keeper.timer.template"), "utf8")).toMatch(/^AccuracySec=5$/m);
   });
 });

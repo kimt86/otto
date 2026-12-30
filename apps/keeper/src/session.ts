@@ -8,6 +8,7 @@ import { keysToBytes } from "./keys.ts";
 import { Pty } from "./pty.ts";
 import { Screen } from "./screen.ts";
 import { oscBody, StreamFilter } from "./stream-filter.ts";
+import { mono, within } from "./time.ts";
 import { KEEPER_VERSION } from "./version.ts";
 
 const FLUSH_MS = 8;
@@ -18,6 +19,8 @@ const SETTLE_MS = 20;
 /** 셸에 한 줄 치기: 출력이 이만큼 조용하면 준비된 것으로 본다. 아무것도 안 나오는 셸도 있으니 늦어도 TYPE_MAX_MS 에는 친다 */
 const TYPE_QUIET_MS = 250;
 const TYPE_MAX_MS = 5000;
+/** 친 명령이 가장 바쁘게 뜨는 동안 */
+const TYPED_REST_MS = 1000;
 /** 글과 Enter 를 나누는 사이. 한 번에 읽히면 CLI 가 Enter 를 글의 줄바꿈으로 본다 */
 const ENTER_GAP_MS = 60;
 const FRAME_DATA = 1024 * 1024;
@@ -29,12 +32,14 @@ export interface Viewer {
   rows: number;
   /** 마지막으로 키를 치거나 크기를 바꾼 때(순서 번호) */
   used: number;
+  scrollback?: number | undefined;
   output(seq: number, data: Buffer): void;
 }
 
 export interface SessionHooks {
   event(e: KeeperEvent): void;
-  exited(s: Session): void;
+  /** 끝났다. screen: 마지막 화면(ANSI) — 세션은 들고 있지 않는다 */
+  exited(s: Session, screen: string): void;
   /** 기록에 남길 것이 바뀌었다 */
   dirty(s: Session): void;
   problem(s: Session, what: string, e: unknown): void;
@@ -56,12 +61,15 @@ let useCount = 0;
 export class Session {
   readonly info: KeeperSession;
   colors: KeeperColors = KEEPER_COLORS;
-  /** 사용자가 닫으라고 했다(꺼지는 중의 죽음과 가린다) */
+  /** 닫는 중이다(꺼지는 중의 죽음과 가린다) */
   closing = false;
+  /** kill 요청으로 닫는다 */
+  killed = false;
   readonly envNames: string[];
+  /** 셸이 조용해지고(칠 줄이 있으면 치고) 조금 뒤. 여럿을 되살릴 때 몰리지 않게 기다린다 */
+  readonly started: Promise<void>;
   private readonly pty: Pty;
   private screen: Screen | null;
-  private final = "";
   private readonly filter = new StreamFilter();
   private readonly viewers = new Set<Viewer>();
   private readonly hooks: SessionHooks;
@@ -96,11 +104,16 @@ export class Session {
       notify: (text) => hooks.event({ ev: "notify", session: info.id, text }),
       reply: (d) => void this.pty.write(Buffer.from(d)),
     });
-    this.pty = new Pty(spec.file, spec.args, { cwd: spec.cwd, env: spec.env, cols: info.cols, rows: info.rows });
+    try {
+      this.pty = new Pty(spec.file, spec.args, { cwd: spec.cwd, env: spec.env, cols: info.cols, rows: info.rows });
+    } catch (e) {
+      this.screen.dispose();
+      throw e;
+    }
     this.info = { ...info, pid: this.pty.pid, title: "", busy: false, lastOutputAt: null, exited: null };
     this.pty.onData((d) => this.guard("output", () => this.onData(d)));
     this.pty.onExit((e) => this.guard("exit", () => this.onExit(e)));
-    if (spec.type !== null) this.typeWhenQuiet(spec.type);
+    this.started = this.typeWhenQuiet(spec.type);
   }
 
   get id(): string {
@@ -121,12 +134,13 @@ export class Session {
   // ── 출력 ──
 
   private onData(d: Buffer): void {
-    const now = Date.now();
+    const now = mono();
+    const at = Date.now();
     this.lastData = now;
-    this.info.lastOutputAt = now;
+    this.info.lastOutputAt = at;
     if (!this.info.busy) {
       this.info.busy = true;
-      this.hooks.event({ ev: "activity", session: this.id, at: now, busy: true });
+      this.hooks.event({ ev: "activity", session: this.id, at, busy: true });
     }
     this.quietTimer ??= setTimeout(() => this.checkQuiet(), QUIET_MS);
     const { out, queries, clean } = this.filter.push(d);
@@ -138,7 +152,7 @@ export class Session {
     }
     if (this.pendLen >= FRAME_DATA) this.flush();
     else if (!this.flushTimer && (this.pendLen || this.pendQueries.length)) {
-      const wait = this.lastFlush + FLUSH_MS - now;
+      const wait = within(this.lastFlush + FLUSH_MS - now, FLUSH_MS);
       if (wait > 0) {
         const t = setTimeout(() => this.guard("flush", () => this.flush()), wait);
         this.flushTimer = () => clearTimeout(t);
@@ -151,7 +165,7 @@ export class Session {
 
   private checkQuiet(): void {
     this.quietTimer = null;
-    const left = this.lastData + QUIET_MS - Date.now();
+    const left = within(this.lastData + QUIET_MS - mono(), QUIET_MS);
     if (left > 0) this.quietTimer = setTimeout(() => this.checkQuiet(), left);
     else this.setQuiet();
   }
@@ -165,7 +179,7 @@ export class Session {
     this.flushTimer?.();
     this.flushTimer = null;
     if (!this.pendLen && !this.pendQueries.length) return;
-    this.lastFlush = Date.now();
+    this.lastFlush = mono();
     const data = this.pend.length === 1 ? this.pend[0]! : Buffer.concat(this.pend, this.pendLen);
     const queries = this.pendQueries;
     const clean = this.pendClean;
@@ -230,33 +244,31 @@ export class Session {
     if (this.screenTimer) return;
     const send = (): void => {
       this.screenTimer = null;
-      this.lastScreen = Date.now();
+      this.lastScreen = mono();
       this.hooks.event({ ev: "screen", session: this.id, rev: this.rev });
     };
-    const wait = this.lastScreen + SCREEN_MS - Date.now();
+    const wait = within(this.lastScreen + SCREEN_MS - mono(), SCREEN_MS);
     if (wait <= 0) send();
     else this.screenTimer = setTimeout(send, wait);
   }
 
   private onExit(e: { exitCode: number; signal?: number }): void {
-    this.flush();
+    // 끝났다는 것부터 적는다: 화면을 다루다 던져도 「끝난 프로그램이 산 것으로 남는」 일은 없게
+    const signal = e.signal ? (Object.entries(os.constants.signals).find(([, n]) => n === e.signal)?.[0] ?? String(e.signal)) : null;
+    const exit: KeeperExit = { at: Date.now(), code: signal ? null : e.exitCode, signal, ...(this.killed ? { closed: true as const } : {}) };
+    let screen = "";
+    this.guard("last output", () => this.flush());
     this.serve();
+    this.info.exited = exit;
     if (this.quietTimer) clearTimeout(this.quietTimer);
     this.quietTimer = null;
     this.setQuiet();
-    // 끝난 세션은 화면을 글로 바꿔 두고 터미널을 놓아 준다(5,000줄이면 한 세션이 10MB 가까이 된다)
-    this.final = this.fit(0).snapshot;
-    this.screen?.dispose();
+    this.guard("last screen", () => (screen = this.fit(0).snapshot));
+    // 끝난 세션의 화면은 파일로 가고 터미널은 놓아 준다(5,000줄이면 한 세션이 10MB 가까이 된다)
+    this.guard("last screen", () => this.screen?.dispose());
     this.screen = null;
-    const signal = e.signal ? (Object.entries(os.constants.signals).find(([, n]) => n === e.signal)?.[0] ?? String(e.signal)) : null;
-    const exit: KeeperExit = { at: Date.now(), code: signal ? null : e.exitCode, signal };
-    this.info.exited = exit;
-    this.hooks.exited(this);
+    this.guard("exit", () => this.hooks.exited(this, screen));
     this.hooks.event({ ev: "exited", session: this.id, ...exit });
-  }
-
-  get finalScreen(): string {
-    return this.final;
   }
 
   // ── 스냅숏 ──
@@ -264,7 +276,7 @@ export class Session {
   /** 한 프레임(8MB)에 드는 스냅숏. 넘치면 지난 줄을 줄여 간다 */
   private fit(extra: number, scrollback?: number): { seq: number; snapshot: string } {
     const s = this.screen;
-    if (!s) return { seq: this.seq, snapshot: this.final };
+    if (!s) return { seq: this.seq, snapshot: "" };
     let lines = scrollback ?? s.term.buffer.normal.baseY;
     for (;;) {
       const snapshot = s.snapshot(lines);
@@ -283,7 +295,7 @@ export class Session {
   /** 스냅숏을 떠도 되는 때에 부른다(대개 그 자리에서) */
   private settled(f: () => void): void {
     this.flush();
-    if (!this.live || this.atClean || Date.now() - this.lastData >= SETTLE_MS) return f();
+    if (!this.live || this.atClean || mono() - this.lastData >= SETTLE_MS) return f();
     this.waiting.push(f);
     setTimeout(() => {
       if (!this.waiting.includes(f)) return;
@@ -303,8 +315,8 @@ export class Session {
   }
 
   /** 밀린 화면에 다시 보낼 스냅숏 */
-  resync(send: (s: { seq: number; snapshot: string }) => void): void {
-    this.settled(() => send(this.fit(1024)));
+  resync(scrollback: number | undefined, send: (s: { seq: number; snapshot: string }) => void): void {
+    this.settled(() => send(this.fit(1024, scrollback)));
   }
 
   detach(v: Viewer): void {
@@ -389,33 +401,40 @@ export class Session {
     });
   }
 
-  private typeWhenQuiet(line: string): void {
-    const born = Date.now();
-    const tick = (): void => {
-      if (!this.live) return;
-      const now = Date.now();
-      const quiet = this.lastData ? this.lastData + TYPE_QUIET_MS - now : Infinity;
-      const left = Math.min(quiet, born + TYPE_MAX_MS - now);
-      if (left > 0) setTimeout(tick, Math.min(left, TYPE_QUIET_MS));
-      else this.write(Buffer.from(`${line}\r`));
-    };
-    setTimeout(tick, TYPE_QUIET_MS);
+  private typeWhenQuiet(line: string | null): Promise<void> {
+    // 칠 줄이 있으면 그 뒤에 온 글·키는 그것을 친 다음에
+    let typed = (): void => {};
+    if (line !== null) this.chain = new Promise<void>((ok) => (typed = ok));
+    return new Promise((done) => {
+      const born = mono();
+      const tick = (): void => {
+        if (!this.live) {
+          typed();
+          return done();
+        }
+        const now = mono();
+        const quiet = this.lastData ? this.lastData + TYPE_QUIET_MS - now : Infinity;
+        const left = Math.min(quiet, born + TYPE_MAX_MS - now);
+        if (left > 0) return void setTimeout(tick, within(left, TYPE_QUIET_MS));
+        if (line === null) return done();
+        this.write(Buffer.from(`${line}\r`));
+        typed();
+        setTimeout(done, TYPED_REST_MS);
+      };
+      setTimeout(tick, TYPE_QUIET_MS);
+    });
   }
 
   // ── 읽기 ──
 
   read(format: "text" | "ansi", lines?: number): { text: string; cols: number; rows: number; cursor: { x: number; y: number } } {
     this.flush();
-    const live = this.screen;
-    const s = live ?? new Screen(this.info.cols, this.info.rows);
-    if (!live) s.write(this.final);
-    try {
-      return { text: format === "text" ? s.text(lines) : s.ansi(lines), cols: s.cols, rows: s.rows, cursor: s.cursor() };
-    } finally {
-      if (!live) s.dispose();
-    }
+    if (!this.screen) throw new Error("the session has ended");
+    return readScreen(this.screen, format, lines);
   }
 }
+
+export const readScreen = (s: Screen, format: "text" | "ansi", lines?: number) => ({ text: format === "text" ? s.text(lines) : s.ansi(lines), cols: s.cols, rows: s.rows, cursor: s.cursor() });
 
 /** JSON 글로 만들었을 때의 바이트 수. 제어 문자는 \u001b 처럼 여섯 바이트가 된다 */
 export const encodedSize = (s: string): number => {

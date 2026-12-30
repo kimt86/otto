@@ -25,7 +25,8 @@ import {
   type KeeperSession,
 } from "@otto/shared/keeper";
 import { ensureKeeper, type Ensured } from "./ensure.ts";
-import { currentGen, generations, keeperDir, runDir, sockPath } from "./paths.ts";
+import { currentGen, generations, inode, keeperDir, runDir, sockPath } from "./paths.ts";
+import { mono } from "./time.ts";
 
 export class KeeperError extends Error {
   /** 지킴이의 오류 이름, 또는 offline(붙은 지킴이 없음)·timeout */
@@ -230,6 +231,8 @@ export class KeeperClient extends EventEmitter<KeeperClientEvents> {
   private readonly known = new Map<string, { session: KeeperSession; link: Link }>();
   private readonly attached = new Map<string, Attachment>();
   private watcher: FSWatcher | null = null;
+  private watched = "";
+  private timer: NodeJS.Timeout | null = null;
 
   constructor(o: KeeperClientOptions = {}) {
     super();
@@ -241,12 +244,17 @@ export class KeeperClient extends EventEmitter<KeeperClientEvents> {
   /** 붙기 시작한다. 지금 있는 지킴이들의 첫 답(또는 없음)까지 기다린다. 지킴이가 없어도 던지지 않는다 — 나중에 뜨면 붙는다 */
   async start(waitMs = 2000): Promise<this> {
     mkdirSync(runDir(this.dir), { recursive: true, mode: 0o700 });
-    this.watcher = watch(runDir(this.dir), () => this.scan());
-    this.watcher.on("error", (e) => this.emit("problem", e));
+    this.watch();
+    // 폴더가 통째로 지워졌다 다시 생기면 옛 폴더를 보고 있게 된다
+    this.timer = setInterval(() => {
+      if (inode(runDir(this.dir)) !== this.watched) this.watch();
+      this.scan();
+    }, 5000);
+    this.timer.unref();
     this.scan();
-    const until = Date.now() + waitMs;
+    const until = mono() + waitMs;
     // 죽은 소켓은 곧바로 거절되므로 여기서 오래 걸리지 않는다
-    while (Date.now() < until && [...this.links.values()].some((l) => l.trying)) await new Promise((r) => setTimeout(r, 5));
+    while (mono() < until && [...this.links.values()].some((l) => l.trying)) await new Promise((r) => setTimeout(r, 5));
     return this;
   }
 
@@ -255,10 +263,19 @@ export class KeeperClient extends EventEmitter<KeeperClientEvents> {
     const r = await ensureKeeper({ dir: this.dir, ...o });
     if (r.state === "running" || r.state === "started") {
       this.scan();
-      const until = Date.now() + 5000;
-      while (Date.now() < until && !this.links.get(r.hello.gen)?.up) await new Promise((x) => setTimeout(x, 5));
+      const until = mono() + 5000;
+      while (mono() < until && !this.links.get(r.hello.gen)?.up) await new Promise((x) => setTimeout(x, 5));
     }
     return r;
+  }
+
+  private watch(): void {
+    this.watcher?.close();
+    this.watcher = null;
+    this.watched = inode(runDir(this.dir));
+    if (!this.watched) return;
+    this.watcher = watch(runDir(this.dir), () => this.scan());
+    this.watcher.on("error", (e) => this.emit("problem", e));
   }
 
   private scan(): void {
@@ -272,6 +289,7 @@ export class KeeperClient extends EventEmitter<KeeperClientEvents> {
 
   close(): void {
     this.closed = true;
+    if (this.timer) clearInterval(this.timer);
     this.watcher?.close();
     for (const l of this.links.values()) l.close();
   }
@@ -316,7 +334,8 @@ export class KeeperClient extends EventEmitter<KeeperClientEvents> {
       if (!link?.up) {
         // 막 뜬 지킴이에 붙는 중일 수 있다
         this.scan();
-        if (!this.links.get(currentGen(this.dir) ?? "")?.trying || i >= 20) throw new KeeperError("offline", "no keeper is running");
+        // 또는 그 지킴이가 막 죽어 다른 세대가 이어받는 중일 수 있다
+        if (i >= 20 || !(this.online || [...this.links.values()].some((l) => l.trying))) throw new KeeperError("offline", "no keeper is running");
         await new Promise((r) => setTimeout(r, 100));
         continue;
       }
@@ -454,13 +473,19 @@ export class KeeperClient extends EventEmitter<KeeperClientEvents> {
 
   /** @internal */
   _event(link: Link, e: KeeperEvent): void {
-    if (e.ev === "created" || e.ev === "changed") return this.put(link, e.session);
+    if (e.ev === "created" || e.ev === "changed") {
+      this.put(link, e.session);
+      // 되살리지 못해 붙기를 거절당했던 세션이 이제 열렸다
+      const a = this.attached.get(e.session.id);
+      if (e.ev === "created" && a && !a.ready) this._attach(a);
+      return;
+    }
     const k = this.known.get(e.session);
     if (!k || k.link !== link) return;
     const a = this.attached.get(e.session);
     switch (e.ev) {
       case "exited":
-        k.session = { ...k.session, busy: false, exited: { at: e.at, code: e.code, signal: e.signal } };
+        k.session = { ...k.session, busy: false, exited: { at: e.at, code: e.code, signal: e.signal, ...(e.closed ? { closed: true as const } : {}) } };
         if (a?.ready) this.end(a, "exited");
         this.emit("exited", k.session);
         break;

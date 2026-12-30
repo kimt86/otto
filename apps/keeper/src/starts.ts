@@ -1,11 +1,12 @@
 // 잇달아 죽는지 센다. 한 번 뜬 지킴이가 STEADY_MS 를 못 넘기고 죽기를 3번 잇달아 하면 더 띄우지 않는다
-// (같은 세션을 끝없이 되살리다 죽는 고리를 끊는다). `keeper ensure --retry` 가 푼다.
+// (같은 세션을 끝없이 되살리다 죽는 고리를 끊는다). `keeper ensure --retry` 가 풀고, 10분이 지나면 저절로 풀린다.
 import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { runDir, writeAtomic } from "./paths.ts";
 
 const STEADY_MS = 60_000;
 export const MAX_CRASHES = 3;
+const HALT_MS = 10 * 60_000;
 
 interface State {
   gen: string;
@@ -24,6 +25,8 @@ export function readStarts(dir: string): State | null {
     return null;
   }
 }
+/** 멈춘 지 오래됐나. 시계가 뒤로 갔을 수 있어 앞뒤로 잰다 */
+export const haltOver = (s: Pick<State, "at">, now = Date.now()): boolean => Math.abs(now - (s.at.at(-1) ?? 0)) > HALT_MS;
 export const clearStarts = (dir: string): void => rmSync(fileOf(dir), { force: true });
 
 export class Starts {
@@ -41,14 +44,23 @@ export class Starts {
   begin(): boolean {
     const s = readStarts(this.dir);
     const same = s && s.gen === this.gen && s.boot === this.boot;
-    if (same && (s.halted || s.at.length >= MAX_CRASHES)) {
-      writeAtomic(fileOf(this.dir), JSON.stringify({ ...s, halted: true }));
+    const go = !same || haltOver(s);
+    if (!go && (s.halted || s.at.length >= MAX_CRASHES)) {
+      this.write({ ...s, halted: true });
       return false;
     }
-    writeAtomic(fileOf(this.dir), JSON.stringify({ gen: this.gen, boot: this.boot, at: [...(same ? s.at : []), Date.now()], halted: false } satisfies State));
+    this.write({ gen: this.gen, boot: this.boot, at: [...(go ? [] : s.at), Date.now()], halted: false });
     this.timer = setTimeout(() => this.end(), STEADY_MS);
     this.timer.unref();
     return true;
+  }
+
+  private write(s: State): void {
+    try {
+      writeAtomic(fileOf(this.dir), JSON.stringify(s));
+    } catch {
+      // 디스크가 가득해도 뜬다. 세지 못할 뿐이다
+    }
   }
 
   end(): void {

@@ -4,8 +4,11 @@ import { closeSync, existsSync, openSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { encodeJson, FrameDecoder, KEEPER_PROTO, type KeeperHello, type KeeperOp, type KeeperResults } from "@otto/shared/keeper";
+import { baseEnv } from "./env.ts";
 import { currentGen, keeperDir, logFile, prepareDirs, setCurrentGen, sockPath } from "./paths.ts";
+import { foreignSource } from "./source.ts";
 import { clearStarts, readStarts } from "./starts.ts";
+import { mono } from "./time.ts";
 import { generation } from "./version.ts";
 
 /** 한 번 묻고 끊는다: hello 다음에 요청 하나 */
@@ -56,8 +59,13 @@ export interface EnsureOptions {
   env?: NodeJS.ProcessEnv;
   /** 잇달아 죽어 멈춘 것을 풀고 다시 */
   retry?: boolean;
+  /** 이 폴더를 쓰던 다른 소스(체크아웃)를 밀어내고 이 소스가 맡는다 */
+  takeOver?: boolean;
   timeoutMs?: number;
 }
+
+/** SIGUSR1 을 받은 node 는 디버거 포트를 연다 — 그 포트로 누구든 지킴이 안에서 코드를 돌릴 수 있다. 옛 node 에는 끄는 말이 없다 */
+const FLAGS = ["--disable-warning=ExperimentalWarning", ...(process.allowedNodeEnvironmentFlags.has("--disable-sigusr1") ? ["--disable-sigusr1"] : [])];
 
 /** 여러 곳에서 함께 불러도 지킴이는 하나다: 뜨는 쪽이 세대 잠금을 잡고, 못 잡은 것은 그냥 끝난다 */
 export async function ensureKeeper(o: EnsureOptions = {}): Promise<Ensured> {
@@ -67,28 +75,36 @@ export async function ensureKeeper(o: EnsureOptions = {}): Promise<Ensured> {
   const gen = generation(env);
   const sock = sockPath(dir, gen);
   const hi = async (): Promise<KeeperHello | null> => (existsSync(sock) ? ask(sock, "hello").then((r) => r.hello, () => null) : null);
+  const other = o.takeOver ? null : foreignSource(dir);
+  if (other) {
+    // 도는 지킴이가 있으면 그것을 그대로 쓴다(약속은 같다). 새 판을 띄우거나 새 세션 받는 세대를 바꾸지는 않는다
+    const c = currentGen(dir);
+    const h = c && existsSync(sockPath(dir, c)) ? await ask(sockPath(dir, c), "hello").then((r) => r.hello, () => null) : null;
+    if (h) return { state: "running", hello: h };
+    return { state: "failed", error: `${dir} is used by another checkout: ${other}. Start the keeper there, set OTTO_KEEPER_DIR to another folder, or run: keeper ensure --take-over` };
+  }
   const up = await hi();
   if (up) {
     // 물러났던 판으로 되돌린 경우: 다시 새 세션을 받게 한다
-    if (currentGen(dir) !== gen) setCurrentGen(dir, gen);
+    setCurrentGen(dir, gen);
     return { state: "running", hello: up };
   }
   if (o.retry) clearStarts(dir);
   const log = openSync(logFile(dir), "a", 0o600);
   // detached = setsid: 부른 쪽(launchd 작업·relay·터미널)이 끝나거나 묶음째 신호를 받아도 지킴이는 남는다
-  const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", path.join(import.meta.dirname, "main.ts"), "run"], {
+  const child = spawn(process.execPath, [...FLAGS, path.join(import.meta.dirname, "main.ts"), "run"], {
     detached: true,
     stdio: ["ignore", log, log],
     cwd: "/",
-    env: { ...env, OTTO_KEEPER_DIR: dir, OTTO_KEEPER_GEN: gen },
+    env: { ...baseEnv(env), OTTO_KEEPER_DIR: dir, OTTO_KEEPER_GEN: gen },
   });
   closeSync(log);
   let code: number | null = null;
   child.on("exit", (c) => (code = c ?? -1));
   child.on("error", () => (code = -1));
   child.unref();
-  const until = Date.now() + (o.timeoutMs ?? 15_000);
-  while (Date.now() < until) {
+  const until = mono() + (o.timeoutMs ?? 15_000);
+  while (mono() < until) {
     await new Promise((r) => setTimeout(r, 50));
     const h = await hi();
     if (h) {
