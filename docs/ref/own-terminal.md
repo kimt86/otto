@@ -179,3 +179,16 @@
 
 **세션 옮기기**: 쉬는 중·카드 없음·서브 에이전트 없음·입력칸 빔·백그라운드 셸 없음일 때만. 옛 칸은 새 칸에서 같은 세션 ID·모드·모델·effort 를 확인한 뒤에 닫는다. 대장 세션은 맨 마지막.
 옮기기 전에 지킴이 세션 안과 herdr 칸 안에서 문서 폴더·osascript·화면 캡처·Keychain·PATH·ssh-agent 가 같게 되는지 견준다.
+
+**세션 옮기기 — 만든 모양** (`apps/relay/src/move-session.ts` · `move-jobs.ts` · `move-cli.ts` · `claude-args.ts` · `session-work.ts`)
+- 지키는 것: 같은 대화를 두 프로세스가 함께 여는 순간이 없다. 여는 일 앞에는 늘 먼저 것이 끝났음을 pid 와 시작 시각으로 본다. 확인하지 못하면 열지 않고 이어 열 명령을 남긴다.
+- 걸음: `ready → exiting → gone → opening → opened → checked`(실패면 `undo`). 걸음마다 `<relay 상태 폴더>/move/current.json`(0600)에 적고, relay 가 죽었다 켜지면 그 걸음부터 잇는다.
+- 시작 인자는 커널의 argv 로 읽는다(`ps` 는 인자 사이를 빈칸으로 이어 값 속 띄어쓰기와 구별되지 않는다). 대화 고르기·첫 요청은 버리고, 모드·모델·effort 는 지금 값으로 준다. 모르는 인자가 있으면 옮기지 않는다. 옮긴 뒤 지킴이의 `resume` 에도 붙는다(`meta.args`).
+- `/exit` 는 글자만 먼저 넣고, 입력칸이 정확히 `/exit` 일 때만 Enter 를 누른다. 끝낼 때 창이 뜨면 Esc 로 취소하고 물러난다.
+- 옮기는 동안 core 에는 그 세션을 옛 칸에서 쉬는 모습으로 보낸다. 그 세션의 SessionEnd·SessionStart 는 보내지 않는다. OTTO 의 다른 조작도 그 칸에 치지 못한다(`PaneGate.block`).
+- 옛 칸: 그 탭에 칸이 하나뿐이면 탭을, 아니면 그 칸만 닫는다. 작업공간의 마지막 탭이면 작업공간도 닫힌다. `.momo-worktrees` 안의 세션은 그때 셸을 남긴다(작업 폴더를 치우는 일이 herdr 작업공간과 묶여 있다).
+- 결과: `moved` 옮김 · `kept` 옛 칸에서 그대로 · `back` 되돌림(옛 칸에서 다시 엶) · `stuck` 닫힌 채로 남음(명령을 남긴다).
+- 시키는 법: `node apps/relay/src/move-cli.ts check|move|status [세션…|--all]`. 자기 자신은 `move <세션> --when-idle --then "<글>" [--within <분>]` 로 맡기고 답을 끝낸다. 기한(기본 60분)이 지나면 하지 않고 글도 보내지 않는다. 옮기지 못하고 옛 칸에 남았으면 그 글 대신 까닭을 보낸다. 기다리는 것을 그만두려면 `move/jobs/<할 일 ID>.json` 을 지운다.
+- 환경 견줌: `node apps/relay/src/env-check.ts` 를 두 칸에서 돌려 줄을 맞대 본다.
+- 전역 설치가 claude 판을 바꾸는 몇 초 동안 `claude` 명령이 없어진다. 없으면 옛 세션을 끝내지 않는다. 끝낸 뒤에 없어지면 최대 1분 기다렸다 연다.
+- 예약된 일(CronCreate)과 백그라운드 셸은 이어 열어도 돌아오지 않는다. 그래서 하나라도 있으면 옮기지 않는다. 앞 프로세스에서 만든 것은 이미 없으므로 세지 않는다.

@@ -15,6 +15,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, sta
 import os from "node:os";
 import path from "node:path";
 import { isTrustScreen, MAX_FOLDERS, sameTrustPath, trustAcceptKeys, TRUST_WAIT_MS, trustScreenPath, type CoreToRelay, type RelayToCore, type SessionFolder, type TrustAsk } from "@otto/shared";
+import { claudeMissing } from "./claude-args.ts";
 import { attachedInInput, type PromptSender } from "./prompt.ts";
 import { scanTrust } from "./trust-scan.ts";
 import { t as tr } from "./i18n.ts";
@@ -128,12 +129,13 @@ export function agentAsks(screen: string): boolean {
   return /Do you trust|↑\/↓|\(y\/n\)|\[y\/n\]|enter (to )?confirm|Press enter to continue/i.test(screen);
 }
 
-export type StartScreen = "trust" | "ready" | "starting";
+export type StartScreen = "trust" | "ready" | "starting" | "missing";
 
-/** 막 띄운 Claude Code 화면: 신뢰 질문 / 입력칸이 뜸 / 아직 */
+/** 막 띄운 Claude Code 화면: 신뢰 질문 / 입력칸이 뜸 / claude 명령이 없음 / 아직 */
 export function startScreen(screen: string): StartScreen {
   if (isTrustScreen(screen)) return "trust";
-  return attachedInInput(screen) !== null ? "ready" : "starting";
+  if (attachedInInput(screen) !== null) return "ready";
+  return claudeMissing(screen) ? "missing" : "starting";
 }
 
 export interface StartHerdr {
@@ -308,6 +310,11 @@ export class SessionStarter {
       if (!opened.launched) await this.startUnique(pane, agentName(name?.trim() || label));
       const screen = await this.waitScreen(pane);
       if (screen === "trust") return { trust: this.holdTrust(opened, o.paths, name, prompt) };
+      // 셸이 claude 를 못 찾음(지우는 중·업데이트 중): 셸만 남은 칸을 두지 않고 까닭을 말한다
+      if (screen === "missing") {
+        await opened.close().catch(() => {});
+        throw new StartError(tr("relay.startNoClaude"));
+      }
       return { pane, ...opened.extra, ...(await this.finish(pane, screen, name, prompt)) };
     } catch (e) {
       if (e instanceof StartError) throw e;
@@ -493,7 +500,7 @@ export class SessionStarter {
       let s = startScreen(await this.herdr.readVisible(pane).catch(() => ""));
       if (s === "ready" && !(await this.herdr.agentReady(pane).catch(() => false))) s = "starting";
       if (Date.now() >= until) return s;
-      if (s === "ready" || (s === "trust" && !afterTrust)) return s;
+      if (s === "ready" || s === "missing" || (s === "trust" && !afterTrust)) return s;
       await sleep(this.timing.pollMs);
     }
   }

@@ -50,3 +50,13 @@ describe("칸 ↔ Claude", () => {
     expect(seen).toEqual([true, false, true, false]);
   });
 });
+
+it("세션을 옮기는 동안에는 OTTO 의 다른 조작도 치지 못한다", async () => {
+  const g = gate([5], proc(5, "s5"));
+  const free = g.block(WK);
+  expect(g.locked(WK)).toBe(true);
+  await expect(g.run(WK, "s5", async () => 1)).rejects.toThrow("옮기는 중");
+  free();
+  expect(g.locked(WK)).toBe(false);
+  await expect(g.run(WK, "s5", async () => 1)).resolves.toBe(1);
+});

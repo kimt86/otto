@@ -5,7 +5,7 @@
 import type { AgentPane, HerdrPane } from "@otto/shared";
 import { isKeeperPane } from "@otto/shared/keeper";
 import { HerdrError } from "./herdr.ts";
-import { resumeLine, type KeeperTerminal } from "./keeper-terminal.ts";
+import type { KeeperTerminal } from "./keeper-terminal.ts";
 import type { OpenAgent, PaneInfo, PaneTerminal, Terminal, TerminalHandlers } from "./terminal.ts";
 import { isWorktreeId, type Worktrees } from "./worktree.ts";
 import { t as tr } from "./i18n.ts";
@@ -121,7 +121,7 @@ export class MixedTerminal implements Terminal {
     return this.of(pane).agentState(pane);
   }
   resumeCommand(pane: string, sessionId: string, mode: string | null): string | null {
-    return isKeeperPane(pane) ? resumeLine(this.keeper.claudeCommand, sessionId, mode) : null;
+    return isKeeperPane(pane) ? this.keeper.resumeFor(pane, sessionId, mode) : null;
   }
   async claudeUp(pane: string, sessionId: string, since: number): Promise<{ version: string | null } | null | undefined> {
     return isKeeperPane(pane) ? this.keeper.claudeUp(pane, sessionId, since) : undefined;

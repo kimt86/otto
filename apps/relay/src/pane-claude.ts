@@ -35,6 +35,7 @@ export class PaneGate {
   private readonly procs: PaneProcs;
   private readonly states: Pick<SessionStates, "process" | "scan">;
   private readonly held = new Map<string, number>();
+  private readonly blocked = new Set<string>();
   private readonly listeners = new Set<(pane: string, locked: boolean) => void>();
 
   constructor(procs: PaneProcs, states: Pick<SessionStates, "process" | "scan">) {
@@ -66,7 +67,18 @@ export class PaneGate {
     };
   }
 
+  /** 세션을 옮기는 동안: 사람 입력뿐 아니라 OTTO 의 다른 조작도 이 칸에 치지 못한다. 돌려준 함수로 푼다 */
+  block(pane: string): () => void {
+    const release = this.hold(pane);
+    this.blocked.add(pane);
+    return () => {
+      this.blocked.delete(pane);
+      release();
+    };
+  }
+
   async check(pane: string, sessionId?: string): Promise<void> {
+    if (this.blocked.has(pane)) throw new PaneRefused(tr("relay.gateMoving"), "unknown");
     const strict = isKeeperPane(pane);
     let p: Awaited<ReturnType<PaneProcs["paneProcesses"]>>;
     try {

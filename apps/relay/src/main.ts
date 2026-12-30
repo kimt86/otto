@@ -4,7 +4,7 @@
 //   core 의 결정·프롬프트 ←──────┘
 import os from "node:os";
 import path from "node:path";
-import { readFileSync, statSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_LIVE_STATE, CORE_CAP_SHELL_BIN, CORE_CAP_TERM, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
 import { encodeRelayShell } from "@otto/shared/shell-wire";
 import { withAgentMeta } from "./agent-meta.ts";
@@ -33,8 +33,13 @@ import { TabNames } from "./tab-names.ts";
 import { SessionRestarter, RestartError } from "./restart-session.ts";
 import { ClaudeInstall } from "./claude-install.ts";
 import { dialogOpen, PromptSender } from "./prompt.ts";
-import { SessionStarter, startReply, trustReply } from "./new-session.ts";
+import { isTrusted, SessionStarter, startReply, trustedRoots, trustReply } from "./new-session.ts";
 import { ExitError, SessionCloser } from "./close-session.ts";
+import { readSession, SessionMover } from "./move-session.ts";
+import { MoveJobs } from "./move-jobs.ts";
+import { readProcArgs } from "./claude-args.ts";
+import { PidCheck } from "./claude-pid.ts";
+import { readSessionWork } from "./session-work.ts";
 import { nodePtySpawn, ShellHost } from "./shell.ts";
 import { readTranscript, SessionNames, TranscriptFinder } from "./transcript.ts";
 import { BranchCache, readRepoRoot } from "./git-branch.ts";
@@ -139,7 +144,11 @@ const remoteControl = new RemoteControlKeeper({
 });
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-const send = (m: RelayToCore) => link.send(m);
+/** core 로. 옮기는 중인 세션은 옛 칸에서 쉬는 모습으로 거른다(move-session.ts) */
+const send = (m: RelayToCore) => {
+  const x = mover ? mover.screen(m) : m;
+  if (x) link.send(x);
+};
 
 // 다른 회사 코딩 에이전트(O-55): 설치·판·로그인 살피기와 Claude 가 아닌 herdr 칸. core 가 caps agents 를 알린 때만 보낸다(옛 core 는 모르는 메시지)
 const agentPanes = new Map<string, AgentPane>();
@@ -173,6 +182,13 @@ const sendAgentsReport = async (cmdId?: string): Promise<void> => {
 // 출력은 core 가 caps shell.bin 을 알렸으면 이진 프레임(JSON 으로 감싸지 않음 — shell-wire.ts), 아니면 옛 JSON
 // ACP 세션(O-58 — acp-host.ts): 에이전트를 세션마다 자식 프로세스로. core 가 acp 를 알 때만 소식을 보낸다
 const acpDirs = searchDirs(process.env.PATH, os.homedir());
+const isProgram = (p: string): boolean => {
+  try {
+    return statSync(p).isFile() && (statSync(p).mode & 0o111) !== 0;
+  } catch {
+    return false;
+  }
+};
 const acp = new AcpHost({
   dir: cfg.dir,
   send: (m) => link.send(m),
@@ -181,13 +197,7 @@ const acp = new AcpHost({
     const spec = agentSpec(agent);
     if (!spec) return null;
     for (const b of spec.bins) {
-      const f = findBin(b, acpDirs, (p) => {
-        try {
-          return statSync(p).isFile() && (statSync(p).mode & 0o111) !== 0;
-        } catch {
-          return false;
-        }
-      });
+      const f = findBin(b, acpDirs, isProgram);
       if (f) return f;
     }
     return null;
@@ -311,6 +321,66 @@ async function sendSnapshot(): Promise<void> {
   }
 }
 
+// 세션 옮기기(O-120): herdr 칸의 세션을 지킴이 칸으로. 할 일은 move-cli.ts 가 파일로 맡긴다
+const backgrounds = new Map<string, number>();
+const moveDir = path.join(cfg.dir, "move");
+const mover: SessionMover | null = useKeeper
+  ? new SessionMover({
+      herdr: herdrOnly,
+      keeper: keeperTerm,
+      states,
+      alive: new PidCheck().alive,
+      block: (pane) => gate.block(pane),
+      held: (sid) => hooks.holds(sid),
+      background: (sid) => backgrounds.get(sid) ?? 0,
+      transcript: (sid) => transcripts.find(sid),
+      nameOf: (f) => names.refresh(f),
+      shells: readRunningShells,
+      work: readSessionWork,
+      procArgs: readProcArgs,
+      installed: () => !!process.env.OTTO_CLAUDE_COMMAND || !!findBin("claude", acpDirs, isProgram),
+      trusted: (dir) => {
+        try {
+          return isTrusted(realpathSync(dir), trustedRoots(JSON.parse(readFileSync(path.join(os.homedir(), ".claude.json"), "utf8"))));
+        } catch {
+          return false;
+        }
+      },
+      session: (pid) => readSession(path.join(os.homedir(), ".claude", "sessions"), pid),
+      statusFile: (sid) => path.join(cfg.dir, "statusline", `${sid}.json`),
+      send: (m) => send(m),
+      shown: () => {
+        states.resend();
+        void sendSnapshot();
+      },
+      dir: moveDir,
+      log,
+    })
+  : null;
+const moveJobs = mover
+  ? new MoveJobs({
+      dir: moveDir,
+      mover,
+      running: () => states.processes().map((p) => p.sessionId),
+      say: (pane, sid, text) => gate.run(pane, sid, () => prompts.send(pane, text, [])),
+      said: (sid, text) => transcriptTail(transcripts.find(sid)).includes(JSON.stringify(text).slice(1, -1)),
+      log,
+    })
+  : null;
+/** 대화 기록의 끝 1MB */
+function transcriptTail(file: string | null): string {
+  if (!file) return "";
+  const fd = openSync(file, "r");
+  try {
+    const size = statSync(file).size;
+    const b = Buffer.alloc(Math.min(size, 1024 * 1024));
+    readSync(fd, b, 0, b.length, size - b.length);
+    return b.toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
 const sessionKinds = new SessionKinds(() => readKinds(path.join(os.homedir(), ".claude", "sessions")));
 /** herdr 가 본 상태는 상태 파일이 없는 세션(옛 Claude Code)에만 */
 const herdrStatus = (p: HerdrPane) => {
@@ -323,6 +393,10 @@ const hooks = new HookServer(
       const pane = currentPane(latest.values(), raw.sessionId, raw.pane);
       const ev = pane === raw.pane ? raw : { ...raw, pane };
       log(`hook ${ev.hook} ${ev.sessionId.slice(0, 8)} ${ev.pane ?? "-"}${pane === raw.pane ? "" : ` (옮김 ${raw.pane})`}${ev.source ? ` (${ev.source})` : ""}`);
+      if (ev.hook === "Stop") backgrounds.set(ev.sessionId, ev.background?.length ?? 0);
+      else if (ev.hook === "SessionEnd") backgrounds.delete(ev.sessionId);
+      // 옮기는 중인 세션의 끝남·다시 뜸은 core 에 보내지 않는다(버퍼에도 넣지 않는다)
+      if (mover && !mover.hook(ev)) return;
       const at = now();
       // 세션 이름을 붙여서 보낸다. 기록을 읽는 동안에도 받은 순서대로 버퍼에 쌓이게 줄을 세운다.
       hookQueue = hookQueue.then(async () => {
@@ -742,6 +816,7 @@ setInterval(() => void sendInstall(), 6 * 3600_000).unref();
 setInterval(() => void sendAgentsReport(), 6 * 3600_000).unref();
 tokens.start();
 remoteControl.start();
+moveJobs?.start();
 
 function shutdown(sig: string) {
   log(`${sig} — 종료`);
@@ -751,6 +826,7 @@ function shutdown(sig: string) {
   usage.stop();
   tokens.stop();
   remoteControl.stop();
+  moveJobs?.stop();
   shells.killAll();
   // 지킴이의 칸은 그대로 둔다 — 화면만 뗀다
   terms.stop();
