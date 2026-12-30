@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 까닭 글이 없는 것을 세션의 프로그램이 쓰면 맥이 그 프로그램을 죽인다. 그래서 터미널에서 쓸 만한 것을 다 적는다. 글은 en.lproj·ko.lproj 의 것이 앞선다 -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>com.akadia.otto-terminal</string>
+  <key>CFBundleExecutable</key><string>otto-terminal</string>
+  <key>CFBundleName</key><string>OTTO 터미널</string>
+  <key>CFBundleDisplayName</key><string>OTTO 터미널</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSDocumentsFolderUsageDescription</key><string>A program running in OTTO Terminal wants to use the Documents folder.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>A program running in OTTO Terminal wants to use the Desktop folder.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>A program running in OTTO Terminal wants to use the Downloads folder.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>A program running in OTTO Terminal wants to use a removable disk.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>A program running in OTTO Terminal wants to use a network disk.</string>
+  <key>NSFileProviderDomainUsageDescription</key><string>A program running in OTTO Terminal wants to use files in cloud storage.</string>
+  <key>NSAppleEventsUsageDescription</key><string>A program running in OTTO Terminal wants to use another app (Apple events).</string>
+  <key>NSSystemAdministrationUsageDescription</key><string>A program running in OTTO Terminal wants to use system administration.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>A program running in OTTO Terminal wants to use devices on your local network.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>A program running in OTTO Terminal wants to use your calendars.</string>
+  <key>NSCalendarsUsageDescription</key><string>A program running in OTTO Terminal wants to use your calendars.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>A program running in OTTO Terminal wants to use your reminders.</string>
+  <key>NSRemindersUsageDescription</key><string>A program running in OTTO Terminal wants to use your reminders.</string>
+  <key>NSContactsUsageDescription</key><string>A program running in OTTO Terminal wants to use your contacts.</string>
+  <key>NSPhotoLibraryUsageDescription</key><string>A program running in OTTO Terminal wants to use your photos.</string>
+  <key>NSMicrophoneUsageDescription</key><string>A program running in OTTO Terminal wants to use the microphone.</string>
+  <key>NSCameraUsageDescription</key><string>A program running in OTTO Terminal wants to use the camera.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>A program running in OTTO Terminal wants to use speech recognition.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>A program running in OTTO Terminal wants to use Bluetooth.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>A program running in OTTO Terminal wants to use audio recording.</string>
+</dict>
+</plist>

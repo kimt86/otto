@@ -2,7 +2,7 @@
 //   살펴보기 → 묶음 올리기 → 풀고 확인(여기까지는 도는 것이 하나도 바뀌지 않는다) → 토큰·기록 → 연결 → 켜기 → relay 가 새 판으로 붙는지 확인 → 옛 판 치우기
 // 켠 뒤에 붙지 않으면 처음 설치는 도로 지우고, 올리기는 앞 판을 다시 켠다.
 import type { InstallFail, InstallItem, InstallPlan, InstallPlanResult, MachineFail, MachineInstalled, MachineJob, MachineStep } from "@otto/shared/machines";
-import { buildBundle, bundleVersion, canBundle, REPO } from "./bundle.ts";
+import { buildBundle, bundleVersion, canBundle, hasMacApp, REPO } from "./bundle.ts";
 import { newInstallId, type Machine } from "./model.ts";
 import { probe, setup, SetupError, upload, type Probe, type Remote } from "./remote.ts";
 import type { SetupStatus } from "./remote-setup.ts";
@@ -121,6 +121,7 @@ export class MachineInstaller {
       { what: "supervise", where: sup },
       { what: "hooks", where: ["~/.claude/settings.json"] },
       { what: "keeper", where: ["~/.otto-keeper/"] },
+      ...(mac && hasMacApp() ? [{ what: "app" as const, where: ["~/Applications/OTTO 터미널.app"] }] : []), // i18n-ignore — 앱 폴더 이름
     ];
     return {
       version,

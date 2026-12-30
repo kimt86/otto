@@ -1,4 +1,5 @@
 // 원격 설치(O-120): 시험 sshd 뒤의 임시 HOME 에 진짜 relay·지킴이를 넣고, 진짜 core 에 -R 을 지나 붙이고, 올리고, 지운다.
+import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,12 +10,14 @@ import { startCore, type RunningCore } from "../core.ts";
 import { createMachinesModule } from "../modules/machines.ts";
 import { MODULES } from "../modules/index.ts";
 import { createRemoteModule } from "../modules/remote.ts";
-import { buildBundle, bundleVersion, canBundle, secretIn } from "./bundle.ts";
+import { buildBundle, bundleVersion, canBundle, REPO, secretIn } from "./bundle.ts";
 import { probe, setup, setupScript, upload } from "./remote.ts";
 import { runBin, type Runner } from "./ssh.ts";
 import { copyRepo, RemoteBox } from "./test-remote.ts";
 import { hasSshd, until } from "./test-sshd.ts";
 
+// 이 맥에 깔린 앱이 섞이지 않게. 설치 시험은 시험용으로 만든 앱을 쓴다
+process.env.OTTO_TERMINAL_APP = "";
 const tmp = () => realpathSync(mkdtempSync(path.join(tmpdir(), "otto-inst-")));
 const SETTINGS = `{\n\t"model": "opus",\n\t"statusLine": { "type": "command", "command": "echo mine" },\n\t"hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "true" } ] } ] }\n}\n`;
 
@@ -94,6 +97,9 @@ describe.skipIf(!hasSshd || !canBundle() || process.platform !== "darwin")("설�
 
   beforeAll(async () => {
     await box.start();
+    const app = path.join((dirs.push(tmp()), dirs.at(-1)!), "T.app");
+    execFileSync(path.join(REPO, "scripts/otto-terminal-app.sh"), ["build", app, "--adhoc"], { stdio: "pipe" });
+    process.env.OTTO_TERMINAL_APP = app;
     repo = copyRepo((dirs.push(tmp()), dirs.at(-1)!));
     const home = (dirs.push(tmp()), dirs.at(-1)!);
     mkdirSync(path.join(home, ".ssh"));
@@ -131,7 +137,7 @@ describe.skipIf(!hasSshd || !canBundle() || process.platform !== "darwin")("설�
     before = box.tree();
     const p = await plan();
     expect(p).toMatchObject({ version: bundleVersion(repo), current: null, blocks: [], takeover: false, live: 0 });
-    expect(p.items.map((i) => i.what)).toEqual(["program", "relay", "token", "supervise", "hooks", "keeper"]);
+    expect(p.items.map((i) => i.what)).toEqual(["program", "relay", "token", "supervise", "hooks", "keeper", "app"]);
     box.setNoGui(true);
     expect((await plan()).blocks).toEqual(["no_gui"]);
     box.setNoGui(false);
@@ -185,6 +191,12 @@ describe.skipIf(!hasSshd || !canBundle() || process.platform !== "darwin")("설�
     expect(s.hooks.Stop).toHaveLength(2);
     expect(s.statusLine.command).toContain(".otto-remote/relay/statusline-tee.sh");
     expect(readFileSync(box.h(".otto-remote/settings.before"), "utf8")).toBe(SETTINGS);
+
+    // 지킴이와 그 셸의 책임 프로세스는 함께 넣은 앱이다
+    const bin = box.h("Applications/OTTO 터미널.app/Contents/MacOS/otto-terminal");
+    const keeper = JSON.parse(execFileSync(process.execPath, [box.h(".otto-remote/current/apps/keeper/src/main.ts"), "status", "--json"], { env: { HOME: box.home, PATH: process.env.PATH }, encoding: "utf8" })) as { app: { signed: string; outside: string[] }; keepers: { pid: number }[] };
+    expect(keeper.app).toMatchObject({ signed: "adhoc", outside: [] });
+    expect(execFileSync(bin, ["who", String(keeper.keepers[0]!.pid)], { encoding: "utf8" })).toContain(bin);
 
     const t = await type("echo o''tto-$((40+2)); pwd\r");
     await until(() => t.text().includes("otto-42") && t.text().includes(box.home));
