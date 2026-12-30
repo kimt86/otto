@@ -26,7 +26,7 @@
 - **환경**: 세션에 줄 환경은 요청이 정한다. 지킴이 자신의 환경에서 비밀(relay `shellEnv` 규칙)과 `CLAUDE*`·`HERDR*` 를 빼고 `TERM`·`COLORTERM`·`LANG`·`OTTO_PANE_ID`·`HERDR_PANE_ID`(= 칸 이름, 지금 hook 머리말이 이것을 읽는다)를 넣는다. `HERDR_ENV`·`HERDR_SOCKET_PATH` 는 넣지 않는다.
 - **칸 이름**: `wk<소문자 36진 id>:p1`. herdr 칸(`w2X:p7`)과 겹치지 않고 지금의 PANE_RE 를 통과한다. 재부팅 뒤 다시 연 세션도 같은 id 를 쓴다.
 - **화면**: `@xterm/headless` + serialize. 지난 줄 5,000줄. 붙는 순간의 화면과 그 뒤 출력은 빠짐도 겹침도 없어야 한다(스냅숏을 뜬 지점의 seq 부터 이어 보낸다).
-- **여러 화면**: 여럿이 함께 붙는다. 크기는 마지막에 키를 치거나 크기를 바꾼 화면을 따른다. 보기만 하는 화면(`view: true`)은 크기를 바꾸지 않는다.
+- **여러 화면**: 여럿이 함께 붙는다. 크기는 마지막에 키를 치거나 크기를 바꾼 화면을 따른다. 보기로 붙은 화면(`view: true` — 폰)은 칠 수는 있지만 크기를 바꾸지 않는다.
 - **느린 화면**: pty 를 멈추지 않는다. 밀린 양이 1MB 를 넘는 화면에는 쌓인 것을 버리고 스냅숏을 다시 보낸다.
 - **쉰다고 끝내지 않는다.** 끝은 프로그램이 끝나거나 사용자가 닫을 때뿐이다. 끝난 세션의 마지막 화면은 24시간 보인다.
 - **재부팅·지킴이 죽음**: `sessions/<id>.json` 에 cwd·크기·이름·`resume`(다시 열 명령, relay 가 채움)이 있다. 뜰 때 주인 없는 기록이 있으면 셸을 그 폴더에서 열고 `resume` 이 있으면 그 명령을 친다. 그 밖에는 아무것도 치지 않는다. `restored: true` 로 알린다. 같은 세션을 두 번 열지 않는다(기록에 부팅 번호와 pid·시작 시각).
@@ -92,7 +92,7 @@
 
 | 웹 → core | 뜻 |
 |---|---|
-| `encodeInput(text)` | `term.onData` 의 글 그대로. 긴 붙여넣기는 `INPUT_CHUNK` 로 나눈다. 보기이거나 `locked` 면 버려진다 |
+| `encodeInput(text)` | `term.onData` 의 글 그대로. 긴 붙여넣기는 `INPUT_CHUNK` 로 나눈다. 보기여도 칠 수 있다(크기만 안 바뀐다). `locked` 면 버려진다 |
 | `encodeResize(cols, rows)` | 「이 화면에 맞추기」 상태에서만. 보기이면 버려진다 |
 | `encodeMode(view, cols, rows)` | 보기 ↔ 맞추기를 바꾼다. 다시 붙지 않아도 된다. 스냅숏과 `state` 가 새로 온다 |
 | `encodePause()` · `encodeResume()` | 못 그린 양이 많을 때(지금 `FlowControl` 그대로). 프로그램은 멈추지 않는다 |

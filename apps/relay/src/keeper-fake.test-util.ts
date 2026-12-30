@@ -38,7 +38,7 @@ export class FakeKeeper {
       c.on("data", (d: Buffer) => {
         for (const f of dec.push(d)) {
           if (f.kind === "json") this.answer(c, KeeperRequest.parse(f.value));
-          else if (f.kind === "input" && !this.attached.get(c)?.view) this.sessions.get(f.session)?.typed.push(Buffer.from(f.data).toString("utf8"));
+          else if (f.kind === "input") this.sessions.get(f.session)?.typed.push(Buffer.from(f.data).toString("utf8"));
         }
       });
       c.on("close", () => {

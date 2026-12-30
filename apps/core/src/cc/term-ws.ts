@@ -103,7 +103,7 @@ export class TermSocketServer {
       switch (f.t) {
         case "input": {
           const s = utf8.decode(f.data, { stream: true });
-          if (!view) for (const part of splitInput(s)) if (!this.terms.input(host, id, part)) return lost();
+          for (const part of splitInput(s)) if (!this.terms.input(host, id, part)) return lost();
           return;
         }
         case "resize": {

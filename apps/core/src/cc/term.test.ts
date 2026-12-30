@@ -103,7 +103,7 @@ describe("터미널 화면", () => {
     expect(log).not.toContain("비밀글");
   });
 
-  it("보기로 붙으면 쳐도 가지 않고, 맞추기로 바꾸면 같은 화면으로 다시 붙는다. 떠나면 알린다", async () => {
+  it("보기로 붙으면 칠 수는 있어도 크기는 못 바꾸고, 맞추기로 바꾸면 같은 화면으로 다시 붙는다. 떠나면 알린다", async () => {
     const r = await relay();
     const v = await viewer({ token: terms.issueTicket({ host: "mbp", pane: PANE }), cols: 40, rows: 30 });
     const a = await r.last("term.attach");
@@ -112,7 +112,7 @@ describe("터미널 화면", () => {
     v.ws.send(encodeResize(50, 50));
     v.ws.send(encodeMode(false, 44, 33));
     await vi.waitFor(() => expect(r.got.at(-1)).toMatchObject({ t: "term.attach", viewId: a.viewId, view: false, cols: 44, rows: 33 }));
-    expect(r.got.some((m) => m.t === "term.input" || m.t === "term.resize")).toBe(false);
+    expect(r.got.filter((m) => m.t === "term.input" || m.t === "term.resize").map((m) => m.t)).toEqual(["term.input"]);
     v.ws.close();
     expect((await r.last("term.detach")).viewId).toBe(a.viewId);
   });

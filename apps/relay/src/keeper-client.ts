@@ -309,7 +309,7 @@ export class KeeperClient {
     })();
     return {
       input: (data) => {
-        if (!over && !o.view) c.input(id, data);
+        if (!over) c.input(id, data);
       },
       resize: (cols, rows) => {
         if (!over && !o.view) void c.call("resize", { session: id, cols, rows }).catch(() => {});

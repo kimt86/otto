@@ -68,7 +68,7 @@ export class TermHost {
         return this.attach(m);
       case "term.input": {
         const v = this.views.get(m.viewId);
-        if (v && !v.view && !this.d.gate.locked(v.pane)) v.link.input(m.data);
+        if (v && !this.d.gate.locked(v.pane)) v.link.input(m.data);
         return;
       }
       case "term.resize":

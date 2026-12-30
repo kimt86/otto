@@ -66,7 +66,7 @@ function host() {
 }
 
 describe("터미널 화면", () => {
-  it("한 칸에 둘이 붙는다: 스냅숏부터 이어 받고, 보기는 치지 못하고, 잠긴 동안은 아무도 치지 못한다", async () => {
+  it("한 칸에 둘이 붙는다: 스냅숏부터 이어 받고, 보기도 칠 수 있고, 잠긴 동안은 아무도 치지 못한다", async () => {
     const f = fake.add();
     f.screen = "화면";
     await vi.waitFor(() => expect(client.get(f.s.pane)).toBeDefined());
@@ -77,13 +77,14 @@ describe("터미널 화면", () => {
     await vi.waitFor(() => expect(got.at(-1)).toBe("O view-bbbb 바로"));
     fake.output(f.s.id, "둘 다");
     await vi.waitFor(() => expect(got.slice(-2).sort()).toEqual(["O view-aaaa 둘 다", "O view-bbbb 둘 다"]));
-    say({ t: "term.input", viewId: "view-bbbb", data: "몰래" });
+    say({ t: "term.input", viewId: "view-bbbb", data: "폰" });
+    await vi.waitFor(() => expect(f.typed).toEqual(["폰"]));
     const release = gate.hold(f.s.pane);
     expect(got.at(-1)).toContain("잠김");
     say({ t: "term.input", viewId: "view-aaaa", data: "잠긴 동안" });
     release();
     say({ t: "term.input", viewId: "view-aaaa", data: "ls\r" });
-    await vi.waitFor(() => expect(f.typed).toEqual(["ls\r"]));
+    await vi.waitFor(() => expect(f.typed).toEqual(["폰", "ls\r"]));
     say({ t: "term.resize", viewId: "view-aaaa", cols: 90, rows: 30 });
     await vi.waitFor(() => expect(got.slice(-2).sort()).toEqual(["state view-aaaa 쓰기 90x30", "state view-bbbb 보기 90x30"]));
     fake.exit(f.s.id, 3);
