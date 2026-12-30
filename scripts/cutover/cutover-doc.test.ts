@@ -1,7 +1,7 @@
 // 바꿔치기 runbook(docs/cutover.md) 문서 시험과 저장소 grep 규칙(U49).
 //   - 문서: 주소 두 개·launchd Label 두 개·Keychain 짝 표(이어받기 KEYCHAIN_PAIRS 와 같음)·되돌리는 법 절·네 스크립트·dry-run.
 //   - grep: scripts/·apps/** 어디에도 launchd 등록·로드 명령과 터널 DNS route 명령 실행이 없다(명령 이름은 시험 안에서 조각을 이어 만든다).
-//     허용: apps/relay/src/install.ts 의 「launchctl 허용 시작~끝」 구간 한 곳. 문서(.md) 안 명령 예시와 규칙 시험의 검사용 글자는 뺀다.
+//     허용: apps/relay/src/install.ts 와 apps/core/src/machines/remote-setup.ts 의 「launchctl 허용 시작~끝」 구간. 문서(.md) 안 명령 예시와 규칙 시험의 검사용 글자는 뺀다.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,7 +87,10 @@ describe("docs/cutover.md", () => {
 const SELF = path.relative(REPO, fileURLToPath(import.meta.url));
 /** 검사용 글자를 시험 자료로 가진 규칙 시험(실행이 아님) */
 const RULE_TESTS = new Set([SELF, "apps/core/src/repo-rules.test.ts"]);
-const ALLOW_FILE = "apps/relay/src/install.ts";
+/** 표시한 구간 안에서만 launchd 를 부르는 파일 둘(apps/core/src/repo-rules.test.ts 와 같은 목록). 뒤의 것은 다른 기기에서만 돈다(O-120) */
+const ALLOW_FILES = ["apps/relay/src/install.ts", "apps/core/src/machines/remote-setup.ts"];
+/** 가짜 실행 파일을 만드는 시험 도구 — 진짜 launchd 를 부르지 않는다 */
+const FAKE_FILES = ["apps/core/src/machines/test-remote.ts"];
 const SKIP_DIRS = new Set(["node_modules", "dist", "dist-remote", ".vite", "coverage"]);
 
 function scanFiles(): string[] {
@@ -142,14 +145,14 @@ describe("저장소 grep: launchd 등록·로드와 터널 DNS route 실행 없�
     expect(ruleHits(`// 바깥 노출은 ${CF} 만 — launchd 에 등록하지 않는다`)).toEqual([]);
   });
 
-  it("scripts/·apps/** 에 없다(relay install --load 허용 구간 한 곳 제외, .md 문서 예시 제외)", () => {
+  it("scripts/·apps/** 에 없다(relay install --load·기기 설치 글의 허용 구간 제외, .md 문서 예시 제외)", () => {
     const bad: string[] = [];
     for (const f of scanFiles()) {
-      if (RULE_TESTS.has(f)) continue;
+      if (RULE_TESTS.has(f) || FAKE_FILES.includes(f)) continue;
       const text = readFileSync(path.join(REPO, f), "utf8");
       const hits = ruleHits(text);
       if (!hits.length) continue;
-      const range = f === ALLOW_FILE ? allowedRange(text) : null;
+      const range = ALLOW_FILES.includes(f) ? allowedRange(text) : null;
       for (const h of hits) {
         if (range && h.rule === "launchd" && h.line > range[0] && h.line < range[1]) continue;
         bad.push(`${f}:${h.line} ${h.rule}`);
