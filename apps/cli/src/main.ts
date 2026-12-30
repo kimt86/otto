@@ -19,13 +19,19 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-const code = await run(process.argv.slice(2), {
-  fetch,
-  keychain: macKeychain,
-  env: process.env,
-  out: (s) => process.stdout.write(`${s}\n`),
-  err: (s) => process.stderr.write(`${s}\n`),
-  readStdin,
-  config: fileConfig,
-});
-process.exitCode = code;
+const argv = process.argv.slice(2);
+// 터미널 세션은 OTTO 를 거치지 않고 이 컴퓨터의 지킴이에 바로 붙는다(OTTO 가 꺼져 있어도 된다)
+if (argv[0] === "attach" || argv[0] === "term") {
+  const { runTerm } = await import("./term.ts");
+  process.exitCode = await runTerm(argv);
+} else {
+  process.exitCode = await run(argv, {
+    fetch,
+    keychain: macKeychain,
+    env: process.env,
+    out: (s) => process.stdout.write(`${s}\n`),
+    err: (s) => process.stderr.write(`${s}\n`),
+    readStdin,
+    config: fileConfig,
+  });
+}

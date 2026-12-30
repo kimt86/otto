@@ -1,0 +1,10 @@
+# OTTO 터미널 지킴이(O-120) systemd --user 템플릿. __NODE__·__REPO__ 를 채워 ~/.config/systemd/user/otto-keeper.service 로 쓴다. 이 파일은 템플릿일 뿐, 등록하지 않는다.
+# 짧은 ensure 만 돌린다. KillMode=process: 이 유닛을 멈춰도 떼어 띄운 지킴이와 세션은 남는다.
+# linger 가 꺼져 있으면 로그아웃(ssh 끊김) 때 세션이 모두 끝난다: loginctl enable-linger
+[Unit]
+Description=OTTO terminal keeper (ensure)
+
+[Service]
+Type=oneshot
+ExecStart=__NODE__ __REPO__/apps/keeper/src/main.ts ensure
+KillMode=process

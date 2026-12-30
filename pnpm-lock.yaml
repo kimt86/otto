@@ -176,7 +176,14 @@ importers:
         specifier: ^5.0.4
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(terser@5.51.4)(yaml@2.9.1))
 
-  apps/cli: {}
+  apps/cli:
+    dependencies:
+      '@otto/keeper':
+        specifier: workspace:*
+        version: link:../keeper
+      '@otto/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
 
   apps/core:
     dependencies:
@@ -248,6 +255,24 @@ importers:
       vite:
         specifier: 8.3.4
         version: 8.3.4(@types/node@26.6.11)(terser@5.51.4)(yaml@2.9.1)
+
+  apps/keeper:
+    dependencies:
+      '@otto/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@xterm/addon-unicode11':
+        specifier: 0.9.0
+        version: 0.9.0
+      '@xterm/headless':
+        specifier: 6.0.0
+        version: 6.0.0
+      node-pty:
+        specifier: 1.1.0
+        version: 1.1.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   apps/relay:
     dependencies:
@@ -1650,6 +1675,9 @@ packages:
 
   '@xterm/addon-webgl@0.19.0':
     resolution: {integrity: sha512-b3fMOsyLVuCeNJWxolACEUED0vm7qC0cy4wRvf3oURSzDTYVQiGPhTnhWZwIHdvC48Y+oLhvYXnY4XDXPoJo6A==}
+
+  '@xterm/headless@6.0.0':
+    resolution: {integrity: sha512-5Yj1QINYCyzrZtf8OFIHi47iQtI+0qYFPHmouEfG8dHNxbZ9Tb9YGSuLcsEwj9Z+OL75GJqPyJbyoFer80a2Hw==}
 
   '@xterm/xterm@6.0.0':
     resolution: {integrity: sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==}
@@ -4715,6 +4743,8 @@ snapshots:
   '@xterm/addon-web-links@0.12.0': {}
 
   '@xterm/addon-webgl@0.19.0': {}
+
+  '@xterm/headless@6.0.0': {}
 
   '@xterm/xterm@6.0.0': {}
 

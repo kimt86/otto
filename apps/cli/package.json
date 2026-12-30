@@ -9,5 +9,9 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@otto/keeper": "workspace:*",
+    "@otto/shared": "workspace:*"
   }
 }

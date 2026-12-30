@@ -40,6 +40,14 @@ usage: otto [--json] [--url URL] <command> …
   tools                        list the MCP tools
   call TOOL [JSON]             call any tool with JSON arguments
 
+  attach [SESSION]             attach this terminal to an OTTO session (Ctrl-\\ detaches); no name: pick from a list
+         [--view]              keep the session's size
+  term ls [--json]             list the terminal sessions on this machine
+  term new [--name NAME] [--cwd DIR] [--no-attach] [-- COMMAND ARG…]
+                               open a session (your login shell when there is no command)
+  term kill SESSION            close a session and everything running in it
+                               SESSION is a pane (wk…:p1), a name, or the start of either
+
 Make a token in OTTO: Settings › Connections › MCP (tick "also allow writing" for say/send/todo).
 `;
 
