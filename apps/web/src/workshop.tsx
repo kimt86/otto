@@ -6,7 +6,7 @@
 //   #/workshop/projects(작업실 첫 화면)는 작업실 목록(projects/workshop-list.tsx), #/workshop/projects/<id> 는 프로젝트 방(projects/room.tsx) — docs/design.md §5.4.
 // 세션 화면은 종이 판(design Stage tone="paper" — 테마를 따른다)에 놓는다. 넓은 화면 프로젝트 이름 목록은 목차 단(shell/contents-column.tsx)이 맡는다.
 // 자료(세션·호스트·터미널·기다리는 승인)는 App 이 읽어 둔 것을 받는다.
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import type { Approval, CcHost, CcSession } from "./api.ts";
 import { CcScreen } from "./cc-screen/screen.tsx";
 import { CcList } from "./cc-screen/cc-list.tsx";
@@ -22,6 +22,9 @@ import { t } from "./i18n.ts";
 import "./cc-screen/cc-screen.css";
 import "./workshop-list.css";
 
+// 첫 묶음이 커지지 않게 열 때 받는다
+const MachinesScreen = lazy(() => import("./machines/screen.tsx").then((m) => ({ default: m.MachinesScreen })));
+
 /** 작업실 안 칸 */
 export type WorkshopPane =
   | { kind: "projects" }
@@ -29,6 +32,8 @@ export type WorkshopPane =
   | { kind: "project"; id: string }
   | { kind: "sessions" }
   | { kind: "usage" }
+  /** 기기(O-120) — path 는 machines 뒤의 조각(machines/model.ts machinesView) */
+  | { kind: "machines"; path: string[] }
   | { kind: "session"; host: string; sessionId: string; file?: string; line?: number }
   /** 다른 회사 에이전트 칸의 화면 보기(O-55) — #/workshop/agent/<호스트>/<칸> */
   | { kind: "agent"; host: string; pane: string }
@@ -45,6 +50,7 @@ export function workshopPane(r: Route): WorkshopPane | null {
   if (a === "projects" && r.path.length === 2 && b) return { kind: "project", id: b };
   if (a === "sessions" && one) return { kind: "sessions" };
   if (a === "usage" && one) return { kind: "usage" };
+  if (a === "machines") return { kind: "machines", path: r.path.slice(1) };
   if (a === "agent" && r.path.length === 3 && b && r.path[2]) return { kind: "agent", host: b, pane: r.path[2] };
   return { kind: "unknown" };
 }
@@ -94,7 +100,7 @@ export interface WorkshopActions {
 export function WorkshopList({ pane, data, now, page = false, act }: { pane: WorkshopPane | null; data: WorkshopData; now: number; page?: boolean; act: WorkshopActions }) {
   const ccPending = data.pending.filter((a) => a.source === "cc" && a.status === "pending");
   const current = pane?.kind === "session" ? `${pane.host}/${pane.sessionId}` : null;
-  const listPane = pane && pane.kind !== "session" && pane.kind !== "agent" && pane.kind !== "sessions" && pane.kind !== "projects" && pane.kind !== "project" && pane.kind !== "unknown" ? pane.kind : null;
+  const listPane = pane && pane.kind !== "session" && pane.kind !== "agent" && pane.kind !== "machines" && pane.kind !== "sessions" && pane.kind !== "projects" && pane.kind !== "project" && pane.kind !== "unknown" ? pane.kind : null;
   return (
     <CcList
       sessions={data.sessions}
@@ -183,6 +189,14 @@ export function WorkshopScreen({
           onApprovalChange={act.onApprovalChange}
           onError={act.onError}
         />
+      </WsPage>
+    );
+  if (pane.kind === "machines")
+    return (
+      <WsPage>
+        <Suspense fallback={null}>
+          <MachinesScreen path={pane.path} sessions={data.sessions} onError={act.onError} />
+        </Suspense>
       </WsPage>
     );
   // 다른 회사 에이전트 칸: Claude 전용 탭(대화·승인·모델) 없이 화면 보기만, 세션 화면과 같은 종이 판

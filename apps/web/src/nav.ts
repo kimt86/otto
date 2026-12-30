@@ -113,6 +113,8 @@ export const WORKSHOP_LIST_HASH = "#/workshop/projects";
 /** 세션 첫 자리(U41 — 모모 #/cc): 넓은 화면은 가장 오래 밀린 일의 세션을 바로 열고(cc-start.tsx), 폰은 세션 목록(cc-list.tsx)이 화면 전체 */
 export const WORKSHOP_SESSIONS_HASH = "#/workshop/sessions";
 export const WORKSHOP_USAGE_HASH = "#/workshop/usage";
+/** 기기(O-120) — 안쪽 주소는 machines/model.ts machinesView */
+export const WORKSHOP_MACHINES_HASH = "#/workshop/machines";
 /** 세션 목록 맨 위의 그 승인 카드(세션에 붙지 않은 것 — 새 폴더 신뢰 질문 등) */
 export const looseCardHash = (id: string) => `${WORKSHOP_SESSIONS_HASH}?card=${encodeURIComponent(id)}`;
 
@@ -362,6 +364,7 @@ export const parentHash = (r: Route): string => {
   if (r.view === "tools" && r.path.length > 0) return TOOLS_HASH;
   if (r.view === "doc") return TALK_HASH;
   if (r.view === "pages") return r.id !== undefined ? PAGES_HASH : RECORDS_HASH;
+  if (r.view === "tab" && r.tab === "workshop" && r.path[0] === "machines" && r.path.length > 1) return WORKSHOP_MACHINES_HASH;
   const t = tabOf(r);
   return t === "workshop" ? WORKSHOP_LIST_HASH : tabHash(t);
 };

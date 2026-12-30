@@ -536,11 +536,11 @@ body:has(.shell) {
 }
 /* 본문은 본문 단 가운데에 선다(O-105). 왼쪽에 붙이면 넓은 창에서 OTTO 대화 단까지 큰 빈 띠가 남았다.
    읽는 화면·설정은 720, 목록 화면(ASIDE·WORK·세션·사용량·알림함)은 --fill 까지 폭을 채운다 */
-.shell:is([data-layout="mid"], [data-layout="wide"]) .shell-screen :is(.errands, .inbox, .ws-page:has(> .ws-list, > .ccs, > .ws-sessions)) {
+.shell:is([data-layout="mid"], [data-layout="wide"]) .shell-screen :is(.errands, .inbox, .ws-page:has(> .ws-list, > .ccs, > .ws-sessions, > .mc)) {
   max-width: calc(var(--fill) + 2 * var(--gutter));
 }
 /* 그 위의 「← WORK」도 같은 왼선에(O-106) */
-.shell:is([data-layout="mid"], [data-layout="wide"]) .shell-back:has(+ .shell-screen > .ws-page > :is(.ccs, .ws-sessions)) {
+.shell:is([data-layout="mid"], [data-layout="wide"]) .shell-back:has(+ .shell-screen > .ws-page > :is(.ccs, .ws-sessions, .mc)) {
   max-width: calc(var(--fill) + 2 * var(--gutter));
 }
 .shell[data-session] {

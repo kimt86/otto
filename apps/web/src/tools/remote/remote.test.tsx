@@ -31,6 +31,17 @@ describe("도구 「원격 접속」(O-115)", () => {
     expect(card()).not.toContain("다른 기기에서만");
   });
 
+  it("기기에 넣은 것(O-120): 계정은 「기기」에서 고치고, 막혔으면 터미널 대신 그리로 보낸다", () => {
+    const id = "m_aaaaaaaaaa";
+    expect(card()).toContain("#/workshop/machines/new/laptop");
+    const h = card({ machineId: id });
+    expect(h).toContain(`#/workshop/machines/${id}/edit`);
+    expect(h).not.toMatch(/ssh me@|machines\/new/);
+    const b = card({ machineId: id, blocked: true, screen: false, screenUrl: null });
+    expect(b).toContain(`href="#/workshop/machines/${id}"`);
+    expect(b).not.toMatch(/laptop\/ssh|TailRemote/);
+  });
+
   it("화면: 틀은 그 맥의 주소만, 이어지기 전 단축키는 눌리지 않는다", () => {
     const h = renderToStaticMarkup(<RemoteStage m={{ ...m(), screenUrl: URL }} />);
     expect(h).toContain(`src="${URL}/"`);

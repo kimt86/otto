@@ -51,6 +51,7 @@ import { screenModule } from "./screen.ts";
 import { facesModule } from "./faces.ts";
 import { liveModule } from "./live.ts";
 import { remoteModule } from "./remote.ts";
+import { machinesModule } from "./machines.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -160,4 +161,6 @@ export const MODULES: OttoModule[] = [
   facesModule,
   // 원격 접속(O-115) — /api/remote/*. 셸 표를 낼 때 cc 의 셸·relay 를 찾는다
   remoteModule,
+  // 기기(O-120) — /api/machines*. 테일넷의 맥은 remote 에서, 셸·relay 는 cc 에서 부를 때 찾는다. 기기마다 ssh 하나를 붙드는 일은 background
+  machinesModule,
 ];

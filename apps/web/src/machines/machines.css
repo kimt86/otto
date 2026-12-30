@@ -1,0 +1,311 @@
+/* 기기(O-120) — 접두 mc-. 넓은 화면은 목록 | 판 두 단, 좁은 화면은 한 장씩. 색은 토큰만, 뜻은 늘 낱말로도 있다 */
+.mc {
+  container: mc / inline-size;
+}
+.mc-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin-bottom: var(--s-5);
+}
+.mc-list,
+.mc-form,
+.mc-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-width: 0;
+}
+.mc-list__group {
+  margin: 0 0 var(--s-2);
+}
+.mc-panel {
+  display: none;
+  min-width: 0;
+  padding: var(--s-5);
+  background: var(--raised);
+  border-radius: var(--r-4);
+  box-shadow: var(--up-2);
+}
+.mc-panel > .mc-name {
+  margin: 0 0 var(--s-5);
+}
+.mc[data-open] .mc-panel {
+  display: block;
+}
+.mc[data-open] .mc-list,
+.mc[data-open] .mc-head {
+  display: none;
+}
+@container mc (min-width: 820px) {
+  .mc-cols {
+    display: grid;
+    grid-template-columns: minmax(340px, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: var(--s-6);
+  }
+  .mc .mc-panel {
+    display: block;
+    padding: var(--s-6);
+  }
+  .mc-panel > * {
+    max-width: var(--measure);
+  }
+  .mc[data-open] .mc-list,
+  .mc[data-open] .mc-head {
+    display: flex;
+  }
+}
+
+/* ── 목록 줄 ── */
+.mc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+.mc-row + .mc-row {
+  border-top: 1px solid var(--rule);
+}
+.mc-row__in {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--row-min);
+  padding: var(--s-3) 0;
+  color: inherit;
+  text-decoration: none;
+}
+.mc-row__in:hover .mc-row__name {
+  text-decoration: underline 1px;
+  text-underline-offset: 4px;
+}
+.mc-row__in:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+  border-radius: var(--r-1);
+}
+.mc-row__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mc-row[data-current] .mc-row__name {
+  text-decoration: underline 2px var(--seal);
+  text-underline-offset: 4px;
+}
+.mc-row > .d-word {
+  flex: none;
+  color: var(--ink-3);
+}
+.mc-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
+  margin: 0;
+  min-width: 0;
+}
+.mc-row__door {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── 상태: 점의 꼴도 다르다(찬 점 · 고리 · 마름모) ── */
+.mc-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.mc-state__dot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: var(--r-round);
+}
+.mc-state:is([data-state="connected"], [data-state="ready"]) {
+  color: var(--pine);
+}
+.mc-state[data-state="connected"] .mc-state__dot {
+  background: currentColor;
+}
+.mc-state[data-state="blocked"] {
+  color: var(--seal);
+}
+.mc-state[data-state="blocked"] .mc-state__dot {
+  border-radius: 0;
+  background: currentColor;
+  transform: rotate(45deg) scale(0.85);
+}
+.mc-state:is([data-state="away"], [data-state="unchecked"]) {
+  color: var(--ink-3);
+}
+
+/* ── 판 ── */
+.mc-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mc-detail section > :is(h3, p) {
+  margin: 0 0 var(--s-1);
+}
+.mc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-5);
+}
+.mc-dim {
+  margin: 0;
+  color: var(--ink-3);
+}
+.mc-bad {
+  margin: 0;
+  color: var(--seal);
+}
+.mc-why,
+.mc-step {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mc-why {
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-2);
+  background: var(--seal-wash);
+}
+.mc-door {
+  overflow-wrap: anywhere;
+}
+.mc-facts {
+  margin: var(--s-1) 0 0;
+}
+.mc-facts > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+}
+.mc-facts > div + div {
+  border-top: 1px solid var(--rule);
+}
+.mc-facts dd {
+  margin: 0;
+}
+.mc-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.mc-ask > :is(h3, p) {
+  margin: 0;
+}
+.mc-prints {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mc-prints li {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-1) 0;
+}
+.mc :is(.mc-prints, .mc-code) code {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.mc-code {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-1) var(--s-4);
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  box-shadow: var(--in);
+}
+.mc-code code {
+  flex: 1;
+  min-width: 0;
+}
+.mc-help {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.mc-help p {
+  margin: 0;
+}
+
+/* ── 양식 ── */
+.mc-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  gap: var(--s-3);
+}
+.mc-ways > p,
+.mc-picks > p {
+  margin: 0 0 var(--s-2);
+}
+.mc-select {
+  appearance: none;
+  padding-right: calc(var(--s-6) + var(--s-2));
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(-45deg, transparent 50%, var(--ink-2) 50%);
+  background-position: right 21px center, right 16px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.mc-groups {
+  column-gap: var(--s-5);
+}
+.mc-picks__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mc-pick {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: var(--hit);
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--raised);
+  box-shadow: var(--up-1);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.mc-pick:active {
+  box-shadow: var(--in);
+}
+.mc-pick:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+.mc-pick > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 터미널: 창 전체를 덮는 판(원격 접속도 쓴다) ── */
+.mc-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--paper);
+}

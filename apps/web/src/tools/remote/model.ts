@@ -42,7 +42,7 @@ export function connectedFrom(e: { origin: string; source: unknown; data: unknow
   return d && typeof d === "object" && d.otto === "remote" && d.type === "state" && typeof d.connected === "boolean" ? d.connected : null;
 }
 
-export const machineState = (m: RemoteMachine): string => (!m.online ? t("tools.rmOff") : m.screen ? t("tools.rmReady") : t("tools.rmNoHost"));
+export const machineState = (m: RemoteMachine): string => (!m.online ? t("tools.rmOff") : m.blocked ? t("tools.rmMcBlocked") : m.screen ? t("tools.rmReady") : m.screenUrl === null ? t("tools.rmMcOn") : t("tools.rmNoHost"));
 
 export const factText = (ms: RemoteMachine[]): string =>
   ms.length ? t("tools.rmFact", { on: ms.filter((m) => m.online).length, screen: ms.filter((m) => m.screen).length }) : t("tools.rmNone");

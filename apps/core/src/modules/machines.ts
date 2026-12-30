@@ -1,0 +1,146 @@
+// 기기 모듈(O-120 3단계) — 목록·넣기·고치기·지우기·지문·연결해 보기·셸. 설계: docs/ref/own-terminal.md §4, 일은 machines/service.ts.
+//   GET    /api/machines                목록(이 맥이 첫 줄)
+//   GET    /api/machines/sources        고를 것(테일넷의 맥 · ~/.ssh/config 의 Host · ~/.ssh 의 열쇠 이름)
+//   POST   /api/machines                넣기          PUT /api/machines/:id  고치기      DELETE /api/machines/:id(?keep=1) 지우기
+//   POST   /api/machines/:id/scan       지문 읽기      POST …/trust {shown, replace?}  지문 확인
+//   POST   /api/machines/:id/test       연결해 보기 + 살펴보기
+//   GET    /api/machines/:id/copy-id    사용자가 직접 칠 열쇠 등록 한 줄
+//   POST   /api/machines/:id/ticket     셸 표
+// 비밀 저장소가 memory 이거나 OTTO_BACKGROUND=off 면 ssh 를 부르지 않는다(시험·미리 보기). 목록과 고치기는 그대로 된다.
+import type { AddressInfo } from "node:net";
+import { Hono } from "hono";
+import type { OttoModule } from "../core.ts";
+import type { MachineInstaller } from "../machines/installer.ts";
+import { MachineService, type MachineDeps, type TailnetMac } from "../machines/service.ts";
+import { shellTicket } from "../machines/ticket.ts";
+
+declare module "../core.ts" {
+  interface ServiceMap {
+    /** 기기 목록과 접속 */
+    machines: MachineService;
+    /** 기기에 relay·지킴이를 설치하는 일(다음 작업이 넣는다) */
+    "machines.installer": MachineInstaller;
+    /** 내 테일넷의 맥(원격 접속 모듈이 읽는다) */
+    "remote.macs": () => Promise<TailnetMac[]>;
+  }
+}
+
+export function createMachinesModule(o: Partial<MachineDeps> = {}): OttoModule {
+  let svc: MachineService | null = null;
+  let hubPort = 0;
+  return {
+    name: "machines",
+    setup(ctx) {
+      const { cfg, repo, services } = ctx;
+      svc = new MachineService({
+        dataDir: cfg.dataDir,
+        load: (k) => repo.getKv(k) ?? null,
+        save: (k, v) => repo.setKv(k, v),
+        changed: () => void ctx.bus.publish("machines.changed", {}),
+        connectedHosts: () => services.get("cc.hub")?.connectedHosts() ?? [],
+        tailnet: async () => (await services.get("remote.macs")?.()) ?? [],
+        installer: () => services.get("machines.installer"),
+        enabled: cfg.background && cfg.secrets !== "memory",
+        now: ctx.now,
+        log: ctx.log,
+        ...o,
+      });
+      const made = svc;
+      services.provide("machines", made);
+      services.get("cc.hub")?.setMachineIdOf((h) => made.machineIdOf(h));
+    },
+    routes: {
+      web(ctx) {
+        const r = new Hono();
+        const s = svc!;
+        // 앱이 아닌 곳(다른 사이트, 같은 도메인의 파일 보기 주소)에서 온 요청은 받지 않는다. 쓰기는 apps.ts 가 Origin 도 본다
+        const own = async (c: import("hono").Context, next: () => Promise<void>) => {
+          const site = c.req.header("sec-fetch-site");
+          if (site && site !== "same-origin" && site !== "none") return c.json({ error: "forbidden" }, 403);
+          return next();
+        };
+        r.use("/machines", own);
+        r.use("/machines/*", own);
+        const body = async (c: import("hono").Context) => ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+        // 감사 기록에는 id 와 종류만 — 주소·계정·열쇠 경로는 적지 않는다
+        const audit = (what: string, id: string, detail: Record<string, unknown> = {}) => ctx.repo.audit("me", `machine.${what}`, id, detail);
+
+        r.get("/machines", async (c) => c.json(await s.list()));
+        r.get("/machines/sources", async (c) => c.json(await s.sources()));
+        r.post("/machines", async (c) => {
+          const b = await body(c);
+          const x = s.add(b);
+          if (!x.ok) return c.json(x, x.error === "bad_field" ? 400 : 409);
+          const m = s.machine(x.id)!;
+          audit("added", x.id, { auth: m.auth.kind, jump: m.jump !== null });
+          return c.json({ id: x.id }, 201);
+        });
+        r.put("/machines/:id", async (c) => {
+          const id = c.req.param("id");
+          const x = s.update(id, await body(c));
+          if (!x.ok) return c.json(x, x.error === "bad_field" ? 400 : x.error === "not_found" ? 404 : 409);
+          audit("edited", id);
+          return c.json({ ok: true });
+        });
+        r.delete("/machines/:id", (c) => {
+          const id = c.req.param("id");
+          const x = s.remove(id, c.req.query("keep") === "1");
+          if (!x.ok) return c.json(x, x.error === "not_found" ? 404 : 409);
+          if (x.revoke) {
+            // 그 기기에 남은 relay 가 다시 붙지 못하게 토큰을 거둔다
+            ctx.repo.revokeHost(x.revoke);
+            ctx.services.get("cc.hub")?.disconnect(x.revoke);
+            ctx.bus.publish("cc.host_updated", { host: x.revoke, connected: false });
+          }
+          audit("removed", id, { installed: x.revoke !== null });
+          return c.json({ ok: true });
+        });
+        r.post("/machines/:id/scan", async (c) => {
+          const x = await s.scan(c.req.param("id"));
+          return x ? c.json(x) : c.json({ error: "not_found" }, 404);
+        });
+        r.post("/machines/:id/trust", async (c) => {
+          const id = c.req.param("id");
+          const b = await body(c);
+          const x = s.trust(id, b.shown, b.replace === true);
+          if (x !== "ok") return c.json({ error: x }, x === "not_found" ? 404 : 409);
+          // 지문은 비밀이 아니다. 언제 무엇을 확인했는지 남겨 바뀐 까닭을 되짚는다
+          audit("trusted", id, { replace: b.replace === true, shown: b.shown });
+          return c.json({ ok: true });
+        });
+        r.post("/machines/:id/test", async (c) => {
+          const id = c.req.param("id");
+          const x = await s.test(id);
+          if (!x) return c.json({ error: "not_found" }, 404);
+          audit("tested", id, x.ok ? { ok: true } : { ok: false, reason: x.fail.reason });
+          return c.json(x);
+        });
+        r.get("/machines/:id/copy-id", (c) => {
+          const line = s.copyId(c.req.param("id"));
+          return line ? c.json({ line }) : c.json({ error: "not_found" }, 404);
+        });
+        r.post("/machines/:id/ticket", async (c) => {
+          const id = c.req.param("id");
+          const shells = ctx.services.get("cc.shells");
+          const x = s.shell(id);
+          if (!x.ok) return c.json({ error: x.error }, x.error === "not_found" ? 404 : x.error === "hostkey_unknown" ? 409 : 503);
+          if (!shells) return c.json({ error: "no_relay" }, 503);
+          const t = await shellTicket(shells, x.host, x.run, (await body(c)).shellId);
+          audit("shell.ticket", id, { reattach: t.reattach });
+          return c.json({ token: t.token, path: t.path, host: t.host });
+        });
+        return r;
+      },
+    },
+    attach(servers) {
+      hubPort = (servers.relay.address() as AddressInfo).port;
+    },
+    background() {
+      svc!.startTunnels(hubPort);
+      return () => svc!.close();
+    },
+    close: () => svc?.close(),
+  };
+}
+
+export const machinesModule = createMachinesModule();

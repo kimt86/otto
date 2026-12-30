@@ -476,6 +476,10 @@ export interface RemoteMachine {
   screen: boolean;
   screenUrl: string | null;
   sshUser: string;
+  /** 「기기」(O-120)에 넣은 것이면 그 id */
+  machineId?: string;
+  /** 기기에서 막혀 있어 터미널이 열리지 않는다 */
+  blocked?: boolean;
 }
 
 /** 힉스필드 크레딧(GET /api/higgsfield, O-52). 초기화 때는 지난 충전에서 셈한 예상이다 */
@@ -1173,8 +1177,11 @@ export interface DirsView {
 /** 서버가 409 등으로 거절했을 때(이미 결정됨·만료) */
 export class ConflictError extends Error {
   readonly approval: Approval | null;
-  constructor(message: string, approval: Approval | null) {
+  /** 응답 본문(어느 칸이 왜 막혔는지를 화면이 쓸 때) */
+  readonly body: Record<string, unknown>;
+  constructor(message: string, approval: Approval | null, body: Record<string, unknown> = {}) {
     super(message);
+    this.body = body;
     this.approval = approval;
   }
 }
@@ -1264,7 +1271,7 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(tr("common.signInNeeded"));
   if (res.status === 409 || res.status === 400) {
     const body = (await res.json().catch(() => ({}))) as { message?: string; approval?: Approval };
-    throw new ConflictError(body.message ?? tr("common.requestRejected", { status: res.status }), body.approval ?? null);
+    throw new ConflictError(body.message ?? tr("common.requestRejected", { status: res.status }), body.approval ?? null, body);
   }
   if (res.status === 404) throw new NotFoundError(await failureMessage(res));
   if (!res.ok) throw new Error(await failureMessage(res));
