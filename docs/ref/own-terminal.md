@@ -79,3 +79,41 @@
 - 공개 저장소다: 이름·이메일·테일넷·기기 이름·실제 경로의 계정 이름을 코드·시험·글에 넣지 않는다. 사람에게 보이는 글은 `packages/shared/src/i18n/{ko,en}`(키 양쪽 같게), 코드 안 한글은 `// i18n-ignore`.
 - 화면: `docs/design.md` 와 `design/tokens.css` 만. PC 먼저, 폰도 된다. 설명 글을 늘어놓지 않는다. 색만으로 뜻을 전하지 않는다. 1440·1920·390 폭에서 실제로 띄워 본다.
 - 끝낼 때: 맡은 것의 시험 + `pnpm typecheck` 통과 → 제 브랜치에 커밋(한국어, 무엇을 왜, 근거, 안 된 방법, 남은 일) → 보고: 만든 것, 직접 확인한 것과 결과, 확인하지 못한 것, 설계와 다르게 한 것과 까닭. 안 된 것을 된 것처럼 적지 않는다.
+
+## 7. 검토 뒤 더한 약속 (2026-12-30, 앞 절과 다르면 이쪽을 따른다)
+
+**지킴이**
+- 물음에 답하는 것은 지킴이의 headless 화면 하나뿐이다(DA·DSR·OSC 10/11·DECRQM·XTVERSION). 웹·`otto attach` 는 답을 만들지 않는다. 화면이 몇 개 붙어도 답은 한 번이다.
+- `text` 의 답에 `wrapped: boolean` 을 싣는다. 여러 줄인데 괄호 붙여넣기가 꺼져 있으면 `paste: "required"` 요청은 아무것도 쓰지 않고 `not_ready` 로 거절한다. 붙여넣기와 Enter 는 쓰기를 나눈다.
+- `keys`: 이름은 대소문자를 가리지 않고, 한 글자는 그대로 친다. 화살표는 DECCKM 을 따른다. 모르는 이름은 아무것도 쓰지 않고 거절한다.
+- `create` 에 `key?` — 같은 key 의 세션이 있으면 새로 만들지 않고 그것을 돌려준다.
+- `create`·`set` 에 `minCols?` — 화면이 더 좁아도 그 아래로 줄이지 않는다(Claude 칸은 80).
+- 세대마다 잠금 하나: 잡은 쪽만 소켓을 연다. 되살리기는 기록을 먼저 차지한 쪽만. 부팅 구별은 맥 `kern.boottime`, 리눅스 `boot_id`.
+- 요청이 준 env 도 같은 규칙으로 거른다. 거름은 넓힌다(`*_KEY`·`*_PAT`·`*TOKEN*`·`*SECRET*`·`*PASSWORD*`·`*CREDENTIAL*`·`DATABASE_URL`·`OTTO_*`·`MOMO_*`). `OTTO_PANE_ID` 는 거른 뒤에 넣는다. 기록 파일에는 env 이름만, 로그에는 명령·입력·화면을 적지 않는다.
+- 셸에 한 줄 치는 것(`command`·`resume`)은 출력이 조용해진 뒤에 한 번 친다.
+- `title`·`notify` 는 길이를 자르고 제어 문자를 뺀다. OSC 52 는 전하지 않는다.
+- 깨진 프레임·예외 하나가 지킴이를 죽이지 않는다. 옛 세대는 오래 돈다: 새 클라이언트는 `hello.version` 을 보고 낮춰 쓴다.
+- 리눅스는 linger 가 꺼져 있으면 ssh 가 끊길 때 세션이 죽는다. `keeper status` 가 알린다.
+
+**relay·core·웹**
+- Claude 칸에 글을 보내기 직전에 앞 프로세스가 그 세션의 Claude 인지 확인한다. 아니면 거절한다. `/exit`·`/rename`·`/remote-control` 도 같은 문을 지난다.
+- `wk` 칸은 다른 칸으로 바꾸지 않는다(`currentPane` 은 herdr 칸끼리만).
+- 칸 ↔ Claude: `interactive`·`cli` 이고 앞 프로세스인 pid 만. pid 는 실행 파일과 시작 시각까지 맞아야 산 것이다.
+- 지킴이나 herdr 한쪽을 못 읽으면 그쪽은 마지막으로 안 값을 싣는다. 끝남으로 바꾸지 않는다.
+- relay 가 칸을 자동으로 조작하는 동안 그 칸의 사람 입력은 막고 「OTTO 가 조작 중」을 보인다.
+- 폰은 보기로 붙는다. 「이 화면에 맞추기」를 눌러야 크기를 바꾼다.
+- `resume` 은 세션 ID·모드·시작 인자가 바뀔 때마다 고치고, 사용자가 끝낸 세션은 비운다.
+- 터미널 내용은 core 를 지나기만 한다: 저장·감사·로그·OTTO 도구·MCP·자동화 어디에도 닿지 않는다.
+- git worktree 만들기·치우기는 relay 가 git 으로 한다. 워크스페이스 이름은 `meta.workspace` 로 이어 간다.
+- OTTO 전용 셸(relay/shell.ts)도 지킴이 세션으로 옮긴다. 터미널은 한 종류다.
+- 신호 없는 CLI 에는 「글 보내기」를 두지 않고 실제 터미널 입력만 둔다.
+
+**기기**
+- `-R 127.0.0.1:<포트>:127.0.0.1:8802`. 붙은 뒤 그 포트가 원격의 루프백에만 열렸는지 보고 아니면 막는다.
+- ssh 는 OTTO 가 만든 전용 설정 파일(`-F`)만 읽는다: 대상·경유 모두 그 안에. `ForwardAgent no`·`ForwardX11 no`·`ControlPath none`·`PermitLocalCommand no`·`ExitOnForwardFailure yes`·`ServerAliveInterval 15`·`ServerAliveCountMax 3`. `kind: "config"` 만 사용자 설정을 읽는다.
+- 경유 뒤 기기의 지문은 경유를 거쳐 읽는다.
+- 설치 때 기기 id 를 만들어 hello 에 싣고, 다르면 거절한다. 원격 기기의 계정 사용량은 전체 값에 반영하지 않는다(기본). 
+- hub 는 hello 전 프레임을 4KB 로 줄이고 틀린 토큰의 횟수를 제한한다.
+
+**세션 옮기기**: 쉬는 중·카드 없음·서브 에이전트 없음·입력칸 빔·백그라운드 셸 없음일 때만. 옛 칸은 새 칸에서 같은 세션 ID·모드·모델·effort 를 확인한 뒤에 닫는다. 대장 세션은 맨 마지막.
+옮기기 전에 지킴이 세션 안과 herdr 칸 안에서 문서 폴더·osascript·화면 캡처·Keychain·PATH·ssh-agent 가 같게 되는지 견준다.
