@@ -2,15 +2,16 @@
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { AGENT_ID_PATTERN, AGENT_KEYS, AGENT_KEYS_MAX, AGENT_TEXT_MAX, DirName, EFFORT_LEVELS, MEMO_MAX, MemoName, DOC_PATH_MAX, DOC_RAW_MAX, DOC_READ_MAX, docRawType, Sha256, HostName, isPdfData, isPdfFile, MAX_PROMPT_CHARS, MAX_PROMPT_IMAGES, MAX_SHELL_INPUT, MODEL_FAMILIES, PromptFiles, SETTABLE_MODES, PromptImage, SESSION_ID_RE, SessionName, ShellId, StartCwd } from "@otto/shared";
+import { AGENT_ID_PATTERN, AGENT_KEYS, AGENT_KEYS_MAX, AGENT_TEXT_MAX, DirName, EFFORT_LEVELS, MEMO_MAX, MemoName, DOC_PATH_MAX, DOC_RAW_MAX, DOC_READ_MAX, docRawType, Sha256, HostName, isPdfData, isPdfFile, MAX_PROMPT_CHARS, MAX_PROMPT_IMAGES, MAX_SHELL_INPUT, MODEL_FAMILIES, PromptFiles, SETTABLE_MODES, PromptImage, SESSION_ID_RE, SessionName, ShellId, StartCwd, TermCommand, TermLabel, TermPane } from "@otto/shared";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
-import { hashToken, newRelayToken, type RelayHub } from "../cc/hub.ts";
+import { hashToken, newRelayToken, type Delivery, type RelayHub } from "../cc/hub.ts";
+import type { TermService } from "../cc/term.ts";
 import type { CcService } from "../cc/service.ts";
 import type { AgentService } from "../cc/agents.ts";
 import type { CcSummarizer } from "../cc/summary.ts";
 import type { ShellEvent, ShellService } from "../cc/shell.ts";
-import { SHELL_WS_PATH } from "@otto/shared/shell-wire";
+import { SHELL_WS_PATH, TERM_WS_PATH } from "@otto/shared/shell-wire";
 import { t as tr } from "../i18n.ts";
 
 const utf8 = new TextDecoder();
@@ -76,6 +77,15 @@ const AcpModelBody = z.object({ modelId: z.string().min(1).max(200) });
 const AcpModeBody = z.object({ modeId: z.string().min(1).max(200) });
 const RenameBody = z.object({ name: SessionName });
 const ShellInput = z.object({ data: z.string().min(1).max(MAX_SHELL_INPUT) });
+const TermOpenBody = z.object({
+  session: z.string().regex(SESSION_ID_RE).optional(),
+  cwd: StartCwd.optional(),
+  command: TermCommand.optional(),
+  label: TermLabel.optional(),
+  key: z.string().min(1).max(100).optional(),
+  cols: z.number().int().min(10).max(500),
+  rows: z.number().int().min(4).max(200),
+});
 const ShellSize = z.object({ cols: z.coerce.number().int().min(10).max(500), rows: z.coerce.number().int().min(4).max(200) });
 /** 쌓인 셸 출력이 이보다 많으면(화면이 못 따라감) 앞부분을 버린다 */
 const SHELL_BACKLOG = 2 * 1024 * 1024;
@@ -85,11 +95,13 @@ export function ccRoutes(deps: {
   cc: CcService;
   hub: RelayHub;
   shells?: ShellService;
+  /** 지킴이 터미널(O-120) */
+  terms?: TermService;
   summarizer?: CcSummarizer;
   /** 다른 회사 에이전트(O-55) */
   agents?: AgentService;
 }): Hono {
-  const { repo, bus, cc, hub, shells, summarizer, agents } = deps;
+  const { repo, bus, cc, hub, shells, terms, summarizer, agents } = deps;
   const app = new Hono();
 
   // ── OTTO 전용 셸 ── 사용자가 웹에서 맥 zsh 에 직접 명령을 친다(cc/shell.ts)
@@ -199,6 +211,44 @@ export function ccRoutes(deps: {
     const token = shells.issueTicket({ host: host.data, shellId: shellId ? shellId.data : null, ...(cwd ? { cwd } : {}) });
     return c.json({ token, path: SHELL_WS_PATH });
   });
+
+  // ── 지킴이 터미널(O-120, docs/ref/own-terminal.md §3 「웹이 부를 것」) ──
+  if (terms) {
+    const target = (c: Context) => {
+      const host = HostName.safeParse(c.req.param("host"));
+      const pane = TermPane.safeParse(c.req.param("pane"));
+      return host.success && pane.success ? { host: host.data, pane: pane.data } : null;
+    };
+    const reply = (c: Context, r: Delivery) => (r.ok ? c.json({ ok: true }) : c.json({ ok: false, message: r.error }, 409));
+    app.get("/cc/terms", (c) => c.json({ hosts: terms.view(cc.hosts()) }));
+    app.post("/cc/terms/:host", async (c) => {
+      const host = HostName.safeParse(c.req.param("host"));
+      const body = TermOpenBody.safeParse(await c.req.json().catch(() => null));
+      if (!host.success || !body.success) return c.json({ error: "bad_request" }, 400);
+      const { session, cwd, ...rest } = body.data;
+      const known = session ? (repo.getCcSession(host.data, session)?.cwd ?? undefined) : undefined;
+      if (session && !known) return c.json({ ok: false, message: tr("coreWork.ccNoCwd") }, 409);
+      const r = await terms.open(host.data, { ...rest, ...(known || cwd ? { cwd: known ?? cwd! } : {}) }, "me");
+      return r.ok ? c.json(r) : c.json({ ok: false, message: r.error }, 409);
+    });
+    app.post("/cc/terms/:host/:pane/ticket", (c) => {
+      const t = target(c);
+      if (!t) return c.json({ error: "bad_request" }, 400);
+      if (c.req.header("sec-fetch-site") === "cross-site") return c.json({ error: "forbidden" }, 403);
+      return c.json({ token: terms.issueTicket(t), path: TERM_WS_PATH });
+    });
+    app.patch("/cc/terms/:host/:pane", async (c) => {
+      const t = target(c);
+      const body = z.object({ label: TermLabel }).safeParse(await c.req.json().catch(() => null));
+      if (!t || !body.success) return c.json({ error: "bad_request" }, 400);
+      return reply(c, await hub.labelTerm(t.host, t.pane, body.data.label));
+    });
+    app.delete("/cc/terms/:host/:pane", async (c) => {
+      const t = target(c);
+      if (!t) return c.json({ error: "bad_request" }, 400);
+      return reply(c, await terms.close(t.host, t.pane, "me"));
+    });
+  }
 
   // 아래 SSE·POST 길은 이 판 앞의 웹(PWA 가 아직 옛 판을 들고 있을 때)을 위해 남긴다 — 새 웹은 WebSocket 만 쓴다
   app.post("/cc/shells/:host/:shellId/input", async (c) => {
@@ -424,7 +474,7 @@ export function ccRoutes(deps: {
     const sessionId = c.req.param("sessionId");
     if (!host.success || !SESSION_ID_RE.test(sessionId)) return c.json({ error: "bad_request" }, 400);
     const r = await cc.live(host.data, sessionId);
-    if (r.ok) return c.json(r.live);
+    if (r.ok) return c.json(cc.watchLive(host.data, sessionId) ? { ...r.live, push: true } : r.live);
     if ("notFound" in r) return c.json({ error: "not_found", message: r.error }, 404);
     if ("oldRelay" in r && r.oldRelay) return c.json({ error: "old_relay", message: r.error }, 409);
     if (!hub.isConnected(host.data)) return c.json({ error: "unavailable", message: r.error }, 409);
@@ -580,6 +630,23 @@ export function ccRoutes(deps: {
     app.post("/agents/:host/refresh", async (c) => {
       const r = await agents.refresh(c.req.param("host"));
       return r.ok ? c.json({ ok: true, hosts: agents.view(cc.hosts()) }) : c.json({ ok: false, message: r.error }, 409);
+    });
+    // CLI 신호(O-120 §5): 사용자의 CLI 설정 파일에 hook 을 넣거나 뺀다. 먼저 바뀔 줄을 보여 주고, 사용자가 누른 그 내용일 때만 쓴다
+    app.get("/agents/:host/:agent/signals", async (c) => {
+      const host = HostName.safeParse(c.req.param("host"));
+      const agent = c.req.param("agent");
+      if (!host.success || !AGENT_ID_PATTERN.test(agent)) return c.json({ error: "bad_request" }, 400);
+      const r = await hub.signals(host.data, agent, c.req.query("on") !== "0");
+      return r.ok ? c.json(r) : c.json({ ok: false, message: r.error }, 409);
+    });
+    app.post("/agents/:host/:agent/signals", async (c) => {
+      const host = HostName.safeParse(c.req.param("host"));
+      const agent = c.req.param("agent");
+      const body = z.object({ on: z.boolean(), token: z.string().min(1).max(100) }).safeParse(await c.req.json().catch(() => null));
+      if (!host.success || !AGENT_ID_PATTERN.test(agent) || !body.success) return c.json({ error: "bad_request" }, 400);
+      const r = await hub.signals(host.data, agent, body.data.on, body.data.token);
+      repo.audit("me", r.ok ? "cc.agent.signals" : "cc.agent.signals_failed", `${host.data}/${agent}`, { on: body.data.on, ...(r.ok ? { files: r.files } : { error: r.error }) });
+      return r.ok ? c.json(r) : c.json({ ok: false, message: r.error }, 409);
     });
     app.get("/agents/panes", (c) => c.json({ panes: agents.paneList() }));
     app.get("/agents/panes/:host/:pane/screen", async (c) => {

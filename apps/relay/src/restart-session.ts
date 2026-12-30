@@ -22,6 +22,12 @@ export interface RestartHerdr extends Pick<ExitHerdr, "paneInfo" | "prompt" | "p
   /** 셸·Claude Code 입력칸에 글자 그대로(Enter 는 "\n") */
   sendText(pane: string, text: string): Promise<void>;
   sendKeys(pane: string, keys: string[]): Promise<void>;
+  /** 셸만 남은 칸에 한 줄(지킴이 칸은 sendText 를 셸에 쓰지 못한다) */
+  runInShell?(pane: string, line: string): Promise<void>;
+  /** 그 세션을 다시 여는 명령(없으면 claude --resume <id>) */
+  resumeCommand?(pane: string, sessionId: string, mode: PermissionMode | null): string | null;
+  /** since 뒤에 그 세션의 Claude 가 떴나. undefined 면 알 길이 없는 칸 — 상태줄 파일로 본다 */
+  claudeUp?(pane: string, sessionId: string, since: number): Promise<{ version: string | null } | null | undefined>;
 }
 
 export interface RestartTiming {
@@ -89,7 +95,9 @@ export class SessionRestarter {
 
     // 빠져나간 셸에 띄운다. clear 로 앞 화면을 지워 옛 입력칸·결과 줄을 새 것으로 읽지 않게(실측: 스크롤백의 옛 줄이 그대로 보였다)
     const launchedAt = Date.now();
-    await this.herdr.sendText(pane, `clear; claude --resume ${sessionId}\n`);
+    const line = `clear; ${this.herdr.resumeCommand?.(pane, sessionId, wasMode) ?? `claude --resume ${sessionId}`}`;
+    if (this.herdr.runInShell) await this.herdr.runInShell(pane, line);
+    else await this.herdr.sendText(pane, `${line}\n`);
     const up = await this.waitUp(pane, sessionId, launchedAt);
     if (up === "missing") throw new RestartError(tr("relay.restartNoConversation"));
     if (up === "trust") throw new RestartError(tr("relay.restartTrust"));
@@ -151,6 +159,8 @@ export class SessionRestarter {
   private async waitUp(pane: string, sessionId: string, launchedAt: number): Promise<{ version: string | null } | "missing" | "trust" | null> {
     const until = Date.now() + this.timing.readyTimeoutMs;
     for (;;) {
+      const up = await this.herdr.claudeUp?.(pane, sessionId, launchedAt).catch(() => null);
+      if (up) return up;
       const st = statusVersion(this.statusFile(sessionId));
       if (st && st.mtime > launchedAt) return { version: st.version };
       const screen = await this.herdr.readVisible(pane).catch(() => "");

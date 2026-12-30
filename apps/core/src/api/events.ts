@@ -19,6 +19,11 @@ export function resumeFrom(header: string | undefined, since: string | undefined
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 }
 
+const passKey = (type: string, data: object) => {
+  const d = data as { host?: string; sessionId?: string };
+  return `${type}/${d.host ?? ""}/${d.sessionId ?? ""}`;
+};
+
 export function eventRoutes(bus: EventBus): Hono {
   const app = new Hono();
 
@@ -29,8 +34,21 @@ export function eventRoutes(bus: EventBus): Hono {
         stream.writeSSE({ id: String(e.id), event: e.type, data: JSON.stringify({ ts: e.ts, ...(e.data as object) }) });
 
       const pending: StoredEvent[] = [];
+      const passing: { type: string; data: object }[] = [];
+      let wake: (() => void) | undefined;
+      const unpass = bus.onPassing((type, data) => {
+        // 느린 화면에 쌓이지 않게: 같은 것의 옛 값은 버린다
+        const key = passKey(type, data);
+        const i = passing.findIndex((p) => passKey(p.type, p.data) === key);
+        if (i >= 0) passing.splice(i, 1);
+        passing.push({ type, data });
+        wake?.();
+      });
       // 구독과 마지막 번호 읽기 사이에 await 가 없어 그 사이 발행된 이벤트를 놓치거나 겹치지 않는다
-      const unsubscribe = bus.subscribe((e) => pending.push(e));
+      const unsubscribe = bus.subscribe((e) => {
+        pending.push(e);
+        wake?.();
+      });
       let sent = resume ?? bus.lastId();
       let replayed = 0;
       if (resume !== null)
@@ -44,6 +62,8 @@ export function eventRoutes(bus: EventBus): Hono {
       stream.onAbort(() => {
         alive = false;
         unsubscribe();
+        unpass();
+        wake?.();
       });
       let lastPing = Date.now();
       while (alive) {
@@ -54,11 +74,24 @@ export function eventRoutes(bus: EventBus): Hono {
             sent = e.id;
           }
         }
+        // 번호(id)를 싣지 않는다 — 이어 받기 번호가 바뀌지 않는다
+        while (passing.length && alive) {
+          const p = passing.shift()!;
+          await stream.writeSSE({ event: p.type, data: JSON.stringify(p.data) });
+        }
         if (Date.now() - lastPing > 25_000) {
           await stream.writeSSE({ event: "ping", data: "{}" });
           lastPing = Date.now();
         }
-        await stream.sleep(200);
+        if (pending.length || passing.length || !alive) continue;
+        await new Promise<void>((res) => {
+          const timer = setTimeout(res, 1000);
+          wake = () => {
+            clearTimeout(timer);
+            res();
+          };
+        });
+        wake = undefined;
       }
     });
   });

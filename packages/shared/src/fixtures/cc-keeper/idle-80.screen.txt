@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with medium effort · Claude Ultra
+ ▝▝   ▝▝   /work/fixture-folder
+
+
+❯ /rename 시험 세션 
+  ⎿  Session renamed to: 시험 세션
+
+❯ Reply with exactly: hello-one                                                 
+
+⏺ hello-one
+
+✻ Cooked for 0s · done 오후 11:39
+
+❯ Run this bash command: echo two > made.txt                                    
+
+  Ran 1 shell command
+
+⏺ I ran echo two > made.txt in the working directory. It finished with no
+  output, so made.txt should now contain two.
+
+✻ Sautéed for 2s · done 오후 11:39
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────── 시험 세션 ─
+❯ cat made.txt
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← 5 agents

@@ -114,4 +114,18 @@ describe("전역 이벤트 SSE", () => {
     expect(resumeFrom(undefined, "3")).toBe(3);
     expect(resumeFrom(undefined, "0")).toBe(0);
   });
+
+  it("지나가는 소식은 번호 없이 바로 오고, 다시 붙으면 오지 않는다(O-120)", async () => {
+    const { bus, app } = setup(2);
+    const a = await connect(app, "/events");
+    await a.until((g) => g.some((e) => e.event === "ready"));
+    const t0 = Date.now();
+    bus.pass("cc.live", { host: "mbp", sessionId: "s1", live: { n: 1 } });
+    bus.pass("cc.live", { host: "mbp", sessionId: "s1", live: { n: 2 } });
+    const got = await a.until((g) => g.at(-1)?.event === "cc.live");
+    expect(Date.now() - t0).toBeLessThan(150);
+    expect(got.at(-1)).toMatchObject({ id: "", data: { live: { n: 2 } } });
+    const b = await connect(app, "/events?since=0");
+    expect((await b.until((g) => g.some((e) => e.event === "ready"))).some((e) => e.event === "cc.live")).toBe(false);
+  });
 });

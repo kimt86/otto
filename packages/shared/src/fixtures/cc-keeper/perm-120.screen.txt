@@ -1,0 +1,40 @@
+
+
+❯ Run this bash command: echo two > made.txt                                                                            
+
+  Ran 1 shell command
+
+⏺ I ran echo two > made.txt in the working directory. It finished with no output, so made.txt should now contain two.
+
+✻ Sautéed for 2s · done 오후 11:39
+
+❯ /model                                                                                                                
+  ⎿  Set model to Sonnet 5.6 for this session only
+
+❯ /model                                                                                                                
+  ⎿  Set model to Haiku 5.5 for this session only
+
+❯ /effort                                                                                                               
+  ⎿  Set effort level to low (this session only): Quick, straightforward implementation with minimal overhead
+
+❯ Run this bash command: touch perm.txt && ls | tee list.txt                                                            
+
+  Creating perm.txt and listing directory contents into list.txt
+  ⎿  $ touch perm.txt && ls | tee list.txt
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Create perm.txt and list directory contents into list.txt
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ touch perm.txt && ls | tee list.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to /work/fixture-folder from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+──────────────────────────────────────────────────────────────────────────────────────────────────────────── 시험 세션 ─
