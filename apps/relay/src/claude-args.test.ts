@@ -46,6 +46,8 @@ describe("되살릴 시작 인자", () => {
     expect(modelArg("opus", "claude-opus-5-6")).toBe("opus");
     expect(modelArg("opus", "claude-haiku-5-5")).toBe("claude-haiku-5-5");
     expect(modelArg("opus", "claude-opus-5-6[1m]")).toBe("claude-opus-5-6[1m]");
+    expect(modelArg("opusplan", "claude-sonnet-5-6")).toBe("opusplan");
+    expect(modelArg("opusplan", "claude-haiku-5-5")).toBe("claude-haiku-5-5");
     expect(modelArg("opus[1m]", "claude-opus-5-6[1m]")).toBe("opus[1m]");
   });
   it("이어 열 인자", () => {

@@ -266,6 +266,11 @@ describe("옮기기", () => {
     w.only(OLD);
   });
 
+  it("계획 모드면 옮기지 않는다 — 정한 모델 대신 답하는 모델이 보인다", async () => {
+    for (const p of w.procs.values()) p.mode = "plan";
+    expect(await w.mover.inspect(SID)).toMatchObject({ ok: false, why: [{ text: "계획 모드라 정해 둔 모델을 알 수 없습니다. 계획 모드를 끄면 옮길 수 있습니다", wait: true }] });
+  });
+
   it("claude 실행 파일이 없으면 시작하지 않는다(기다리면 풀린다)", async () => {
     w.installed = false;
     expect(await w.mover.inspect(SID)).toMatchObject({ ok: false, why: [{ text: "claude 실행 파일이 없습니다(판을 바꾸는 중일 수 있습니다)", wait: true }] });

@@ -257,6 +257,7 @@ export default {
   moveNoArgs: "시작 인자를 읽지 못했습니다",
   moveUnknownArg: "모르는 시작 인자가 있어 되살릴 수 없습니다: {arg}",
   moveTrustAgain: "Claude Code 가 신뢰를 다시 물을 폴더가 있습니다(지금 폴더나 --add-dir)",
+  movePlanModel: "계획 모드라 정해 둔 모델을 알 수 없습니다. 계획 모드를 끄면 옮길 수 있습니다",
   moveNoClaude: "claude 실행 파일이 없습니다(판을 바꾸는 중일 수 있습니다)",
   moveControlChar: "시작 인자나 폴더 이름에 줄바꿈 같은 글자가 있어 셸에 칠 수 없습니다",
   moveLongArgs: "시작 인자가 너무 깁니다",

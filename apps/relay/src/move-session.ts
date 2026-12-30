@@ -356,6 +356,8 @@ export class SessionMover {
 
     const status = statusModel(this.d.statusFile(sessionId));
     if (!status?.model) no(tr("relay.moveNoModel"));
+    // 계획 모드의 상태 줄에는 정한 모델이 아니라 답하는 모델이 나온다(haiku → sonnet, opusplan → opus. 실측 2.1.358)
+    if (mode === "plan") no(tr("relay.movePlanModel"), true);
     const proc = await this.d.procArgs(p.pid);
     const args = proc ? parseStartArgs(proc.argv) : null;
     if (!args) no(tr("relay.moveNoArgs"));

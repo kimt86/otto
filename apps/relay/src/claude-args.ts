@@ -164,6 +164,8 @@ export const settable = (m: PermissionMode): boolean => (SETTABLE_MODES as reado
  */
 export function modelArg(given: string | null, now: string): string {
   if (!given || given === now) return now;
+  // opusplan 은 계획 모드가 아니면 sonnet 으로 보인다(계획 모드인 세션은 옮기지 않는다)
+  if (given === "opusplan" && now.includes("-sonnet-")) return given;
   const bare = given.replace(/\[1m\]$/, "");
   return /^(opus|sonnet|haiku|fable)$/.test(bare) && now.includes(`-${bare}-`) && given.endsWith("[1m]") === now.endsWith("[1m]") ? given : now;
 }

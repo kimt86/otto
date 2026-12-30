@@ -260,6 +260,7 @@ export default {
   moveNoArgs: "Couldn't read the start arguments",
   moveUnknownArg: "There's a start argument OTTO doesn't know, so it can't be restored: {arg}",
   moveTrustAgain: "Claude Code would ask to trust a folder again (the current one or an --add-dir)",
+  movePlanModel: "It's in plan mode, so the chosen model can't be told. Turn plan mode off to move it",
   moveNoClaude: "The claude program is missing (it may be updating)",
   moveControlChar: "A start argument or the folder name contains a character that can't be typed into a shell",
   moveLongArgs: "The start arguments are too long",
