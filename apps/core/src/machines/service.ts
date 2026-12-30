@@ -8,6 +8,7 @@ import { classify } from "./fail.ts";
 import { fingerprint, matchKeys, readHostKeys } from "./hostkey.ts";
 import { INSPECT_COMMAND, INSPECT_SCRIPT, parseFacts } from "./inspect.ts";
 import type { MachineInstaller } from "./installer.ts";
+import type { Remote } from "./remote.ts";
 import { expandHome, jumpChain, MACHINES_BAD_KEY, MACHINES_KEY, MachineRow, MAX_MACHINES, newMachineId, parseInput, parseMachinesKv, sameDoor, shortHome, type HostKeyLine, type Machine } from "./model.ts";
 import { readConfigHosts, readKeys, type ConfigHost } from "./ssh-config.ts";
 import { copyIdLine, runBin, shellLine, sshArgs, SSH_BIN, SSH_KEYGEN_BIN, sshFiles, writeSshFiles, type Runner, type SshFiles } from "./ssh.ts";
@@ -47,8 +48,8 @@ export interface MachineDeps {
   tunnel?: { backoff?: readonly number[]; steadyMs?: number; readyMs?: number; slowMs?: number };
 }
 
-export type Change = { ok: true; id: string } | { ok: false; error: "bad_field"; field: MachineField } | { ok: false; error: "exists"; id: string } | { ok: false; error: "not_found" | "full" };
-export type Removal = { ok: true; revoke: string | null } | { ok: false; error: "not_found" | "installed" } | { ok: false; error: "used_as_jump"; names: string[] };
+export type Change = { ok: true; id: string } | { ok: false; error: "bad_field"; field: MachineField } | { ok: false; error: "exists"; id: string } | { ok: false; error: "not_found" | "full" | "busy" };
+export type Removal = { ok: true; revoke: string | null } | { ok: false; error: "not_found" | "installed" | "busy" } | { ok: false; error: "used_as_jump"; names: string[] };
 
 /** 지문을 읽고 나서 이 안에 확인해야 한다 */
 export const SCAN_TTL_MS = 10 * 60_000;
@@ -165,6 +166,7 @@ export class MachineService {
   update(id: string, body: unknown): Change {
     const was = this.machine(id);
     if (!was) return { ok: false, error: "not_found" };
+    if (this.d.installer()?.job(id)) return { ok: false, error: "busy" };
     const c = this.check(body, id);
     if (!c.ok) return c;
     const next = MachineRow.parse({ ...was, ...c.value });
@@ -189,10 +191,12 @@ export class MachineService {
   remove(id: string, keepInstalled: boolean): Removal {
     const m = this.machine(id);
     if (!m) return { ok: false, error: "not_found" };
+    if (this.d.installer()?.job(id)) return { ok: false, error: "busy" };
     const users = this.rows.filter((x) => x.jump === id);
     if (users.length) return { ok: false, error: "used_as_jump", names: users.map((x) => x.name) };
     if (m.installed && !keepInstalled) return { ok: false, error: "installed" };
     this.forget(id, true);
+    this.d.installer()?.forget(id);
     this.store(this.rows.filter((x) => x.id !== id));
     return { ok: true, revoke: m.installed?.host ?? null };
   }
@@ -259,13 +263,18 @@ export class MachineService {
       hosts: this.d.connectedHosts().filter((h) => !far.has(h)),
       facts: null,
       tailnet: macs.find((t) => t.self)?.id ?? null,
+      job: null,
+      installFail: null,
+      upgrade: false,
     };
     const rest = await Promise.all(this.rows.map((m) => this.view(m, macs)));
-    return { machines: [self, ...rest], installer: this.d.installer() !== undefined, ssh: this.d.enabled };
+    return { machines: [self, ...rest], installer: this.d.installer()?.available ?? false, ssh: this.d.enabled };
   }
 
   private async view(m: Machine, macs: TailnetMac[]): Promise<MachineView> {
     const { state, fail } = await this.state(m);
+    const inst = this.d.installer();
+    const newest = m.installed ? inst?.version() : null;
     return {
       id: m.id,
       name: m.name,
@@ -283,6 +292,9 @@ export class MachineService {
       hosts: m.installed ? [m.installed.host] : [],
       facts: this.facts.get(m.id) ?? null,
       tailnet: macs.find((t) => !t.self && this.byTailnet(t)?.id === m.id)?.id ?? null,
+      job: inst?.job(m.id) ?? null,
+      installFail: inst?.fail(m.id) ?? null,
+      upgrade: Boolean(newest && newest !== m.installed?.version),
     };
   }
 
@@ -407,6 +419,24 @@ export class MachineService {
       if (/incorrect passphrase/i.test(g.stderr)) return { ok: false, fail: { reason: "key_locked" } };
     }
     return { ok: false, fail };
+  }
+
+  /** 설치가 그 기기에서 글을 돌리는 길. 지문을 확인하지 않은 기기에는 가지 않는다 */
+  remote(m: Machine): Remote {
+    return async (command, o) => {
+      if (!this.d.enabled) return { ok: false, fail: { reason: "off" } };
+      if (!m.hostKey) return { ok: false, fail: { reason: "hostkey_unknown" } };
+      this.prepare();
+      const r = await this.run(this.d.bins?.ssh ?? SSH_BIN, sshArgs(m, "batch", this.files, ["-T", "-o", "ClearAllForwardings=yes"], command), o);
+      // 무엇이든 답이 왔으면 들어간 것이다. 도중에 끊겼는지는 부른 쪽이 글을 보고 안다
+      return r.stdout || (r.code !== null && r.code !== 255 && !r.timedOut) ? { ok: true, r } : { ok: false, fail: classify(r.stderr, m, this.chain(m), r.timedOut) };
+    };
+  }
+
+  /** 살펴본 것 가운데 코딩 CLI 가 있는가. 살펴보지 않았으면 null */
+  hasCli(id: string): boolean | null {
+    const f = this.facts.get(id);
+    return f ? f.clis.length > 0 : null;
   }
 
   /**

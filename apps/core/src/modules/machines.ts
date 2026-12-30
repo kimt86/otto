@@ -6,11 +6,15 @@
 //   POST   /api/machines/:id/test       연결해 보기 + 살펴보기
 //   GET    /api/machines/:id/copy-id    사용자가 직접 칠 열쇠 등록 한 줄
 //   POST   /api/machines/:id/ticket     셸 표
+//   POST   /api/machines/:id/plan       설치하면 무엇을 어디에 넣는지·막힌 것(아무것도 바꾸지 않는다)
+//   POST   /api/machines/:id/install {version}      plan 을 본 뒤 설치·올리기 — 바로 답하고, 진행은 목록의 job·installFail 로
+//   POST   /api/machines/:id/uninstall {allow}      넣은 것 빼기. allow 는 닫아도 된다고 확인한 터미널 수(모르면 "any")
 // 비밀 저장소가 memory 이거나 OTTO_BACKGROUND=off 면 ssh 를 부르지 않는다(시험·미리 보기). 목록과 고치기는 그대로 된다.
 import type { AddressInfo } from "node:net";
 import { Hono } from "hono";
 import type { OttoModule } from "../core.ts";
-import type { MachineInstaller } from "../machines/installer.ts";
+import { hashToken, newRelayToken } from "../cc/hub.ts";
+import { MachineInstaller, type InstallerDeps } from "../machines/installer.ts";
 import { MachineService, type MachineDeps, type TailnetMac } from "../machines/service.ts";
 import { shellTicket } from "../machines/ticket.ts";
 
@@ -18,15 +22,19 @@ declare module "../core.ts" {
   interface ServiceMap {
     /** 기기 목록과 접속 */
     machines: MachineService;
-    /** 기기에 relay·지킴이를 설치하는 일(다음 작업이 넣는다) */
+    /** 기기에 relay·지킴이를 설치하는 일 */
     "machines.installer": MachineInstaller;
     /** 내 테일넷의 맥(원격 접속 모듈이 읽는다) */
     "remote.macs": () => Promise<TailnetMac[]>;
   }
 }
 
-export function createMachinesModule(o: Partial<MachineDeps> = {}): OttoModule {
+/** 끝맺지 못한 설치의 relay 이름들 */
+const INSTALLING_KEY = "machines.installing.v1";
+
+export function createMachinesModule(o: Partial<MachineDeps> = {}, io: Partial<InstallerDeps> = {}): OttoModule {
   let svc: MachineService | null = null;
+  let inst: MachineInstaller | null = null;
   let hubPort = 0;
   return {
     name: "machines",
@@ -47,6 +55,31 @@ export function createMachinesModule(o: Partial<MachineDeps> = {}): OttoModule {
       });
       const made = svc;
       services.provide("machines", made);
+      const dropped = (host: string) => {
+        repo.revokeHost(host);
+        services.get("cc.hub")?.disconnect(host);
+        ctx.bus.publish("cc.host_updated", { host, connected: false });
+      };
+      inst = new MachineInstaller({
+        remote: (m) => made.remote(m),
+        machine: (id) => made.machine(id),
+        setInstalled: (id, v) => void made.setInstalled(id, v),
+        changed: () => void ctx.bus.publish("machines.changed", {}),
+        createHost: (host) => {
+          const token = newRelayToken();
+          return repo.createHost(host, hashToken(token)) ? token : null;
+        },
+        revokeHost: dropped,
+        hostVersion: (host) => (services.get("cc.hub")?.isConnected(host) ? (repo.getHost(host)?.version ?? null) : null),
+        hasCli: (id) => made.hasCli(id),
+        load: () => repo.getKv(INSTALLING_KEY) ?? null,
+        save: (v) => repo.setKv(INSTALLING_KEY, v),
+        audit: (what, id, detail) => repo.audit("me", `machine.${what}`, id, detail),
+        now: ctx.now,
+        log: ctx.log,
+        ...io,
+      });
+      services.provide("machines.installer", inst);
       services.get("cc.hub")?.setMachineIdOf((h) => made.machineIdOf(h));
     },
     routes: {
@@ -119,6 +152,21 @@ export function createMachinesModule(o: Partial<MachineDeps> = {}): OttoModule {
           const line = s.copyId(c.req.param("id"));
           return line ? c.json({ line }) : c.json({ error: "not_found" }, 404);
         });
+        r.post("/machines/:id/plan", async (c) => {
+          if (!s.machine(c.req.param("id"))) return c.json({ error: "not_found" }, 404);
+          return c.json(await inst!.plan(c.req.param("id")));
+        });
+        const begun = (x: "started" | "not_found" | "busy" | "stale") => (x === "started" ? ({ body: { ok: true }, code: 202 } as const) : ({ body: { error: x }, code: x === "not_found" ? 404 : 409 } as const));
+        r.post("/machines/:id/install", async (c) => {
+          const { version } = await body(c);
+          const x = begun(inst!.install(c.req.param("id"), typeof version === "string" ? version : ""));
+          return c.json(x.body, x.code);
+        });
+        r.post("/machines/:id/uninstall", async (c) => {
+          const { allow } = await body(c);
+          const x = begun(inst!.uninstall(c.req.param("id"), allow === "any" ? "any" : typeof allow === "number" && allow >= 0 ? Math.floor(allow) : 0));
+          return c.json(x.body, x.code);
+        });
         r.post("/machines/:id/ticket", async (c) => {
           const id = c.req.param("id");
           const shells = ctx.services.get("cc.shells");
@@ -139,7 +187,10 @@ export function createMachinesModule(o: Partial<MachineDeps> = {}): OttoModule {
       svc!.startTunnels(hubPort);
       return () => svc!.close();
     },
-    close: () => svc?.close(),
+    close: async () => {
+      await inst?.close();
+      await svc?.close();
+    },
   };
 }
 

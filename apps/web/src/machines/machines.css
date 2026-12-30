@@ -242,7 +242,55 @@
   margin: 0;
 }
 
-/* ── 양식 ── */
+/* ── 설치 ── */
+.mc-inst {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.mc-inst > :is(h3, p, ul) {
+  margin: 0;
+}
+.mc-items {
+  margin: 0;
+}
+.mc-items > div {
+  padding: var(--s-2) 0;
+}
+.mc-items > div + div {
+  border-top: 1px solid var(--rule);
+}
+.mc-items dd {
+  margin: 0;
+}
+.mc-items code {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.mc-todo {
+  padding-left: var(--s-4);
+}
+
+/* ── 양식: 판이 넓으면 두 단. 읽는 차례(이름 → 주소 → 계정 → 방법 → 열쇠 → 묶음 → 경유)는 그대로다 ── */
+.mc-form {
+  container: mc-form / inline-size;
+}
+.mc-fields {
+  display: grid;
+  gap: var(--s-5) var(--s-6);
+}
+@container mc-form (min-width: 560px) {
+  .mc-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+.mc-form .d-field__input:disabled {
+  color: var(--ink-3);
+}
 .mc-pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 112px;

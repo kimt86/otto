@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { MACHINE_REASONS, type MachineView } from "@otto/shared/machines";
+import { INSTALL_REASONS, MACHINE_STEPS, MACHINE_REASONS, type InstallPlan, type MachineView } from "@otto/shared/machines";
 import type { CcSession } from "../api.ts";
 import { t } from "../i18n.ts";
 import { parentHash, parseHash } from "../nav.ts";
@@ -8,12 +8,13 @@ import { paletteIdOf, screenItems } from "../palette.ts";
 import { workshopPane } from "../workshop.tsx";
 import { Facts, FingerprintAsk, MachineDetail } from "./detail.tsx";
 import { MachineFormView } from "./form.tsx";
-import { doorText, emptyForm, failText, formOf, groupMachines, inputOf, machineHash, machinesView, opensShell, pickConfig, pickTailnet, sessionCount } from "./model.ts";
+import { InstallSection, PlanAsk, RemoveAsk } from "./install.tsx";
+import { doorText, emptyForm, failText, formOf, groupMachines, inputOf, installFailText, machineHash, machinesView, opensShell, pickConfig, pickTailnet, sessionCount } from "./model.ts";
 import { MachineListView } from "./screen.tsx";
 
 const A = "m_aaaaaaaaaa";
 const B = "m_bbbbbbbbbb";
-const m = (x: Partial<MachineView> = {}): MachineView => ({ id: A, name: "빌드 서버", self: false, address: "build.example.com", port: 22, user: "dev", auth: { kind: "key", path: "~/.ssh/id_ed25519" }, group: "회사", jump: null, fingerprints: [], installed: null, state: "ready", fail: null, hosts: [], facts: null, tailnet: null, ...x });
+const m = (x: Partial<MachineView> = {}): MachineView => ({ id: A, name: "빌드 서버", self: false, address: "build.example.com", port: 22, user: "dev", auth: { kind: "key", path: "~/.ssh/id_ed25519" }, group: "회사", jump: null, fingerprints: [], installed: null, state: "ready", fail: null, hosts: [], facts: null, tailnet: null, job: null, installFail: null, upgrade: false, ...x });
 const self = m({ id: "self", name: "home", self: true, group: "", state: "connected", hosts: ["mbp"] });
 const s = (host: string, state = "working") => ({ host, state, sessionId: `${host}-${state}` }) as unknown as CcSession;
 const none = { tailnet: [], config: [], keys: [] };
@@ -108,5 +109,53 @@ describe("기기 — 그리기", () => {
     const n = renderToStaticMarkup(<MachineFormView machine={null} all={all} sources={{ ...none, config: [{ alias: "free", address: "a", port: 22, user: "", jump: null, taken: false }, { alias: "used", address: "b", port: 22, user: "", jump: null, taken: true }] }} onSaved={noop} onError={noop} />);
     expect(n).toContain("free");
     expect(n).not.toContain("used");
+  });
+  it("양식의 차례: 이름 → 주소·포트 → 계정 → 들어가는 방법 → 열쇠 → 묶음 → 경유 → 연결해 보기. ssh 설정이면 주소·계정은 보이기만", () => {
+    const all = [self, m({ id: B, name: "다른 것" })];
+    const src = { ...none, keys: [{ path: "~/.ssh/k", type: "ed25519" }], config: [{ alias: "z", address: "z.example.com", port: 22, user: "dev", jump: null, taken: false }] };
+    const h = renderToStaticMarkup(<MachineFormView machine={null} all={all} sources={src} onSaved={noop} onError={noop} />);
+    const at = ["이름", "주소", "포트", "계정", "들어가는 방법", "열쇠", "묶음", "경유"].map((w) => h.indexOf(`>${w}</`));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect([...at, h.indexOf('type="submit"')]).toEqual([...at, h.indexOf('type="submit"')].sort((a, b) => a - b));
+    const c = renderToStaticMarkup(<MachineFormView machine={m({ auth: { kind: "config", alias: "z" } })} all={all} sources={src} onSaved={noop} onError={noop} />);
+    expect(c.match(/<input[^>]*disabled=""/g)).toHaveLength(3);
+  });
+});
+
+describe("기기 — 설치", () => {
+  const plan: InstallPlan = { version: "abcdef012345", current: null, items: [{ what: "program", where: ["~/.otto-remote/abcdef012345/"] }, { what: "hooks", where: ["~/.claude/settings.json"] }], blocks: [], takeover: false, live: 0, after: ["cli_none"] };
+  const print = [{ type: "ssh-ed25519", sha256: "SHA256:x" }];
+  const sec = (x: Partial<MachineView>, installer = true) => renderToStaticMarkup(<InstallSection m={m({ fingerprints: print, ...x })} all={[]} installer={installer} onReload={noop} onError={noop} />);
+  const ask = (x: Partial<InstallPlan>, upgrade = false) => renderToStaticMarkup(<PlanAsk plan={{ ...plan, ...x }} upgrade={upgrade} onYes={noop} onNo={noop} onAgain={noop} />);
+
+  it("까닭과 단계는 빠짐없이 글이 있다", () => {
+    for (const r of INSTALL_REASONS) expect(installFailText({ kind: "install", reason: r }, []), r).not.toContain("mcI");
+    for (const s of MACHINE_STEPS) expect(t(`workshop.mcIs_${s}`), s).not.toContain("mcI");
+    expect(installFailText({ kind: "install", reason: "ssh", ssh: { reason: "auth_denied" } }, [])).toBe(t("workshop.mcWhy_auth_denied"));
+  });
+  it("허락 화면은 자리를 모두 보이고, 막혔으면 설치 단추가 없다", () => {
+    const h = ask({});
+    for (const w of ["~/.otto-remote/abcdef012345/", "~/.claude/settings.json", t("workshop.mcIAfter_cli_none")]) expect(h).toContain(w);
+    expect(h).toMatch(/d-button[^>]*><span>설치</);
+    const b = ask({ blocks: ["linger"] });
+    expect(b).toContain("enable-linger");
+    expect(b).not.toMatch(/<span>설치</);
+    expect(ask({ takeover: true })).toContain(t("workshop.mcITake"));
+    expect(ask({ live: 2 }, true)).toContain(t("workshop.mcILiveUp", { n: 2 }));
+  });
+  it("지문을 확인하기 전에는 설치할 수 없다. 하는 중에는 단계만 보인다", () => {
+    expect(sec({ fingerprints: [] })).not.toContain("button");
+    expect(sec({})).toContain("설치하기");
+    const j = sec({ job: { kind: "upgrade", step: "send" } });
+    expect(j).toContain("올리는 중 · 보내기");
+    expect(j).not.toContain("<button");
+    expect(sec({ installFail: { kind: "install", reason: "start_failed", detail: "끝 줄", left: true } })).toMatch(/끝 줄.*이어서 설치.*설치 지우기/s);
+  });
+  it("새 판이 있으면 올리기, 빼기는 닫힐 터미널 수를 말한다", () => {
+    const installed = { host: "x", version: "v1", port: 1, at: 1 };
+    expect(sec({ installed, upgrade: true })).toContain("새 판으로 올리기");
+    expect(sec({ installed })).toContain("다시 설치");
+    expect(renderToStaticMarkup(<RemoveAsk live={3} onYes={noop} onNo={noop} />)).toContain("터미널 3개를 닫고 모두 빼기");
+    expect(renderToStaticMarkup(<RemoveAsk live={null} onYes={noop} onNo={noop} />)).toContain(t("workshop.mcILiveUnknown"));
   });
 });

@@ -6,6 +6,13 @@ import type { MachineFacts } from "@otto/shared/machines";
 
 const BINS = AGENTS.flatMap((a) => a.bins.map((b) => [a.id, b] as const));
 
+/** 로그인 셸의 PATH 에 흔한 자리를 더한다. ssh 로 들어간 셸의 PATH 에는 homebrew·nvm 이 없다 */
+export const FIND_PATH = `P=$("\${SHELL:-/bin/sh}" -lc 'printf "otto-path:%s\\n" "$PATH"' 2>/dev/null </dev/null | sed -n 's/^otto-path://p' | tail -n 1)
+PATH="$P:$PATH:$HOME/.local/bin:$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.bun/bin:$HOME/.volta/bin:$HOME/.npm-global/bin:$HOME/.opencode/bin:$HOME/.local/share/mise/shims:$HOME/.asdf/shims"
+for d in "$HOME"/.nvm/versions/node/*/bin; do [ -d "$d" ] && PATH="$PATH:$d"; done
+export PATH
+`;
+
 export const INSPECT_COMMAND = ["sh", "-s"] as const;
 export const INSPECT_SCRIPT = `
 echo "otto:ok=1"
@@ -17,11 +24,7 @@ fi
 if [ "$(uname -s 2>/dev/null)" = Linux ]; then
   if [ -e "/var/lib/systemd/linger/$(id -un)" ]; then echo "otto:linger=1"; elif command -v loginctl >/dev/null 2>&1; then echo "otto:linger=0"; fi
 fi
-P=$("\${SHELL:-/bin/sh}" -lc 'printf "otto-path:%s\\n" "$PATH"' 2>/dev/null </dev/null | sed -n 's/^otto-path://p' | tail -n 1)
-PATH="$P:$PATH:$HOME/.local/bin:$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.bun/bin:$HOME/.volta/bin:$HOME/.npm-global/bin:$HOME/.opencode/bin:$HOME/.local/share/mise/shims:$HOME/.asdf/shims"
-for d in "$HOME"/.nvm/versions/node/*/bin; do [ -d "$d" ] && PATH="$PATH:$d"; done
-export PATH
-for c in ${BINS.map(([, b]) => b).join(" ")}; do command -v "$c" >/dev/null 2>&1 && echo "otto:cli=$c"; done
+${FIND_PATH}for c in ${BINS.map(([, b]) => b).join(" ")}; do command -v "$c" >/dev/null 2>&1 && echo "otto:cli=$c"; done
 command -v node >/dev/null 2>&1 && echo "otto:node=$(node --version 2>/dev/null </dev/null)"
 echo "otto:end=1"
 `;

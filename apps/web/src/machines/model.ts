@@ -1,5 +1,5 @@
 // 기기(O-120) 화면의 셈 — 주소, 상태 낱말, 묶음, 찾기, 넣기 양식.
-import { MACHINE_ID, MACHINE_SELF, type MachineFail, type MachineInput, type MachineReason, type MachineSources, type MachineState, type MachineView } from "@otto/shared/machines";
+import { MACHINE_ID, MACHINE_SELF, type InstallFail, type InstallReason, type MachineFail, type MachineInput, type MachineReason, type MachineSources, type MachineState, type MachineView } from "@otto/shared/machines";
 import type { CcSession } from "../api.ts";
 import { t } from "../i18n.ts";
 import { WORKSHOP_MACHINES_HASH } from "../nav.ts";
@@ -28,6 +28,18 @@ export function failText(f: MachineFail, all: readonly Pick<MachineView, "id" | 
   if (f.reason === "jump_failed" && f.via) return t("workshop.mcWhyVia", { name: all.find((m) => m.id === f.via)?.name ?? "?", why: why(f.viaReason ?? "other") });
   return f.reason === "other" && f.detail ? `${why("other")} ${f.detail}` : why(f.reason);
 }
+const inst = (r: InstallReason): string => t(`workshop.mcIw_${r}`);
+/** 설치가 막힌 까닭과 할 일 */
+export const blockText = inst;
+/** 설치·올리기·지우기가 멈춘 까닭 */
+export function installFailText(f: InstallFail, all: readonly Pick<MachineView, "id" | "name">[]): string {
+  if (f.reason === "ssh" && f.ssh) return failText(f.ssh, all);
+  if (f.reason === "sessions") return f.detail ? t("workshop.mcILive", { n: f.detail }) : t("workshop.mcILiveUnknown");
+  return inst(f.reason);
+}
+/** 그 기기에서 사용자가 직접 칠 한 줄 */
+export const blockCommand = (r: InstallReason): string | null => (r === "linger" ? "sudo loginctl enable-linger $USER" : r === "build_tools" ? "sudo apt install -y build-essential python3 npm" : r === "node_missing" || r === "node_old" ? "node --version" : null);
+
 /** 이 까닭이면 열쇠를 등록하는 한 줄을 보인다 */
 export const wantsKey = (f: MachineFail | null): boolean => f?.reason === "auth_denied";
 

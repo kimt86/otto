@@ -1,5 +1,6 @@
 // 저장소 규칙 시험(U03): launchd 는 파일(템플릿)만 두고, 코드·스크립트가 launchctl 로 등록·로드하지 않는다.
-// 허용 목록은 apps/relay/src/install.ts 의 --load 분기 한 곳뿐(U07 이 채움) — 그 분기는
+// 허용 목록은 둘뿐이다: apps/relay/src/install.ts 의 --load 분기(U07)와, 다른 기기에 보내 돌리는 설치 글 apps/core/src/machines/remote-setup.ts(O-120).
+// 그 자리는
 // 「launchctl 허용 시작」·「launchctl 허용 끝」 주석 사이에 두고, 파일마다 그런 구간은 하나만 둔다.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -8,7 +9,9 @@ import { describe, expect, it } from "vitest";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 const SELF = path.relative(root, import.meta.filename);
-const ALLOW_FILE = "apps/relay/src/install.ts";
+const ALLOW_FILES = ["apps/relay/src/install.ts", "apps/core/src/machines/remote-setup.ts"];
+/** 가짜를 만들어 놓고 그것만 부르는 시험 도구 */
+const FAKE_FILES = ["apps/core/src/machines/test-remote.ts"];
 const ALLOW_START = "launchctl 허용 시작";
 const ALLOW_END = "launchctl 허용 끝";
 
@@ -66,14 +69,14 @@ describe("launchctl grep 규칙", () => {
     expect(launchctlHits("# launchd 에 등록하지 않는다")).toEqual([]);
   });
 
-  it("scripts/·apps/** 어디에도 launchctl 등록·로드 호출이 없다(허용 목록: relay install.ts --load 분기 한 곳)", () => {
+  it("scripts/·apps/** 어디에도 launchctl 등록·로드 호출이 없다(허용 목록: relay install.ts --load 분기, 기기 설치 글)", () => {
     const bad: string[] = [];
     for (const f of scanFiles()) {
-      if (f === SELF) continue;
+      if (f === SELF || FAKE_FILES.includes(f)) continue;
       const text = readFileSync(path.join(root, f), "utf8");
       const hits = launchctlHits(text);
       if (!hits.length) continue;
-      if (f === ALLOW_FILE) {
+      if (ALLOW_FILES.includes(f)) {
         const ranges = allowedRanges(text);
         if (ranges.length > 1) bad.push(`${f}: 허용 구간이 ${ranges.length}개(한 곳만)`);
         for (const h of hits) if (!ranges.some(([a, b]) => h > a && h < b)) bad.push(`${f}:${h}`);
@@ -90,6 +93,17 @@ describe("launchctl grep 규칙", () => {
     expect(ranges).toEqual([[2, 4]]);
     const outside = launchctlHits(text).filter((h) => !ranges.some(([a, b]) => h > a && h < b));
     expect(outside).toEqual([5]);
+  });
+
+  it("기기 설치 글: systemctl 도 허용 구간 안에서만, 다루는 이름은 otto-remote 것뿐, 진짜 HOME 이 아니면 먼저 멈춘다", () => {
+    const text = readFileSync(path.join(root, "apps/core/src/machines/remote-setup.ts"), "utf8");
+    const [range, ...more] = allowedRanges(text);
+    expect(more).toEqual([]);
+    const lines = text.split("\n");
+    lines.forEach((l, i) => /["'`](?:systemctl|loginctl)["'`]|\b(?:LAUNCHD|SYSTEMD)\b/.test(l) && expect(i + 1 > range![0] && i + 1 < range![1], `${i + 1}`).toBe(true));
+    for (const [, v] of text.matchAll(/const (?:RELAY|KEEPER)_(?:LABEL|UNIT) = "([^"]+)"/g)) expect(v).toMatch(/otto-remote-(relay|keeper)/);
+    const inside = lines.slice(range![0], range![1]).join("\n");
+    for (const f of ["superviseBlock", "unload", "load"]) expect(inside).toMatch(new RegExp(`function ${f}\\([^\\n]*\\n  guard\\(\\);`));
   });
 
   it("모모 scripts/launchd/install*.sh 는 옮기지 않았다", () => {

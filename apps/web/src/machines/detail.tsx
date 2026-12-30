@@ -7,6 +7,7 @@ import { useT } from "../i18n.ts";
 import { copyText } from "../shell-clipboard.ts";
 import { toast } from "../ui/toast.tsx";
 import { machinesApi } from "./api.ts";
+import { InstallSection } from "./install.tsx";
 import { doorText, failText, machineHash, opensShell, stateWord, wantsKey } from "./model.ts";
 
 /** 방금 넣은 기기 — 자세히가 열리면 바로 연결해 본다 */
@@ -26,7 +27,7 @@ export function StateMark({ m }: { m: Pick<MachineView, "state"> }) {
   );
 }
 
-function Copy({ text }: { text: string }) {
+export function Copy({ text }: { text: string }) {
   const t = useT();
   return (
     <div className="mc-code">
@@ -234,10 +235,7 @@ export function MachineDetail({ m, all, installer, sessions, onReload, onRemoved
       )}
       {!m.self && (
         <>
-          <section>
-            <h3 className="t-label">{t("workshop.mcInstall")}</h3>
-            <p className="t-ui mc-dim">{m.installed ? t("workshop.mcInstalled", { version: m.installed.version }) : t(installer ? "workshop.mcInstallFirst" : "workshop.mcInstallNo")}</p>
-          </section>
+          <InstallSection m={m} all={all} installer={installer} onReload={onReload} onError={onError} />
           <section>
             <h3 className="t-label">{t("workshop.mcInfo")}</h3>
             <p className="t-ui mc-door">{doorText(m)}</p>
@@ -263,7 +261,7 @@ export function MachineDetail({ m, all, installer, sessions, onReload, onRemoved
                 <WordLink label={t("workshop.mcCancel")} onClick={() => (setAsking(false), setUsed(null))} />
               </div>
             </section>
-          ) : (
+          ) : m.job ? null : (
             <div className="mc-acts">
               <WordLink label={t("workshop.mcEdit")} href={machineHash(m.id, "edit")} />
               <WordLink label={t("workshop.mcRemove")} onClick={() => setAsking(true)} />

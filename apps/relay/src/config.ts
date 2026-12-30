@@ -21,6 +21,8 @@ export const RelayConfig = z.object({
   holdSeconds: z.number().int().min(10).max(7 * 24 * 3600),
   /** Remote Control 을 늘 켜 둘 ~/Projects 폴더 이름(O-54, remote-control.ts). 없으면 아무것도 안 한다 */
   remoteControlProjects: z.array(z.string().min(1).max(100)).max(50).optional(),
+  /** 다른 기기에 설치한 relay 의 기기 id(O-120). core 가 적어 둔 것과 다르면 붙지 못한다 */
+  machineId: z.string().min(16).max(64).optional(),
 });
 export type RelayConfig = z.infer<typeof RelayConfig>;
 

@@ -14,6 +14,7 @@ export function Field({
   note,
   autoFocus,
   hideLabel = false,
+  disabled = false,
 }: {
   /** 자리 이름(label 눈썹 글) */
   label: string;
@@ -31,6 +32,8 @@ export function Field({
   autoFocus?: boolean;
   /** 자리 이름을 화면 읽기에만 */
   hideLabel?: boolean;
+  /** 다른 데서 정해진 값이라 여기서는 못 고친다 */
+  disabled?: boolean;
 }) {
   const id = useId();
   const cls = `d-field__input ${serif ? "t-lead" : "t-body"}`;
@@ -40,7 +43,7 @@ export function Field({
         {label}
       </label>
       {multiline ? (
-        <textarea id={id} className={cls} value={value} placeholder={placeholder} rows={3} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
+        <textarea id={id} className={cls} value={value} placeholder={placeholder} rows={3} disabled={disabled} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
       ) : (
         <input
           id={id}
@@ -49,6 +52,7 @@ export function Field({
           inputMode={inputMode}
           value={value}
           placeholder={placeholder}
+          disabled={disabled}
           autoFocus={autoFocus}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {

@@ -132,7 +132,7 @@ export interface RunResult {
   stderr: string;
   timedOut: boolean;
 }
-export type Runner = (bin: string, args: readonly string[], o?: { input?: string; timeoutMs?: number }) => Promise<RunResult>;
+export type Runner = (bin: string, args: readonly string[], o?: { input?: string | Buffer; timeoutMs?: number; onOut?: (chunk: string) => void }) => Promise<RunResult>;
 
 const MAX_OUT = 256 * 1024;
 
@@ -148,6 +148,7 @@ export const runBin: Runner = (bin, args, o = {}) =>
     }, o.timeoutMs ?? 20_000);
     p.stdout.setEncoding("utf8").on("data", (d: string) => {
       if (stdout.length < MAX_OUT) stdout += d;
+      o.onOut?.(d);
     });
     p.stderr.setEncoding("utf8").on("data", (d: string) => {
       if (stderr.length < MAX_OUT) stderr += d;

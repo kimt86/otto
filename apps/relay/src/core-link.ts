@@ -73,6 +73,8 @@ export interface LinkOptions {
   host: string;
   token: string;
   version: string;
+  /** 기기에 설치할 때 받은 id(O-120). 이 맥의 relay 에는 없다 */
+  machineId?: string | undefined;
   buffer: EventBuffer;
   handlers: LinkHandlers;
   /** 테스트용 */
@@ -156,6 +158,7 @@ export class CoreLink {
           epoch: this.o.buffer.epoch,
           // 이 relay 가 아는 기능 — core 는 prompt.files 가 있어야 PDF 를, prompt.anyfile 이 있어야 다른 파일을 보낸다(status.doc·refresh·cc.live·cc.commands 도 같다)
           caps: [...RELAY_CAPS],
+          ...(this.o.machineId ? { machineId: this.o.machineId } : {}),
         } satisfies RelayToCore),
       );
     });

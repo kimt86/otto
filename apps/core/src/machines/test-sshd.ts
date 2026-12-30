@@ -9,8 +9,9 @@ export const hasSshd = existsSync("/usr/sbin/sshd") && existsSync("/usr/bin/ssh-
 const PORTS = Array.from({ length: 10 }, (_, i) => 28870 + i);
 const used = new Set<number>();
 
-export async function freePort(): Promise<number> {
-  for (const p of PORTS) {
+/** back: 뒤에서부터. 함께 도는 다른 시험 파일은 앞에서부터 쓴다 — 아직 열지 않은 포트를 서로 집지 않게 */
+export async function freePort(back = false): Promise<number> {
+  for (const p of back ? PORTS.toReversed() : PORTS) {
     if (used.has(p)) continue;
     const ok = await new Promise<boolean>((r) => {
       const s = net.createServer();

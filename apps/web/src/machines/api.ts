@@ -1,5 +1,5 @@
 // 기기(O-120) API — core modules/machines.ts. 막힌 까닭(어느 칸인지, 이미 있는 기기의 id)을 화면이 써야 해서 400·409 의 본문을 그대로 돌려준다.
-import type { MachineCheck, MachineFail, MachineField, MachineInput, MachineList, MachineScan, MachineSources } from "@otto/shared/machines";
+import type { InstallPlanResult, MachineCheck, MachineFail, MachineField, MachineInput, MachineList, MachineScan, MachineSources } from "@otto/shared/machines";
 import { call, ConflictError } from "../api.ts";
 
 const at = (id: string, what = "") => `/api/machines/${encodeURIComponent(id)}${what}`;
@@ -38,5 +38,10 @@ export const machinesApi = {
   trust: (id: string, shown: string[], replace: boolean) => orWhy(call(at(id, "/trust"), post({ shown, replace }))),
   test: (id: string) => call<MachineCheck>(at(id, "/test"), post()),
   copyId: (id: string) => call<{ line: string }>(at(id, "/copy-id")),
+  /** 설치하면 무엇을 어디에 넣는지. 아무것도 바꾸지 않는다 */
+  plan: (id: string) => call<InstallPlanResult>(at(id, "/plan"), post()),
+  /** 바로 답한다. 진행은 목록의 job·installFail 로 온다 */
+  install: (id: string, version: string) => orWhy(call(at(id, "/install"), post({ version }))),
+  uninstall: (id: string, allow: number | "any") => orWhy(call(at(id, "/uninstall"), post({ allow }))),
   ticket: (id: string, shellId: string) => call<{ token: string; path: string; host: string }>(at(id, "/ticket"), post({ shellId })),
 };

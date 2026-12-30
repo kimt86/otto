@@ -370,6 +370,7 @@ const link: CoreLink = new CoreLink({
   host: cfg.host,
   token,
   version,
+  machineId: cfg.machineId,
   buffer,
   log,
   handlers: {

@@ -106,66 +106,65 @@ export function MachineFormView({ machine, all, sources, from = null, onSaved, o
           <Picks title={t("workshop.mcPickConfig")} items={sources.config.filter((c) => !c.taken).map((x) => ({ key: x.alias, label: x.alias, sub: x.address }))} onPick={(k) => (setF(pickConfig(f, sources.config.find((x) => x.alias === k)!)), setBad(null))} />
         </>
       )}
-      <Field label={t("workshop.mcName")} value={f.name} onChange={(name) => set({ name })} {...noted("name")} />
-      <div className="mc-ways">
-        <p className="t-label">{t("workshop.mcAuth")}</p>
-        <LensRail
-          label={t("workshop.mcAuth")}
-          value={f.way}
-          items={[
-            { id: "key", label: t("workshop.mcAuthKey") },
-            { id: "agent", label: t("workshop.mcAuthAgent") },
-            { id: "config", label: t("workshop.mcAuthConfig") },
-          ]}
-          onChange={(way) => {
-            const first = sources.config.find((c) => c.alias === f.alias) ?? aliases[0];
-            if (way === "config" && first) setF({ ...pickConfig(f, first), name: f.name && !sources.tailnet.some((x) => x.name === f.name) ? f.name : first.alias });
-            else setF({ ...f, way, key: f.key || (sources.keys[0]?.path ?? "") });
-            setBad(null);
-          }}
-        />
-      </div>
-      {config ? (
-        aliases.length ? (
-          <Choice label={t("workshop.mcAlias")} value={f.alias} options={aliases.map((c) => ({ value: c.alias, label: c.alias === c.address ? c.alias : `${c.alias} — ${c.address}` }))} onChange={(k) => set({ ...pickConfig(f, sources.config.find((c) => c.alias === k)!), name: f.name && f.name !== f.alias ? f.name : k })} note={bad?.field === "alias" ? t("workshop.mcBad_alias") : undefined} />
-        ) : (
-          <p className="t-ui mc-dim">{t("workshop.mcAliasNone")}</p>
-        )
-      ) : (
-        <>
-          {f.way === "key" && (
-            <>
-              {sources.keys.length > 0 && (
-                <Choice
-                  label={t("workshop.mcKey")}
-                  value={typing ? OTHER : f.key}
-                  options={[...sources.keys.map((k) => ({ value: k.path, label: `${k.path} (${k.type})` })), { value: OTHER, label: t("workshop.mcKeyOther") }]}
-                  onChange={(v) => {
-                    setTyping(v === OTHER);
-                    set({ key: v === OTHER ? "" : v });
-                  }}
-                />
-              )}
-              {(typing || sources.keys.length === 0) && <Field label={t("workshop.mcKeyPath")} value={f.key} onChange={(key) => set({ key })} {...noted("key")} />}
-            </>
-          )}
-          <div className="mc-pair">
-            <Field label={t("workshop.mcAddress")} value={f.address} onChange={(address) => set({ address })} {...noted("address")} />
-            <Field label={t("workshop.mcPort")} value={f.port} inputMode="numeric" onChange={(port) => set({ port })} {...noted("port")} />
-          </div>
-          <Field label={t("workshop.mcUser")} value={f.user} onChange={(user) => set({ user })} {...noted("user")} />
-          {jumps.length > 0 && <Choice label={t("workshop.mcJump")} value={f.jump} options={[{ value: "", label: t("workshop.mcJumpNone") }, ...jumps.map((m) => ({ value: m.id, label: m.name }))]} onChange={(jump) => set({ jump })} note={bad?.field === "jump" ? t("workshop.mcBad_jump") : undefined} />}
-        </>
-      )}
-      <div>
-        <Field label={t("workshop.mcGroup")} value={f.group} onChange={(group) => set({ group })} {...noted("group")} />
-        {groups.length > 0 && (
-          <p className="d-words mc-groups">
-            {groups.slice(0, 8).map((g) => (
-              <WordLink key={g} label={g} suggested onClick={() => set({ group: g })} />
-            ))}
-          </p>
+      <div className="mc-fields">
+        <Field label={t("workshop.mcName")} value={f.name} onChange={(name) => set({ name })} {...noted("name")} />
+        {/* ssh 설정으로 들어가면 주소·계정은 그 Host 의 것이라 보이기만 한다 */}
+        <div className="mc-pair">
+          <Field label={t("workshop.mcAddress")} value={f.address} disabled={config} onChange={(address) => set({ address })} {...noted("address")} />
+          <Field label={t("workshop.mcPort")} value={f.port} disabled={config} inputMode="numeric" onChange={(port) => set({ port })} {...noted("port")} />
+        </div>
+        <Field label={t("workshop.mcUser")} value={f.user} disabled={config} onChange={(user) => set({ user })} {...noted("user")} />
+        <div className="mc-ways">
+          <p className="t-label">{t("workshop.mcAuth")}</p>
+          <LensRail
+            label={t("workshop.mcAuth")}
+            value={f.way}
+            items={[
+              { id: "key", label: t("workshop.mcAuthKey") },
+              { id: "agent", label: t("workshop.mcAuthAgent") },
+              { id: "config", label: t("workshop.mcAuthConfig") },
+            ]}
+            onChange={(way) => {
+              const first = sources.config.find((c) => c.alias === f.alias) ?? aliases[0];
+              if (way === "config" && first) setF({ ...pickConfig(f, first), name: f.name && !sources.tailnet.some((x) => x.name === f.name) ? f.name : first.alias });
+              else setF({ ...f, way, key: f.key || (sources.keys[0]?.path ?? "") });
+              setBad(null);
+            }}
+          />
+        </div>
+        {config &&
+          (aliases.length ? (
+            <Choice label={t("workshop.mcAlias")} value={f.alias} options={aliases.map((c) => ({ value: c.alias, label: c.alias === c.address ? c.alias : `${c.alias} — ${c.address}` }))} onChange={(k) => set({ ...pickConfig(f, sources.config.find((c) => c.alias === k)!), name: f.name && f.name !== f.alias ? f.name : k })} note={bad?.field === "alias" ? t("workshop.mcBad_alias") : undefined} />
+          ) : (
+            <p className="t-ui mc-dim">{t("workshop.mcAliasNone")}</p>
+          ))}
+        {f.way === "key" && (
+          <>
+            {sources.keys.length > 0 && (
+              <Choice
+                label={t("workshop.mcKey")}
+                value={typing ? OTHER : f.key}
+                options={[...sources.keys.map((k) => ({ value: k.path, label: `${k.path} (${k.type})` })), { value: OTHER, label: t("workshop.mcKeyOther") }]}
+                onChange={(v) => {
+                  setTyping(v === OTHER);
+                  set({ key: v === OTHER ? "" : v });
+                }}
+              />
+            )}
+            {(typing || sources.keys.length === 0) && <Field label={t("workshop.mcKeyPath")} value={f.key} onChange={(key) => set({ key })} {...noted("key")} />}
+          </>
         )}
+        <div>
+          <Field label={t("workshop.mcGroup")} value={f.group} onChange={(group) => set({ group })} {...noted("group")} />
+          {groups.length > 0 && (
+            <p className="d-words mc-groups">
+              {groups.slice(0, 8).map((g) => (
+                <WordLink key={g} label={g} suggested onClick={() => set({ group: g })} />
+              ))}
+            </p>
+          )}
+        </div>
+        {!config && jumps.length > 0 && <Choice label={t("workshop.mcJump")} value={f.jump} options={[{ value: "", label: t("workshop.mcJumpNone") }, ...jumps.map((m) => ({ value: m.id, label: m.name }))]} onChange={(jump) => set({ jump })} note={bad?.field === "jump" ? t("workshop.mcBad_jump") : undefined} />}
       </div>
       {whole && (
         <p className="t-ui mc-bad" role="alert">

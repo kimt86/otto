@@ -79,6 +79,76 @@ export interface MachineInstalled {
   at: number;
 }
 
+/** 설치·올리기·지우기가 지금 하는 일. 화면이 이 차례로 보인다 */
+export const MACHINE_STEPS = ["check", "send", "unpack", "build", "verify", "settings", "start", "connect", "remove", "undo"] as const;
+export type MachineStep = (typeof MACHINE_STEPS)[number];
+export interface MachineJob {
+  kind: "install" | "upgrade" | "uninstall";
+  step: MachineStep;
+}
+
+/** 설치가 막히거나 실패한 까닭 */
+export const INSTALL_REASONS = [
+  /** 그 기기에서 먼저 풀어야 하는 것 */
+  "node_missing",
+  "node_old",
+  "os",
+  "arch",
+  "home",
+  "disk",
+  "build_tools",
+  "no_systemd",
+  "linger",
+  "no_gui",
+  "other_relay",
+  "settings_broken",
+  /** 하다가 멈춘 것 */
+  "ssh",
+  "damaged",
+  "build_failed",
+  "verify_failed",
+  "start_failed",
+  "relay_silent",
+  "sessions",
+  "not_installed",
+  "interrupted",
+  "pack_failed",
+  "other",
+] as const;
+export type InstallReason = (typeof INSTALL_REASONS)[number];
+export interface InstallFail {
+  kind: MachineJob["kind"];
+  reason: InstallReason;
+  /** 그 기기가 낸 마지막 글(짧게) */
+  detail?: string;
+  /** reason 이 ssh 일 때 */
+  ssh?: MachineFail;
+  /** 되돌리기까지 실패해 그 기기에 남은 것이 있다 */
+  left?: true;
+}
+
+/** 허락 화면에 보이는 한 줄: 무엇을 어디에 */
+export interface InstallItem {
+  what: "program" | "relay" | "token" | "supervise" | "hooks" | "keeper";
+  where: string[];
+}
+export interface InstallPlan {
+  /** 넣을 판. 허락할 때 그대로 돌려보낸다 */
+  version: string;
+  /** 지금 들어 있는 판 */
+  current: string | null;
+  items: InstallItem[];
+  /** 이것이 있으면 설치하지 못한다 */
+  blocks: InstallReason[];
+  /** 다른 OTTO 가 설치한 것이 있어 이어받는다 */
+  takeover: boolean;
+  /** 살아 있는 터미널 수. 모르면 null */
+  live: number | null;
+  /** 넣은 뒤 할 일 */
+  after: ("cli_none" | "sleep")[];
+}
+export type InstallPlanResult = { ok: true; plan: InstallPlan } | { ok: false; fail: InstallFail };
+
 export interface MachineView {
   id: string;
   name: string;
@@ -99,6 +169,12 @@ export interface MachineView {
   facts: MachineFacts | null;
   /** 내 테일넷의 맥이면 그 이름 — 「원격 접속」의 화면 보기와 잇는다 */
   tailnet: string | null;
+  /** 지금 하는 설치 일 */
+  job: MachineJob | null;
+  /** 마지막 설치 일이 멈춘 까닭. 다시 하면 지워진다 */
+  installFail: InstallFail | null;
+  /** 넣을 수 있는 더 새 판이 있는가 */
+  upgrade: boolean;
 }
 
 export interface MachineList {
