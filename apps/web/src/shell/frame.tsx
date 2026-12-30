@@ -7,7 +7,7 @@
 // 폰 아래 메뉴는 스크롤로 접지 않는다(O-46). 자판이 올라온 동안만 비킨다.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { isDeep, isAuto, parentHash, tabLabel, tabOf, type Route } from "../nav.ts";
+import { isDeep, isAuto, parentHash, WORKSHOP_MACHINES_HASH, tabLabel, tabOf, type Route } from "../nav.ts";
 import { Icon } from "../design/icon.tsx";
 import { t as tt, useT } from "../i18n.ts";
 
@@ -166,7 +166,7 @@ export function useRevealLine(): void {
 export function BackLine({ route, onBack }: { route: Route; onBack: () => void }) {
   useT();
   const t = tabOf(route);
-  const name = route.view === "doc" || isAuto(route) ? tt("shell.talk") : route.view === "pages" ? tt("shell.recByTopic") : route.view === "tools" && route.path.length > 0 ? tt("shell.tools") : t === "settings" ? tt("shell.settings") : tabLabel(t);
+  const name = route.view === "doc" || isAuto(route) ? tt("shell.talk") : route.view === "pages" ? tt("shell.recByTopic") : route.view === "tools" && route.path.length > 0 ? tt("shell.tools") : parentHash(route) === WORKSHOP_MACHINES_HASH ? tt("workshop.mcTitle") : t === "settings" ? tt("shell.settings") : tabLabel(t);
   return (
     <div className="shell-back">
       <a

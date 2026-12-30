@@ -12,7 +12,7 @@ import { baseName, FolderPick, fullPath } from "./folder-pick.tsx";
 import { AskRow, askRowFace, ownName, useSessionTitle } from "./ask-row.tsx";
 import { RunMark, runHl, useRunning } from "../running.tsx";
 import { AskMark, askHl, useAsking } from "../asking.tsx";
-import { sessionHash } from "../nav.ts";
+import { sessionHash, WORKSHOP_MACHINES_HASH } from "../nav.ts";
 import { Button, EmptyLine, Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
 import { fillLine } from "../shell/line-events.ts";
 import { projectsApi, type GoalBrief, type ProjectBoard, type ProjectView } from "./projects-api.ts";
@@ -199,7 +199,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
         <div className="ws-list__top">
           <p className="t-label ws-list__eyebrow">{board && total ? t("workshop.workshopListProjectsN", { n: total }) : t("workshop.workshopListProjects")}</p>
           {/* 「모든 세션」은 머리로(O-47 — 맨 아래에만 있어 폰에서 스크롤 끝까지 가야 했다) */}
-          <WordLinks className="ws-list__acts" items={[{ label: t("workshop.workshopListAllSessions"), href: "#/workshop/sessions" }, ...(onCreate ? [{ label: t("workshop.workshopListNewProjectLink"), onClick: onCreate }] : [])]} />
+          <WordLinks className="ws-list__acts" items={[{ label: t("workshop.workshopListAllSessions"), href: "#/workshop/sessions" }, { label: t("workshop.mcTitle"), href: WORKSHOP_MACHINES_HASH }, ...(onCreate ? [{ label: t("workshop.workshopListNewProjectLink"), onClick: onCreate }] : [])]} />
         </div>
         <h1 className="t-display ws-list__title">{t("workshop.workshopListTitle")}</h1>
       </header>

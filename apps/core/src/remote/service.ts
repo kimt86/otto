@@ -24,6 +24,10 @@ export interface RemoteMachine {
   /** 화면 주소(테일넷 안에서만 열린다). OTTO_TAILNET 이 없으면 null — 틀에 끼울 수 없다 */
   screenUrl: string | null;
   sshUser: string;
+  /** 「기기」에 넣은 맥이면 그 id — 터미널과 계정은 그 기록을 따른다(O-120) */
+  machineId?: string | null;
+  /** 「기기」에서 지문 확인 등을 기다려 터미널을 열 수 없음 */
+  blocked?: boolean;
 }
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -125,6 +129,12 @@ export class RemoteService {
     } catch {
       return {};
     }
+  }
+
+  /** 내 테일넷의 맥과 전에 적어 둔 ssh 사용자 이름 — 「기기」(machines/)가 함께 쓴다 */
+  async macs(): Promise<{ id: string; name: string; dns: string; self: boolean; online: boolean; user: string }[]> {
+    const users = this.users();
+    return (await this.rows()).map((r) => ({ ...r, user: users[r.id] ?? this.defaultUser }));
   }
 
   async machines(): Promise<RemoteMachine[]> {

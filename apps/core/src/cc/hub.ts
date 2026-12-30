@@ -74,6 +74,12 @@ export function rawBytes(d: RawData): Uint8Array {
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 export const newRelayToken = () => randomBytes(32).toString("base64url");
 
+/** hello 가 끝나기 전에 받는 바이트(O-120 §7). relay 는 welcome 을 받기 전에 hello 하나만 보낸다 */
+export const PRE_HELLO_BYTES = 4096;
+/** 틀린 hello 를 이만큼까지만 하나씩 기록한다. 넘으면 그 창이 끝날 때까지 바로 끊고 기록하지 않는다(맞는 토큰은 늘 받는다) */
+export const AUTH_FAILS = 10;
+export const AUTH_WINDOW_MS = 60_000;
+
 /** relay 에서 올라온 것을 처리하는 쪽(CcService) */
 export interface RelaySink {
   hostUp(host: string): void;
@@ -218,6 +224,8 @@ export class RelayHub {
   private server: Server | undefined;
   private wss: WebSocketServer | undefined;
   private closed = false;
+  private machineIdOf: (host: string) => string | null = () => null;
+  private authFails = { since: 0, n: 0 };
   private readonly log: (m: string) => void;
 
   constructor(repo: Repo, log: (m: string) => void = (m) => console.log(`[otto-core] ${m}`)) {
@@ -275,8 +283,33 @@ export class RelayHub {
         socket.destroy();
         return;
       }
-      this.wss!.handleUpgrade(req, socket, head, (ws) => this.accept(ws));
+      this.wss!.handleUpgrade(req, socket, head, (ws) => {
+        // 누구인지 모르는 동안에는 큰 프레임을 모으지 않는다(ws 의 maxPayload 는 연결 뒤에 바꿀 수 없어 소켓에서 센다)
+        let got = head.length;
+        const count = (d: Buffer) => {
+          got += d.length;
+          if (got > PRE_HELLO_BYTES) socket.destroy();
+        };
+        // ws 보다 먼저 센다. 한 덩이로 온 것은 끊은 뒤에도 ws 가 읽으므로 accept 에서 한 번 더 본다
+        socket.prependListener("data", count);
+        if (got > PRE_HELLO_BYTES) socket.destroy();
+        this.accept(ws, () => socket.off("data", count));
+      });
     });
+  }
+
+  /** 그 relay 가 hello 에 실어야 하는 기기 id(기기에 설치한 relay 만). 이 맥의 relay 는 null */
+  setMachineIdOf(f: (host: string) => string | null): void {
+    this.machineIdOf = f;
+  }
+
+  /** 틀린 hello 를 셈한다. 이 창에서 기록할 몫이 남았으면 true */
+  private authFailed(): boolean {
+    const now = Date.now();
+    if (now - this.authFails.since > AUTH_WINDOW_MS) this.authFails = { since: now, n: 0 };
+    this.authFails.n++;
+    if (this.authFails.n === AUTH_FAILS + 1) this.log(`relay 인증 실패가 1분에 ${AUTH_FAILS}번을 넘음 — 잠시 기록하지 않고 끊는다`);
+    return this.authFails.n <= AUTH_FAILS;
   }
 
   /** 제 http 서버를 열어 붙는다(시험·단독 실행용 — 운영 core 는 attach) */
@@ -649,7 +682,7 @@ export class RelayHub {
     w.resolve(d);
   }
 
-  private accept(ws: WebSocket): void {
+  private accept(ws: WebSocket, known: () => void): void {
     let host: string | undefined;
     // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
     const helloTimer = setTimeout(() => ws.close(RelayClose.unauthorized, "hello 없음"), 5000);
@@ -657,6 +690,11 @@ export class RelayHub {
 
     ws.on("message", (data, isBinary) => {
       if (this.closed) return;
+      if (!host && (isBinary || rawBytes(data).length > PRE_HELLO_BYTES)) {
+        clearTimeout(helloTimer);
+        ws.terminate();
+        return;
+      }
       // 이진 프레임은 셸 출력뿐(shell-wire.ts — hello 뒤에만)
       if (isBinary) {
         const f = host ? decodeRelayShell(rawBytes(data)) : null;
@@ -687,14 +725,17 @@ export class RelayHub {
           return;
         }
         const h = this.repo.getHost(m.host);
-        const ok = h && !h.revokedAt && safeEqual(h.tokenHash, hashToken(m.token));
+        const tokenOk = h && !h.revokedAt && safeEqual(h.tokenHash, hashToken(m.token));
+        const want = tokenOk ? this.machineIdOf(m.host) : null;
+        const ok = tokenOk && (want === null || (m.machineId !== undefined && safeEqual(hashToken(want), hashToken(m.machineId))));
         if (!ok) {
-          this.repo.audit("core", "relay.auth_failed", m.host, { reason: !h ? "unknown_host" : h.revokedAt ? "revoked" : "bad_token" });
+          if (this.authFailed()) this.repo.audit("core", "relay.auth_failed", m.host, { reason: !h ? "unknown_host" : h.revokedAt ? "revoked" : tokenOk ? "machine_id" : "bad_token" });
           // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
           ws.close(RelayClose.unauthorized, "인증 실패");
           return;
         }
         host = m.host;
+        known();
         // 설치 확인용 접속(install-check)은 상태를 바꾸지 않는다
         const check = m.version === "install-check";
         const lastSeq = check ? (h.lastSeq ?? 0) : this.repo.hostConnected(host, m.epoch, m.version);

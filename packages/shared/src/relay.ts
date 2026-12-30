@@ -673,6 +673,8 @@ export const RelayToCore = z.discriminatedUnion("t", [
      * 상한: 이 판부터 core 는 40 까지 받는다(O-55). relay 는 모든 core 가 이 판 이상이 될 때까지 20 을 넘기지 않는다(옛 core 는 21 이면 hello 를 통째로 거절).
      */
     caps: z.array(z.string().max(40)).max(40).optional(),
+    /** 기기에 설치할 때 만든 id(O-120 §7). core 가 그 기기에 적어 둔 것과 다르거나 없으면 거절한다. 이 맥의 relay 는 보내지 않는다 */
+    machineId: z.string().min(16).max(64).optional(),
   }),
   z.object({ t: z.literal("event"), seq: z.number().int().positive(), at: z.iso.datetime(), ev: HookEvent }),
   z.object({ t: z.literal("herdr"), at: z.iso.datetime(), pane: HerdrPane }),
