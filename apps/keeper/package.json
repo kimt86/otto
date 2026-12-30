@@ -1,0 +1,23 @@
+{
+  "name": "@otto/keeper",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client.ts",
+    "./ensure": "./src/ensure.ts",
+    "./paths": "./src/paths.ts"
+  },
+  "scripts": {
+    "ensure": "node src/main.ts ensure",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@otto/shared": "workspace:*",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/headless": "6.0.0",
+    "node-pty": "1.1.0",
+    "zod": "^4.6.7"
+  }
+}

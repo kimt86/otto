@@ -123,7 +123,7 @@ export const KeeperRequest = z.discriminatedUnion("op", [
     session: Ref,
     cols: Cols,
     rows: Rows,
-    /** 보기만: 크기를 바꾸지 않고, 이 연결의 입력 프레임도 받지 않는다 */
+    /** 보기: 크기를 바꾸지 않는다(붙을 때도, resize 로도, 키를 쳐도). 입력은 된다 — 폰이 이렇게 붙는다 */
     view: z.boolean().optional(),
     /** 스냅숏에 담을 지난 줄 수(없으면 전부) */
     scrollback: z.number().int().min(0).max(100_000).optional(),
