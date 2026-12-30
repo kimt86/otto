@@ -403,6 +403,7 @@ describe("살아 있기", () => {
       r.owner = { ...r.owner, gen: "z9", pid: other.pid, boot: "지난-부팅" };
       writeFileSync(f, JSON.stringify(r));
       await up();
+      await until("다시 붙음", () => c.up(s.id));
       await see(c, s.id, /^되살아남$/m);
       expect(c.get(s.id)).toMatchObject({ restored: true, exited: null });
       await sleep(300);
