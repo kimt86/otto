@@ -510,7 +510,7 @@ export default {
   thisDevice: " (this device)",
   // Agents & accounts (O-55)
   groupAgents: "Agents & accounts",
-  agentsSay: "OTTO starts these agents in herdr tabs on each Mac. Install and log in from a terminal on that Mac yourself — OTTO never takes passwords or tokens.",
+  agentsSay: "OTTO starts these agents in terminals on each device. Install and log in from a terminal on that Mac yourself — OTTO never takes passwords or tokens.",
   agentRelayOld: "relay update needed",
   agentNotYet: "Not checked yet",
   agentNoMac: "No Mac connected",

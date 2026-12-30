@@ -73,13 +73,13 @@ describe("코드 첫 자리 #/workshop/sessions(2026-12-01 — 예전 첫 화면
   });
   it("호스트 0: 연결 안내 + 설정 「연결」", () => {
     const html = screen({ hosts: [], sessions: [], wide: true });
-    expect(html).toContain("먼저 호스트를 연결하세요");
+    expect(html).toContain("먼저 기기를 연결하세요");
     expect(html).toContain('href="#/settings/connect"');
   });
   it("떠 있는 세션 0: 새 세션 단추와 띄우는 법 한 줄", () => {
     const h = screen({ sessions: [sessions[2]!], pendingBySession: new Map(), pending: [], wide: true });
     expect(h).toContain("실행 중인 세션이 없습니다");
-    expect(h).toContain("herdr 에서 claude 를 실행하면");
+    expect(h).toContain("기기의 터미널에서 claude 를 실행하면");
     expect(h).toContain('<span class="ui-btn__label">새 세션</span>');
   });
 });
@@ -250,15 +250,15 @@ describe("부품", () => {
   it("보낼 수 없는 세션은 까닭 한 줄", () => {
     expect(sendBlock(ses("x", "ended"))).toContain("끝난 세션입니다");
     expect(sendBlock(ses("x", "done", { viaHerdr: false }))).toContain("보기만");
-    expect(sendBlock(ses("x", "done", { viaHerdr: false }))).toContain("웹 터미널");
+    expect(sendBlock(ses("x", "done", { viaHerdr: false }))).toContain("OTTO 와 이어지지 않은 터미널");
     expect(sendBlock(ses("x", "done", { hostConnected: false }))).toContain("relay");
     expect(sendBlock(ses("x", "done"))).toBeNull();
   });
   it("새로고침 결과 한 줄(계약 8)", () => {
-    expect(refreshMessage({ ok: true, hosts: [{ host: "mbp", ok: true }] })).toEqual({ title: "호스트 1대에서 새로 받았습니다", tone: "success" });
-    expect(refreshMessage({ ok: false, hosts: [] }).title).toBe("연결된 호스트가 없습니다");
+    expect(refreshMessage({ ok: true, hosts: [{ host: "mbp", ok: true }] })).toEqual({ title: "기기 1대에서 새로 받았습니다", tone: "success" });
+    expect(refreshMessage({ ok: false, hosts: [] }).title).toBe("연결된 기기가 없습니다");
     const mixed = refreshMessage({ ok: true, hosts: [{ host: "mbp", ok: true }, { host: "imac", ok: false, error: "옛 버전" }] });
-    expect(mixed).toEqual({ title: "호스트 1대에서 새로 받았습니다", body: "imac: 옛 버전", tone: "warn" });
+    expect(mixed).toEqual({ title: "기기 1대에서 새로 받았습니다", body: "imac: 옛 버전", tone: "warn" });
     expect(refreshMessage({ ok: true }).title).toBe("새로 받았습니다");
   });
 });

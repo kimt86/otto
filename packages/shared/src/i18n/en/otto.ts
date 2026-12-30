@@ -172,7 +172,7 @@ export default {
   noProjects: "No projects on Home",
   pickSession: "Claude Code session to send to",
   noSessionMatch: "No session matches “{query}”",
-  noSessions: "No sessions to send to (only live sessions running in herdr)",
+  noSessions: "No sessions to send to (only live sessions in terminals connected to OTTO)",
   projectTarget: "{name} project — OTTO picks the session",
   clearProject: "Clear project (talk to OTTO instead)",
   sessionTarget: "→ Sending straight to {name}",

@@ -73,7 +73,7 @@ export default {
   workshopStageLabel: "세션",
 
   // sessions.tsx — 세션 상태·이름
-  sessionsViewOnlyWhy: "herdr 밖에서 띄운 세션(웹 터미널·다른 터미널)이라 보기만 됩니다.",
+  sessionsViewOnlyWhy: "OTTO 와 이어지지 않은 터미널에서 띄운 세션이라 보기만 됩니다.",
   sessionsStateNeedsAttention: "응답 필요",
   sessionsStateError: "오류",
   sessionsStateDone: "완료",
@@ -364,7 +364,7 @@ export default {
   sessionsPageNoMacSub: "맥에 relay 를 깔고 이으면 그 맥의 세션이 여기 모여요.",
   sessionsPageConnect: "설정에서 잇기",
   sessionsPageNone: "지금 도는 세션이 없어요.",
-  sessionsPageNoneSub: "새 세션을 띄우거나 맥의 herdr 에서 claude 를 실행하면 생겨요.",
+  sessionsPageNoneSub: "새로 열거나 기기의 터미널에서 claude 를 실행하면 생겨요.",
 
   // projects/ask-row.tsx
   askRowAria: "승인 기다림 — {title}{more} 세션 열기",
