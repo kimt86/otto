@@ -57,4 +57,18 @@ describe("세션 상태 파일", () => {
     await vi.waitFor(() => expect(got.mock.lastCall![0][0].status).toBe("busy"), { timeout: 1500, interval: 10 });
     s.stop();
   });
+  it("시작 시각이 다르면(같은 pid 를 남이 받음) 세션이 아니다. 칸 짝짓기에는 상태 없는 옛 판도 든다", () => {
+    file(1, { procStart: "Mon Dec 28 14:11:33 2026", version: "2.1.358" });
+    file(2, { procStart: "Tue Dec 29 00:00:00 2026" });
+    file(3, { status: undefined });
+    file(4, { kind: "bg" });
+    const got = vi.fn();
+    const s = new SessionStates(dir, got, (_pid, id) => !id.procStart?.startsWith("Tue"));
+    s.scan(T);
+    expect(got.mock.calls[0]![0].map((x: LiveSession) => x.sessionId)).toEqual(["s1", "s4"]);
+    expect(s.process(1)).toMatchObject({ sessionId: "s1", terminal: true, version: "2.1.358" });
+    expect(s.process(2)).toBeUndefined();
+    expect(s.process(3)?.terminal).toBe(true);
+    expect(s.process(4)?.terminal).toBe(false);
+  });
 });

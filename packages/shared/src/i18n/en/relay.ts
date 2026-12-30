@@ -227,4 +227,14 @@ export default {
   acpModelFailed: "Couldn't change the model: {error}",
   acpModeFailed: "Couldn't change the mode: {error}",
   acpFirstPromptFailed: "Opened the session but couldn't send the first request: {error}",
+  // Keeper terminals (O-120)
+  gateNoClaude: "Claude Code isn't running in this pane, so nothing was sent",
+  gateOtherSession: "A different session is running in this pane, so nothing was sent",
+  gateUnknown: "Couldn't check what is running in this pane, so nothing was sent: {error}",
+  worktreeBadName: "That branch name isn't valid",
+  worktreeUnknown: "OTTO didn't create that worktree, so it was left alone",
+  worktreeListBroken: "Couldn't read the worktree list (worktrees.json)",
+  keeperDown: "Not connected to the terminal keeper",
+  keeperNoReply: "The terminal keeper isn't answering ({op})",
+  keeperGone: "That terminal doesn't exist (it may have been closed)",
 } satisfies Shape<typeof ko>;

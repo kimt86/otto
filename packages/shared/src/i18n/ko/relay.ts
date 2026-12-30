@@ -224,4 +224,14 @@ export default {
   acpModelFailed: "모델을 바꾸지 못했어요: {error}",
   acpModeFailed: "모드를 바꾸지 못했어요: {error}",
   acpFirstPromptFailed: "세션은 열었지만 첫 요청을 보내지 못했어요: {error}",
+  // 지킴이 터미널(O-120)
+  gateNoClaude: "이 칸에서 Claude Code 가 돌고 있지 않아 아무것도 보내지 않았습니다",
+  gateOtherSession: "이 칸에서 다른 세션이 돌고 있어 아무것도 보내지 않았습니다",
+  gateUnknown: "이 칸에서 무엇이 도는지 확인하지 못해 아무것도 보내지 않았습니다: {error}",
+  worktreeBadName: "브랜치 이름이 올바르지 않습니다",
+  worktreeUnknown: "OTTO 가 만든 작업 폴더가 아니라 치우지 않았습니다",
+  worktreeListBroken: "작업 폴더 목록(worktrees.json)을 읽지 못했습니다",
+  keeperDown: "터미널 지킴이와 연결되지 않았습니다",
+  keeperNoReply: "터미널 지킴이가 답하지 않습니다 ({op})",
+  keeperGone: "그 터미널이 없습니다(닫혔을 수 있어요)",
 } as const;
