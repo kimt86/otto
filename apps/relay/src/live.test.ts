@@ -170,7 +170,6 @@ describe("CoreLink: live 명령 → onLive, live.result 에 화면 원문 없음
         onWorktreeRemove: noop,
         onSessionExit: noop,
         onTranscript: noop,
-        onShell: noop,
         onSession: noop,
         onTrust: noop,
         onStatusDoc: noop,

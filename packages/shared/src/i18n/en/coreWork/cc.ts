@@ -221,7 +221,7 @@ export default {
   ccSessionReply: "Session reply",
   ccLeftReply: "Left a reply",
 
-  // shell.ts·shell-ws.ts
+  // term.ts·term-ws.ts
   ccOwTerm: "terminals",
   ccTermOpenFailed: "Couldn't open the terminal",
   ccTermGone: "That terminal doesn't exist",

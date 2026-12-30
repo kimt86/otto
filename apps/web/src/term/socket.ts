@@ -14,7 +14,8 @@ export interface TermSocketHandlers {
   onState(s: { view: boolean; cols: number; rows: number; locked: boolean }): void;
   onSnapshot(size: TermSize, data: Uint8Array): void;
   onOutput(data: Uint8Array): void;
-  onExit(code: number | null, signal: string | null): void;
+  /** closed: 사용자가 닫았다 */
+  onExit(code: number | null, signal: string | null, closed?: boolean): void;
   /** 화면만 떨어짐. retry 가 거짓이면 없는 칸이다. 까닭 없이 끊긴 것(망·core 재시작)은 reason 이 null */
   onClosed(reason: string | null, retry: boolean): void;
 }
@@ -95,7 +96,7 @@ export class TermSocket {
         return this.h.onState(e);
       case "exit":
         this.finish();
-        return this.h.onExit(e.code, e.signal);
+        return this.h.onExit(e.code, e.signal, e.closed === true);
       case "closed":
         this.finish();
         return this.h.onClosed(e.reason, e.retry);

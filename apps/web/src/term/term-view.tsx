@@ -560,10 +560,10 @@ export function TermView({
         flow.push(data);
       },
       onOutput: (data) => flow.push(data),
-      onExit: (exitCode, signal) => {
+      onExit: (exitCode, signal, closed) => {
         ended.current = true;
         setLine("");
-        setCode({ code: exitCode, signal });
+        setCode(closed ? null : { code: exitCode, signal });
         setPhase("exited");
       },
       onClosed: (reason, retry) => {

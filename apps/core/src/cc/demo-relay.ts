@@ -138,8 +138,6 @@ export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (
       }
       case "commands":
         return { ok: true, items: [] };
-      case "shell.list":
-        return { ok: true, shells: [] };
       case "session.folders":
         return { ok: true, folders: [] };
       case "perm.decision":

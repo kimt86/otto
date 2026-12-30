@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   ClientCmd,
   decodeClient,
-  decodeRelayShell,
   decodeRelayTerm,
   decodeTermClient,
   decodeTermServer,
@@ -10,7 +9,6 @@ import {
   encodeMode,
   encodeOutput,
   encodePause,
-  encodeRelayShell,
   encodeRelayTerm,
   encodeResize,
   encodeResume,
@@ -58,14 +56,6 @@ describe("셸 프레임(ttyd 식 첫 바이트 명령)", () => {
     expect(decodeTermServer(f)).toEqual({ t: "output", data: bytes });
   });
 
-  it("relay → core: [종류][ID 길이][ID][바이트]. 틀린 ID 는 null", () => {
-    const f = encodeRelayShell("sh_abcdefgh", te.encode("하나"), false);
-    expect(decodeRelayShell(f)).toEqual({ shellId: "sh_abcdefgh", data: te.encode("하나"), replay: false });
-    expect(decodeRelayShell(encodeRelayShell("sh_abcdefgh", new Uint8Array(), true))).toEqual({ shellId: "sh_abcdefgh", data: new Uint8Array(), replay: true });
-    expect(decodeRelayShell(encodeRelayShell("../x", te.encode("a"), false))).toBeNull();
-    expect(decodeRelayShell(Uint8Array.of(9, 0))).toBeNull();
-    expect(decodeRelayShell(Uint8Array.of(1, 50, 65))).toBeNull();
-  });
 });
 
 describe("흐름 제어(ttyd writeData)", () => {
@@ -145,7 +135,7 @@ describe("터미널 프레임(O-120)", () => {
     expect(decodeTermServer(encodeSnapshot(1, 1, te.encode("")).subarray(0, 3))).toBeNull();
   });
 
-  it("relay → core: 셸 프레임과 종류가 달라 서로 잘못 읽지 않는다", () => {
+  it("relay → core: 옛 셸 출력(종류 1·2)과 틀린 ID 는 읽지 않는다", () => {
     const id = "view-0001";
     const out = encodeRelayTerm(id, te.encode("출력"));
     const snap = encodeRelayTerm(id, te.encode("화면"), { cols: 200, rows: 50 });
@@ -154,9 +144,8 @@ describe("터미널 프레임(O-120)", () => {
     expect(decodeRelayTerm(out)!.size).toBeUndefined();
     expect(decodeRelayTerm(snap)).toMatchObject({ viewId: id, size: { cols: 200, rows: 50 } });
     expect(td.decode(decodeRelayTerm(snap)!.data)).toBe("화면");
-    // 옛 core 는 이 종류를 셸로 읽지 않는다
-    expect(decodeRelayShell(out)).toBeNull();
-    expect(decodeRelayTerm(encodeRelayShell(id, te.encode("x"), false))).toBeNull();
+    for (const old of [1, 2]) expect(decodeRelayTerm(Uint8Array.from([old, ...out.subarray(1)]))).toBeNull();
+    expect(decodeRelayTerm(encodeRelayTerm("../x", te.encode("a")))).toBeNull();
     expect(decodeRelayTerm(snap.subarray(0, 8))).toBeNull();
   });
 });

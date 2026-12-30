@@ -259,12 +259,12 @@ describe("hook 서버", () => {
     const pending = post(perm, { "x-herdr-pane": "w1:p1" });
     await perms(1);
     expect(got.perms[0]).toMatchObject({ sessionId: "s1", pane: "w1:p1", toolName: "Bash", toolInput: { command: "pnpm install" } });
-    expect(srv.decide(got.perms[0]!.reqId, "deny", "아직 안 돼")).toEqual({ ok: true });
+    expect(await srv.decide(got.perms[0]!.reqId, "deny", "아직 안 돼")).toEqual({ ok: true });
     expect(await (await pending).json()).toEqual({
       hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: "아직 안 돼" } },
     });
     // 두 번 결정할 수 없다
-    expect(srv.decide(got.perms[0]!.reqId, "allow").ok).toBe(false);
+    expect((await srv.decide(got.perms[0]!.reqId, "allow")).ok).toBe(false);
     expect(got.closed).toEqual([]);
     srv.close();
   });
@@ -281,7 +281,7 @@ describe("hook 서버", () => {
     // 카드용 toolInput 은 잘려도 questions 는 그대로
     expect(got.perms[0]!.questions).toEqual(questions);
     const answers = { "어떤 방식으로 할까요?": "A (추천)", "무엇을 넣을까요?": "사진, 글" };
-    expect(srv.decide(got.perms[0]!.reqId, "allow", undefined, answers)).toEqual({ ok: true });
+    expect(await srv.decide(got.perms[0]!.reqId, "allow", undefined, answers)).toEqual({ ok: true });
     expect(await (await pending).json()).toEqual({
       hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow", updatedInput: { questions, answers } } },
     });
@@ -305,7 +305,7 @@ describe("hook 서버", () => {
     await pending;
     await closed(1);
     expect(got.closed).toEqual([[got.perms[0]!.reqId, "terminal"]]);
-    expect(srv.decide(got.perms[0]!.reqId, "allow").ok).toBe(false);
+    expect((await srv.decide(got.perms[0]!.reqId, "allow")).ok).toBe(false);
     srv.close();
   });
 
@@ -357,7 +357,7 @@ describe("hook 서버", () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(looked).toBeGreaterThan(0);
     expect(got.closed).toEqual([]);
-    expect(srv.decide(got.perms[0]!.reqId, "allow").ok).toBe(true);
+    expect((await srv.decide(got.perms[0]!.reqId, "allow")).ok).toBe(true);
     expect(await (await pending).json()).toMatchObject({ hookSpecificOutput: { decision: { behavior: "allow" } } });
     srv.close();
   });
@@ -430,8 +430,8 @@ describe("hook 서버", () => {
     // 다시 붙음: 같은 reqId·내용 그대로 다시 보낸다
     expect(srv.resendHeld()).toBe(2);
     expect(got.perms.slice(2)).toEqual(got.perms.slice(0, 2));
-    expect(srv.decide(got.perms[2]!.reqId, "allow")).toEqual({ ok: true });
-    expect(srv.decide(got.perms[3]!.reqId, "deny", "아직")).toEqual({ ok: true });
+    expect(await srv.decide(got.perms[2]!.reqId, "allow")).toEqual({ ok: true });
+    expect(await srv.decide(got.perms[3]!.reqId, "deny", "아직")).toEqual({ ok: true });
     expect((await (await before).json()).hookSpecificOutput.decision.behavior).toBe("allow");
     expect((await (await during).json()).hookSpecificOutput.decision.behavior).toBe("deny");
     // 결정한 것은 다시 보내지 않는다
@@ -543,7 +543,7 @@ describe("core 연결", () => {
       version: "0.1.0",
       buffer,
       WebSocketImpl: FakeWS as unknown as typeof WebSocket,
-      handlers: { onReady: () => ready++, onDown: () => {}, onDecision: () => {}, onPrompt: () => {}, onInterrupt: () => {}, onWorktreeRemove: () => {}, onSessionExit: () => {}, onTranscript: () => {}, onShell: () => {}, onSession: () => {}, onTrust: () => {}, onStatusDoc: () => {}, onRefresh: () => {}, onLive: () => {}, onCommands: () => {}, onDocs: () => {} },
+      handlers: { onReady: () => ready++, onDown: () => {}, onDecision: () => {}, onPrompt: () => {}, onInterrupt: () => {}, onWorktreeRemove: () => {}, onSessionExit: () => {}, onTranscript: () => {}, onSession: () => {}, onTrust: () => {}, onStatusDoc: () => {}, onRefresh: () => {}, onLive: () => {}, onCommands: () => {}, onDocs: () => {} },
     });
     link.start();
     await new Promise((r) => setTimeout(r, 0));
@@ -567,12 +567,12 @@ describe("core 연결", () => {
       version: "0.1.0",
       buffer: new EventBuffer(tmp()),
       WebSocketImpl: FakeWS as unknown as typeof WebSocket,
-      handlers: { onReady: () => {}, onDown: () => {}, onDecision: () => {}, onPrompt: (...a) => void got.push(a), onInterrupt: () => {}, onWorktreeRemove: () => {}, onSessionExit: () => {}, onTranscript: () => {}, onShell: () => {}, onSession: () => {}, onTrust: () => {}, onStatusDoc: () => {}, onRefresh: () => {}, onLive: () => {}, onCommands: () => {}, onDocs: () => {} },
+      handlers: { onReady: () => {}, onDown: () => {}, onDecision: () => {}, onPrompt: (...a) => void got.push(a), onInterrupt: () => {}, onWorktreeRemove: () => {}, onSessionExit: () => {}, onTranscript: () => {}, onSession: () => {}, onTrust: () => {}, onStatusDoc: () => {}, onRefresh: () => {}, onLive: () => {}, onCommands: () => {}, onDocs: () => {} },
     });
     link.start();
     await new Promise((r) => setTimeout(r, 0));
     const ws = FakeWS.last;
-    expect(ws.sent[0]).toMatchObject({ t: "hello", caps: ["prompt.files", "prompt.anyfile", "status.doc", "refresh", "cc.live", "cc.commands", "docs", "files", "files.tab", "cc.trust", "cc.model", "cc.mode", "cc.effort", "cc.restart", "cc.model.label", "cc.memo", "files.icon", "cc.repoRoot", "shell.bin", "files.scratch", "dirs.browse", "files.home", "term"] });
+    expect(ws.sent[0]).toMatchObject({ t: "hello", caps: ["prompt.files", "prompt.anyfile", "status.doc", "refresh", "cc.live", "cc.commands", "docs", "files", "files.tab", "cc.trust", "cc.model", "cc.mode", "cc.effort", "cc.restart", "cc.model.label", "cc.memo", "files.icon", "cc.repoRoot", "files.scratch", "dirs.browse", "files.home", "term"] });
     ws.receive({ t: "welcome", lastSeq: 0 });
     const file = { mime: "application/pdf", name: "설계서.pdf", data: "JVBERi0xLjc=" };
     ws.receive({ t: "prompt", cmdId: "c1", pane: "w1:p1", text: "설계대로", files: [file] });
@@ -581,6 +581,36 @@ describe("core 연결", () => {
       ["c1", "w1:p1", "설계대로", [], [file]],
       ["c2", "w1:p1", "글만", [], []],
     ]);
+    link.stop();
+  });
+
+  it("옛 core 가 보내는 shell.* 에는 없어졌다고 답하고, 모르는 메시지는 버린다(기록에 내용을 남기지 않는다)", async () => {
+    const logs: string[] = [];
+    const none = () => {};
+    const link = new CoreLink({
+      url: "ws://x",
+      host: "mbp",
+      token: "t".repeat(40),
+      version: "0.1.0",
+      buffer: new EventBuffer(tmp()),
+      log: (m) => logs.push(m),
+      WebSocketImpl: FakeWS as unknown as typeof WebSocket,
+      handlers: { onReady: none, onDown: none, onDecision: none, onPrompt: none, onInterrupt: none, onWorktreeRemove: none, onSessionExit: none, onTranscript: none, onSession: none, onTrust: none, onStatusDoc: none, onRefresh: none, onLive: none, onCommands: none, onDocs: none },
+    });
+    link.start();
+    await new Promise((r) => setTimeout(r, 0));
+    const ws = FakeWS.last;
+    ws.receive({ t: "welcome", lastSeq: 0 });
+    ws.sent.length = 0;
+    logs.length = 0;
+    ws.receive({ t: "shell.open", shellId: "sh1", cols: 80, rows: 24 });
+    ws.receive({ t: "shell.list", cmdId: "c1" });
+    ws.receive({ t: "shell.input", shellId: "sh1", data: "비밀" });
+    ws.receive({ t: "future.thing", secret: "비밀" });
+    expect(ws.sent).toMatchObject([{ t: "shell.exit", shellId: "sh1", code: null }, { t: "shell.list.result", cmdId: "c1", shells: [] }]);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain("future.thing");
+    expect(logs[0]).not.toContain("비밀");
     link.stop();
   });
 

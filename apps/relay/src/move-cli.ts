@@ -11,7 +11,7 @@ import { parseArgs } from "node:util";
 import { RELAY_DIR } from "./config.ts";
 import { bootLanguage, t as tr } from "./i18n.ts";
 import { jobFile, readJob, readReport, reportFile, type MoveJob, type MoveReport } from "./move-jobs.ts";
-import { writePrivate } from "./move-session.ts";
+import { writePrivate } from "./private-file.ts";
 
 const PICKUP_MS = 5_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

@@ -149,7 +149,8 @@ export interface ViewHandlers {
   output(data: Uint8Array): void;
   /** 칸 크기가 바뀜 */
   size(cols: number, rows: number): void;
-  exited(code: number | null, signal: string | null): void;
+  /** closed: 사용자가 닫았다 */
+  exited(code: number | null, signal: string | null, closed?: true): void;
   /** gone: 없는 칸 · lost: 지킴이와 끊김 */
   closed(why: "gone" | "lost"): void;
 }
@@ -285,7 +286,7 @@ export class KeeperClient {
           setSize(e.cols, e.rows);
           h.snapshot(e.cols, e.rows, e.snapshot);
         } else if (e.ev === "changed" && e.session.id === id) setSize(e.session.cols, e.session.rows);
-        else if (e.ev === "exited" && e.session === id) h.exited(e.code, e.signal);
+        else if (e.ev === "exited" && e.session === id) h.exited(e.code, e.signal, e.closed);
         else if (e.ev === "removed" && e.session === id) end("gone");
       },
       output: (s, _seq, data) => {
@@ -301,7 +302,7 @@ export class KeeperClient {
           if (over) return;
           setSize(r.session.cols, r.session.rows);
           h.snapshot(r.session.cols, r.session.rows, r.snapshot);
-          if (r.session.exited) h.exited(r.session.exited.code, r.session.exited.signal);
+          if (r.session.exited) h.exited(r.session.exited.code, r.session.exited.signal, r.session.exited.closed);
         });
       } catch (e) {
         end(e instanceof KeeperError && e.code === "not_found" ? "gone" : "lost");
@@ -431,7 +432,7 @@ export class KeeperClient {
       const k = this.known.get(e.session);
       if (!k || k.gen !== g) return; // 다른 세대가 이어받은 세션
       if (e.ev === "removed") this.known.delete(e.session);
-      else if (e.ev === "exited") k.s = { ...k.s, busy: false, exited: { at: e.at, code: e.code, signal: e.signal } };
+      else if (e.ev === "exited") k.s = { ...k.s, busy: false, exited: { at: e.at, code: e.code, signal: e.signal, ...(e.closed ? { closed: e.closed } : {}) } };
       else if (e.ev === "activity") k.s = { ...k.s, busy: e.busy, lastOutputAt: e.at };
     }
     this.emit((l) => l.event?.(e));

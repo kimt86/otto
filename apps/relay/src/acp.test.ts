@@ -1,12 +1,13 @@
 // ACP 세션(O-58): 실측 모양(acp-agy.fixture.ts)으로 대화 칸 바꾸기를, 가짜 에이전트(fixtures/fake-acp-agent.mjs)로 호스트 흐름을 본다. 실제 CLI 는 부르지 않는다.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreToRelay, RelayToCore, type AcpItem, type TranscriptItem } from "@otto/shared";
 import { AcpLog, permWhat } from "./acp-items.ts";
 import { AcpHost, capsOf, modelsModesOf } from "./acp-host.ts";
+import { AcpHolds } from "./acp-link.ts";
 import { AGY_INITIALIZE, AGY_LIVE, AGY_LOAD, AGY_LOAD_RESULT, AGY_SESSION_NEW } from "./fixtures/acp-agy.fixture.ts";
 
 const FAKE = path.join(import.meta.dirname, "fixtures", "fake-acp-agent.mjs");
@@ -92,12 +93,16 @@ describe("ACP 원문 → 대화 칸(agy 실측)", () => {
 type Sent = RelayToCore;
 const dirs: string[] = [];
 const hosts: AcpHost[] = [];
-afterEach(() => {
+afterEach(async () => {
   for (const h of hosts.splice(0)) h.stopAll();
+  for (const d of dirs) {
+    const left = new AcpHolds(d);
+    for (const k of left.keys()) (await left.attach(k))?.link.kill();
+  }
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-function setup(env: Record<string, string> = {}, o: { dir?: string; cwd?: string; ready?: boolean } = {}) {
+function setup(env: Record<string, string> = {}, o: { dir?: string; cwd?: string; ready?: boolean; hold?: boolean } = {}) {
   const dir = o.dir ?? mkdtempSync(path.join(os.tmpdir(), "otto-acp-relay-"));
   const cwd = o.cwd ?? mkdtempSync(path.join(os.tmpdir(), "otto-acp-cwd-"));
   if (!o.dir) dirs.push(dir);
@@ -114,10 +119,10 @@ function setup(env: Record<string, string> = {}, o: { dir?: string; cwd?: string
       return true;
     },
     ready: () => state.ready,
-    binOf: () => "fake",
+    binOf: () => (o.hold ? FAKE : "fake"),
     home: os.homedir(),
     version: "test",
-    spawn: (_bin, _args, c) => spawn(process.execPath, [FAKE], { cwd: c, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...env } }) as ChildProcessWithoutNullStreams,
+    ...(o.hold ? {} : { spawn: (_bin: string, _args: readonly string[], c: string) => spawn(process.execPath, [FAKE], { cwd: c, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...env } }) as ChildProcessWithoutNullStreams }),
     flushMs: 5,
   });
   hosts.push(host);
@@ -298,5 +303,110 @@ describe("ACP 호스트(가짜 에이전트 프로세스)", () => {
     await expect(host.start({ agent: "codex", cwd })).rejects.toThrow(/ACP/);
     await expect(host.start({ agent: "agy", cwd: path.join(cwd, "nope") })).rejects.toThrow(/폴더/);
     expect(existsSync(path.join(cwd, "nope"))).toBe(false);
+  });
+});
+
+describe("relay 를 다시 켜도 에이전트가 남는다(acp-hold)", () => {
+  const perms = (sent: Sent[]) => sent.filter((m): m is Extract<Sent, { t: "acp.perm" }> => m.t === "acp.perm").map((m) => m.perm);
+  const snap = (sent: Sent[]) => sent.find((m): m is Extract<Sent, { t: "acp.sessions" }> => m.t === "acp.sessions");
+  const socks = (dir: string) => readdirSync(path.join(dir, "acp")).filter((f) => f.endsWith(".sock"));
+  /** relay 가 죽고 새로 뜬다. meanwhile: 꺼진 동안 할 일 */
+  async function again(a: ReturnType<typeof setup>, wait = 0) {
+    a.host.stopAll();
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    const b = setup({}, { dir: a.dir, cwd: a.cwd, hold: true });
+    b.host.onReady();
+    await until(() => !!snap(b.sent));
+    const s = snap(b.sent)!;
+    for (const x of s.sessions) b.host.sync(x.sessionId, null, 0);
+    return { ...b, snap: s };
+  }
+
+  it("기다리는 승인: 같은 reqId 로 이어지고, 답하면 턴이 끝까지 간다", async () => {
+    const a = setup({}, { hold: true });
+    const { sessionId } = await a.host.start({ agent: "agy", cwd: a.cwd, name: "이음" });
+    await a.host.prompt(sessionId, "write it", [{ mime: "image/png", data: "A".repeat(30_000) }]);
+    await until(() => perms(a.sent).length === 1);
+    const b = await again(a);
+    expect(b.snap.sessions).toMatchObject([{ sessionId, name: "이음", state: "waiting", running: true, lastPrompt: "write it", modelId: "fake-pro" }]);
+    expect(b.snap.sessions[0]!.turnStartedAt).toBeTruthy();
+    expect(b.snap.perms.map((p) => p.reqId)).toEqual([perms(a.sent)[0]!.reqId]);
+    // 한 번 더 다시 켜도 같다
+    const c = await again(b);
+    c.host.answer(c.snap.perms[0]!.reqId, "allow");
+    await until(() => lastInfo(c.sent, sessionId)?.state === "done");
+    await until(() => coreItems(c.sent, sessionId).some((x) => x.kind === "assistant"));
+    expect(coreItems(c.sent, sessionId).map((x) => x.kind)).toEqual(["user", "tool", "result", "assistant"]);
+    expect(coreItems(c.sent, sessionId)[0]).toMatchObject({ images: [{ mime: "image/png" }] });
+    // 답한 승인은 다시 뜨지 않고, 이어서 말할 수 있다
+    const d = await again(c);
+    expect(d.snap.perms).toEqual([]);
+    expect(d.snap.sessions).toMatchObject([{ state: "done", running: true, lastMessage: "done" }]);
+    await d.host.prompt(sessionId, "hi", []);
+    await until(() => lastInfo(d.sent, sessionId)?.lastMessage === "hi");
+    await d.host.close(sessionId);
+    await until(() => socks(a.dir).length === 0);
+  });
+
+  it("꺼진 동안 끝난 턴·죽은 에이전트를 안다", async () => {
+    const a = setup({}, { hold: true });
+    const { sessionId } = await a.host.start({ agent: "agy", cwd: a.cwd });
+    await a.host.prompt(sessionId, "hi", []);
+    const b = await again(a, 400);
+    await until(() => coreItems(b.sent, sessionId).length === 3);
+    expect(b.snap.sessions).toMatchObject([{ state: "done", lastMessage: "hi", title: "Greeting" }]);
+    await b.host.prompt(sessionId, "die", []);
+    const c = await again(b, 400);
+    expect(c.snap.sessions).toMatchObject([{ state: "error", running: false }]);
+    expect(c.snap.sessions[0]!.error).toContain("exit 3");
+    await until(() => socks(a.dir).length === 0);
+    // 다음 말에는 기록을 다시 불러 잇는다
+    await c.host.prompt(sessionId, "hi", []);
+    await until(() => coreItems(c.sent, sessionId).filter((x) => x.kind === "user").length === 3);
+    await c.host.close(sessionId);
+    await until(() => socks(a.dir).length === 0);
+  });
+
+  it("도는 턴을 이어 받아 멈출 수 있다. 임자 없는 것은 끝낸다", async () => {
+    const a = setup({}, { hold: true });
+    const { sessionId } = await a.host.start({ agent: "agy", cwd: a.cwd, prompt: "slow" });
+    const other = await a.host.start({ agent: "agy", cwd: a.cwd });
+    const file = path.join(a.dir, "acp-sessions.json");
+    a.host.stopAll();
+    writeFileSync(file, JSON.stringify((JSON.parse(readFileSync(file, "utf8")) as { id: string }[]).filter((x) => x.id !== other.sessionId)));
+    const b = await again(a);
+    expect(b.snap.sessions).toMatchObject([{ sessionId, state: "working" }]);
+    await until(() => socks(a.dir).length === 1);
+    b.host.cancel(sessionId);
+    await until(() => lastInfo(b.sent, sessionId)?.lastTurn?.stopReason === "cancelled");
+    await b.host.close(sessionId);
+    await until(() => socks(a.dir).length === 0);
+  });
+
+  it("오간 것이 너무 많아 앞을 버렸으면 칸을 지우지 않고, 도는 턴이 끝난 뒤 기록을 다시 불러 그린다", async () => {
+    process.env.OTTO_ACP_JOURNAL_MAX = "1500";
+    try {
+      const a = setup({}, { hold: true });
+      const { sessionId } = await a.host.start({ agent: "agy", cwd: a.cwd, prompt: "hi" });
+      await until(() => lastInfo(a.sent, sessionId)?.state === "done");
+      await a.host.prompt(sessionId, "slow", []);
+      const b = await again(a);
+      expect(b.snap.sessions).toMatchObject([{ state: "working" }]);
+      b.host.flush();
+      expect(b.sent.some((m) => m.t === "acp.items")).toBe(false);
+      b.host.cancel(sessionId);
+      await until(() => coreItems(b.sent, sessionId).filter((x) => x.kind === "user").length === 2);
+      await b.host.close(sessionId);
+      await until(() => socks(a.dir).length === 0);
+    } finally {
+      delete process.env.OTTO_ACP_JOURNAL_MAX;
+    }
+  });
+
+  it("에이전트를 띄우지 못하면 까닭을 돌려준다", async () => {
+    const a = setup({}, { hold: true });
+    a.host["d"].binOf = () => "/nonexistent/agent";
+    await expect(a.host.start({ agent: "agy", cwd: a.cwd })).rejects.toThrow(/ENOENT/);
+    await until(() => socks(a.dir).length === 0);
   });
 });

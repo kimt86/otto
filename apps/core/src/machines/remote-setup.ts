@@ -190,7 +190,7 @@ ${more}
 </plist>
 `;
 
-/** 감독 파일들. 지킴이는 짧은 ensure 만 돌린다 — 이 작업을 내려도 떼어 띄운 지킴이와 세션은 남는다 */
+/** 감독 파일들. relay 가 떼어 띄운 ACP 에이전트는 relay 를 다시 켜도 남아야 한다(systemd 는 KillMode=process). 지킴이는 짧은 ensure 만 돌린다 — 이 작업을 내려도 떼어 띄운 지킴이와 세션은 남는다 */
 function superviseFiles(): Record<string, string> {
   if (MAC)
     return {
@@ -200,7 +200,7 @@ function superviseFiles(): Record<string, string> {
   // systemd 는 % 를 제 뜻으로 읽는다
   const exec = (script: string): string => `/bin/sh "${at(script).replaceAll("%", "%%")}"`;
   return {
-    [path.join(units, RELAY_UNIT)]: `[Unit]\nDescription=OTTO relay\n\n[Service]\nExecStart=${exec("run-relay.sh")}\nRestart=always\nRestartSec=10\n\n[Install]\nWantedBy=default.target\n`,
+    [path.join(units, RELAY_UNIT)]: `[Unit]\nDescription=OTTO relay\n\n[Service]\nExecStart=${exec("run-relay.sh")}\nRestart=always\nRestartSec=10\nKillMode=process\n\n[Install]\nWantedBy=default.target\n`,
     [path.join(units, `${KEEPER_UNIT}.service`)]: `[Unit]\nDescription=OTTO terminal keeper (ensure)\n\n[Service]\nType=oneshot\nExecStart=${exec("run-keeper.sh")}\nKillMode=process\n`,
     [path.join(units, `${KEEPER_UNIT}.timer`)]: `[Unit]\nDescription=OTTO terminal keeper (ensure every minute)\n\n[Timer]\nOnStartupSec=5\nOnUnitInactiveSec=60\nAccuracySec=5\n\n[Install]\nWantedBy=timers.target\n`,
   };

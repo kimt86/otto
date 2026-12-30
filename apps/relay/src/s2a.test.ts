@@ -117,7 +117,6 @@ describe("계약 2 서브 에이전트 hook", () => {
     onWorktreeRemove: () => {},
     onSessionExit: () => {},
     onTranscript: () => {},
-    onShell: () => {},
     onSession: () => {},
     onTrust: () => {},
     onStatusDoc: o.doc ?? (() => {}),

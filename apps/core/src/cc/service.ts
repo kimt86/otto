@@ -1740,6 +1740,8 @@ export class CcService implements RelaySink {
   }
 
   permRequest(host: string, r: PermRequest): void {
+    // 새 relay 가 옛 연결을 밀어내고 붙으면 hostDown 없이 같은 요청이 다시 온다
+    if (this.repo.findPendingCcByReq(r.reqId)) return;
     const session = applyPermissionRequest(this.repo.getCcSession(host, r.sessionId), host, r, r.at);
     this.save(session, r.at);
 

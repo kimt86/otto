@@ -149,7 +149,7 @@ export class TermHost {
     this.drop(m.viewId);
     const { viewId, pane } = m;
     const mine = () => this.views.get(viewId) === v;
-    const end = (reason: "ended" | "gone" | "lost", rest: { code?: number | null; signal?: string | null } = {}) => {
+    const end = (reason: "ended" | "gone" | "lost", rest: { code?: number | null; signal?: string | null; closed?: true } = {}) => {
       if (!mine()) return;
       this.drop(viewId);
       this.d.send({ t: "term.closed", viewId, reason, ...rest });
@@ -172,7 +172,7 @@ export class TermHost {
         output: (data) => {
           if (mine()) this.d.sendBinary(encodeRelayTerm(viewId, data));
         },
-        exited: (code, signal) => end("ended", { code, signal: signal?.slice(0, 40) ?? null }),
+        exited: (code, signal, closed) => end("ended", { code, signal: signal?.slice(0, 40) ?? null, ...(closed ? { closed } : {}) }),
         closed: (why) => end(why),
       },
     );

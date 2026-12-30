@@ -9,13 +9,11 @@ import { currentPane } from "./herdr.ts";
 import { HookServer } from "./hooks.ts";
 import { KeeperClient } from "./keeper-client.ts";
 import { FakeKeeper } from "./keeper-fake.test-util.ts";
-import { handleShell, KeeperShells } from "./keeper-shells.ts";
 import { KeeperTerminal } from "./keeper-terminal.ts";
 import { LivePush, type LiveWatch } from "./live-push.ts";
 import { SessionStarter } from "./new-session.ts";
 import { PaneGate } from "./pane-claude.ts";
 import { answerSignals, changedLines } from "./signal-setup.ts";
-import type { ShellHost } from "./shell.ts";
 import { TermHost } from "./term-host.ts";
 
 let dir: string;
@@ -52,7 +50,7 @@ function host() {
       expect(RelayToCore.safeParse(m).success).toBe(true);
       if (m.t === "term.sessions") lists.push(m.sessions);
       if (m.t === "term.state") got.push(`state ${m.viewId} ${m.view ? "보기" : "쓰기"} ${m.cols}x${m.rows}${m.locked ? " 잠김" : ""}`);
-      else if (m.t === "term.closed") got.push(`closed ${m.viewId} ${m.reason} ${m.code ?? "-"}`);
+      else if (m.t === "term.closed") got.push(`closed ${m.viewId} ${m.reason} ${m.code ?? "-"}${m.closed ? " 닫음" : ""}`);
       else if (m.t === "term.open.result" || m.t === "prompt.result") got.push(`${m.t} ${m.ok}`);
     },
     sendBinary: (b) => {
@@ -91,6 +89,12 @@ describe("터미널 화면", () => {
     await vi.waitFor(() => expect(got.slice(-2).sort()).toEqual(["state view-aaaa 쓰기 90x30", "state view-bbbb 보기 90x30"]));
     fake.exit(f.s.id, 3);
     await vi.waitFor(() => expect(got.slice(-2).sort()).toEqual(["closed view-aaaa ended 3", "closed view-bbbb ended 3"]));
+    // 닫아서 끝난 것이면 그렇다고 넘긴다
+    const g = fake.add();
+    await vi.waitFor(() => expect(client.get(g.s.pane)).toBeDefined());
+    say({ t: "term.attach", viewId: "view-cccc", pane: g.s.pane, cols: 80, rows: 24, view: false });
+    fake.exit(g.s.id, 1, true);
+    await vi.waitFor(() => expect(got.at(-1)).toBe("closed view-cccc ended 1 닫음"));
     h.stop();
   });
 
@@ -109,36 +113,6 @@ describe("터미널 화면", () => {
     await vi.waitFor(() => expect(got.at(-1)).toBe("prompt.result true"));
     expect(client.sessions()).toEqual([]);
     h.stop();
-  });
-});
-
-describe("OTTO 전용 셸을 지킴이로", () => {
-  it("relay 를 다시 켜도 같은 셸에 붙는다. 이미 relay 가 띄운 셸은 거기 남는다", async () => {
-    const got: string[] = [];
-    const sink = { output: (id: string, d: Uint8Array, replay: boolean) => got.push(`${replay ? "R" : "O"} ${td.decode(d)}`), exit: (_i: string, c: number | null) => got.push(`exit ${c}`) };
-    const one = new KeeperShells(client, term, sink);
-    const local = { list: () => [{ shellId: "local-0001", startedAt: "", attached: true, cols: 80, rows: 24 }], open: vi.fn(), input: vi.fn() };
-    const go = (k: KeeperShells, m: object) => handleShell(CoreToRelay.parse(m) as never, local as unknown as ShellHost, k, () => true, () => {});
-    go(one, { t: "shell.open", shellId: "shell-0001", cols: 80, rows: 24 });
-    await vi.waitFor(() => expect(got).toEqual(["R ", "O 바로"]));
-    go(one, { t: "shell.input", shellId: "shell-0001", data: "a" });
-    go(one, { t: "shell.input", shellId: "local-0001", data: "b" });
-    expect(local.input).toHaveBeenCalledWith("local-0001", "b");
-    const [f] = [...fake.sessions.values()];
-    await vi.waitFor(() => expect(f!.typed).toEqual(["a"]));
-    one.detachAll();
-    const two = new KeeperShells(client, term, sink);
-    expect(two.list()).toMatchObject([{ shellId: "shell-0001", attached: false }]);
-    go(two, { t: "shell.open", shellId: "shell-0001", cols: 80, rows: 24 });
-    await vi.waitFor(() => expect(got).toHaveLength(4));
-    expect(fake.sessions.size).toBe(1);
-    // 지킴이와 끊기면 끝난 것이 아니라 다시 붙는다
-    await fake.close();
-    await fake.listen();
-    await vi.waitFor(() => expect(got).toHaveLength(6), { timeout: 4000 });
-    go(two, { t: "shell.kill", shellId: "shell-0001" });
-    expect(got.at(-1)).toBe("exit null");
-    await vi.waitFor(() => expect(client.sessions()).toEqual([]));
   });
 });
 

@@ -5,8 +5,7 @@
 import os from "node:os";
 import path from "node:path";
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
-import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_LIVE_STATE, CORE_CAP_SHELL_BIN, CORE_CAP_TERM, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
-import { encodeRelayShell } from "@otto/shared/shell-wire";
+import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_LIVE_STATE, CORE_CAP_TERM, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
 import { withAgentMeta } from "./agent-meta.ts";
 import { EventBuffer } from "./buffer.ts";
 import { loadRelayConfig } from "./config.ts";
@@ -16,7 +15,6 @@ import { HookServer } from "./hooks.ts";
 import type { Terminal } from "./terminal.ts";
 import { CliSignals } from "./cli-signals/index.ts";
 import { KeeperClient, keeperDir } from "./keeper-client.ts";
-import { handleShell, KeeperShells } from "./keeper-shells.ts";
 import { KeeperTerminal } from "./keeper-terminal.ts";
 import { LivePush } from "./live-push.ts";
 import { MixedTerminal } from "./mixed-terminal.ts";
@@ -32,6 +30,7 @@ import { switchEffort } from "./effort-switch.ts";
 import { TabNames } from "./tab-names.ts";
 import { SessionRestarter, RestartError } from "./restart-session.ts";
 import { ClaudeInstall } from "./claude-install.ts";
+import { answerDialog, parseDialog } from "./claude-dialog.ts";
 import { dialogOpen, PromptSender } from "./prompt.ts";
 import { isTrusted, SessionStarter, startReply, trustedRoots, trustReply } from "./new-session.ts";
 import { ExitError, SessionCloser } from "./close-session.ts";
@@ -40,7 +39,6 @@ import { MoveJobs } from "./move-jobs.ts";
 import { readProcArgs } from "./claude-args.ts";
 import { PidCheck } from "./claude-pid.ts";
 import { readSessionWork } from "./session-work.ts";
-import { nodePtySpawn, ShellHost } from "./shell.ts";
 import { readTranscript, SessionNames, TranscriptFinder } from "./transcript.ts";
 import { BranchCache, readRepoRoot } from "./git-branch.ts";
 import { readStatusDoc } from "./status-doc.ts";
@@ -178,8 +176,6 @@ const sendAgentsReport = async (cmdId?: string): Promise<void> => {
   }
 };
 
-// OTTO 전용 셸: 웹에서 명령 칠 때 쓰는 zsh. core 가 끊겨도 셸은 남는다(다시 붙으면 이어짐).
-// 출력은 core 가 caps shell.bin 을 알렸으면 이진 프레임(JSON 으로 감싸지 않음 — shell-wire.ts), 아니면 옛 JSON
 // ACP 세션(O-58 — acp-host.ts): 에이전트를 세션마다 자식 프로세스로. core 가 acp 를 알 때만 소식을 보낸다
 const acpDirs = searchDirs(process.env.PATH, os.homedir());
 const isProgram = (p: string): boolean => {
@@ -208,30 +204,6 @@ const acp = new AcpHost({
 });
 const acpFail = (e: unknown) => (e instanceof AcpError ? e.message : errText(e)).slice(0, 400);
 
-const shells = new ShellHost(nodePtySpawn(), {
-  output: (shellId, data, replay) => {
-    if (link.hasCoreCap(CORE_CAP_SHELL_BIN)) link.sendBinary(encodeRelayShell(shellId, Buffer.from(data, "utf8"), replay));
-    else send({ t: "shell.output", shellId, data, replay });
-  },
-  exit: (shellId, code, reason) => {
-    log(`셸 끝 ${shellId.slice(0, 6)}: ${reason}`);
-    send({ t: "shell.exit", shellId, code, reason });
-  },
-});
-
-// 지킴이가 있으면 OTTO 전용 셸도 지킴이 세션이다(keeper-shells.ts) — relay 를 다시 켜도 산다
-const keeperShells = useKeeper
-  ? new KeeperShells(keeper, keeperTerm, {
-      output: (shellId, data, replay) => {
-        if (link.hasCoreCap(CORE_CAP_SHELL_BIN)) link.sendBinary(encodeRelayShell(shellId, data, replay));
-        else send({ t: "shell.output", shellId, data: Buffer.from(data).toString("utf8"), replay });
-      },
-      exit: (shellId, code, reason) => {
-        log(`셸 끝 ${shellId.slice(0, 6)}: ${reason}`);
-        send({ t: "shell.exit", shellId, code, reason });
-      },
-    })
-  : null;
 const termOk = () => link.hasCoreCap(CORE_CAP_TERM);
 const terms = new TermHost({ client: keeper, term: keeperTerm, gate, send: (m) => send(m), sendBinary: (b) => void link.sendBinary(b), ready: termOk, now, log });
 keeperTerm.onChanged(() => terms.changed());
@@ -427,6 +399,23 @@ const hooks = new HookServer(
     holdMs: cfg.holdSeconds * 1000,
     background: (id) => sessionKinds.isBackground(id),
     cliSignals,
+    dialogs: {
+      file: path.join(cfg.dir, "held.json"),
+      look: async (sessionId, hookPane) => {
+        const pane = currentPane(latest.values(), sessionId, hookPane);
+        if (!pane) return null;
+        // 칸이 다른 세션의 것이면(끝나고 새로 열림) 그 화면을 보지 않는다
+        const live = states.get(sessionId);
+        if (!live) return { dialog: null, waiting: false };
+        await gate.check(pane, sessionId);
+        return { dialog: parseDialog(await herdr.readVisible(pane)), waiting: live.status === "waiting" };
+      },
+      answer: (r, behavior, answers) => {
+        const pane = currentPane(latest.values(), r.sessionId, r.pane) ?? "";
+        log(`권한 창에 답함 ${r.sessionId.slice(0, 8)} ${pane} ${behavior}`);
+        return gate.run(pane, r.sessionId, () => answerDialog({ read: () => herdr.readVisible(pane), keys: (k) => herdr.sendKeys(pane, k), text: (s) => herdr.sendText(pane, s) }, r, behavior, answers));
+      },
+    },
     asking: async (sessionId, hookPane) => {
       if (states.get(sessionId)?.status === "waiting") return true;
       const pane = currentPane(latest.values(), sessionId, hookPane);
@@ -463,8 +452,6 @@ const link: CoreLink = new CoreLink({
     onTokensAck: (batch) => tokens.onAck(batch),
     onDown: (reason) => {
       tokens.onDown();
-      shells.detachAll();
-      keeperShells?.detachAll();
       terms.detachAll();
       livePush.stop();
       // 권한 요청은 놓지 않는다(터미널 대화상자는 그대로, 다시 붙으면 카드 다시)
@@ -472,8 +459,7 @@ const link: CoreLink = new CoreLink({
     },
     onDecision: (reqId, behavior, message, answers) => {
       if (answers) log(`질문 답 전달 ${reqId.slice(0, 8)} (${Object.keys(answers).length}개)`);
-      const r = hooks.decide(reqId, behavior, message, answers);
-      send(r.ok ? { t: "perm.delivered", reqId, ok: true } : { t: "perm.delivered", reqId, ok: false, error: r.error });
+      void hooks.decide(reqId, behavior, message, answers).then((r) => send(r.ok ? { t: "perm.delivered", reqId, ok: true } : { t: "perm.delivered", reqId, ok: false, error: r.error.slice(0, 400) }));
     },
     onPrompt: (cmdId, pane, text, images, files, sessionId) => {
       if (images.length) log(`사진 ${images.length}장과 함께 보냄 ${pane}`);
@@ -560,10 +546,6 @@ const link: CoreLink = new CoreLink({
         },
         (e: unknown) => send({ t: "mode.result", cmdId, ok: false, error: errText(e) }),
       );
-    },
-    onShell: (m) => {
-      if (m.t === "shell.open") log(`셸 열기 ${m.shellId.slice(0, 6)} ${m.cols}×${m.rows}`);
-      handleShell(m, shells, keeperShells, () => keeper.available, (cmdId, list) => send({ t: "shell.list.result", cmdId, shells: list }));
     },
     onTerm: (m) => terms.handle(m),
     onLiveWatch: (m) => livePush.watch(m),
@@ -723,8 +705,9 @@ const link: CoreLink = new CoreLink({
     },
     // ACP 세션(O-58): 기록에는 종류·세션 앞 8자만(글은 남기지 않는다)
     onAcp: (m) => {
-      const done = (cmdId: string, p: Promise<unknown>) =>
-        p.then(
+      // 앞 relay 의 에이전트에 붙는 중이면 다 붙고 나서
+      const done = (cmdId: string, f: () => unknown) =>
+        acp.settled.then(f).then(
           () => send({ t: "prompt.result", cmdId, ok: true }),
           (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: acpFail(e) }),
         );
@@ -744,22 +727,22 @@ const link: CoreLink = new CoreLink({
           return;
         case "acp.prompt":
           log(`ACP 보냄 ${m.sessionId.slice(0, 8)} (${m.text.length}자${m.images.length ? `, 사진 ${m.images.length}` : ""})`);
-          void done(m.cmdId, acp.prompt(m.sessionId, m.text, m.images));
+          void done(m.cmdId, () => acp.prompt(m.sessionId, m.text, m.images));
           return;
         case "acp.cancel":
           log(`ACP 멈추기 ${m.sessionId.slice(0, 8)}`);
-          void done(m.cmdId, Promise.resolve().then(() => acp.cancel(m.sessionId)));
+          void done(m.cmdId, () => acp.cancel(m.sessionId));
           return;
         case "acp.set":
           log(`ACP 바꾸기 ${m.sessionId.slice(0, 8)}${m.modelId ? ` 모델 ${m.modelId}` : ""}${m.modeId ? ` 모드 ${m.modeId}` : ""}${m.name ? " 이름" : ""}`);
-          void done(m.cmdId, acp.set(m.sessionId, { modelId: m.modelId, modeId: m.modeId, name: m.name }));
+          void done(m.cmdId, () => acp.set(m.sessionId, { modelId: m.modelId, modeId: m.modeId, name: m.name }));
           return;
         case "acp.perm.answer":
           log(`ACP 승인 답 ${m.reqId.slice(0, 12)} ${m.optionId ?? "cancelled"}`);
-          void done(m.cmdId, Promise.resolve().then(() => acp.answer(m.reqId, m.optionId)));
+          void done(m.cmdId, () => acp.answer(m.reqId, m.optionId));
           return;
         case "acp.close":
-          void done(m.cmdId, acp.close(m.sessionId));
+          void done(m.cmdId, () => acp.close(m.sessionId));
           return;
       }
     },
@@ -810,6 +793,8 @@ const stopHerdr = herdr.subscribe({
 const snapTimer = setInterval(() => void sendSnapshot(), 60_000);
 
 const port = await hooks.listen(cfg.hookPort);
+const adopted = hooks.adopt();
+if (adopted) log(`앞 relay 가 붙잡고 있던 권한 요청 ${adopted}개를 창에서 찾는 중`);
 log(`시작 v${version} — 호스트 ${cfg.host}, hooks http://127.0.0.1:${port}/hooks, core ${cfg.coreUrl}, 버퍼 ${buffer.size}개`);
 link.start();
 usage.start();
@@ -828,10 +813,8 @@ function shutdown(sig: string) {
   tokens.stop();
   remoteControl.stop();
   moveJobs?.stop();
-  shells.killAll();
   // 지킴이의 칸은 그대로 둔다 — 화면만 뗀다
   terms.stop();
-  keeperShells?.detachAll();
   livePush.stop();
   keeper.stop();
   acp.stopAll();

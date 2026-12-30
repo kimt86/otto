@@ -1,7 +1,7 @@
 // 지킴이 터미널 core 쪽(O-120): 목록·표·붙기·보기↔맞추기·입력·흐름·끝, 진행 화면 밀어 주기, 세션 ID 싣기, CLI 신호 길.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { CAP_LIVE, CAP_TERM, MAX_SHELL_INPUT, type CoreToRelay, type RelayToCore, type TermInfo } from "@otto/shared";
+import { CAP_LIVE, CAP_TERM, MAX_TERM_INPUT, type CoreToRelay, type RelayToCore, type TermInfo } from "@otto/shared";
 import { decodeTermServer, encodeInput, encodeMode, encodePause, encodeRelayTerm, encodeResize, encodeResume, TERM_WS_PATH } from "@otto/shared/shell-wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ccRoutes } from "../api/cc.ts";
@@ -95,9 +95,9 @@ describe("터미널 화면", () => {
     expect((await r.last("term.flow")).paused).toBe(true);
     v.ws.send(encodeResume());
     await vi.waitFor(() => expect(r.got.at(-1)).toMatchObject({ t: "term.flow", paused: false }));
-    r.send({ t: "term.closed", viewId: a.viewId, reason: "ended", code: 3 });
+    r.send({ t: "term.closed", viewId: a.viewId, reason: "ended", code: 1, closed: true });
     expect(await v.closed).toBe(1000);
-    expect(v.seen.at(-1)).toBe('{"t":"exit","code":3,"signal":null}');
+    expect(v.seen.at(-1)).toBe('{"t":"exit","code":1,"signal":null,"closed":true}');
     const log = JSON.stringify(repo.listAudit(50));
     expect(log).toContain("cc.term.typed");
     expect(log).not.toContain("비밀글");
@@ -202,9 +202,9 @@ describe("relay 로 가는 것", () => {
 });
 
 it("긴 붙여넣기는 relay 한도 안으로 나누고 짝 글자는 가르지 않는다", () => {
-  const s = "a".repeat(MAX_SHELL_INPUT - 1) + "😀" + "b".repeat(10);
+  const s = "a".repeat(MAX_TERM_INPUT - 1) + "😀" + "b".repeat(10);
   const parts = splitInput(s);
   expect(parts.join("")).toBe(s);
-  expect(parts.every((p) => p.length <= MAX_SHELL_INPUT)).toBe(true);
+  expect(parts.every((p) => p.length <= MAX_TERM_INPUT)).toBe(true);
   expect(parts[0]!.endsWith("a")).toBe(true);
 });

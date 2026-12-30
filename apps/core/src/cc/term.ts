@@ -16,7 +16,7 @@ export type TermEvent =
   | { kind: "output"; data: Uint8Array }
   | { kind: "snapshot"; cols: number; rows: number; data: Uint8Array }
   | { kind: "state"; view: boolean; cols: number; rows: number; locked: boolean }
-  | { kind: "exit"; code: number | null; signal: string | null }
+  | { kind: "exit"; code: number | null; signal: string | null; closed?: true }
   | { kind: "closed"; reason: string; retry: boolean };
 
 export interface TermTarget {
@@ -157,10 +157,10 @@ export class TermService implements TermSink {
     this.viewers.get(`${host}/${m.viewId}`)?.listener({ kind: "state", view: m.view, cols: m.cols, rows: m.rows, locked: m.locked });
   }
 
-  closed(host: string, m: { viewId: string; reason: "ended" | "gone" | "lost"; code?: number | null | undefined; signal?: string | null | undefined }): void {
+  closed(host: string, m: { viewId: string; reason: "ended" | "gone" | "lost"; code?: number | null | undefined; signal?: string | null | undefined; closed?: true | undefined }): void {
     this.forget(host, m.viewId)?.listener(
       m.reason === "ended"
-        ? { kind: "exit", code: m.code ?? null, signal: m.signal ?? null }
+        ? { kind: "exit", code: m.code ?? null, signal: m.signal ?? null, ...(m.closed ? { closed: true } : {}) }
         : { kind: "closed", reason: m.reason === "gone" ? t("coreWork.ccTermGone") : t("coreWork.ccTermLost"), retry: m.reason === "lost" },
     );
   }

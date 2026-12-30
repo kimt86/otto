@@ -8,7 +8,7 @@
 //     '4' MODE + JSON {view, cols, rows}
 //   core → 브라우저(이진): '0' OUTPUT + 바이트 · '2' EVENT + JSON(TermWireEvent) ·
 //     '3' SNAPSHOT + u16 cols + u16 rows + 바이트(화면을 되돌리고 그 크기로 다시 그림)
-// relay → core (relay 링크, caps shell.bin 일 때): 이진 [종류 1바이트][shellId 길이 1바이트][shellId ASCII][UTF-8 바이트]
+// relay → core (relay 링크): encodeRelayTerm
 //
 // 흐름 제어(ttyd 기본값과 같음): 브라우저는 받은 바이트를 세다가 limit 을 넘을 때마다 write 콜백을 하나 걸고,
 // 화면이 못 따라가 걸린 콜백이 highWater 를 넘으면 PAUSE, lowWater 아래로 내려오면 RESUME 을 보낸다. relay 는 PAUSE 동안 pty 를 읽지 않는다.
@@ -72,31 +72,6 @@ export function decodeClient(frame: Uint8Array): ClientFrame | null {
 /** core → 브라우저 출력 프레임(바이트는 한 번만 복사) */
 export const encodeOutput = (data: Uint8Array): Bytes => withCmd(ServerCmd.output, data);
 
-// ── relay → core 이진 출력 ──
-export const RelayShellKind = { output: 1, replay: 2 } as const;
-const SHELL_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
-
-export function encodeRelayShell(shellId: string, data: Uint8Array, replay: boolean): Bytes {
-  const id = enc.encode(shellId);
-  const out = new Uint8Array(2 + id.length + data.length);
-  out[0] = replay ? RelayShellKind.replay : RelayShellKind.output;
-  out[1] = id.length;
-  out.set(id, 2);
-  out.set(data, 2 + id.length);
-  return out;
-}
-
-export function decodeRelayShell(frame: Uint8Array): { shellId: string; data: Uint8Array; replay: boolean } | null {
-  if (frame.length < 2) return null;
-  const kind = frame[0];
-  if (kind !== RelayShellKind.output && kind !== RelayShellKind.replay) return null;
-  const n = frame[1]!;
-  if (frame.length < 2 + n) return null;
-  const shellId = dec.decode(frame.subarray(2, 2 + n));
-  if (!SHELL_ID_RE.test(shellId)) return null;
-  return { shellId, data: frame.subarray(2 + n), replay: kind === RelayShellKind.replay };
-}
-
 // ── 흐름 제어(브라우저 쪽) ──
 /** ttyd 1.7.7 app.tsx 기본값 */
 export const FLOW = { limit: 100_000, highWater: 10, lowWater: 4 } as const;
@@ -158,12 +133,12 @@ export class FlowControl {
 // ── 터미널(O-120, TERM_WS_PATH) ──
 /**
  * state: 칸의 실제 크기 — 웹은 이 크기로 그린다(다른 화면이 크기를 바꿀 수 있다). locked: OTTO 가 조작 중이라 입력을 받지 않는다.
- * exit: 프로그램이 끝남. closed: 화면만 떨어짐 — retry 면 다시 붙어 볼 것(relay·지킴이가 다시 켜지는 중)
+ * exit: 프로그램이 끝남(closed 면 사용자가 닫은 것 — 코드는 오류가 아니다). closed: 화면만 떨어짐 — retry 면 다시 붙어 볼 것(relay·지킴이가 다시 켜지는 중)
  */
 export type TermWireEvent =
   | { t: "ready"; pane: string; view: boolean }
   | { t: "state"; view: boolean; cols: number; rows: number; locked: boolean }
-  | { t: "exit"; code: number | null; signal: string | null }
+  | { t: "exit"; code: number | null; signal: string | null; closed?: true }
   | { t: "closed"; reason: string; retry: boolean };
 
 export type TermClientFrame = ClientFrame | { t: "mode"; view: boolean; cols: number; rows: number };
@@ -208,7 +183,8 @@ export function decodeTermServer(frame: Uint8Array): TermServerFrame | null {
   }
 }
 
-/** relay → core 터미널 이진: [종류][viewId 길이][viewId][스냅숏이면 u16 cols · u16 rows][바이트]. 종류는 셸(1·2)과 겹치지 않는다 */
+/** relay → core 터미널 이진: [종류][viewId 길이][viewId][스냅숏이면 u16 cols · u16 rows][바이트]. 종류 1·2 는 옛 셸 출력이 쓰던 것이라 다시 쓰지 않는다 */
+const VIEW_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 export const RelayTermKind = { output: 3, snapshot: 4 } as const;
 export type RelayTermFrame = { viewId: string; data: Uint8Array; size?: { cols: number; rows: number } };
 
@@ -236,7 +212,7 @@ export function decodeRelayTerm(frame: Uint8Array): RelayTermFrame | null {
   const head = 2 + n + (kind === RelayTermKind.snapshot ? 4 : 0);
   if (frame.length < head) return null;
   const viewId = dec.decode(frame.subarray(2, 2 + n));
-  if (!SHELL_ID_RE.test(viewId)) return null;
+  if (!VIEW_ID_RE.test(viewId)) return null;
   if (kind === RelayTermKind.output) return { viewId, data: frame.subarray(head) };
   const v = new DataView(frame.buffer, frame.byteOffset + 2 + n, 4);
   return { viewId, data: frame.subarray(head), size: { cols: v.getUint16(0), rows: v.getUint16(2) } };

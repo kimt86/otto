@@ -1,7 +1,7 @@
 // ACP 에이전트 프로세스 하나와 줄마다 JSON-RPC 2.0(stdio)으로 말한다(O-58). 규약: agentclientprotocol.com overview —
 // 요청(id 있음)·알림(id 없음), 에이전트도 클라이언트에 요청을 보낸다(session/request_permission 등 — id 가 글일 수 있다, agy 실측 "1").
-// 셸 없이 띄우고(spawn — 인자 배열), stderr 는 뒤 200줄만 쥔다(오류 까닭용, 기록 파일에 쓰지 않음).
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+// 프로세스를 띄우고 줄을 옮기는 것은 acp-link.ts · acp-hold.ts 가 한다.
+import type { AcpLink } from "./acp-link.ts";
 
 export type RpcId = number | string;
 export interface RpcError {
@@ -27,38 +27,34 @@ export interface AcpClientHandlers {
   onExit(reason: string): void;
 }
 
-/** 띄우는 쪽(시험은 가짜 에이전트 스크립트를 node 로 띄운다) */
-export type AcpSpawn = (bin: string, args: readonly string[], cwd: string) => ChildProcessWithoutNullStreams;
-
-export const defaultSpawn: AcpSpawn = (bin, args, cwd) =>
-  spawn(bin, [...args], { cwd, stdio: ["pipe", "pipe", "pipe"], env: process.env }) as ChildProcessWithoutNullStreams;
-
 /** 없는 방법(클라이언트가 모르는 요청)에 돌려줄 오류 */
 export const METHOD_NOT_FOUND = -32601;
 
+export interface RpcMessage {
+  id?: RpcId | null;
+  method?: string;
+  params?: unknown;
+  result?: unknown;
+  error?: RpcError;
+}
+
 export class AcpClient {
-  private readonly proc: ChildProcessWithoutNullStreams;
-  private buf = "";
+  private readonly link: AcpLink;
   private nextId = 0;
   private readonly pending = new Map<RpcId, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> | undefined }>();
-  private readonly errTail: string[] = [];
   private dead: string | null = null;
   private readonly h: AcpClientHandlers;
 
-  constructor(bin: string, args: readonly string[], cwd: string, h: AcpClientHandlers, spawnFn: AcpSpawn = defaultSpawn) {
+  constructor(link: AcpLink, h: AcpClientHandlers) {
     this.h = h;
-    this.proc = spawnFn(bin, args, cwd);
-    this.proc.stdout.setEncoding("utf8");
-    this.proc.stdout.on("data", (d: string) => this.onData(d));
-    this.proc.stderr.setEncoding("utf8");
-    this.proc.stderr.on("data", (d: string) => {
-      for (const l of d.split("\n")) if (l.trim()) this.errTail.push(l.slice(0, 300));
-      if (this.errTail.length > 200) this.errTail.splice(0, this.errTail.length - 200);
-    });
-    this.proc.on("error", (e) => this.die(`spawn: ${e.message}`));
-    this.proc.on("exit", (code, sig) => this.die(`exit ${code ?? sig ?? "?"}${this.errTail.length ? ` — ${this.errTail.at(-1)}` : ""}`));
-    // 쓰는 중 프로세스가 끝나면 EPIPE — 끝남은 exit 가 알린다
-    this.proc.stdin.on("error", () => {});
+    this.link = link;
+  }
+
+  /** 받기 시작. 이어 붙은 것이면 지난 기록을 다 읽은 뒤에 부른다 */
+  start(lastId = 0): this {
+    this.nextId = lastId;
+    this.link.on({ line: (l) => this.onLine(l), exit: (r) => this.die(r) });
+    return this;
   }
 
   get alive(): boolean {
@@ -66,12 +62,7 @@ export class AcpClient {
   }
 
   get pid(): number | undefined {
-    return this.proc.pid;
-  }
-
-  /** 마지막 stderr 몇 줄(오류 까닭) */
-  stderrTail(n = 3): string {
-    return this.errTail.slice(-n).join(" / ");
+    return this.link.pid;
   }
 
   private die(reason: string): void {
@@ -87,37 +78,37 @@ export class AcpClient {
 
   private write(m: unknown): void {
     if (this.dead !== null) return;
-    this.proc.stdin.write(`${JSON.stringify(m)}\n`);
+    this.link.write(JSON.stringify(m));
   }
 
-  private onData(d: string): void {
-    this.buf += d;
-    let i: number;
-    while ((i = this.buf.indexOf("\n")) >= 0) {
-      const line = this.buf.slice(0, i).trim();
-      this.buf = this.buf.slice(i + 1);
-      if (!line) continue;
-      let m: { id?: RpcId; method?: string; params?: unknown; result?: unknown; error?: RpcError };
-      try {
-        m = JSON.parse(line) as typeof m;
-      } catch {
-        // 줄이 JSON 이 아니면(로그가 stdout 으로 샌 것) 버린다
-        continue;
-      }
-      if (m.method && m.id !== undefined && m.id !== null) void this.answer(m.id, m.method, m.params);
-      else if (m.method) this.h.onNotification(m.method, m.params);
-      else if (m.id !== undefined && m.id !== null) {
-        const p = this.pending.get(m.id);
-        if (!p) continue;
-        this.pending.delete(m.id);
-        clearTimeout(p.timer);
-        if (m.error) p.reject(new AcpRpcError(m.error));
-        else p.resolve(m.result);
-      }
+  private onLine(line: string): void {
+    let m: RpcMessage;
+    try {
+      m = JSON.parse(line) as RpcMessage;
+    } catch {
+      // 줄이 JSON 이 아니면(로그가 stdout 으로 샌 것) 버린다
+      return;
+    }
+    if (m.method && m.id !== undefined && m.id !== null) void this.answer(m.id, m.method, m.params);
+    else if (m.method) this.h.onNotification(m.method, m.params);
+    else if (m.id !== undefined && m.id !== null) {
+      const p = this.pending.get(m.id);
+      if (!p) return;
+      this.pending.delete(m.id);
+      clearTimeout(p.timer);
+      if (m.error) p.reject(new AcpRpcError(m.error));
+      else p.resolve(m.result);
     }
   }
 
-  private async answer(id: RpcId, method: string, params: unknown): Promise<void> {
+  /** 앞 relay 가 보낸 요청의 답을 기다린다 */
+  await(id: RpcId): Promise<unknown> {
+    if (this.dead !== null) return Promise.reject(new Error(this.dead));
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject, timer: undefined }));
+  }
+
+  /** 에이전트의 요청에 답한다 */
+  async answer(id: RpcId, method: string, params: unknown): Promise<void> {
     try {
       const result = await this.h.onRequest(method, params, id);
       this.write({ jsonrpc: "2.0", id, result: result ?? null });
@@ -149,16 +140,10 @@ export class AcpClient {
   }
 
   kill(): void {
-    if (this.dead !== null) return;
-    try {
-      this.proc.stdin.end();
-    } catch {
-      // 이미 닫힘
-    }
-    this.proc.kill("SIGTERM");
-    // 끝나지 않으면 2초 뒤 한 번 더
-    setTimeout(() => {
-      if (this.dead === null) this.proc.kill("SIGKILL");
-    }, 2000).unref();
+    if (this.dead === null) this.link.kill();
+  }
+
+  detach(): void {
+    this.link.detach();
   }
 }

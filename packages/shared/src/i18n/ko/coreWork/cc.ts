@@ -218,7 +218,7 @@ export default {
   ccSessionReply: "세션 답",
   ccLeftReply: "답을 남김",
 
-  // shell.ts·shell-ws.ts
+  // term.ts·term-ws.ts
   ccOwTerm: "터미널",
   ccTermOpenFailed: "터미널을 열지 못했습니다",
   ccTermGone: "그 터미널이 없습니다",

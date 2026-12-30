@@ -167,13 +167,11 @@ export default {
   promptEmpty: "Nothing to send",
   promptNotPdf: "{name}: not a PDF file (the content doesn't start with %PDF-)",
   // 셸(터미널)
-  shellMax: "Up to {max} shells can be open at once. Close a shell you're not using.",
-  shellStartFailed: "Couldn't start the shell: {error}",
-  shellEndedSignal: "The shell ended (signal {signal})",
-  shellEndedCode: "The shell ended (code {code})",
-  shellIdle: "Ended after being idle too long",
-  shellKilledFromWeb: "Ended from the web",
-  shellRelayStopped: "relay stopped",
+  askGone: "That question is already closed (it may have been answered in the terminal)",
+  askUnknown: "The prompt in the terminal can't be answered from here. Answer it in the terminal",
+  askSlow: "Answering the prompt in the terminal took too long, so it was stopped. Check the terminal",
+  askStuck: "The answer was entered in the terminal but the prompt didn't close. Check the terminal",
+  shellRemoved: "This shell is gone. Refresh OTTO to use the terminal instead.",
   // 상태 문서(CURRENT.md)
   statusDocRead: "Couldn't read {name}",
   statusDocOutside: "Not read: {name} points outside the session folder",
