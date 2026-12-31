@@ -6,6 +6,7 @@
 //   POST   /projects/:id/repos           저장소 붙이기 { host, path }(다른 프로젝트에 붙어 있으면 옮김)
 //   DELETE /projects/:id/repos?host=&path=   저장소 떼기
 //   DELETE /projects/:id/goals/:goalId   목표 태그 떼기
+//   POST   /projects/:id/join            다른 기기의 같은 프로젝트 묶기 { from }(방의 joinable 에 있는 것만 — 아니면 409)
 //   POST   /projects/:id/archive|unarchive   보관·되살리기
 // 모모 그대로(2026-12-05 프로젝트에 시키기): POST /projects/:key/route { text, sessions? } → 어느 세션에 보낼지(cc/route.ts). 보내지는 않는다 —
 //   웹이 기존 POST /api/otto/send-to-session(세션) · POST /api/cc/hosts/:host/sessions(새 세션)로 보낸다.
@@ -134,6 +135,17 @@ export function projectsRoutes(projects: ProjectsService, route?: ProjectRouteDe
     const id = idOf(c);
     if (!id) return c.json({ error: "not_found" }, 404);
     return guard(c, () => (projects.removeGoalTag(id, c.req.param("goalId")) ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404)));
+  });
+
+  app.post("/projects/:id/join", async (c) => {
+    const id = idOf(c);
+    if (!id) return c.json({ error: "not_found" }, 404);
+    const b = await body(c, z.object({ from: z.string().trim().min(1).max(100) }));
+    if (!b.ok) return bad(c, b.message);
+    return guard(c, async () => {
+      projects.join(id, b.data.from);
+      return c.json(await projects.room(id));
+    });
   });
 
   app.post("/projects/:id/archive", async (c) => {

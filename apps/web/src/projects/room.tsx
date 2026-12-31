@@ -17,8 +17,8 @@ import { SessionsContext } from "../sessions.tsx";
 import { toast } from "../ui/toast.tsx";
 import { t as tt, useT } from "../i18n.ts";
 import { EditProjectSheet } from "./edit-project.tsx";
-import { projectsApi, type GoalBrief, type ProjectBrief, type ProjectSessionLine, type ProjectView } from "./projects-api.ts";
-import { docsSession, roomBands, taggableGoals, tagViews, type Band, type BandInput, type BandKey, type BandLine, type TagView } from "./room-model.ts";
+import { projectsApi, type GoalBrief, type ProjectBrief, type ProjectSessionLine, type ProjectView, type SessionStart } from "./projects-api.ts";
+import { docsSession, manyDevices, roomBands, taggableGoals, tagViews, type Band, type BandInput, type BandKey, type BandLine, type TagView } from "./room-model.ts";
 import { agoWord } from "./workshop-list.tsx";
 import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
 import { RunMark, runHl } from "../running.tsx";
@@ -57,6 +57,8 @@ export interface LineFace {
   asking?: AskKind | null;
   /** 세션 줄의 서비스 표지(「Claude」·「Antigravity」 — O-58). 세션이 아닌 줄은 없다 */
   svc?: string;
+  /** 세션이 도는 기기 — 폴더가 여러 기기에 있는 프로젝트에서만 */
+  at?: string;
 }
 
 const SESSION_WORD: Record<string, LineState> = {
@@ -88,7 +90,7 @@ function fromSub(l: BandLine): { state: LineState; rest: string } {
 }
 
 /** 띠 줄 → 얼굴. 세션은 세션 목록(App)에서 마지막 말을 읽는다 */
-export function lineFaces(key: BandKey, lines: BandLine[], o: { sessions?: ProjectSessionLine[]; live?: CcSession[]; askOf?: (s: ProjectSessionLine) => AskKind | null } = {}): LineFace[] {
+export function lineFaces(key: BandKey, lines: BandLine[], o: { sessions?: ProjectSessionLine[]; live?: CcSession[]; askOf?: (s: ProjectSessionLine) => AskKind | null; devices?: boolean } = {}): LineFace[] {
   const faces = lines.map((l): LineFace => {
     if (key === "sessions") {
       const raw = (o.sessions ?? []).find((s) => l.id === `s:${s.host}/${s.sessionId}`);
@@ -101,7 +103,7 @@ export function lineFaces(key: BandKey, lines: BandLine[], o: { sessions?: Proje
       const title = cc ? sessionOwnTitle(cc) : l.title.replace(/^[^·]+ · /, "");
       const svc = raw || cc ? serviceShort(raw?.agent ?? cc?.agent) : undefined;
       const ask = o.askOf && raw ? !!asking : l.ask;
-      return { id: l.id, title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), ask, ...(asking ? { asking } : {}), ...(svc ? { svc } : {}) };
+      return { id: l.id, title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : {}), ask, ...(asking ? { asking } : {}), ...(svc ? { svc } : {}), ...(o.devices && raw ? { at: raw.host } : {}) };
     }
     const { state, rest } = fromSub(l);
     return { id: l.id, title: l.title, ...(l.href ? { href: l.href } : {}), state, ...(rest ? { last: rest } : {}), ask: l.ask };
@@ -134,6 +136,7 @@ export function FaceLine({ f }: { f: LineFace }) {
       <span className="ws-line__top">
         <span className="ws-line__title t-body-strong">{f.title}</span>
         {f.svc && <span className="ws-line__svc svc-tag" data-svc={f.svc}>{f.svc}</span>}
+        {f.at && <span className="ws-line__at t-caption">{f.at}</span>}
         {asking ? <AskMark kind={asking} className="ws-line__ask" /> : <StateWord state={f.state} />}
       </span>
       {f.last && <span className={`ws-line__last${HANGUL.test(f.last) ? " ws-line__last--words t-caption" : ""}`}>{f.last}</span>}
@@ -152,10 +155,12 @@ export function FaceLine({ f }: { f: LineFace }) {
   );
 }
 
-/** 방에서 새 세션을 띄울 곳: 연결된 맥에 있는 첫 저장소(없으면 null — 시트가 평소처럼 열린다) */
-export function sessionStartOf(room: Pick<ProjectView, "repos">, hosts: Pick<CcHost, "name">[]): { host: string; path: string } | null {
-  const r = room.repos.find((x) => hosts.some((h) => h.name === x.host));
-  return r ? { host: r.host, path: r.path } : null;
+/** 방에서 새 세션을 띄울 곳: 켜진 기기에 있는 프로젝트 폴더 — 가장 최근 세션의 기기 먼저, 없으면 첫 폴더(폴더 없는 프로젝트면 null — 시트가 평소처럼 열린다) */
+export function sessionStartOf(room: Pick<ProjectView, "repos"> & Partial<Pick<ProjectView, "sessions">>, hosts: Pick<CcHost, "name">[]): SessionStart | null {
+  const up = room.repos.filter((x) => hosts.some((h) => h.name === x.host));
+  const recent = (room.sessions ?? []).find((s) => up.some((x) => x.host === s.host))?.host;
+  const r = up.find((x) => x.host === recent) ?? up[0];
+  return r ? { host: r.host, path: r.path, places: room.repos.map((x) => ({ host: x.host, path: x.path })) } : null;
 }
 
 /** 빈 띠(읽었는데 줄이 없음 — 읽는 중·실패는 아님). 폰은 세션 띠 말고는 이런 띠와 그 목차 낱말을 숨긴다(O-47) */
@@ -228,6 +233,8 @@ export interface RoomActions {
   addTag: (goalId: string) => Promise<void>;
   archive: () => Promise<void>;
   unarchive: () => Promise<void>;
+  /** 다른 기기의 같은 프로젝트를 이 프로젝트로 묶기 */
+  join: (from: string) => Promise<void>;
 }
 
 /** 방 하는 일: API 를 부르고 다시 읽는다(실패는 onError) */
@@ -257,6 +264,7 @@ export function roomActions(room: { id: string; name: string }, o: { reload: () 
       }
     },
     unarchive: () => run(() => projectsApi.unarchive(room.id), tt("workshop.roomRestored"))(),
+    join: (from) => run(() => projectsApi.join(room.id, from), tt("workshop.roomJoined"))(),
   };
 }
 
@@ -403,7 +411,7 @@ export interface RoomViewProps {
   /** 세션 목록(마지막 말) — 없으면 SessionsContext */
   live?: CcSession[];
   /** 세션 띠의 「+ 새 세션」(이 방 저장소로 미리 고른 새 세션 시트). 없거나 연결된 맥이 없으면 낱말을 안 그린다 */
-  onNewSession?: (at: { host: string; path: string } | null) => void;
+  onNewSession?: (at: SessionStart | null) => void;
   /** 수정 시트가 저장한 뒤 · 실패 — 둘 다 있어야 시트를 그린다 */
   onSaved?: () => void;
   onError?: (e: unknown) => void;
@@ -417,12 +425,13 @@ export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, band
   const tags = tagViews(room.goalTags, goals);
   const faces: Record<string, LineFace[]> = {};
   const asks = useAsking();
-  for (const b of bands) faces[b.key] = lineFaces(b.key, b.lines, { sessions: room.sessions, live: live ?? ctx, askOf: asks.of });
+  for (const b of bands) faces[b.key] = lineFaces(b.key, b.lines, { sessions: room.sessions, live: live ?? ctx, askOf: asks.of, devices: manyDevices(room) });
   // 머리 caption: 질문·승인 카드를 기다리는 세션 수(사실만) · 마지막 움직임
   const turns = room.sessions.filter((s) => asks.of(s)).length;
   const when = now !== undefined ? agoWord(room.lastAt, now) : "";
-  // 보관한 방·연결된 맥이 없으면 새 세션 낱말을 그리지 않는다
-  const newSession = onNewSession && hosts.length && !room.archivedAt ? { label: t("workshop.roomNewSession"), onClick: () => onNewSession(sessionStartOf(room, hosts)) } : null;
+  // 보관한 방·연결된 맥이 없으면 새 세션 낱말을 그리지 않는다. 프로젝트 폴더가 있는 기기가 모두 꺼졌으면 낱말 대신 그 말을 적는다
+  const away = !!room.repos.length && !sessionStartOf(room, hosts);
+  const newSession = onNewSession && hosts.length && !room.archivedAt && !away ? { label: t("workshop.roomNewSession"), onClick: () => onNewSession(sessionStartOf(room, hosts)) } : null;
   // J/K 세션 띠 줄 · N 이 방의 새 세션(O-38)
   useRovingList(".ws-room", { items: "a.ws-line__in" });
   useKeyAction("new", newSession ? newSession.onClick : null);
@@ -444,6 +453,14 @@ export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, band
             )}
           </p>
         )}
+        {(room.joinable ?? []).map((j) => (
+          <p key={j.id} className="t-caption ws-room__join">
+            <span>{t(j.same === "name" ? "workshop.roomJoinSame" : "workshop.roomJoinRepo", { hosts: j.hosts.join(", "), name: j.name })}</span>
+            <span aria-hidden="true"> · </span>
+            <WordLink label={t("workshop.roomJoin")} suggested onClick={() => void act.join(j.id)} />
+          </p>
+        ))}
+        {away && hosts.length > 0 && !room.archivedAt && <p className="t-caption ws-room__join">{t("workshop.roomAway", { hosts: [...new Set(room.repos.map((r) => r.host))].join(", ") })}</p>}
       </header>
       {/* 「지금 상황」은 머리 밖 — 폰은 세션 띠 뒤로 내린다(O-47, workshop.css 의 order) */}
       <BriefBlock brief={brief} busy={!!rewriting} {...(onRewrite ? { onRewrite } : {})} />
@@ -491,7 +508,7 @@ export function ProjectRoom({
   signal: number;
   onReloadList: () => void;
   onError: (e: unknown) => void;
-  onNewSession?: (at: { host: string; path: string } | null) => void;
+  onNewSession?: (at: SessionStart | null) => void;
 }) {
   const t = useT();
   const [room, setRoom] = useState<ProjectView | null | "missing">(null);

@@ -627,6 +627,10 @@ describe("core 연결", () => {
     expect(RelayToCore.parse({ ...withRoot, pane })).not.toHaveProperty("pane.repoRoot");
     expect(RelayToCore.parse(withRoot)).toMatchObject({ pane: { repoRoot: "/p/foo" } });
     expect(RelayToCore.safeParse({ t: "event", seq: 1, at: "2026-12-08T00:00:00.000Z", ev: { ...ev(1), repoRoot: "p" } }).success).toBe(false);
+    // 원격 주소: 없어도(옛 relay) 되고, 꼴이 틀리면(계정·토큰이 섞인 글) 그 칸만 버리고 소식은 받는다
+    expect(HerdrPane.parse({ ...withRoot.pane, remote: "github.com/o/foo" }).remote).toBe("github.com/o/foo");
+    expect(HerdrPane.parse({ ...withRoot.pane, remote: null }).remote).toBeNull();
+    expect(HookEvent.parse({ ...ev(1), repoRoot: "/p", remote: "https://u:SECRET@github.com/o/foo" }).remote).toBeUndefined();
     // core hello caps 상한(O-55 부터 40) 안
     expect(RELAY_CAPS.length).toBeLessThanOrEqual(40);
     expect(RELAY_CAPS).toContain(CAP_REPO_ROOT);

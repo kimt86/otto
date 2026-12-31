@@ -16,7 +16,7 @@ import { sessionHash, WORKSHOP_MACHINES_HASH } from "../nav.ts";
 import { Button, EmptyLine, Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
 import { fillLine } from "../shell/line-events.ts";
 import { projectsApi, type GoalBrief, type ProjectBoard, type ProjectView } from "./projects-api.ts";
-import { listOf, projectHash } from "./room-model.ts";
+import { listOf, manyDevices, projectHash } from "./room-model.ts";
 import { t as tt, useT } from "../i18n.ts";
 import "../tasks.css";
 import "./workshop.css";
@@ -99,6 +99,7 @@ function CardSessions({ p }: { p: ProjectView }) {
   const runs = useRunning();
   const all = cardSessions(p.sessions, (s) => !!asks.of(s), runs.of);
   if (!all.length) return null;
+  const many = manyDevices(p);
   return (
     <ul className="ws-proj__sessions">
       {all.slice(0, CARD_SESSIONS).map((s) => {
@@ -107,6 +108,7 @@ function CardSessions({ p }: { p: ProjectView }) {
           <li key={`${s.host}/${s.sessionId}`}>
             <a className="ws-proj__session t-ui" href={sessionHash(s.host, s.sessionId)}>
               <span className="ws-proj__session-name">{titleOf(s) || ownName(s.name)}</span>
+              {many && <span className="ws-proj__session-at t-caption">{s.host}</span>}
               {ask ? <AskMark kind={ask} /> : runs.of(s) ? <RunMark /> : null}
             </a>
           </li>

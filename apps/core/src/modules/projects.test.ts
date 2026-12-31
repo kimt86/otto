@@ -1,6 +1,6 @@
 // 프로젝트 모듈(U20) 시험: 실제 core(포트 0·임시 데이터·메모리 비밀·뒤 작업 끔)에 가짜 relay 를 붙여
 // 세션이 보이면 프로젝트가 저절로 생기는 것, /api/projects(목록·방·만들기·고치기·저장소·태그·보관), 도구 등록(projects 묶음·cc_projects)을 본다.
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { RelayToCore } from "@otto/shared";
@@ -128,11 +128,34 @@ describe("/api/projects", () => {
 
   it("CURRENT.md 「## 요약」 칸(core 맥의 임시 저장소 — relay 가 못 읽으면 로컬로)", async () => {
     const c = await start();
+    c.ctx.repo.setKv("projects.localHost", "mbp"); // 이 맥의 relay 는 꺼져 있다(전에 붙었던 이름)
     const dir = mkdtempSync(path.join(tmpdir(), "otto-proj-repo-"));
     writeFileSync(path.join(dir, "CURRENT.md"), "# 상태\n\n## 요약\n- 가짜 일 끝냄\n");
-    const p = (await (await api(c, "/projects", { method: "POST", body: { name: "임시", repos: [{ host: "nohost", path: dir }] } })).json()) as ProjectView;
+    const p = (await (await api(c, "/projects", { method: "POST", body: { name: "임시", repos: [{ host: "mbp", path: dir }] } })).json()) as ProjectView;
     const room = (await (await api(c, `/projects/${p.id}`)).json()) as ProjectView;
     expect(room.summary?.lines).toEqual(["가짜 일 끝냄"]);
+    // 다른 기기의 경로는 이 맥에 같은 폴더가 있어도 읽지 않는다
+    const far = (await (await api(c, "/projects", { method: "POST", body: { name: "먼 것", repos: [{ host: "air", path: `${dir}-far` }] } })).json()) as ProjectView;
+    mkdirSync(`${dir}-far`);
+    writeFileSync(path.join(`${dir}-far`, "CURRENT.md"), "## 요약\n- 남의 글\n");
+    expect(((await (await api(c, `/projects/${far.id}`)).json()) as ProjectView).summary).toBeNull();
+  });
+
+  it("묶기 API: 이름만 같은 다른 기기의 프로젝트는 joinable 로 권하고, 누르면 하나가 된다. 권하지 않은 것은 409", async () => {
+    const c = await start();
+    const make = async (name: string, host: string) => (await (await api(c, "/projects", { method: "POST", body: { name, repos: [{ host, path: `/p/${name}` }] } })).json()) as ProjectView;
+    const a = await make("notes", "mbp");
+    const b = await make("notes", "air");
+    const other = await make("etc", "air");
+    const room = (await (await api(c, `/projects/${a.id}`)).json()) as ProjectView;
+    expect(room.joinable).toEqual([{ id: b.id, name: "notes", hosts: ["air"], same: "name" }]);
+    expect((await api(c, `/projects/${a.id}/join`, { method: "POST", body: { from: other.id } })).status).toBe(409);
+    expect((await api(c, `/projects/${a.id}/join`, { method: "POST", body: { from: "nope" } })).status).toBe(404);
+    expect((await api(c, `/projects/${a.id}/join`, { method: "POST", body: {} })).status).toBe(400);
+    const joined = (await (await api(c, `/projects/${a.id}/join`, { method: "POST", body: { from: b.id } })).json()) as ProjectView;
+    expect(joined.repos.map((r) => r.host).sort()).toEqual(["air", "mbp"]);
+    expect(joined.joinable).toBeUndefined();
+    expect(c.ctx.services.get("projects")!.get(b.id)!.archived_at).not.toBeNull();
   });
 });
 

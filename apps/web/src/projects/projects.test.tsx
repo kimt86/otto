@@ -75,6 +75,7 @@ const noopAct: RoomActions = {
   addTag: async () => {},
   archive: async () => {},
   unarchive: async () => {},
+  join: async () => {},
 };
 
 const BRIEF: ProjectBrief = {
@@ -485,8 +486,12 @@ describe("방에서 새 세션 · 목록에서 새 프로젝트(2026-12-10 — �
       { host: "mbp", path: "/Users/name/Projects/b", workspace: null },
       { host: "mbp", path: "/Users/name/Projects/c", workspace: null },
     ];
-    expect(sessionStartOf({ repos }, [{ name: "mbp" }])).toEqual({ host: "mbp", path: "/Users/name/Projects/b" });
-    expect(sessionStartOf({ repos }, [{ name: "mini" }, { name: "mbp" }])).toEqual({ host: "mini", path: "/Users/name/Projects/a" });
+    const places = repos.map(({ host, path }) => ({ host, path }));
+    expect(sessionStartOf({ repos }, [{ name: "mbp" }])).toEqual({ host: "mbp", path: "/Users/name/Projects/b", places });
+    expect(sessionStartOf({ repos }, [{ name: "mini" }, { name: "mbp" }])).toEqual({ host: "mini", path: "/Users/name/Projects/a", places });
+    // 가장 최근 세션의 기기 먼저(꺼졌으면 다음)
+    const sessions = [{ host: "gone" }, { host: "mbp" }, { host: "mini" }].map((s) => ({ ...s, sessionId: "x", name: "", state: "done", cwd: null }));
+    expect(sessionStartOf({ repos, sessions }, [{ name: "mini" }, { name: "mbp" }])).toMatchObject({ host: "mbp" });
     expect(sessionStartOf({ repos: [] }, [{ name: "mbp" }])).toBeNull();
     expect(sessionStartOf({ repos }, [{ name: "other" }])).toBeNull();
   });
@@ -495,6 +500,35 @@ describe("방에서 새 세션 · 목록에서 새 프로젝트(2026-12-10 — �
     expect(presetFolder("mbp", "mbp", "/Users/name/Projects/b/")).toBe("/Users/name/Projects/b");
     expect(presetFolder("mini", "mbp", "/Users/name/Projects/b")).toBeNull();
     expect(presetFolder("mbp", undefined, undefined)).toBeNull();
+  });
+  it("기기 고르기: 프로젝트의 폴더가 있는 기기만, 꺼진 것은 못 고른다. 기기를 바꾸면 그 기기의 폴더", async () => {
+    const { deviceChoices, presetFolders } = await import("../new-session.tsx");
+    const places = [{ host: "mini", path: "/h/a/" }, { host: "mbp", path: "/p/b" }, { host: "mbp", path: "/p/c" }];
+    expect(deviceChoices(["mbp", "etc"], places)).toEqual([{ name: "mini", off: true }, { name: "mbp", off: false }]);
+    expect(deviceChoices(["mbp", "etc"], undefined)).toEqual([{ name: "mbp", off: false }, { name: "etc", off: false }]);
+    expect(presetFolders("mbp", "mbp", "/p/c", places)).toEqual(["/p/c", "/p/b"]);
+    expect(presetFolders("mini", "mbp", "/p/c", places)).toEqual(["/h/a"]);
+    expect(presetFolders("mbp", undefined, undefined, undefined)).toEqual([]);
+  });
+  it("폴더가 여러 기기에 있을 때만 세션 줄에 기기 이름, 폴더 있는 기기가 꺼졌으면 「+ 새 세션」 대신 그 말", () => {
+    const line = (host: string, id: string) => ({ host, sessionId: id, name: `otto · ${id}`, state: "done", cwd: null });
+    const sessions = [line("mbp", "s1"), line("mini", "s2")];
+    const html = (room: ProjectView, on = hosts) => renderToStaticMarkup(<ProjectRoomView room={room} brief={null} goals={[]} bands={roomBands({ sessions: room.sessions, now: NOW })} hosts={on} act={noopAct} onNewSession={() => {}} />);
+    const repos = [{ host: "mbp", path: "/p/b", workspace: null }, { host: "mini", path: "/h/a", workspace: null }];
+    expect(html(proj("p1", "otto", { repos, sessions })).split("ws-line__at").length - 1).toBe(2);
+    const one = html(proj("p1", "otto", { sessions: [line("mbp", "s1")] }));
+    expect(one).not.toContain("ws-line__at");
+    expect(one).not.toContain(">mbp<");
+    const away = html(proj("p1", "otto", { repos: [repos[1]!] }));
+    expect(away).not.toContain("+ 새 세션");
+    expect(away).toContain("폴더가 있는 기기(mini)가 꺼져 있어");
+  });
+  it("다른 기기의 같은 이름 프로젝트는 방 머리에서 한 번 눌러 묶는다", async () => {
+    const h = renderToStaticMarkup(<ProjectRoomView room={proj("p1", "otto", { joinable: [{ id: "p9", name: "Otto", hosts: ["mini"], same: "name" }, { id: "p8", name: "o2", hosts: ["mini"], same: "repo" }] })} brief={null} goals={[]} bands={bands} hosts={hosts} act={noopAct} />);
+    expect(h).toContain("mini에도 「Otto」 프로젝트가 있어요");
+    expect(h).toContain("「o2」 프로젝트는 같은 저장소예요");
+    expect(h.split("하나로 묶기").length - 1).toBe(2);
+    expect(renderToStaticMarkup(<ProjectRoomView room={proj("p1", "otto")} brief={null} goals={[]} bands={bands} hosts={hosts} act={noopAct} />)).not.toContain("하나로 묶기");
   });
   it("목록 머리 첫 줄에 「+ 새 프로젝트」(맨 아래 「+ 프로젝트」도 그대로), 빈 상태에도 「새 프로젝트 만들기」", () => {
     const board: ProjectBoard = { now: NOW, projects: [proj("p1", "otto")], quietOver30d: [] };

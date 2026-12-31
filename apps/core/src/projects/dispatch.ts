@@ -11,6 +11,7 @@ import { t as tr } from "../i18n.ts";
 import { clipTo, jsonObject } from "../cc/assist.ts";
 import type { RouteChoice, RouteResult, RouteSession } from "../cc/route.ts";
 import { classifyByRule, CONFIDENT_SCORE, matchHashName, similarNames, type DispatchTarget, type NameTarget, type SimilarName } from "./dispatch-rules.ts";
+import { underPath } from "./rules.ts";
 
 // ── 포트 ─────────────────────────────
 
@@ -58,6 +59,8 @@ export interface DispatchAside {
 
 export interface DispatchDeps {
   projects: DispatchProjects;
+  /** 그 기기의 relay 가 붙어 있는가 — 새 세션은 켜진 기기의 폴더에서만 연다. 없으면 모두 켜진 것으로 */
+  connected?: (host: string) => boolean;
   router: DispatchRouter;
   model: DispatchModel | null;
   /** 없으면 세션으로 못 보냄(고르기는 함) */
@@ -126,8 +129,10 @@ export class DispatchError extends Error {
 
 export const DISPATCH_MODEL_TIMEOUT_MS = 10_000;
 
-const sessionLabel = (s: RouteChoice) => tr("coreWork.workDispatchToSession", { name: s.name });
-const newLabel = (p: { cwd: string }) => tr("coreWork.workDispatchNewSession", { folder: p.cwd.split("/").filter(Boolean).pop() ?? p.cwd });
+/** 폴더가 여러 기기에 있는 프로젝트면 어느 기기인지도 적는다 */
+const on = (p: DispatchProject, host: string) => (new Set(p.repos.map((r) => r.host)).size > 1 ? ` · ${host}` : "");
+const sessionLabel = (p: DispatchProject, s: RouteChoice) => tr("coreWork.workDispatchToSession", { name: s.name }) + on(p, s.host);
+const newLabel = (p: DispatchProject, at: { host: string; cwd: string }) => tr("coreWork.workDispatchNewSession", { folder: at.cwd.split("/").filter(Boolean).pop() ?? at.cwd }) + on(p, at.host);
 
 export class DispatchService {
   private readonly d: DispatchDeps;
@@ -189,21 +194,19 @@ export class DispatchService {
     let altSession: DispatchOption | null = null;
     if (hasCodePlace) {
       const r0 = await this.d.router.route(text, sessions);
-      // 새 세션 자리: 라우터(최근 세션의 저장소 폴더), 없으면 붙은 첫 저장소
-      const repo0 = p.repos[0];
-      route = r0.newSession || !repo0 ? r0 : { ...r0, newSession: { host: repo0.host, cwd: repo0.path } };
+      route = { ...r0, newSession: this.place(p, r0.newSession) };
       if (route.pick && route.confident) {
-        sessionOpt = { target: "session", session: route.pick, newSession: null, label: sessionLabel(route.pick) };
+        sessionOpt = { target: "session", session: route.pick, newSession: null, label: sessionLabel(p, route.pick) };
         sessionSure = true;
       } else if (route.sendable === 0 && route.newSession) {
         // 보낼 세션이 없으면 새 세션이 곧 답(고를 것이 없다)
-        sessionOpt = { target: "session", session: null, newSession: route.newSession, label: newLabel(route.newSession) };
+        sessionOpt = { target: "session", session: null, newSession: route.newSession, label: newLabel(p, route.newSession) };
         sessionSure = true;
       } else if (route.candidates[0]) {
-        sessionOpt = { target: "session", session: route.candidates[0], newSession: null, label: sessionLabel(route.candidates[0]) };
-        if (route.newSession) altSession = { target: "session", session: null, newSession: route.newSession, label: newLabel(route.newSession) };
+        sessionOpt = { target: "session", session: route.candidates[0], newSession: null, label: sessionLabel(p, route.candidates[0]) };
+        if (route.newSession) altSession = { target: "session", session: null, newSession: route.newSession, label: newLabel(p, route.newSession) };
       } else if (route.newSession) {
-        sessionOpt = { target: "session", session: null, newSession: route.newSession, label: newLabel(route.newSession) };
+        sessionOpt = { target: "session", session: null, newSession: route.newSession, label: newLabel(p, route.newSession) };
         sessionSure = true;
       }
       if (route.via !== "none") reason = `${reason} · ${route.reason}`;
@@ -256,12 +259,24 @@ export class DispatchService {
     return { ...plan, dryRun: false, sent };
   }
 
+  /**
+   * 새 세션 자리: 가장 최근 세션의 저장소 폴더(라우터 — 켜진 기기). 그것이 프로젝트의 폴더가 아니면(홈에서 연 세션 등) 같은 기기의 프로젝트 폴더 → 다른 켜진 기기의 폴더.
+   * 켜진 기기에 폴더가 없으면 첫 폴더를 그대로 준다 — 보낼 때 그 기기가 꺼져 있다는 오류가 나온다.
+   */
+  private place(p: DispatchProject, recent: { host: string; cwd: string } | null): { host: string; cwd: string } | null {
+    if (recent && (!p.repos.length || p.repos.some((r) => r.host === recent.host && underPath(recent.cwd, r.path)))) return recent;
+    const up = p.repos.filter((r) => this.d.connected?.(r.host) ?? true);
+    const r = up.find((x) => x.host === recent?.host) ?? up[0];
+    return r ? { host: r.host, cwd: r.path } : (recent ?? (p.repos[0] ? { host: p.repos[0].host, cwd: p.repos[0].path } : null));
+  }
+
   private pickChoice(plan: DispatchPlan, c: DispatchChoice): DispatchOption {
     if (c.target === "aside") return { target: "aside", label: tr("coreWork.workDispatchToAside") };
+    const p = this.resolve(plan.project.id);
     if ("newSession" in c) {
       const place = plan.route?.newSession ?? null;
       if (!place) throw new DispatchError(409, "no_place", tr("coreWork.workDispatchNoPlace"));
-      return { target: "session", session: null, newSession: place, label: newLabel(place) };
+      return { target: "session", session: null, newSession: place, label: newLabel(p, place) };
     }
     // 고른 세션은 그 프로젝트의 보낼 수 있는 세션 안에서만
     const r = plan.route;
@@ -269,7 +284,7 @@ export class DispatchService {
     const s = all.find((x) => x.host === c.host && x.sessionId === c.sessionId) ?? this.d.projects.sessions(plan.project.id).find((x) => x.host === c.host && x.sessionId === c.sessionId && x.state !== "ended");
     if (!s) throw new DispatchError(409, "bad_choice", tr("coreWork.workDispatchBadChoice"));
     const choice: RouteChoice = { host: s.host, sessionId: s.sessionId, name: s.name, state: s.state };
-    return { target: "session", session: choice, newSession: null, label: sessionLabel(choice) };
+    return { target: "session", session: choice, newSession: null, label: sessionLabel(p, choice) };
   }
 
   private async send(plan: DispatchPlan, opt: DispatchOption, actor: "me" | "agent", o: { threadId?: string; account?: string | null }): Promise<DispatchSent> {

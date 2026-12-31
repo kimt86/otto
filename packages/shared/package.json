@@ -36,6 +36,7 @@
     "./ask": "./src/ask.ts",
     "./shell-wire": "./src/shell-wire.ts",
     "./keeper": "./src/keeper.ts",
+    "./git-remote": "./src/git-remote.ts",
     "./tz": "./src/tz.ts",
     "./i18n": "./src/i18n/index.ts",
     "./i18n/areas": "./src/i18n/areas.ts",

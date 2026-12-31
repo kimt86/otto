@@ -3,6 +3,7 @@
 //   HEAD 가 "ref: refs/heads/<브랜치>" 면 그 브랜치, 아니면(분리된 HEAD 등) 없음.
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { remoteFromGitConfig } from "@otto/shared/git-remote";
 
 const TTL_MS = 10_000;
 const MAX_UP = 40;
@@ -82,6 +83,36 @@ function worktreeMain(dir: string, dotGit: string): string | undefined {
     // commondir 없음(submodule 등) → 이 폴더가 맨 위
   }
   return dir;
+}
+
+/**
+ * 저장소 맨 위 폴더(readRepoRoot 가 준 것)의 다듬은 원격 주소 — .git/config 만 읽는다(git·네트워크 없이). 없거나 견줄 수 없으면 null.
+ * .git 이 파일이면(submodule·bare 저장소의 worktree) 그것이 가리키는 곳의 config.
+ */
+export function readRemote(root: string): string | null {
+  try {
+    const dotGit = path.join(root, ".git");
+    let dir = dotGit;
+    if (statSync(dotGit).isFile()) {
+      const m = readFileSync(dotGit, "utf8").match(/^gitdir:\s*(.+)$/m);
+      if (!m) return null;
+      dir = path.resolve(root, m[1]!.trim());
+      try {
+        dir = path.resolve(dir, readFileSync(path.join(dir, "commondir"), "utf8").trim());
+      } catch {
+        // commondir 없음(submodule) → gitdir 의 config
+      }
+    }
+    return remoteFromGitConfig(readFileSync(path.join(dir, "config"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** 세션 소식에 싣는 저장소 칸: 맨 위 폴더와 그 원격 주소. 저장소가 아니면 빈 것 */
+export function repoFields(cwd: string | null | undefined, roots: Pick<BranchCache, "get">, remotes: Pick<BranchCache, "get">): { repoRoot?: string; remote?: string | null } {
+  const repoRoot = roots.get(cwd);
+  return repoRoot ? { repoRoot, remote: remotes.get(repoRoot) ?? null } : {};
 }
 
 /** 폴더별로 10초 기억(브랜치를 바꾸면 늦어도 10초 뒤 다음 소식에 반영) */

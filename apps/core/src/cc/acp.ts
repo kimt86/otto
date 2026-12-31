@@ -44,7 +44,7 @@ export function acpToCc(host: string, info: AcpSessionInfo, prev: CcSession | un
     title: info.title ?? "",
     ...(info.name ? { name: info.name } : {}),
     cwd: info.cwd,
-    ...(info.repoRoot ? { repoRoot: info.repoRoot } : {}),
+    ...(info.repoRoot ? { repoRoot: info.repoRoot, ...(info.remote !== undefined ? { remote: info.remote } : {}) } : {}),
     state,
     stateAt: info.stateAt,
     lastPrompt: info.lastPrompt,

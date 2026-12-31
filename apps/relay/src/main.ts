@@ -42,7 +42,7 @@ import { readProcArgs } from "./claude-args.ts";
 import { PidCheck } from "./claude-pid.ts";
 import { readSessionWork } from "./session-work.ts";
 import { readTranscript, SessionNames, TranscriptFinder } from "./transcript.ts";
-import { BranchCache, readRepoRoot } from "./git-branch.ts";
+import { BranchCache, readRemote, readRepoRoot, repoFields } from "./git-branch.ts";
 import { readStatusDoc } from "./status-doc.ts";
 import { readLive, type LiveHerdr } from "./live.ts";
 import { readRunningShells } from "./shell-tasks.ts";
@@ -248,6 +248,8 @@ const tabNames = new TabNames(herdr, log);
 const branches = new BranchCache();
 // 세션 폴더의 git 저장소 맨 위 폴더(F2-4, hello caps cc.repoRoot) — 같은 자리에 붙인다(core 가 프로젝트를 이 폴더로 묶음)
 const repoRoots = new BranchCache(readRepoRoot);
+// 그 저장소의 원격 주소(다듬은 것 — 계정·토큰은 뺀다): 기기가 달라도 같은 저장소를 한 프로젝트로 묶는 데 쓴다
+const repoRemotes = new BranchCache((root) => readRemote(root) ?? undefined);
 let hookQueue: Promise<void> = Promise.resolve();
 let workspaceTimer: NodeJS.Timeout | undefined;
 const latest = new Map<string, HerdrPane>();
@@ -257,9 +259,8 @@ function withName(p: HerdrPane): HerdrPane {
   const f = nameFile(p);
   const name = f ? names.cached(f) : undefined;
   const branch = branches.get(p.cwd);
-  const repoRoot = repoRoots.get(p.cwd);
   if (name) void tabNames.sync(p.tabId, name);
-  return { ...p, ...(name ? { name } : {}), ...(branch ? { branch } : {}), ...(repoRoot ? { repoRoot } : {}) };
+  return { ...p, ...(name ? { name } : {}), ...(branch ? { branch } : {}), ...repoFields(p.cwd, repoRoots, repoRemotes) };
 }
 
 function watchName(p: HerdrPane): void {
@@ -381,8 +382,7 @@ const hooks = new HookServer(
         const f = transcripts.find(ev.sessionId);
         const name = f ? await names.refresh(f).catch(() => names.cached(f)) : undefined;
         const branch = branches.get(ev.cwd);
-        const repoRoot = repoRoots.get(ev.cwd);
-        const full = await withAgentMeta({ ...ev, ...(name ? { name } : {}), ...(branch ? { branch } : {}), ...(repoRoot ? { repoRoot } : {}) }, f);
+        const full = await withAgentMeta({ ...ev, ...(name ? { name } : {}), ...(branch ? { branch } : {}), ...repoFields(ev.cwd, repoRoots, repoRemotes) }, f);
         const e = buffer.append(at, full);
         // 옛 core 가 모르는 이벤트(서브 에이전트)는 보내지 않는다(버퍼에 남았다가 뒤 이벤트 ack 로 지워짐)
         if (link.accepts(e.ev)) send({ t: "event", seq: e.seq, at: e.at, ev: e.ev });

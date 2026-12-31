@@ -67,6 +67,7 @@ export default {
   close: "Close",
   newTitle: "New",
   newDevice: "Device",
+  newDeviceOff: "{name} (off)",
   newDeviceAdd: "Add device",
   newWhat: "What to open",
   newCommand: "Type a command",

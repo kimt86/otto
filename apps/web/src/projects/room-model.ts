@@ -74,7 +74,7 @@ export const sessionLines = (xs: ProjectSessionLine[]): BandLine[] =>
   [...xs.filter((s) => s.state === "needs_attention"), ...xs.filter((s) => s.state !== "needs_attention")].map((s) => ({
     id: `s:${s.host}/${s.sessionId}`,
     title: s.name,
-    sub: [SESSION_STATE[s.state] ?? s.state, s.host].join(", "),
+    sub: SESSION_STATE[s.state] ?? s.state,
     href: sessionHash(s.host, s.sessionId),
     ask: s.state === "needs_attention",
   }));
@@ -147,6 +147,9 @@ export function roomBands(i: BandInput): Band[] {
   };
   return BANDS.map((b) => ({ ...b, ...by[b.key] }));
 }
+
+/** 폴더가 둘 이상의 기기에 있는 프로젝트인가 — 그때만 세션 줄에 기기 이름을 보인다 */
+export const manyDevices = (p: Pick<ProjectView, "repos">): boolean => new Set(p.repos.map((r) => r.host)).size > 1;
 
 /** 문서를 읽을 세션: 살아 있는 세션 중 첫 줄(방 세션 줄은 최근 순) */
 export function docsSession(room: Pick<ProjectView, "sessions">): { host: string; sessionId: string } | null {

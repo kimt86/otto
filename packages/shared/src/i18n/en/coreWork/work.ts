@@ -18,6 +18,7 @@ export default {
   workProjectNoHost: "Missing host",
   workProjectDirNotAbsolute: "The repository folder must be an absolute path",
   workProjectNotFound: "Project not found",
+  workProjectCannotJoin: "That is not a project on another device that can be joined",
   // projects/dispatch-rules.ts
   workDispatchNoRuleWords: "No rule keywords",
   workDispatchCodeNoPlace: "Looks like code work ({words}), but this project has no repository or session",

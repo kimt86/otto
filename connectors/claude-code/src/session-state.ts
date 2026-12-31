@@ -69,6 +69,8 @@ export interface CcSession {
    * 저장소가 아니거나 옛 relay 면 없다. cwd 가 바뀌었는데 새 값이 안 오면 지운다(다른 폴더의 맨 위로 잘못 묶이지 않게).
    */
   repoRoot?: string;
+  /** repoRoot 저장소의 다듬은 원격 주소(shared git-remote.ts). null = 원격 주소 없음, 칸이 없으면 모름(옛 relay) */
+  remote?: string | null;
   /** 서브 에이전트(시작 순). hook 을 받기 전(옛 relay·옛 hook 설치)의 세션엔 없다. */
   subagents?: CcSubagent[];
   /**
@@ -226,18 +228,21 @@ function finishSubagents(list: CcSubagent[] | undefined, at: string): CcSubagent
 }
 
 /** 소식의 repoRoot 반영: 있으면 그 값, 없는데 cwd 가 바뀌면 지움(같은 폴더의 칸 없는 소식 — 이름만 다시 보냄 등 — 은 그대로) */
-function withRepoRoot(s: CcSession, cwd: string | null, repoRoot: string | undefined): CcSession {
-  if (repoRoot) return s.repoRoot === repoRoot ? s : { ...s, repoRoot };
-  if (!cwd || cwd === s.cwd || s.repoRoot === undefined) return s;
-  const { repoRoot: _drop, ...rest } = s;
-  return rest;
+function withRepoRoot(s: CcSession, cwd: string | null, repoRoot: string | undefined, remote: string | null | undefined): CcSession {
+  const { repoRoot: had, remote: hadRemote, ...rest } = s;
+  if (repoRoot) {
+    // 원격 주소는 그 저장소의 것 — 저장소가 바뀌었는데 안 오면 지운다
+    const next = remote !== undefined ? remote : had === repoRoot ? hadRemote : undefined;
+    return had === repoRoot && next === hadRemote ? s : { ...rest, repoRoot, ...(next !== undefined ? { remote: next } : {}) };
+  }
+  return !cwd || cwd === s.cwd || had === undefined ? s : rest;
 }
 
 /** hook 이벤트 하나를 반영. 상태를 바꾸지 않는 이벤트면 상태는 그대로. */
 export function applyHook(prev: CcSession | undefined, host: string, ev: HookEvent, at: string): CcSession {
   let s = prev ?? blank(host, ev.sessionId, at);
   s = { ...s, hooked: true, updatedAt: later(s.updatedAt, at) };
-  s = withRepoRoot(s, ev.cwd, ev.repoRoot);
+  s = withRepoRoot(s, ev.cwd, ev.repoRoot, ev.remote);
   if (ev.cwd) s.cwd = ev.cwd;
   if (ev.name) s.name = ev.name;
   if (ev.branch) s.branch = ev.branch;
@@ -329,7 +334,7 @@ export function applyLive(s: CcSession, l: LiveSession, at: string): CcSession {
 /** herdr pane 상태 반영. pane 에 세션 ID 가 없으면(시작 중) 호출하지 않는다. */
 export function applyHerdr(prev: CcSession | undefined, host: string, p: HerdrPane & { sessionId: string }, at: string): CcSession {
   if (prev?.state === "ended" && prev.endedAt && Date.parse(at) - Date.parse(prev.endedAt) < HERDR_REVIVE_GRACE_MS) return prev;
-  let s = withRepoRoot(prev ?? blank(host, p.sessionId, at), p.cwd, p.repoRoot);
+  let s = withRepoRoot(prev ?? blank(host, p.sessionId, at), p.cwd, p.repoRoot, p.remote);
   s = {
     ...s,
     pane: p.pane,

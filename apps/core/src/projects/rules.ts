@@ -48,6 +48,15 @@ export function repoTop(s: { repoRoot?: string | undefined }): string | null {
   return t && t.startsWith("/") && !isShallowDir(t) ? t : null;
 }
 
+/**
+ * 다른 기기의 프로젝트에 붙일 수 있는 저장소 맨 위 폴더: repoTop 에 더해 홈 바로 아래에 clone 한 저장소(~/저장소)도. 홈 자체와 그 위는 아니다.
+ * 이런 폴더로 프로젝트를 새로 만들지는 않는다(service.ts observe) — 원격 주소가 같은 프로젝트가 있을 때 그 줄로만 붙는다.
+ */
+export function gitTop(s: { repoRoot?: string | undefined }): string | null {
+  const t = projectRoot(s.repoRoot);
+  return t && t.startsWith("/") && (!isShallowDir(t) || homeSpare(t) === 1) ? t : null;
+}
+
 /** path 가 root 와 같거나 그 아래인가 */
 export function underPath(path: string, root: string): boolean {
   if (!root) return false;
@@ -62,10 +71,16 @@ export function underPath(path: string, root: string): boolean {
  * 다른 호스트의 홈은 모르므로 경로 모양으로만 본다.
  */
 export function isShallowDir(dir: string): boolean {
+  if (trim(dir).split("/").filter(Boolean).length <= 1) return true;
+  const n = homeSpare(dir);
+  return n !== null && n <= 1;
+}
+
+/** 홈에서 몇 칸 아래인가(홈 0, 홈 바로 아래 1, 홈보다 위면 음수). 홈 밖의 경로면 null */
+function homeSpare(dir: string): number | null {
   const parts = trim(dir).split("/").filter(Boolean);
-  if (parts.length <= 1) return true;
   const homeDepth = parts[0] === "Users" || parts[0] === "home" ? 2 : parts[0] === "root" ? 1 : parts[0] === "var" && parts[1] === "root" ? 2 : null;
-  return homeDepth !== null && parts.length <= homeDepth + 1;
+  return homeDepth === null ? null : parts.length - homeDepth;
 }
 
 /**

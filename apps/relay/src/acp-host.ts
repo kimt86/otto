@@ -32,7 +32,7 @@ import { AcpClient, AcpRpcError, METHOD_NOT_FOUND, type RpcId, type RpcMessage }
 import type { HoldEntry } from "./acp-hold.ts";
 import { AcpHolds, childLink, type AcpLink, type AcpSpawn } from "./acp-link.ts";
 import { AcpLog, permWhat } from "./acp-items.ts";
-import { readRepoRoot } from "./git-branch.ts";
+import { readRemote, readRepoRoot } from "./git-branch.ts";
 import { t as tr } from "./i18n.ts";
 
 type Json = Record<string, unknown>;
@@ -89,6 +89,8 @@ interface Sess {
   cwd: string;
   /** git 맨 위 폴더(프로젝트 묶음) — 처음 볼 때 한 번 읽는다 */
   repoRoot?: string;
+  /** repoRoot 의 다듬은 원격 주소(없으면 null) */
+  remote?: string | null;
   name?: string;
   startedAt: string;
   client: AcpClient | null;
@@ -326,7 +328,10 @@ export class AcpHost {
 
   private add(s: Sess): void {
     const top = readRepoRoot(s.cwd);
-    if (top) s.repoRoot = top;
+    if (top) {
+      s.repoRoot = top;
+      s.remote = readRemote(top);
+    }
     this.sessions.set(s.id, s);
     this.byAcp.set(s.acpId, s);
   }
@@ -337,7 +342,7 @@ export class AcpHost {
       sessionId: s.id,
       agent: s.agent,
       cwd: s.cwd,
-      ...(s.repoRoot ? { repoRoot: s.repoRoot } : {}),
+      ...(s.repoRoot ? { repoRoot: s.repoRoot, remote: s.remote ?? null } : {}),
       ...(s.name ? { name: s.name } : {}),
       ...(s.log.meta.title ? { title: cut(s.log.meta.title, 300) } : {}),
       state: s.state,

@@ -15,6 +15,7 @@ export default {
   workProjectNoHost: "호스트가 없습니다",
   workProjectDirNotAbsolute: "저장소 폴더는 절대 경로여야 합니다",
   workProjectNotFound: "프로젝트를 찾지 못했습니다",
+  workProjectCannotJoin: "묶을 수 있는 다른 기기의 프로젝트가 아닙니다",
   // projects/dispatch-rules.ts
   workDispatchNoRuleWords: "규칙 낱말이 없습니다",
   workDispatchCodeNoPlace: "코드 일로 보이지만({words}) 이 프로젝트에 저장소·세션이 없습니다",

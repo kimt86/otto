@@ -64,6 +64,7 @@ export default {
   close: "닫기",
   newTitle: "새로 열기",
   newDevice: "기기",
+  newDeviceOff: "{name} (꺼져 있음)",
   newDeviceAdd: "기기 추가",
   newWhat: "무엇을",
   newCommand: "명령 직접 적기",

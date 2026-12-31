@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BranchCache, readRepoRoot } from "./git-branch.ts";
+import { BranchCache, readRemote, readRepoRoot, repoFields } from "./git-branch.ts";
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -89,5 +89,44 @@ describe("저장소 맨 위 폴더(readRepoRoot)", () => {
     rmSync(path.join(repo, ".git"), { recursive: true });
     expect(c.get(path.join(repo, "apps/web"), 500)).toBe(repo);
     expect(c.get(path.join(repo, "apps/web"), 1500)).toBeUndefined();
+  });
+});
+
+describe("저장소의 원격 주소(readRemote — .git/config 만 읽음)", () => {
+  const config = (dir: string, url: string) => writeFileSync(path.join(dir, "config"), `[core]\n\tbare = false\n[remote "origin"]\n\turl = ${url}\n`);
+
+  it("계정·토큰을 뺀 값, worktree 에서도 본 저장소의 것", () => {
+    const repo = fakeRepo();
+    config(path.join(repo, ".git"), "https://user:SECRET@github.com/Owner/Foo.git");
+    expect(readRemote(repo)).toBe("github.com/owner/foo");
+    const outside = path.join(tmp(), "wt");
+    fakeWorktree(repo, outside, "feat");
+    expect(readRemote(readRepoRoot(outside)!)).toBe("github.com/owner/foo");
+    expect(readRemote(outside)).toBe("github.com/owner/foo");
+  });
+
+  it("submodule 은 제 gitdir 의 것(품은 저장소의 것이 아니다)", () => {
+    const repo = fakeRepo();
+    config(path.join(repo, ".git"), "git@github.com:owner/foo.git");
+    const gd = path.join(repo, ".git/modules/lib");
+    mkdirSync(gd, { recursive: true });
+    config(gd, "git@github.com:other/lib.git");
+    const sub = path.join(repo, "lib");
+    mkdirSync(sub);
+    writeFileSync(path.join(sub, ".git"), "gitdir: ../.git/modules/lib\n");
+    expect(readRemote(readRepoRoot(sub)!)).toBe("github.com/other/lib");
+  });
+
+  it("원격 주소가 없거나 저장소가 아니면 null — 소식에는 저장소일 때만 싣는다", () => {
+    const repo = fakeRepo();
+    expect(readRemote(repo)).toBeNull();
+    expect(readRemote(tmp())).toBeNull();
+    const roots = new BranchCache(readRepoRoot);
+    const remotes = new BranchCache((r) => readRemote(r) ?? undefined);
+    expect(repoFields(path.join(repo, "apps"), roots, remotes)).toEqual({ repoRoot: repo, remote: null });
+    expect(repoFields(tmp(), roots, remotes)).toEqual({});
+    expect(repoFields(null, roots, remotes)).toEqual({});
+    config(path.join(repo, ".git"), "git@github.com:owner/foo.git");
+    expect(repoFields(repo, new BranchCache(readRepoRoot), new BranchCache((r) => readRemote(r) ?? undefined))).toEqual({ repoRoot: repo, remote: "github.com/owner/foo" });
   });
 });

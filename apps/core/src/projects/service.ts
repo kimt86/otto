@@ -6,6 +6,9 @@
 //     문서를 못 읽으면(relay 끊김 등) DB 에 남은 마지막 요약 그대로.
 //   - 저장소 맨 위 폴더(F2-4): relay 가 git 맨 위 폴더(repoRoot)를 알려 주면 새 프로젝트는 그 폴더로 만들고, 이미 아래 폴더로 갈린
 //     저절로 만든 프로젝트는 그 폴더가 알려질 때 맨 위 프로젝트로 합친다(joinSplit — 딸린 줄을 옮기고 빈 쪽은 보관, 지우지 않음).
+//   - 기기를 넘는 묶음: 저장소의 git 원격 주소(remotes.ts)가 같으면 한 프로젝트다 — 처음 보는 폴더는 다른 기기의 프로젝트에 붙이고(adoptRemote),
+//     이미 갈린 저절로 만든 둘은 합친다(joinRemote). 이름만 같은 것은 방에서 사용자가 눌러 묶는다(joinable·join). 폴더를 옮기거나 clone 하지 않는다.
+//   - 얕은 폴더(홈 등)로는 프로젝트를 만들지 않는다. 예전에 생긴 것은 보관한다(retireShallow).
 //   - 보고판: 최근 활동 순, 24시간 조용하면 folded, 30일 넘게 조용하면 quietOver30d 로 따로. 「내 차례」 판단은 없다(O-30) —
 //     사실만: 승인 기다림(needs_attention) 세션 수 approvals.
 import { randomUUID } from "node:crypto";
@@ -18,7 +21,8 @@ import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { t as tr } from "../i18n.ts";
 import { goalExists } from "../plan/ref.ts";
-import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, repoTop, underPath, type ProjSession } from "./rules.ts";
+import { activityAt, clipDoing, DONE_MS, doingFromDoc, gitTop, inProjects, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, repoTop, underPath, type ProjSession } from "./rules.ts";
+import { RepoRemotes } from "./remotes.ts";
 
 export type ProjectKind = "repo" | "workspace" | "manual";
 export type ProjectBy = "auto" | "user" | "otto";
@@ -80,6 +84,15 @@ export interface ProjectSummary {
   at: string | null;
 }
 
+/** 다른 기기의 같은 프로젝트로 보이는 것(사용자가 한 번 눌러 묶는다 — join) */
+export interface JoinCandidate {
+  id: string;
+  name: string;
+  hosts: string[];
+  /** repo 원격 주소가 같음 · name 이름이나 폴더 이름만 같음 */
+  same: "repo" | "name";
+}
+
 export interface ProjectView {
   id: string;
   /** 모모 계약 이름(웹 띠 키) — OTTO 는 id 와 같다 */
@@ -109,6 +122,8 @@ export interface ProjectView {
   sessions: ProjectSessionLine[];
   /** 보고판에서 접어 보임(승인 기다림 없이 24시간 조용) */
   folded: boolean;
+  /** 묶을 만한 다른 기기의 프로젝트(방에서만, 있을 때만) */
+  joinable?: JoinCandidate[];
 }
 
 export interface ProjectBoard {
@@ -131,6 +146,12 @@ export interface ProjectsDeps {
   displayName?: (s: ProjSession) => string;
   bus?: EventBus;
   now?: () => number;
+  /** core 가 도는 이 맥의 호스트인가(그 폴더만 여기서 읽는다). 없으면 어느 폴더도 읽지 않는다 */
+  isLocal?: (host: string) => boolean;
+  /** 이 맥 폴더의 원격 주소 읽기(기본 remotes.ts readLocalRemote) */
+  readLocalRemote?: (dir: string) => string | null;
+  /** 그 기기의 relay 가 붙어 있는가(세션이 없는 프로젝트의 대표 폴더 고르기). 없으면 첫 폴더 */
+  connected?: (host: string) => boolean;
   /** 문서 하나를 기다리는 최대 시간(기본 4초 — 늦으면 이번엔 DB 요약·요청으로, 뒤에서 마저 받아 캐시) */
   docTimeoutMs?: number;
 }
@@ -160,7 +181,10 @@ export class ProjectError extends Error {
 
 const iso = (t: number) => new Date(t).toISOString();
 
-/** 로컬 폴더의 상태 문서(CURRENT.md, 없으면 HANDOFF.md) — core 와 같은 맥의 저장소이거나 relay 가 못 읽을 때 */
+/** 그 프로젝트에 다른 기기의 폴더도 있는가 */
+const spans = (rows: RepoRow[], id: string, host: string): boolean => rows.some((r) => r.project_id === id && r.host !== host);
+
+/** 로컬 폴더의 상태 문서(CURRENT.md, 없으면 HANDOFF.md) — 이 맥의 relay 가 못 읽을 때만. 부르는 쪽이 이 맥의 폴더인지 먼저 본다(다른 기기의 경로를 여기서 읽으면 남의 글이 섞인다) */
 export function readLocalStatusDoc(dir: string): StatusDocReply {
   try {
     if (!path.isAbsolute(dir) || !existsSync(dir) || !statSync(dir).isDirectory()) return { ok: false, error: tr("coreWork.workProjectNoLocalFolder") };
@@ -183,10 +207,13 @@ export class ProjectsService {
   private readonly now: () => number;
   private readonly docs = new Map<string, DocEntry>();
   private briefPeek: ((id: string) => string | null) | null = null;
+  private readonly remotes: RepoRemotes;
+  private shallowRetired = false;
 
   constructor(d: ProjectsDeps) {
     this.d = d;
     this.now = d.now ?? Date.now;
+    this.remotes = new RepoRemotes({ getKv: (k) => d.repo.getKv(k), setKv: (k, v) => d.repo.setKv(k, v), now: this.now, isLocal: d.isLocal, readLocal: d.readLocalRemote });
   }
 
   private get db() {
@@ -225,14 +252,18 @@ export class ProjectsService {
   }
 
   /**
-   * 세션이 속할 저장소 줄(워크스페이스 먼저, 그다음 같은 호스트의 가장 깊은 저장소 폴더) — 만들지 않는다.
+   * 세션이 속할 저장소 줄(같은 호스트의 워크스페이스 먼저 — 이름이 같아도 다른 기기의 워크스페이스는 남의 것이다. 기기를 넘는 묶음은 joinRemote 가 원격 주소로만 한다. 그다음 같은 호스트의 가장 깊은 저장소 폴더) — 만들지 않는다.
+   * 다만 폴더가 기기를 넘어 묶인 프로젝트의 줄이고 그 줄에 워크스페이스가 없으면 폴더가 먼저다(한 기기의 여러 저장소를 담은 워크스페이스가 그 저장소를 끌어가지 않게).
    * 워크스페이스 세션의 폴더가 얕으면(홈 등 — 새 pane 의 기본 폴더) 폴더로는 잇지 않고 워크스페이스 이름으로만 잇는다.
    */
   private match(host: string, root: string | null, ws: string | null, rows = this.allRepos(), top: string | null = null): { row: RepoRow; via: "workspace" | "path" } | null {
     if (ws) {
-      const w = rows.find((r) => r.workspace === ws);
-      if (w) return { row: w, via: "workspace" };
-      if (root && isShallowDir(root)) return null;
+      const w = rows.find((r) => r.host === host && r.workspace === ws);
+      if (w) {
+        const own = (root ? this.pathRow(host, root, rows) : null) ?? (top ? this.pathRow(host, top, rows) : null);
+        return own && !own.workspace && own.project_id !== w.project_id && spans(rows, own.project_id, host) ? { row: own, via: "path" } : { row: w, via: "workspace" };
+      }
+      if (root && isShallowDir(root) && !top) return null;
     }
     // 세션 폴더를 품은 줄 먼저(직접 붙인 아래 폴더 줄을 살림), 없으면 저장소 맨 위 폴더를 품은 줄(저장소 밖 worktree 세션)
     const p = (root ? this.pathRow(host, root, rows) : null) ?? (top ? this.pathRow(host, top, rows) : null);
@@ -269,7 +300,7 @@ export class ProjectsService {
     if (!inProjects(s)) return null;
     const root = projectRoot(s.cwd);
     const ws = s.workspace?.trim() || null;
-    const top = root && !(ws && isShallowDir(root)) ? repoTop(s) : null;
+    const top = root ? gitTop(s) : null;
     return this.match(s.host, root, ws, this.allRepos(), top)?.row.project_id ?? null;
   }
 
@@ -284,32 +315,46 @@ export class ProjectsService {
     const ws = s.workspace?.trim() || null;
     const root = projectRoot(s.cwd);
     if (!ws && !root) return null;
-    // git 맨 위 폴더(relay 가 알려 준 것 — 없으면 예전처럼 세션 폴더). 워크스페이스 세션의 얕은 폴더는 줄로 붙이지 않으니 맨 위 폴더도 안 쓴다
-    const top = root && !(ws && isShallowDir(root)) ? repoTop(s) : null;
+    // git 맨 위 폴더(relay 가 알려 준 것 — 없으면 예전처럼 세션 폴더). 홈 바로 아래에 clone 한 저장소면 얕다(shallowTop) — 다른 기기의 프로젝트에 붙일 때만 쓴다
+    const top = root ? gitTop(s) : null;
+    const shallowTop = !!top && isShallowDir(top);
     const now = this.now();
-    const merged = top ? this.joinSplit(s.host, top, now, all) : [];
+    if (top && s.remote !== undefined) this.remotes.learn(s.host, top, s.remote, ms(s.updatedAt) ?? 0);
+    const merged = top ? [...(shallowTop ? [] : this.joinSplit(s.host, top, now, all)), ...this.joinRemote(s.host, top, now)] : [];
     const rows = this.allRepos();
     const hit = this.match(s.host, root, ws, rows, top);
     let id: string;
     let changed = merged.length > 0;
     if (!hit) {
       // 처음 보는 폴더: 워크스페이스가 있으면 그 이름, 없으면 폴더 이름. 폴더를 모르는 워크스페이스 세션은 묶을 줄이 없어 만들지 않는다.
-      // 워크스페이스 세션의 폴더가 얕으면(홈 등) 줄로 붙이지 않는다 — 그 워크스페이스의 다른 pane 이 저장소 폴더에서 보일 때 만든다
+      // 얕은 폴더(홈·홈 바로 아래 등)는 프로젝트로 만들지 않는다 — 세션은 세션 목록에 그대로 있다. 워크스페이스 세션이면 그 워크스페이스의 다른 pane 이 저장소 폴더에서 보일 때 만든다
       // 저장소 맨 위 폴더를 알면(F2-4) 그 폴더로 — 아래 폴더 세션이 먼저 보여도 프로젝트가 갈리지 않게
-      if (!root || (ws && isShallowDir(root))) return null;
-      const dir = top ?? root;
+      if (!root) return null;
+      const twin = top ? this.adoptRemote(s.host, top) : null;
+      if (!twin && isShallowDir(root)) return null;
+      const dir = top && (twin || !shallowTop) ? top : root;
       const name = ws ?? (folderName(dir) || dir);
       // 같은 이름으로 직접 만든 빈 프로젝트(폴더 없이 만들고 그 폴더에서 세션을 띄움)가 있으면 거기에 붙인다 — 같은 이름 프로젝트가 둘 생기지 않게(2026-12-17)
-      const waiting = this.emptyManual(name);
+      // 그보다 먼저: 다른 기기의 프로젝트에 같은 저장소(원격 주소)가 있으면 그 프로젝트에 붙인다
+      const waiting = twin ?? this.emptyManual(name);
       id = waiting ?? this.insert({ name, kind: ws ? "workspace" : "repo", by: "auto", at: iso(now) });
-      this.attach(id, s.host, dir, ws, now);
+      // 워크스페이스는 그 프로젝트의 것일 때만 남긴다 — 다른 이름의 워크스페이스를 달면 그 안의 다른 저장소까지 이 프로젝트로 온다
+      this.attach(id, s.host, dir, twin && (shallowTop || !this.ownWorkspace(twin, ws)) ? null : ws, now);
       changed = true;
     } else {
       id = hit.row.project_id;
-      if (hit.via === "workspace" && root && !isShallowDir(root) && !this.pathRow(s.host, root, rows) && !(top && this.pathRow(s.host, top, rows)) && !this.userRemoved(id, s.host, top ?? root)) {
+      if (hit.via === "workspace" && root && !isShallowDir(root) && !shallowTop && !this.pathRow(s.host, root, rows) && !(top && this.pathRow(s.host, top, rows)) && !this.userRemoved(id, s.host, top ?? root)) {
         // 같은 워크스페이스의 다른 저장소 — 붙여 둔다(그 저장소의 워크스페이스 없는 세션도 이쪽으로). 얕은 폴더(홈 등)는 붙이지 않는다
         this.attach(id, s.host, top ?? root, ws, now);
         changed = true;
+      } else if (hit.via === "path" && isShallowDir(hit.row.path)) {
+        // 얕은 줄에는 워크스페이스를 달지 않는다(달면 폴더로 이어지지 않는다 — pathRow)
+      } else if (hit.via === "path" && ws && !hit.row.workspace && spans(rows, id, s.host)) {
+        // 다른 기기와 함께 묶인 프로젝트: 이 기기의 워크스페이스 이름으로 이름을 바꾸지 않는다. 같은 이름의 워크스페이스만 잇는다
+        if (this.ownWorkspace(id, ws) && !rows.some((r) => r.host === s.host && r.workspace === ws)) {
+          this.db.prepare("UPDATE project_repos SET workspace = ? WHERE host = ? AND path = ?").run(ws, hit.row.host, hit.row.path);
+          changed = true;
+        }
       } else if (hit.via === "path" && ws && !hit.row.workspace) {
         // 저장소로 먼저 만든 프로젝트가 워크스페이스 안에서 보임 — 그 워크스페이스로 묶는다(저절로 만든 저장소 프로젝트면 이름·종류도)
         this.db.prepare("UPDATE project_repos SET workspace = ? WHERE host = ? AND path = ?").run(ws, hit.row.host, hit.row.path);
@@ -402,6 +447,163 @@ export class ProjectsService {
     return [target, ...sources];
   }
 
+  // ── 기기를 넘는 묶음(원격 주소) ─────────────────────────────
+
+  /** 이 워크스페이스 이름이 그 프로젝트의 것인가(프로젝트 이름이거나 이미 든 줄의 워크스페이스) */
+  private ownWorkspace(id: string, ws: string | null): boolean {
+    if (!ws) return false;
+    const w = ws.toLowerCase();
+    return this.get(id)?.name.trim().toLowerCase() === w || this.repos(id).some((r) => r.workspace?.toLowerCase() === w);
+  }
+
+  /**
+   * 원격 주소가 같은 다른 기기의 프로젝트 하나. 여럿이면(한 기기에 따로 clone 한 것들) 폴더 이름이 같은 것이 하나일 때만 — 어느 것인지 모르면 null.
+   * sameName: 폴더 이름까지 같아야 한다(이 기기에도 같은 주소의 폴더가 이미 있을 때).
+   */
+  private twin(dir: string, twins: RepoRow[], sameName = false): string | null {
+    const one = (rows: RepoRow[]) => {
+      const ids = [...new Set(rows.map((r) => r.project_id))];
+      return ids.length === 1 ? ids[0]! : null;
+    };
+    const live = twins.filter((r) => !this.get(r.project_id)?.archived_at);
+    const from = live.length ? live : twins;
+    return (sameName ? null : one(from)) ?? one(from.filter((r) => folderName(r.path) === folderName(dir)));
+  }
+
+  /** 처음 보는 폴더가 붙을 다른 기기의 프로젝트(직접 만든 것도). 이 기기의 같은 주소 폴더가 이미 든 프로젝트·사용자가 뗀 프로젝트는 뺀다 */
+  private adoptRemote(host: string, top: string): string | null {
+    const others = this.allRepos();
+    if (!others.some((r) => r.host !== host)) return null;
+    const remote = this.remotes.get(host, top);
+    if (!remote) return null;
+    const same = others.filter((r) => this.remotes.get(r.host, r.path) === remote);
+    const here = new Set(same.filter((r) => r.host === host).map((r) => r.project_id));
+    return this.twin(top, same.filter((r) => r.host !== host && !here.has(r.project_id) && !this.userRemoved(r.project_id, host, top)), here.size > 0);
+  }
+
+  /**
+   * 이미 갈린 프로젝트 합치기: 이 폴더(host, top)와 원격 주소가 같은 다른 기기의 프로젝트가 있으면 하나로. 둘 다 저절로 만든 것이고 보관하지 않은 때만.
+   *   - 없어지는 쪽의 폴더가 모두 받는 쪽과 같은 저장소(또는 그 아래)일 때만. 받는 쪽에 다른 저장소가 더 있으면 두 이름이 같을 때만
+   *     (이것저것 담은 워크스페이스가 다른 기기의 프로젝트를 삼키지 않게). 아니면 방에서 묶기를 권하기만 한다(joinable).
+   *   - 사용자가 손으로 붙인 줄·뗀 폴더·이름을 고친 프로젝트는 없애지 않는다. 합치면 한 기기에 같은 주소의 폴더가 둘이 되는 것(따로 clone)도 합치지 않는다.
+   *   - 이름을 고친 쪽, 없으면 먼저 만든 쪽이 받는다. 딸린 줄은 joinSplit 과 같이 옮기고 빈 쪽은 보관.
+   */
+  private joinRemote(host: string, top: string, now: number): string[] {
+    const rows = this.allRepos();
+    const mine = rows.find((r) => r.host === host && r.path === top);
+    if (!mine || !rows.some((r) => r.host !== host && r.project_id !== mine.project_id)) return [];
+    const remote = this.remotes.get(host, top);
+    if (!remote) return [];
+    const mates = new Set(rows.filter((r) => r.project_id === mine.project_id).map((r) => r.host));
+    const other = this.twin(top, rows.filter((r) => !mates.has(r.host) && r.project_id !== mine.project_id && this.remotes.get(r.host, r.path) === remote));
+    if (!other) return [];
+    const [a, b] = [this.get(mine.project_id)!, this.get(other)!];
+    if ([a, b].some((p) => p.created_by !== "auto" || p.archived_at)) return [];
+    const of = (id: string) => rows.filter((r) => r.project_id === id);
+    // 사용자가 어느 한쪽에서 뗀 폴더가 다른 쪽에 있으면 일부러 가른 것
+    if (of(a.id).some((r) => this.userRemoved(b.id, r.host, r.path)) || of(b.id).some((r) => this.userRemoved(a.id, r.host, r.path))) return [];
+    const known = (id: string) => of(id).flatMap((r) => { const v = this.remotes.get(r.host, r.path); return v ? [{ ...r, remote: v }] : []; });
+    const [ka, kb] = [known(a.id), known(b.id)];
+    if (ka.some((x) => kb.some((y) => x.host === y.host && x.remote === y.remote))) return [];
+    const order = [a, b].sort((x, y) => Number(this.renamed(y.id)) - Number(this.renamed(x.id)) || x.created_at.localeCompare(y.created_at));
+    const gone = (src: ProjectRow, into: ProjectRow) => {
+      const [ks, kt] = src === a ? [ka, kb] : [kb, ka];
+      const shared = ks.filter((x) => kt.some((y) => y.remote === x.remote));
+      const within = (l: typeof ks) => (r: RepoRow) => l.some((x) => x.host === r.host && underPath(r.path, x.path));
+      const sameName = src.name.trim().toLowerCase() === into.name.trim().toLowerCase();
+      const wide = !of(into.id).every(within(kt.filter((y) => ks.some((x) => x.remote === y.remote))));
+      return !this.renamed(src.id) && of(src.id).every((r) => !this.userAdded(r) && within(shared)(r)) && (!wide || sameName);
+    };
+    const [first, second] = [order[0]!, order[1]!];
+    const pair = gone(second, first) ? { src: second, into: first } : gone(first, second) ? { src: first, into: second } : null;
+    if (!pair) return [];
+    this.absorb(pair.src.id, pair.into.id, now, "core", { host, path: top, why: "remote" });
+    return [pair.into.id, pair.src.id];
+  }
+
+  /** src 의 저장소 줄·딸린 줄을 into 로 옮기고 src 는 보관(지우지 않음). 한 덩이(SAVEPOINT) */
+  private absorb(src: string, into: string, now: number, actor: "core" | "me", detail: Record<string, unknown>): void {
+    this.db.exec("SAVEPOINT project_absorb");
+    try {
+      const rows = this.repos(src);
+      this.db.prepare("UPDATE project_repos SET project_id = ?, added_at = ? WHERE project_id = ?").run(into, iso(now), src);
+      const moved = this.moveDependents(src, into);
+      const from = this.get(src)!;
+      if (!from.archived_at) this.db.prepare("UPDATE projects SET archived_at = ? WHERE id = ?").run(iso(now), src);
+      if ((ms(from.last_active_at) ?? -Infinity) > (ms(this.get(into)!.last_active_at) ?? -Infinity)) this.db.prepare("UPDATE projects SET last_active_at = ? WHERE id = ?").run(from.last_active_at, into);
+      // 사용자가 묶은 줄은 손으로 붙인 줄이다 — 저절로 다른 데로 옮기지 않게
+      if (actor === "me") for (const r of rows) this.d.repo.audit("me", "project.repo.add", into, { host: r.host, path: r.path, movedFrom: src });
+      this.d.repo.audit(actor, "project.merge", src, { into, ...detail, repos: rows.map((r) => ({ host: r.host, path: r.path })), moved });
+      this.db.exec("RELEASE project_absorb");
+    } catch (e) {
+      this.db.exec("ROLLBACK TO project_absorb");
+      this.db.exec("RELEASE project_absorb");
+      throw e;
+    }
+  }
+
+  /** 묶을 만한 다른 기기의 프로젝트: 원격 주소가 같거나 이름(프로젝트 이름·폴더 이름)이 같고 기기가 겹치지 않는 것. 두 쪽의 주소를 다 아는데 다르면(fork) 뺀다 */
+  joinable(id: string): JoinCandidate[] {
+    const rows = this.allRepos();
+    const of = (x: string) => rows.filter((r) => r.project_id === x);
+    const mine = of(id);
+    const p = this.get(id);
+    if (!p || p.archived_at || !mine.length || !rows.some((r) => r.host !== mine[0]!.host)) return [];
+    const hosts = new Set(mine.map((r) => r.host));
+    const remotes = (l: RepoRow[]) => new Set(l.map((r) => this.remotes.get(r.host, r.path)).filter((v): v is string => !!v));
+    const mineRemotes = remotes(mine);
+    const names = (x: ProjectRow, l: RepoRow[]) => new Set([x.name, ...l.map((r) => folderName(r.path))].map((v) => v.trim().toLowerCase()).filter(Boolean));
+    const mineNames = names(p, mine);
+    const out: JoinCandidate[] = [];
+    for (const o of this.db.prepare("SELECT * FROM projects WHERE archived_at IS NULL AND id != ? ORDER BY last_active_at DESC").all(id) as unknown as ProjectRow[]) {
+      const theirs = of(o.id);
+      if (!theirs.length || theirs.some((r) => hosts.has(r.host))) continue;
+      const rs = remotes(theirs);
+      const same = [...rs].some((r) => mineRemotes.has(r));
+      if (!same && (![...names(o, theirs)].some((x) => mineNames.has(x)) || (rs.size > 0 && mineRemotes.size > 0))) continue;
+      if (theirs.some((r) => this.userRemoved(id, r.host, r.path)) || mine.some((r) => this.userRemoved(o.id, r.host, r.path))) continue;
+      out.push({ id: o.id, name: o.name, hosts: [...new Set(theirs.map((r) => r.host))], same: same ? "repo" : "name" });
+    }
+    return out;
+  }
+
+  /** 다른 기기의 프로젝트를 이 프로젝트로 묶기(사용자가 누름 — joinable 에 있는 것만). 되돌리려면 프로젝트 고치기에서 그 폴더를 뗀다 */
+  join(id: string, from: string): ProjectRow {
+    this.must(id);
+    this.must(from);
+    if (!this.joinable(id).some((c) => c.id === from)) throw new ProjectError(tr("coreWork.workProjectCannotJoin"), 409);
+    this.absorb(from, id, this.now(), "me", { why: "user" });
+    this.d.bus?.publish("projects.updated", { id: from, why: "merge" });
+    this.d.bus?.publish("projects.updated", { id, why: "merge" });
+    return this.get(id)!;
+  }
+
+  private audited(id: string, action: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM audit_log WHERE action = ? AND target = ? AND actor = 'me' LIMIT 1").get(action, id);
+  }
+  /** 사용자가 이름을 고친 프로젝트인가 */
+  private renamed(id: string): boolean {
+    return this.audited(id, "project.rename");
+  }
+
+  /** 얕은 폴더(홈 등)만 든, 저절로 만든 프로젝트인가. 사용자가 이름을 고쳤거나 되살렸거나 손으로 붙인 폴더가 있으면 아니다 */
+  private autoShallow(id: string): boolean {
+    const rows = this.allRepos().filter((r) => r.project_id === id);
+    return rows.length > 0 && this.get(id)?.created_by === "auto" && rows.every((r) => isShallowDir(r.path) && !this.userAdded(r)) && !this.renamed(id) && !this.audited(id, "project.unarchive");
+  }
+
+  /** 예전에 저절로 생긴 얕은 폴더의 프로젝트를 보관한다(목록에서만 빠진다 — 지우지 않고, 사용자가 되살리면 다시 보관하지 않는다). 켤 때 한 번 */
+  private retireShallow(): void {
+    if (this.shallowRetired) return;
+    this.shallowRetired = true;
+    for (const p of this.db.prepare("SELECT id FROM projects WHERE created_by = 'auto' AND archived_at IS NULL").all() as { id: string }[]) {
+      if (!this.autoShallow(p.id)) continue;
+      this.db.prepare("UPDATE projects SET archived_at = ? WHERE id = ?").run(iso(this.now()), p.id);
+      this.d.repo.audit("core", "project.archive", p.id, { why: "shallow" });
+      this.d.bus?.publish("projects.updated", { id: p.id, why: "archive" });
+    }
+  }
+
   /** 사용자·OTTO 가 손으로 붙인 저장소 줄인가(감사 project.repo.add — 저절로 붙은 줄은 감사가 없다) */
   private userAdded(r: RepoRow): boolean {
     return !!this.db
@@ -444,6 +646,7 @@ export class ProjectsService {
 
   /** 지금 보이는 세션 전부를 본다(시작할 때·목록 전에). 세션 키 → 프로젝트 id. all 을 주면 세션 목록을 다시 읽지 않는다 */
   syncAll(all: readonly ProjSession[] = this.d.sessions()): Map<string, string> {
+    this.retireShallow();
     const out = new Map<string, string>();
     for (const s of all) {
       const id = this.observe(s, all);
@@ -475,7 +678,7 @@ export class ProjectsService {
     if (act !== null && (ms(p.last_active_at) ?? -Infinity) < act) this.db.prepare("UPDATE projects SET last_active_at = ? WHERE id = ?").run(iso(act), id);
     const archived = ms(p.archived_at);
     const started = ms(s.startedAt) ?? act;
-    if (archived !== null && started !== null && started > archived) {
+    if (archived !== null && started !== null && started > archived && !this.autoShallow(id)) {
       this.db.prepare("UPDATE projects SET archived_at = NULL WHERE id = ?").run(id);
       this.d.repo.audit("core", "project.unarchive", id, { why: "new_session", host: s.host, sessionId: s.sessionId });
       return true;
@@ -762,7 +965,9 @@ export class ProjectsService {
     const topRoot = top ? projectRoot(top.cwd) : null;
     // 대표 폴더: 가장 최근 세션이 속한 저장소 폴더(상태 문서는 저장소 맨 위에 있다), 없으면 첫 저장소
     const topRepo = top && topRoot ? repos.filter((r) => r.host === top.host && underPath(topRoot, r.path)).sort((a, b) => b.path.length - a.path.length)[0] : undefined;
-    const rep = top && topRoot ? { host: top.host, dir: topRepo?.path ?? topRoot } : repos[0] ? { host: repos[0].host, dir: repos[0].path } : null;
+    // 세션이 없으면 켜진 기기의 폴더 먼저(꺼진 기기의 문서는 읽을 수 없다)
+    const first = repos.find((r) => this.d.connected?.(r.host)) ?? repos[0];
+    const rep = top && topRoot ? { host: top.host, dir: topRepo?.path ?? topRoot } : first ? { host: first.host, dir: first.path } : null;
     const quietFrom = lastAt ?? ms(p.created_at);
     const folded = approvals === 0 && (quietFrom === null || now - quietFrom > QUIET_MS);
     return {
@@ -852,7 +1057,9 @@ export class ProjectsService {
     if (!p0) return null;
     const members = this.members();
     const p = this.get(p0.id)!; // members() 가 되살렸을 수 있다
-    return this.fill(this.view(p, members.get(p.id) ?? [], this.now()));
+    const v = await this.fill(this.view(p, members.get(p.id) ?? [], this.now()));
+    const joinable = this.joinable(p.id);
+    return joinable.length ? { ...v, joinable } : v;
   }
 
   /**
@@ -909,7 +1116,8 @@ export function formatProjects(ps: ProjectView[]): string {
       const counts = [p.approvals && `승인 기다림 ${p.approvals}`, c.working && `작업 중 ${c.working}`, c.waiting && `입력 대기 ${c.waiting}`, c.done && `끝남 ${c.done}`].filter(Boolean).join(" · ") || "세션 없음"; // i18n-ignore — 모델이 읽는 도구 글(cc_projects)
       const doing = p.doing ? `${p.doingFrom === "current" ? "CURRENT.md 진행 중" : "마지막 요청"}: ${p.doing}` : "진행 한 줄 없음"; // i18n-ignore — 모델이 읽는 도구 글(cc_projects)
       const sessions = p.sessions.slice(0, 6).map((s) => `  - ${s.name} [${STATE_KO[s.state] ?? s.state}] — host: ${s.host}, session_id: ${s.sessionId}`);
-      return [`- ${p.name} (${counts})${p.cwd ? ` · 폴더: ${p.cwd}` : ""}`, `  ${doing}`, ...sessions, ...(p.sessions.length > 6 ? [`  - …외 ${p.sessions.length - 6}개`] : [])].join("\n"); // i18n-ignore — 모델이 읽는 도구 글(cc_projects)
+      const many = new Set(p.repos.map((r) => r.host)).size > 1;
+      return [`- ${p.name} (${counts})${many ? ` · 폴더: ${p.repos.map((r) => `${r.host}:${r.path}`).join(", ")}` : p.cwd ? ` · 폴더: ${p.cwd}` : ""}`, `  ${doing}`, ...sessions, ...(p.sessions.length > 6 ? [`  - …외 ${p.sessions.length - 6}개`] : [])].join("\n"); // i18n-ignore — 모델이 읽는 도구 글(cc_projects)
     })
     .join("\n");
 }

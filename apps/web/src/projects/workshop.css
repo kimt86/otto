@@ -188,6 +188,13 @@
 .ws-room__meta {
   margin-top: var(--s-3);
 }
+.ws-room__join {
+  margin-top: var(--s-2);
+}
+.ws-line__at {
+  flex: none;
+  color: var(--ink-3);
+}
 .ws-room__turns {
   color: var(--seal);
   font-weight: 700;
@@ -900,6 +907,11 @@ a.ws-line__in:hover .ws-line__title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .ws-proj__session-at {
+    flex: none;
+    margin-left: auto;
+    color: var(--ink-3);
   }
   .ws-proj__more {
     padding: var(--s-1) 0;

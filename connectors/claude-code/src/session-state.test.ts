@@ -217,6 +217,15 @@ describe("S2a 계약 1·2: 브랜치·서브 에이전트", () => {
     s = applyHook(s, "mbp", { hook: "UserPromptSubmit", sessionId: "s1", pane: "w1:p1", cwd: "/tmp/plain", prompt: "x" }, T(30));
     expect(s).not.toHaveProperty("repoRoot");
     expect(applyHook(undefined, "mbp", { hook: "SessionStart", sessionId: "s2", pane: null, cwd: "/q" }, T(1))).not.toHaveProperty("repoRoot");
+    // 원격 주소는 저장소를 따라간다: 같은 저장소면 안 와도 그대로, 저장소가 바뀌었는데 안 오면·저장소를 떠나면 지운다
+    const at = (p: Partial<HerdrPane>, n: number) => (s = applyHerdr(s, "mbp", pane("working", p), T(n)));
+    expect(at({ cwd: "/p/foo", repoRoot: "/p/foo", remote: "github.com/o/foo" }, 40).remote).toBe("github.com/o/foo");
+    expect(at({ cwd: "/p/foo", repoRoot: "/p/foo" }, 41).remote).toBe("github.com/o/foo");
+    expect(at({ cwd: "/p/foo", repoRoot: "/p/foo", remote: null }, 42).remote).toBeNull();
+    expect(at({ cwd: "/p/foo", repoRoot: "/p/foo", remote: "github.com/o/foo" }, 43).remote).toBe("github.com/o/foo");
+    expect(at({ cwd: "/p/bar", repoRoot: "/p/bar" }, 44)).not.toHaveProperty("remote");
+    at({ cwd: "/p/foo", repoRoot: "/p/foo", remote: "github.com/o/foo" }, 45);
+    expect(at({ cwd: "/tmp/x" }, 46)).not.toHaveProperty("remote");
   });
 
   it("SubagentStart → running, SubagentStop → done(종류·설명·시각), 세션 상태는 그대로", () => {

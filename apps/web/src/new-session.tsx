@@ -49,10 +49,26 @@ export function presetFolder(
   return p && host === initialHost ? p.replace(/\/+$/, "") || "/" : null;
 }
 
+type Place = { host: string; path: string };
+
+/** 고를 기기: 프로젝트 방에서 열면 그 프로젝트의 폴더가 있는 기기만(꺼진 것은 보이되 고를 수 없다), 아니면 연결된 기기 전부 */
+export function deviceChoices(connected: string[], places: Place[] | undefined): { name: string; off: boolean }[] {
+  const names = places?.length ? [...new Set(places.map((p) => p.host))] : connected;
+  return names.map((name) => ({ name, off: !connected.includes(name) }));
+}
+
+/** 그 기기에서 미리 보일 폴더들(맨 위 줄). 기기를 바꾸면 그 기기의 프로젝트 폴더로 바뀐다 — 처음 고른 폴더가 먼저 */
+export function presetFolders(host: string, initialHost: string | undefined, initialPath: string | undefined, places: Place[] | undefined): string[] {
+  const first = presetFolder(host, initialHost, initialPath);
+  const rest = (places ?? []).flatMap((p) => presetFolder(host, p.host, p.path) ?? []);
+  return [...new Set([...(first ? [first] : []), ...rest])];
+}
+
 export function NewSessionSheet({
   hosts,
   initialHost,
   initialPath,
+  places,
   onClose,
   onStarted,
   onError,
@@ -63,6 +79,8 @@ export function NewSessionSheet({
   initialHost?: string;
   /** 처음 고를 폴더(프로젝트 방 — 그 저장소 폴더) */
   initialPath?: string;
+  /** 프로젝트의 폴더 전부(프로젝트 방) — 있으면 기기는 이 가운데서만 고른다 */
+  places?: Place[];
   onClose: () => void;
   /** 띄운 세션(목록에 늦게 나타나면 sessionId 는 null) */
   onStarted: (host: string, sessionId: string | null, note?: string) => void;
@@ -74,7 +92,8 @@ export function NewSessionSheet({
       ? initialHost
       : (hosts[0]?.name ?? ""),
   );
-  const preset = presetFolder(host, initialHost, initialPath);
+  const devices = deviceChoices(hosts.map((h) => h.name), places);
+  const presets = useMemo(() => presetFolders(host, initialHost, initialPath, places), [host, initialHost, initialPath, places]);
   const [folders, setFolders] = useState<Folder[] | null>(null);
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -102,7 +121,7 @@ export function NewSessionSheet({
   useEffect(() => {
     if (!host) return;
     setFolders(null);
-    setPicked(presetFolder(host, initialHost, initialPath));
+    setPicked(presets[0] ?? null);
     api
       .ccFolders(host)
       .then((r) => setFolders(r.folders))
@@ -111,13 +130,13 @@ export function NewSessionSheet({
         else setProblem(e instanceof Error ? e.message : String(e));
         setFolders([]);
       });
-  }, [host, onError, initialHost, initialPath]);
+  }, [host, onError, presets]);
 
   const q = filter.trim();
   const typedPath = typedPathOf(q);
   const shown = useMemo(() => {
     // 미리 고른 폴더는 맨 위 줄로 따로 보이니 목록에서 뺀다
-    const all = (folders ?? []).filter((f) => f.path !== preset);
+    const all = (folders ?? []).filter((f) => !presets.includes(f.path));
     if (!q) return all;
     const needle = q.toLowerCase();
     return all.filter(
@@ -125,7 +144,7 @@ export function NewSessionSheet({
         shortPath(f.path).toLowerCase().includes(needle) ||
         f.path.toLowerCase().includes(needle),
     );
-  }, [folders, q, preset]);
+  }, [folders, q, presets]);
   const typedIsListed =
     typedPath !== null &&
     (folders ?? []).some(
@@ -134,7 +153,7 @@ export function NewSessionSheet({
   // 둘러보기로 고른 폴더가 목록에 없으면 따로 한 줄로 보인다
   const browsed =
     picked &&
-    picked !== preset &&
+    !presets.includes(picked) &&
     !(folders ?? []).some((f) => f.path === picked)
       ? picked
       : null;
@@ -236,7 +255,7 @@ export function NewSessionSheet({
       }
     >
       <div className="tasks-sheet">
-        {hosts.length > 1 && (
+        {devices.length > 1 && (
           <section className="tasks-pick" aria-labelledby="newsession-host">
             <h3 className="t-label tasks-pick__name" id="newsession-host">
               {t("terminal.newDevice")}
@@ -244,8 +263,8 @@ export function NewSessionSheet({
             <WordLinks
               className="tasks-pick__words"
               items={[
-                ...hosts.map((h) => ({ label: h.name, current: host === h.name, disabled: busy, onClick: () => setHost(h.name) })),
-                { label: t("terminal.newDeviceAdd"), href: MACHINES_HASH, onClick: onClose },
+                ...devices.map((d) => ({ label: d.off ? t("terminal.newDeviceOff", { name: d.name }) : d.name, current: host === d.name, disabled: busy || d.off, onClick: () => setHost(d.name) })),
+                ...(places?.length ? [] : [{ label: t("terminal.newDeviceAdd"), href: MACHINES_HASH, onClick: onClose }]),
               ]}
             />
           </section>
@@ -364,8 +383,8 @@ export function NewSessionSheet({
                   </button>
                 </li>
               )}
-              {preset && !q && (
-                <li>
+              {!q && presets.map((preset) => (
+                <li key={preset}>
                   <button
                     type="button"
                     className="tasks-folder"
@@ -381,7 +400,7 @@ export function NewSessionSheet({
                     </span>
                   </button>
                 </li>
-              )}
+              ))}
               {typedPath && !typedIsListed && (
                 <li>
                   <button
@@ -421,7 +440,7 @@ export function NewSessionSheet({
               {folders !== null &&
                 shown.length === 0 &&
                 !typedPath &&
-                !(preset && !q) &&
+                !(presets.length && !q) &&
                 !browsed && (
                   <li className="t-caption tasks-folders__none">
                     {t("workshop.newSessionNoMatch")}
@@ -466,7 +485,7 @@ export function NewSessionSheet({
             <span className="t-caption">{problem}</span>
           </p>
         )}
-        {hosts.length < 2 && <WordLink label={t("terminal.newDeviceAdd")} href={MACHINES_HASH} onClick={onClose} />}
+        {hosts.length < 2 && !places?.length && <WordLink label={t("terminal.newDeviceAdd")} href={MACHINES_HASH} onClick={onClose} />}
       </div>
     </Sheet>
   );

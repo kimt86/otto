@@ -401,9 +401,9 @@ export class RelayHub {
   }
 
   /** repoRoot 는 hello caps cc.repoRoot 를 알린 relay 것만 받는다(F2-4 — 아니면 칸을 떼어 예전처럼 cwd 로 묶이게) */
-  private repoRootOk<T extends { repoRoot?: string | undefined }>(host: string, v: T): T {
+  private repoRootOk<T extends { repoRoot?: string | undefined; remote?: string | null | undefined }>(host: string, v: T): T {
     if (v.repoRoot === undefined || this.hasCap(host, CAP_REPO_ROOT)) return v;
-    const { repoRoot: _drop, ...rest } = v;
+    const { repoRoot: _drop, remote: _drop2, ...rest } = v;
     return rest as T;
   }
 

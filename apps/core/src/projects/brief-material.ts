@@ -9,6 +9,8 @@ import { activityAt, type ProjSession } from "./rules.ts";
 export interface BriefSources {
   name: string;
   repos: { host: string; path: string }[];
+  /** 이 맥의 폴더인가 — git log 는 이 맥의 저장소만 읽는다(다른 기기의 경로가 여기에도 있으면 남의 커밋이 섞인다) */
+  isLocal: (host: string) => boolean;
   sessions: ProjSession[];
   displayName: (s: ProjSession) => string;
   doc: () => Promise<BriefMaterial["doc"]>;
@@ -55,7 +57,7 @@ export async function briefMaterial(src: BriefSources): Promise<BriefMaterial> {
       };
     });
   const gitLog = src.gitLog ?? ((d: string) => localGitLog(d));
-  const repos = src.repos.slice(0, 3);
+  const repos = src.repos.filter((r) => src.isLocal(r.host)).slice(0, 3);
   const [doc, commits] = await Promise.all([
     src.doc().catch(() => null),
     Promise.all(repos.map(async (r) => ({ repo: path.basename(r.path), lines: await gitLog(r.path).catch(() => []) }))),

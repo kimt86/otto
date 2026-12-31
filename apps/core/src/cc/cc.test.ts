@@ -151,7 +151,7 @@ describe("relay 연결", () => {
   });
 
   it("repoRoot(F2-4)는 hello caps cc.repoRoot 를 알린 relay 것만 세션에 싣는다 — 옛 relay 면 칸을 떼고 예전 그대로", async () => {
-    const ev = { hook: "SessionStart" as const, sessionId: "s1", pane: "w1:p1", cwd: "/p/foo/apps/web", repoRoot: "/p/foo" };
+    const ev = { hook: "SessionStart" as const, sessionId: "s1", pane: "w1:p1", cwd: "/p/foo/apps/web", repoRoot: "/p/foo", remote: "github.com/o/foo" };
     const old = await relay();
     await old.next((m) => m.t === "welcome");
     old.send({ t: "event", seq: 1, at: T(1), ev });
@@ -164,7 +164,7 @@ describe("relay 연결", () => {
     await neu.next((m) => m.t === "welcome");
     neu.send({ t: "event", seq: 2, at: T(2), ev: { ...ev, hook: "UserPromptSubmit", prompt: "x" } });
     await neu.next((m) => m.t === "ack" && m.seq === 2);
-    expect(repo.getCcSession("mbp", "s1")).toMatchObject({ repoRoot: "/p/foo" });
+    expect(repo.getCcSession("mbp", "s1")).toMatchObject({ repoRoot: "/p/foo", remote: "github.com/o/foo" });
     // herdr 소식(snapshot)도 같은 규칙 — 다른 폴더로 옮겼는데 저장소가 아니면 지운다
     neu.send({ t: "snapshot", at: T(3), available: true, panes: [{ pane: "w1:p1", tabId: "t1", sessionId: "s1", status: "idle", cwd: "/tmp/plain", title: "x" }] });
     await sleep();

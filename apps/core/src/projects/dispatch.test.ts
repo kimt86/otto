@@ -27,14 +27,15 @@ const session = (id: string, over: Partial<RouteSession> = {}): RouteSession =>
     ...over,
   }) as RouteSession;
 
-const PROJECTS: DispatchProject[] = [
+const ALL: DispatchProject[] = [
   { id: "p-otto", name: "otto", archived: false, aliases: [], repos: [{ host: "mbp", path: "/w/otto" }], summary: null },
   { id: "p-shop", name: "가게 장부", archived: false, aliases: ["shop-ledger"], repos: [], summary: null },
   { id: "p-old", name: "ottoman", archived: true, aliases: [], repos: [], summary: null },
 ];
 
-function setup(o: { model?: DispatchModel | null; sessions?: RouteSession[]; routeAnswer?: string | null } = {}) {
+function setup(o: { connected?: (h: string) => boolean; projects?: DispatchProject[]; model?: DispatchModel | null; sessions?: RouteSession[]; routeAnswer?: string | null } = {}) {
   const sessions = o.sessions ?? [session("s1")];
+  const PROJECTS = o.projects ?? ALL;
   const routeAsk = vi.fn(async () => o.routeAnswer ?? JSON.stringify({ session: "s1", reason: "이어 가는 일", confident: true, candidates: ["s1"] }));
   const cc = {
     sendPrompt: vi.fn(async () => ({ ok: true as const })),
@@ -55,9 +56,34 @@ function setup(o: { model?: DispatchModel | null; sessions?: RouteSession[]; rou
     cc,
     aside,
     audit,
+    ...(o.connected ? { connected: o.connected } : {}),
   });
   return { svc, cc, aside, audit, routeAsk };
 }
+
+describe("여러 기기에 폴더가 있는 프로젝트", () => {
+  const both: DispatchProject[] = [{ id: "p-otto", name: "otto", archived: false, aliases: [], repos: [{ host: "mbp", path: "/w/otto" }, { host: "air", path: "/h/otto" }], summary: null }];
+  const fresh = async (o: Parameters<typeof setup>[0]) => (await setup({ projects: both, ...o }).svc.plan("otto", "테스트 고쳐줘")).options[0];
+
+  it("새 세션은 켜진 기기의 폴더에서 연다 — 꺼진 기기의 첫 폴더를 고르지 않는다", async () => {
+    expect(await fresh({ sessions: [], connected: (h) => h === "air" })).toMatchObject({ newSession: { host: "air", cwd: "/h/otto" }, label: expect.stringContaining("air") });
+    expect(await fresh({ sessions: [], connected: () => true })).toMatchObject({ newSession: { host: "mbp", cwd: "/w/otto" } });
+    // 다 꺼졌으면 첫 폴더(보낼 때 그 기기가 꺼졌다는 오류)
+    expect(await fresh({ sessions: [], connected: () => false })).toMatchObject({ newSession: { host: "mbp", cwd: "/w/otto" } });
+  });
+
+  it("가장 최근 세션이 홈에서 돈 것이면 그 기기의 프로젝트 폴더로", async () => {
+    const ended = (over: Partial<RouteSession>) => session("e1", { state: "ended", ...over });
+    expect(await fresh({ sessions: [ended({ host: "air", cwd: "/h" })], connected: () => true })).toMatchObject({ newSession: { host: "air", cwd: "/h/otto" } });
+    expect(await fresh({ sessions: [ended({ host: "air", cwd: "/h/otto/apps" })], connected: () => true })).toMatchObject({ newSession: { host: "air" } });
+  });
+
+  it("세션 후보에도 기기 이름을 붙이고, 한 기기뿐이면 붙이지 않는다", async () => {
+    const at = async (projects: DispatchProject[]) => (await setup({ projects }).svc.plan("otto", "테스트 고쳐줘")).options[0]!.label;
+    expect(await at(both)).toContain("mbp");
+    expect(await at(ALL)).not.toContain("mbp");
+  });
+});
 
 describe("규칙", () => {
   it("'#이름 …' 가르기 — 첫 낱말, 띄어쓰기 든 이름은 목록으로 길게", () => {
@@ -77,7 +103,7 @@ describe("규칙", () => {
   });
 
   it("비슷한 이름: 앞붙음·편집 거리·별칭, 보관 안 한 것 먼저, 안 닮으면 없음", () => {
-    const targets = PROJECTS.map((p) => ({ id: p.id, name: p.name, aliases: p.aliases, archived: p.archived }));
+    const targets = ALL.map((p) => ({ id: p.id, name: p.name, aliases: p.aliases, archived: p.archived }));
     expect(similarNames("ottto", targets).map((x) => x.name)).toEqual(["otto"]);
     expect(similarNames("ott", targets).map((x) => x.name)).toEqual(["otto", "ottoman"]);
     expect(similarNames("shop", targets).map((x) => x.name)).toEqual(["가게 장부"]);

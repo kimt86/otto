@@ -156,21 +156,20 @@ describe("세션에서 저절로", () => {
     ]);
   });
 
-  it("윗폴더(홈) 세션이 먼저 보여도 아래 저장소 세션은 제 프로젝트를 따로 만든다(홈은 정확히 같은 폴더만 잇는다)", () => {
+  it("얕은 폴더(홈·홈 바로 아래)의 세션은 워크스페이스가 없어도 프로젝트를 만들지 않고, 아래 저장소 세션은 제 프로젝트를 따로 만든다", () => {
     const { p, count } = setup();
-    const home = p.observe(sess({ sessionId: "h", cwd: "/Users/u", workspace: null }))!;
-    expect(p.get(home)).toMatchObject({ kind: "repo", name: "u" });
+    expect(p.observe(sess({ sessionId: "h", cwd: "/Users/u", workspace: null }))).toBeNull();
+    expect(p.observe(sess({ sessionId: "h9", cwd: "/Users/u", workspace: null, repoRoot: "/Users/u" }))).toBeNull(); // 홈 자체가 저장소(dotfiles)
     const foo = p.observe(sess({ sessionId: "f", cwd: "/Users/u/Projects/foo" }))!;
     const bar = p.observe(sess({ sessionId: "b", cwd: "/Users/u/Projects/bar/src" }))!;
-    expect(new Set([home, foo, bar]).size).toBe(3);
-    expect(count()).toBe(3);
-    // ~/Projects(홈 바로 아래)도 얕은 폴더라 아래를 잇지 않는다
-    const projDir = p.observe(sess({ sessionId: "pd", cwd: "/Users/u/Projects" }))!;
-    expect(p.observe(sess({ sessionId: "z", cwd: "/Users/u/Projects/zed" }))).not.toBe(projDir);
-    // 홈에서 다시 뜬 세션은 홈 프로젝트로(정확히 같은 폴더)
-    expect(p.observe(sess({ sessionId: "h2", cwd: "/Users/u/" }))).toBe(home);
-    expect(p.observe(sess({ sessionId: "r", cwd: "/root", host: "linux" }))).not.toBeNull();
-    expect(p.observe(sess({ sessionId: "r2", cwd: "/root/app", host: "linux" }))).not.toBe(p.projectOf(sess({ sessionId: "r", cwd: "/root", host: "linux" })));
+    expect(foo).not.toBe(bar);
+    expect(count()).toBe(2);
+    expect(p.observe(sess({ sessionId: "pd", cwd: "/Users/u/Projects" }))).toBeNull();
+    expect(p.observe(sess({ sessionId: "r", cwd: "/root", host: "linux" }))).toBeNull();
+    // 사용자가 얕은 폴더를 직접 붙인 프로젝트는 정확히 같은 폴더의 세션만 잇는다
+    const mine = p.create({ name: "내 폴더", by: "user", repos: [{ host: "mbp", path: "/Users/u/Projects" }] });
+    expect(p.observe(sess({ sessionId: "pd", cwd: "/Users/u/Projects" }))).toBe(mine.id);
+    expect(p.observe(sess({ sessionId: "z", cwd: "/Users/u/Projects/zed" }))).not.toBe(mine.id);
   });
 
   it("워크스페이스 pane 이 홈에 있으면 홈을 저장소로 붙이지 않는다 — 워크스페이스 이름으로만 소속, 홈 아래 다른 세션을 끌어오지 않는다", () => {
@@ -187,7 +186,7 @@ describe("세션에서 저절로", () => {
     expect(p.observe(sess({ sessionId: "h2", workspace: null, cwd: "/Users/u" }))).not.toBe(foo);
     // 다른 워크스페이스의 홈 pane 이 foo 로(또는 홈 프로젝트로) 가지 않는다
     expect(p.observe(sess({ sessionId: "o", workspace: "other", cwd: "/Users/u" }))).toBeNull();
-    expect(count()).toBe(3);
+    expect(count()).toBe(2);
   });
 
   it("보통 깊이의 저장소는 아래 폴더 세션을 그대로 잇는다(얕은 폴더 규칙이 정상 저장소를 가르지 않음)", () => {

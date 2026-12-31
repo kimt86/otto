@@ -4,6 +4,7 @@
 //   POST   /api/projects {name, repos?}           직접 만들기 · PATCH /api/projects/:id {name?, addRepos?, removeRepos?, goalTags?}
 //   POST   /api/projects/:id/repos {host, path}   저장소 붙이기 · DELETE /api/projects/:id/repos?host=&path=
 //   DELETE /api/projects/:id/goals/:goalId        목표 태그 떼기
+//   POST   /api/projects/:id/join {from}          다른 기기의 같은 프로젝트 묶기(방의 joinable)
 //   POST   /api/projects/:id/archive|unarchive    보관·되살리기
 //   POST   /api/plan/tags/confirm|dismiss {projectId, goalId}   OTTO 권함 태그 확인·버리기(U26)
 //   GET    /api/plan/goals?status=all             목표 이름(태그 글)
@@ -65,6 +66,16 @@ export interface ProjectView {
   approvals: number;
   sessions: ProjectSessionLine[];
   folded: boolean;
+  /** 묶을 만한 다른 기기의 프로젝트(방에서만, 있을 때만) */
+  joinable?: { id: string; name: string; hosts: string[]; same: "repo" | "name" }[];
+}
+
+/** 새 세션 시트에 미리 골라 줄 자리(프로젝트 방) */
+export interface SessionStart {
+  host: string;
+  path: string;
+  /** 그 프로젝트의 폴더 전부 — 기기는 이 가운데서만 고르고, 기기를 바꾸면 그 기기의 폴더로 바뀐다 */
+  places?: { host: string; path: string }[];
 }
 
 export interface ProjectBoard {
@@ -196,6 +207,7 @@ export const projectsApi = {
   removeGoalTag: (id: string, goalId: string) => call<{ ok: true }>(`/api/projects/${enc(id)}/goals/${enc(goalId)}`, { method: "DELETE" }),
   confirmTag: (projectId: string, goalId: string) => call<{ ok: true }>("/api/plan/tags/confirm", json({ projectId, goalId })),
   dismissTag: (projectId: string, goalId: string) => call<{ ok: true }>("/api/plan/tags/dismiss", json({ projectId, goalId })),
+  join: (id: string, from: string) => call<ProjectView>(`/api/projects/${enc(id)}/join`, json({ from })),
   archive: (id: string) => call<unknown>(`/api/projects/${enc(id)}/archive`, json({})),
   unarchive: (id: string) => call<unknown>(`/api/projects/${enc(id)}/unarchive`, json({})),
   goals: () => call<{ goals: GoalBrief[] }>("/api/plan/goals?status=all"),

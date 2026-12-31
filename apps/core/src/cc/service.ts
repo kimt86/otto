@@ -1828,6 +1828,7 @@ export class CcService implements RelaySink {
       prev.lastPromptAt !== s.lastPromptAt ||
       prev.branch !== s.branch ||
       prev.repoRoot !== s.repoRoot ||
+      prev.remote !== s.remote ||
       JSON.stringify(prev.subagents ?? null) !== JSON.stringify(s.subagents ?? null)
     ) {
       this.bus.publish("cc.session_updated", { host: s.host, sessionId: s.sessionId, state: s.state, prevState: prev?.state ?? null });

@@ -79,6 +79,7 @@ export function createDispatchModule(): OttoModule {
       const routeAsk = ask("project");
       dispatch = new DispatchService({
         projects: port,
+        connected: (h) => cc.hosts().some((x) => x.name === h && x.connected),
         router: new ProjectRouter({ ask: routeAsk }),
         model: summarizer ? askDispatchModel(ask("dispatch")!) : null,
         cc: {
@@ -143,6 +144,7 @@ export function createDispatchModule(): OttoModule {
               const m = await briefMaterial({
                 name: p.name,
                 repos,
+                isLocal: ctx.services.get("projects.isLocal") ?? (() => false),
                 sessions: projects.sessionsOf(p.id),
                 displayName: (s) => (cc ? cc.displayName(s) : s.name ?? s.sessionId.slice(0, 8)),
                 doc: () => projects.statusDocText(p.id),

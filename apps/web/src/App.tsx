@@ -15,6 +15,7 @@ import { EventsConnection, setGlobalConnection } from "./events.ts";
 import { approvalToast, sessionToast, type LiveToast, type Viewing } from "./live-toasts.ts";
 import { countMarks } from "./marks.ts";
 import { NewSessionSheet } from "./new-session.tsx";
+import type { SessionStart } from "./projects/projects-api.ts";
 import { refreshMessage } from "./cc-screen/screen.tsx";
 import { sessionHash, sessionKey, SessionsContext } from "./sessions.tsx";
 import { AskingContext, askKindsOf } from "./asking.tsx";
@@ -267,8 +268,8 @@ export function App() {
   // 작업실(U41): 호스트·세션 목록을 한 번이라도 받았나, 새로 열기 창
   const [hosts, setHosts] = useState<CcHost[]>([]);
   const [ccLoaded, setCcLoaded] = useState(false);
-  /** 새 세션 시트: false = 닫힘, true = 평소, {host, path} = 프로젝트 방에서 그 저장소를 미리 고름 */
-  const [newSession, setNewSession] = useState<boolean | { host: string; path: string }>(false);
+  /** 새 세션 시트: false = 닫힘, true = 평소, {host, path, places} = 프로젝트 방에서 그 저장소를 미리 고름(기기는 places 가운데서) */
+  const [newSession, setNewSession] = useState<boolean | SessionStart>(false);
   /** 작업실 화면을 다시 읽게 하는 신호(세션·승인·메모 이벤트) */
   const [ccKey, setCcKey] = useState(0);
   /** 심부름(맡긴 일) 목록·화면·자리 숫자(tasks.*) */
@@ -935,7 +936,7 @@ export function App() {
       {newSession && (
         <NewSessionSheet
           hosts={hosts.filter((h) => h.connected)}
-          {...(typeof newSession === "object" ? { initialHost: newSession.host, initialPath: newSession.path } : {})}
+          {...(typeof newSession === "object" ? { initialHost: newSession.host, initialPath: newSession.path, ...(newSession.places ? { places: newSession.places } : {}) } : {})}
           onClose={() => setNewSession(false)}
           onStarted={(host, sessionId) => {
             setNewSession(false);

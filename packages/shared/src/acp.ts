@@ -6,6 +6,7 @@
 // core 는 그 relay 에서 acp.sessions 를 한 번이라도 받은 연결에만 가상 표지(CAP_ACP)를 붙이고, 그때만 acp.* 명령을 보낸다.
 // relay hello caps 는 늘리지 않는다(옛 core 상한 20 — NOTES O-55).
 import { z } from "zod";
+import { GIT_REMOTE_MAX, GIT_REMOTE_PATTERN } from "./git-remote.ts";
 
 /** 세션 하나에 relay 가 들고 있는 대화 칸 수(넘으면 오래된 것부터 버린다 — core 는 DB 에 쌓은 것을 그대로 둔다) */
 export const ACP_ITEMS_MAX = 2000;
@@ -47,6 +48,8 @@ export const AcpSessionInfoSchema = z.object({
   cwd: z.string().startsWith("/").max(1000),
   /** 세션 폴더의 git 맨 위 폴더(프로젝트 묶음 — Claude 세션의 repoRoot 와 같은 규칙). 저장소가 아니면 없다 */
   repoRoot: z.string().startsWith("/").max(1000).optional(),
+  /** repoRoot 의 원격 주소(relay.ts RepoRemote) */
+  remote: z.string().max(GIT_REMOTE_MAX).regex(GIT_REMOTE_PATTERN).nullable().optional().catch(undefined),
   /** 사용자가 지은 이름(새 세션 시트·이름 바꾸기) */
   name: z.string().max(200).optional(),
   /** 에이전트가 지은 제목(session_info_update) */

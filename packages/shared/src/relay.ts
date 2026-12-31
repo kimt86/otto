@@ -57,6 +57,7 @@ import { AGENT_ID_RE, LIVE_SUBAGENTS_MAX, LiveState } from "./cc-live.ts";
 import { CMD_DESC_MAX, CMD_HINT_MAX, CMD_NAME_MAX, CMD_NAME_RE, MAX_CMD_ITEMS, type CmdItem } from "./cc-commands.ts";
 import { MODEL_FAMILIES } from "./cc-model.ts";
 import { EFFORT_LEVELS } from "./cc-effort.ts";
+import { GIT_REMOTE_MAX, GIT_REMOTE_PATTERN } from "./git-remote.ts";
 import { PERMISSION_MODES, SETTABLE_MODES } from "./cc-mode.ts";
 import type { TokenRecord } from "./cc-tokens.ts";
 import { TRUST_COUNT_MAX, TRUST_ID_RE, TRUST_OUTCOMES, TRUST_SETTINGS_FILES, type TrustAsk, type TrustSpot } from "./cc-trust.ts";
@@ -111,6 +112,9 @@ export function cleanHerdrTitle(t: string): string {
 /** git 저장소 맨 위 폴더(절대 경로) */
 export const RepoRoot = z.string().startsWith("/").max(1000);
 
+/** repoRoot 저장소의 다듬은 원격 주소(git-remote.ts — 「호스트/소유자/저장소」. 계정·토큰이 든 글은 이 꼴에 맞지 않아 그 칸만 버린다). null = 원격 주소가 없거나 견줄 수 없음 */
+export const RepoRemote = z.string().max(GIT_REMOTE_MAX).regex(GIT_REMOTE_PATTERN).nullable();
+
 /** herdr pane 하나의 상태(필요한 것만). title 은 cleanHerdrTitle 을 거친 값. */
 export const HerdrPane = z.object({
   pane: z.string(),
@@ -133,6 +137,8 @@ export const HerdrPane = z.object({
    * 저장소가 아니면 없다. relay 가 hello caps 에 cc.repoRoot 를 알린 때만 core 가 쓴다(옛 core 는 버린다 — 프로젝트가 cwd 로 묶이던 그대로).
    */
   repoRoot: RepoRoot.optional(),
+  /** repoRoot 의 원격 주소 — 기기가 달라도 같은 저장소를 한 프로젝트로 묶는다. 옛 relay 는 보내지 않는다(repoRoot 가 있을 때만 싣는다) */
+  remote: RepoRemote.optional().catch(undefined),
 });
 export type HerdrPane = z.infer<typeof HerdrPane>;
 
@@ -211,6 +217,8 @@ export const HookEvent = z.object({
   branch: z.string().max(200).optional(),
   /** cwd 의 git 저장소 맨 위 폴더(HerdrPane.repoRoot 와 같은 뜻 — relay caps cc.repoRoot 일 때만 core 가 쓴다) */
   repoRoot: RepoRoot.optional(),
+  /** repoRoot 의 원격 주소(HerdrPane.remote 와 같은 뜻) */
+  remote: RepoRemote.optional().catch(undefined),
   /** SubagentStart·SubagentStop: 서브 에이전트 ID·종류(agent_type), 설명(relay 가 subagents/agent-<id>.meta.json 에서 읽음) */
   agentId: z.string().max(100).optional(),
   agentType: z.string().max(100).optional(),

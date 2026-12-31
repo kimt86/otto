@@ -10,7 +10,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import type { Approval, CcHost, CcSession } from "./api.ts";
 import { CcScreen } from "./cc-screen/screen.tsx";
 import type { Route } from "./nav.ts";
-import type { ProjectBoard } from "./projects/projects-api.ts";
+import type { ProjectBoard, SessionStart } from "./projects/projects-api.ts";
 import { ProjectList } from "./projects/workshop-list.tsx";
 import { ProjectRoom } from "./projects/room.tsx";
 import { SessionsPage } from "./projects/sessions-page.tsx";
@@ -88,7 +88,7 @@ export interface WorkshopActions {
   onApprovalChange: () => void;
   onError: (e: unknown) => void;
   /** 프로젝트 방의 「+ 새 세션」 — 그 방 저장소(맥·폴더)를 미리 고른 새 세션 시트. at 이 null 이면 평소처럼 */
-  onNewSessionAt?: (at: { host: string; path: string } | null) => void;
+  onNewSessionAt?: (at: SessionStart | null) => void;
   /** 새 프로젝트 시트(U42b) */
   onCreateProject?: () => void;
   /** 프로젝트 보고판 다시 읽기 */
