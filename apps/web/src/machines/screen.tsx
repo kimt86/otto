@@ -1,5 +1,5 @@
 // WORK 의 「기기」(O-120) — 왼쪽 목록(묶음·찾기·상태·세션 수), 오른쪽 판(새 기기 · 자세히 · 고치기). 좁은 화면은 한 장씩.
-// 줄을 누르면 바로 그 기기의 터미널이 열린다. 막힌 기기는 까닭부터 보인다. 목록은 도구 「원격 접속」과 하나다.
+// 줄을 누르면 그 기기의 자세히가 열리고, 터미널은 거기서 연다. 목록은 도구 「원격 접속」과 하나다.
 import { useCallback, useEffect, useState } from "react";
 import type { MachineList, MachineSources, MachineView } from "@otto/shared/machines";
 import type { CcSession } from "../api.ts";
@@ -10,7 +10,7 @@ import { WORKSHOP_MACHINES_HASH } from "../nav.ts";
 import { machinesApi } from "./api.ts";
 import { checkSoon, MachineDetail, StateMark } from "./detail.tsx";
 import { MachineFormView } from "./form.tsx";
-import { doorText, groupMachines, machineHash, machinesView, newMachineHash, opensShell, sessionCount, type MachinesView } from "./model.ts";
+import { doorText, groupMachines, machineHash, machinesView, newMachineHash, sessionCount, type MachinesView } from "./model.ts";
 import { OpenTerm } from "./open.tsx";
 import "./machines.css";
 
@@ -24,10 +24,9 @@ const goList = () => go(WORKSHOP_MACHINES_HASH);
 function Row({ m, all, sessions, current }: { m: MachineView; all: readonly MachineView[]; sessions: number; current: boolean }) {
   const t = useT();
   const jump = m.jump ? all.find((x) => x.id === m.jump)?.name : undefined;
-  const shell = opensShell(m);
   return (
     <li className="mc-row" data-current={current || undefined}>
-      <a className="mc-row__in" href={machineHash(m.id, shell ? "ssh" : undefined)} aria-label={shell ? t("workshop.mcOpenOf", { name: m.name }) : t("workshop.mcDetailOf", { name: m.name })} aria-describedby={`mc-d-${m.id}`}>
+      <a className="mc-row__in" href={machineHash(m.id)} aria-label={t("workshop.mcDetailOf", { name: m.name })} aria-current={current || undefined} aria-describedby={`mc-d-${m.id}`}>
         <span className="t-body-strong mc-row__name">{m.name}</span>
         <span className="mc-line" id={`mc-d-${m.id}`}>
           <StateMark m={m} />
@@ -36,7 +35,6 @@ function Row({ m, all, sessions, current }: { m: MachineView; all: readonly Mach
           <span className="t-caption mc-row__door">{m.self ? t("workshop.mcHere") : [doorText(m), jump ? t("workshop.mcVia", { name: jump }) : ""].filter(Boolean).join(" · ")}</span>
         </span>
       </a>
-      <WordLink label={t("workshop.mcDetail")} ariaLabel={t("workshop.mcDetailOf", { name: m.name })} href={machineHash(m.id)} />
     </li>
   );
 }

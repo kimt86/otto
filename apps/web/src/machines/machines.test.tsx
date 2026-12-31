@@ -70,10 +70,11 @@ describe("기기 — 셈", () => {
 });
 
 describe("기기 — 그리기", () => {
-  it("목록: 누르면 터미널, 막힌 것은 자세히. 상태는 낱말로도 보인다", () => {
+  it("목록: 이름을 누르면 자세히(터미널은 거기서 연다). 상태는 낱말로도 보인다", () => {
     const h = renderToStaticMarkup(<MachineListView machines={[self, m(), m({ id: B, name: "막힌 것", state: "blocked", jump: A })]} sessions={[s("mbp")]} current={null} />);
-    expect(h).toContain(`class="mc-row__in" href="${machineHash(A, "ssh")}"`);
+    expect(h).toContain(`class="mc-row__in" href="${machineHash(A)}"`);
     expect(h).toContain(`class="mc-row__in" href="${machineHash(B)}"`);
+    expect(h).not.toContain("/ssh");
     for (const w of ["연결됨", "들어갈 수 있음", "막힘", "세션 1", "빌드 서버 경유"]) expect(h).toContain(w);
     expect(h).not.toContain("type=\"search\"");
   });

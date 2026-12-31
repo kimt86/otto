@@ -102,10 +102,6 @@
   text-decoration: underline 2px var(--seal);
   text-underline-offset: 4px;
 }
-.mc-row > .d-word {
-  flex: none;
-  color: var(--ink-3);
-}
 .mc-line {
   display: flex;
   flex-wrap: wrap;
@@ -384,4 +380,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--s-4);
+}
+.mc-clis__acts > .d-word {
+  justify-content: flex-end;
+  text-align: right;
 }

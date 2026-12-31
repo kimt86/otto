@@ -81,7 +81,13 @@ export function useCcHosts(): { ccHosts: CcHost[]; reload: () => void } {
   return { ccHosts, reload };
 }
 
-/** 기기 자세히의 「코딩 CLI」. Claude Code 는 늘, 나머지는 깔린 것만 — 다른 것을 까는 자리는 설정 */
+/** 표의 CLI 를 모두: 깔린 것 먼저. 설치 명령을 모르는 것은 공식 문서로 보낸다 */
+export const cliRows = (h: Pick<AgentHost, "agents">): AgentSpec[] => {
+  const has = (s: AgentSpec) => h.agents.some((a) => a.id === s.id && a.installed);
+  return [...AGENTS.filter(has), ...AGENTS.filter((s) => !has(s))];
+};
+
+/** 기기 자세히의 「코딩 CLI」 */
 export function CliSection({ host, named, onError }: { host: string; /** 한 화면에 여럿이면 어느 기기인지 적는다 */ named: boolean; onError: (e: unknown) => void }) {
   const t = useT();
   const { hosts, reload } = useAgentHosts();
@@ -93,12 +99,13 @@ export function CliSection({ host, named, onError }: { host: string; /** 한 화
   }, [again]);
   const h = hosts?.find((x) => x.host === host);
   if (!h) return null;
-  const rows = AGENTS.filter((s) => s.id === "claude" || h.agents.some((a) => a.id === s.id && a.installed));
+  const known = h.connected && h.ready;
   return (
     <section>
       <h3 className="t-label">{named ? `${t("workshop.mcFactClis")} · ${host}` : t("workshop.mcFactClis")}</h3>
       <ul className="mc-clis">
-        {rows.map((s) => {
+        {cliRows(h).map((s) => {
+          const installed = h.agents.some((a) => a.id === s.id && a.installed);
           const w = probeWord(h.agents.find((a) => a.id === s.id), h);
           return (
             <li key={s.id}>
@@ -106,12 +113,12 @@ export function CliSection({ host, named, onError }: { host: string; /** 한 화
               <span className={`t-caption mc-clis__state mc-clis__state--${w.tone}`}>{w.word}</span>
               <span className="mc-clis__acts">
                 <CliActs spec={s} h={h} cc={ccHosts.find((x) => x.name === host)} onDone={again} onError={onError} />
+                {known && !installed && !s.install?.length && <WordLink label={t("me.agentDocs")} ariaLabel={`${s.name} — ${t("me.agentDocs")}`} href={s.docs} newTab />}
               </span>
             </li>
           );
         })}
       </ul>
-      <WordLink label={t("workshop.mcCliMore")} href="#/settings?row=agent-claude" />
     </section>
   );
 }

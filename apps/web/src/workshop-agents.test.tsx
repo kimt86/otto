@@ -1,13 +1,13 @@
 // 다른 회사 에이전트(O-55) 웹 시험 — DOM 없이: 상태 글·고르기·칸 줄·주소·ANSI 읽기·설정 안내·화면 보기 첫 그리기. 지어낸 맥 이름·경로만 쓴다.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { agentSpec } from "@otto/shared/agents";
+import { AGENTS, agentSpec } from "@otto/shared/agents";
 import type { AgentHost, AgentPaneView } from "./api.ts";
 import { parseHash } from "./nav.ts";
 import { workshopBare, workshopPane } from "./workshop.tsx";
 import { agentChoices, agentGuideHash, agentPaneHash, agentRowValue, paneState, paneTitle, probeWord } from "./workshop-agents.ts";
 import { applySgr, color256, parseAnsi, spanCss, ANSI16, type Ansi16Palette } from "./cc-screen/ansi-screen.ts";
-import { cliActs } from "./machines/clis.tsx";
+import { cliActs, cliRows } from "./machines/clis.tsx";
 import { AgentGuide } from "./me/agent-row.tsx";
 import { AgentPaneScreen } from "./cc-screen/agent-pane.tsx";
 import { agentFace, SessionsPage } from "./projects/sessions-page.tsx";
@@ -120,6 +120,12 @@ describe("그리기", () => {
     expect(cliActs(claude, at({ login: "yes" }), cc(null))).toEqual([]);
     expect(cliActs(claude, { ...at({ login: "no" }), connected: false }, cc("native"))).toEqual([]);
     expect(cliActs(agentSpec("cursor")!, at({ installed: false }, "cursor"), undefined)).toEqual([]);
+  });
+
+  it("기기의 코딩 CLI: 안 깔린 것도 모두, 깔린 것 먼저", () => {
+    const ids = cliRows(host([AGY_YES, { id: "claude", installed: false, version: null, login: "unknown" }])).map((x) => x.id);
+    expect(ids[0]).toBe("agy");
+    expect([...ids].sort()).toEqual(AGENTS.map((x) => x.id).sort());
   });
 
   it("화면 보기: ANSI 색 글, 키 단추, 입력, 닫기 — Claude 전용 탭 없음", () => {
