@@ -229,6 +229,9 @@ export default {
   ccSignalsFailed: "Couldn't check the CLI signal setup",
   /** 되살아난 ssh 터미널의 이름 */
   mcCutLabel: "{name} (disconnected)",
+  mcKeyLabel: "Register key for {name}",
+  ccTaskLogin: "{agent} sign-in",
+  ccTaskInstall: "{agent} install",
 
   // demo-relay.ts — 미리 보기 가짜 relay
   ccDemoCannot: "Not available in the preview",
@@ -237,8 +240,8 @@ export default {
   ccOwAgents: "it can't handle agents other than Claude (new sessions, screen view)",
   ccAgentScreenFailed: "Couldn't read the agent's screen",
   ccAgentUnknown: "Unknown agent: {agent}",
-  ccAgentNotInstalled: "{agent} isn't installed on {host} — see the install guide under Settings › Agents & accounts",
-  ccAgentNeedsLogin: "{agent} on {host} needs you to log in — log in from a terminal on that Mac",
+  ccAgentNotInstalled: "{agent} isn't installed on {host} — press Install under Settings › Agents & accounts",
+  ccAgentNeedsLogin: "{agent} on {host} needs you to log in — press Sign in under Machines",
   ccAgentNotStartable: "OTTO can't start {agent} sessions yet",
   ccAgentPaneUnknown: "That agent pane isn't known (it was closed or isn't listed yet)",
   // ACP sessions (O-58 — Antigravity and others)

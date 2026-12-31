@@ -39,7 +39,7 @@ export function PlanAsk({ plan, upgrade, onYes, onNo, onAgain }: { plan: Install
       <dl className="mc-items">
         {plan.items.map((i) => (
           <div key={i.what}>
-            <dt className="t-ui">{t(`workshop.mcIWhat_${i.what}`)}</dt>
+            <dt className="t-ui">{i.what === "node" ? t("workshop.mcIWhat_node", { version: i.version ?? "" }) : t(`workshop.mcIWhat_${i.what}`)}</dt>
             <dd>
               {i.where.map((w) => (
                 <code key={w}>{w}</code>

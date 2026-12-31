@@ -92,8 +92,10 @@ export function ccRoutes(deps: {
   summarizer?: CcSummarizer;
   /** 다른 회사 에이전트(O-55) */
   agents?: AgentService;
+  /** 이 맥이 아닌 기기인가(로그인 명령을 고른다) */
+  elsewhere?: (host: string) => boolean;
 }): Hono {
-  const { repo, bus, cc, hub, terms, summarizer, agents } = deps;
+  const { repo, bus, cc, hub, terms, summarizer, agents, elsewhere } = deps;
   const app = new Hono();
 
   // ── 지킴이 터미널(O-120, docs/ref/own-terminal.md §3 「웹이 부를 것」) ──
@@ -500,6 +502,14 @@ export function ccRoutes(deps: {
       const r = await agents.refresh(c.req.param("host"));
       return r.ok ? c.json({ ok: true, hosts: agents.view(cc.hosts()) }) : c.json({ ok: false, message: r.error }, 409);
     });
+    if (terms)
+      app.post("/agents/:host/:agent/task", async (c) => {
+        const host = HostName.safeParse(c.req.param("host"));
+        const body = z.object({ do: z.enum(["login", "install"]) }).safeParse(await c.req.json().catch(() => null));
+        if (!host.success || !body.success) return c.json({ error: "bad_request" }, 400);
+        const r = await agents.task(terms, host.data, c.req.param("agent"), body.data.do, elsewhere?.(host.data) ?? false, "me");
+        return r.ok ? c.json({ host: host.data, pane: r.pane }) : c.json({ ok: false, message: r.error }, r.status);
+      });
     // CLI 신호(O-120 §5): 사용자의 CLI 설정 파일에 hook 을 넣거나 뺀다. 먼저 바뀔 줄을 보여 주고, 사용자가 누른 그 내용일 때만 쓴다
     app.get("/agents/:host/:agent/signals", async (c) => {
       const host = HostName.safeParse(c.req.param("host"));

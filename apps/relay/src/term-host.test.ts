@@ -98,6 +98,29 @@ describe("터미널 화면", () => {
     h.stop();
   });
 
+  it("로그인하러 연 칸: 에이전트 칸으로 치지 않고, 끝나면 알리고, 1분 뒤 화면 기록째 치운다", async () => {
+    let now = Date.now();
+    const t = new KeeperTerminal(client, states, { now: () => now });
+    const ends = vi.fn();
+    t.onTaskEnd(ends);
+    const stop = t.subscribe({ onConnected: () => {}, onUpdate: () => {}, onDisconnected: () => {}, onError: () => {} } as never);
+    const { h, say, lists } = host();
+    for (const task of ["login:claude", "install:claude"]) say({ t: "term.open", cmdId: task, command: "claude auth login; exit", task, key: task, cols: 80, rows: 24 });
+    await vi.waitFor(() => expect(client.sessions()).toHaveLength(2));
+    h.sendList();
+    await vi.waitFor(() => expect(lists.at(-1)?.map((x) => [x.task, x.kind, x.agent])).toEqual([["login:claude", "command", null], ["install:claude", "command", null]]));
+    for (const s of client.sessions()) fake.exit(s.id, 0);
+    await vi.waitFor(() => expect(ends).toHaveBeenCalledTimes(2));
+    t.statesChanged();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(client.sessions()).toHaveLength(2);
+    now += 120_000;
+    t.statesChanged();
+    await vi.waitFor(() => expect(client.sessions().map((s) => s.meta.task)).toEqual(["install:claude"]));
+    stop();
+    h.stop();
+  });
+
   it("새 터미널: 없는 폴더면 열지 않는다. 연 기기는 목록에 실린다. 끝내면 목록에서 빠진다", async () => {
     const { h, got, say, lists } = host();
     say({ t: "term.open", cmdId: "c1", cwd: "/없는/폴더", cols: 80, rows: 24 });

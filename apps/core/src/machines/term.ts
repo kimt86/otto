@@ -69,15 +69,28 @@ export class MachineTerms {
     return changed;
   }
 
+  /** 열쇠 등록. 그 기기의 ssh 칸과 섞이지 않게 기기 표시는 달지 않는다 */
+  key(p: { id: string; name: string; host: string; line: string }, actor: string): Promise<MachineTermReply> {
+    const task = `key:${p.id}`;
+    const at = `${p.host}/${task}`;
+    const now = this.opening.get(at);
+    if (now) return now.then((r) => (r.ok ? { ...r, reused: true } : r));
+    const live = this.terms.view([{ name: p.host, connected: true }])[0]!.terms.find((t) => t.task === task && !t.exited && !t.restored);
+    if (live) return Promise.resolve({ ok: true, host: p.host, pane: live.pane, reused: true });
+    return this.make(at, p.host, { task, label: p.name.slice(0, 100), key: `key:${randomBytes(12).toString("base64url")}`, command: `${p.line}; exit` }, actor);
+  }
+
   open(p: TermPlace, actor: string): Promise<MachineTermReply> {
     const at = `${p.host}/${p.machine}`;
     const now = this.opening.get(at);
     if (now) return now.then((r) => (r.ok ? { ...r, reused: true } : r));
     const live = this.of(p.host, p.machine).find((t) => alive(t, p.run !== null));
     if (live) return Promise.resolve({ ok: true, host: p.host, pane: live.pane, reused: true });
-    const made = this.terms
-      .open(p.host, { ...SIZE, machine: p.machine, label: p.name.slice(0, 100), key: `machine:${randomBytes(12).toString("base64url")}`, ...(p.run === null ? {} : { command: p.run }) }, actor)
-      .then((r): MachineTermReply => (r.ok ? { ok: true, host: p.host, pane: r.pane, reused: false } : { ok: false, error: r.error }));
+    return this.make(at, p.host, { machine: p.machine, label: p.name.slice(0, 100), key: `machine:${randomBytes(12).toString("base64url")}`, ...(p.run === null ? {} : { command: p.run }) }, actor);
+  }
+
+  private make(at: string, host: string, o: Omit<Parameters<TermService["open"]>[1], "cols" | "rows">, actor: string): Promise<MachineTermReply> {
+    const made = this.terms.open(host, { ...SIZE, ...o }, actor).then((r): MachineTermReply => (r.ok ? { ok: true, host, pane: r.pane, reused: false } : { ok: false, error: r.error }));
     this.opening.set(at, made);
     const done = () => void this.opening.delete(at);
     made.then((r) => (r.ok ? setTimeout(done, SETTLE_MS).unref() : done()), done);

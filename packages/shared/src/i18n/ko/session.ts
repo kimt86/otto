@@ -641,7 +641,7 @@ export default {
   updateUpgradeTitle: "Claude Code 설치 판 올리기",
   updateUpgrading: "올리는 중…",
   updateUpgrade: "올리기",
-  updateUpgradeInfo: "npm 으로 전역 설치된 Claude Code 를 최신판으로 올립니다(npm install -g). 몇 분 걸릴 수 있고, 떠 있는 세션은 그대로 옛 판으로 돕니다 — 끝난 뒤 세션마다 「업데이트」로 새 판으로 다시 띄우세요.",
+  updateUpgradeInfo: "Claude Code 를 최신판으로 올립니다. 몇 분 걸릴 수 있고, 떠 있는 세션은 그대로 옛 판으로 돕니다 — 끝난 뒤 세션마다 「업데이트」로 새 판으로 다시 띄우세요.",
   // turn.tsx
   turnPhotoZoom: "사진 크게 보기",
   turnPhoto: "사진",

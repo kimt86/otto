@@ -6,7 +6,7 @@ import { NotFoundError } from "../api.ts";
 import { ses } from "../cc-screen/test-fixtures.ts";
 import type { TermHost, TermInfo } from "./api.ts";
 import { fitSize, sameSize, shrinkFont } from "./fit.ts";
-import { exitNote, findTerm, forgetCommand, isSshTerm, isTermPane, looksSecret, looseTerms, recentCommands, rememberCommand, rememberView, reopenHash, termHash, termState, termSub, termTitle, viewOf } from "./model.ts";
+import { exitNote, findTerm, forgetCommand, isSshTerm, isTermPane, lastLinkIn, looksSecret, looseTerms, recentCommands, rememberCommand, rememberView, reopenHash, termHash, termState, termSub, termTitle, viewOf } from "./model.ts";
 import { axisOf, followX, splitY } from "./pan.ts";
 import { quiet } from "./quiet.ts";
 import { railRows } from "./rail.tsx";
@@ -93,6 +93,20 @@ describe("이름·상태·목록", () => {
     const ids = (x: typeof s) => railRows(x, hosts, [], new Map() as never, true, "").map((r) => r.f.id);
     expect(ids(s)).toEqual(["mbp/old", "term:b/wk9:p1", "mbp/mid"]);
     expect(ids([s[0]!, { ...s[1]!, state: "waiting_input" }, s[2]!])).toEqual(ids(s));
+  });
+});
+
+describe("로그인 주소 찾기", () => {
+  const l = (text: string, wrapped = false) => ({ text, wrapped });
+  const U = "https://claude.com/cai/oauth/authorize?code=true&client_id=aaaa&state=bbbb_cccc";
+  it("접힌 줄과 프로그램이 폭에 맞춰 끊은 줄을 잇는다", () => {
+    expect(lastLinkIn([l("Opening browser… visit:"), l(U.slice(0, 40)), l(U.slice(40), true), l("Paste code here if prompted > ")], 40)).toBe(U);
+    expect(lastLinkIn([l(U.slice(0, 40)), l(U.slice(40)), l(""), l("Paste code here")], 40)).toBe(U);
+    expect(lastLinkIn([l(`Visit ${U}.`), l("then")], 200)).toBe(U);
+  });
+  it("마지막 것을 고르고, 그 기기 안으로 가는 주소와 http 는 뺀다", () => {
+    expect(lastLinkIn([l("https://a.example.com/x"), l("https://auth.example.com/device"), l("https://localhost:1455/cb http://b.example.com")], 80)).toBe("https://auth.example.com/device");
+    expect(lastLinkIn([l("$ ls")], 80)).toBeNull();
   });
 });
 

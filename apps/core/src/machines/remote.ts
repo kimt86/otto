@@ -34,6 +34,9 @@ export class SetupError extends Error {
 const PROBE = `
 ${FIND_PATH}echo "otto:path=$PATH"
 echo "otto:os=$(uname -s)"
+echo "otto:arch=$(uname -m)"
+echo "otto:owner=$(sed -n 's/.*"machineId": *"\\([A-Za-z0-9_-]*\\)".*/\\1/p' "$HOME/.otto-remote/state.json" 2>/dev/null | head -n 1)"
+for d in "$HOME"/.otto-remote/node/v*/bin; do [ -x "$d/node" ] && v=$("$d/node" --version 2>/dev/null </dev/null) && echo "otto:node=$v $d/node"; done
 IFS=:
 for d in $PATH; do
   [ -x "$d/node" ] || continue
@@ -48,15 +51,35 @@ export interface Probe {
   path: string;
 }
 
-/** 그 기기의 node(NODE_MIN 이상 가운데 PATH 에서 먼저 나오는 것)와 PATH */
+/** 쓸 node 가 없는 기기. 전용 node 를 넣을 수 있는지 가릴 것들 */
+export interface NodeNeed {
+  reason: "node_missing" | "node_old";
+  detail: string;
+  /** nodejs.org 배포본의 이름 꼴(darwin-arm64) */
+  platform: string;
+  /** 그 기기에 이미 있는 설치 기록의 기기 id */
+  owner: string | null;
+}
+export class NodeMissing extends SetupError {
+  readonly need: NodeNeed;
+  constructor(need: NodeNeed) {
+    super(need.reason, need.detail);
+    this.need = need;
+  }
+}
+
+/** 그 기기의 node 와 PATH. 전에 넣은 전용 node 가 먼저고, 다음은 NODE_MIN 이상 가운데 PATH 에서 먼저 나오는 것 */
 export async function probe(remote: Remote): Promise<Probe> {
   const x = await remote(["sh", "-s"], { input: PROBE, timeoutMs: 40_000 });
   if (!x.ok) throw new SetupError("ssh", "", x.fail);
   if (!/^otto:end=1\r?$/m.test(x.r.stdout)) throw new SetupError("other", x.r.stderr.trim().slice(-300));
   const nodes = [...x.r.stdout.matchAll(/^otto:node=v(\d+)\.(\d+)\.\S* (\/\S*)\r?$/gm)].map((m) => ({ v: [Number(m[1]), Number(m[2])] as const, file: m[3]! }));
-  if (!nodes.length) throw new SetupError("node_missing");
+  const word = (k: string) => new RegExp(`^otto:${k}=([A-Za-z0-9_-]+)\\r?$`, "m").exec(x.r.stdout)?.[1] ?? null;
+  const cpu = word("arch") ?? "";
+  const need = (reason: NodeNeed["reason"], detail = "") => new NodeMissing({ reason, detail, platform: `${(word("os") ?? "").toLowerCase()}-${/^(aarch64|arm64)$/.test(cpu) ? "arm64" : cpu === "x86_64" ? "x64" : cpu}`, owner: word("owner") });
+  if (!nodes.length) throw need("node_missing");
   const good = nodes.find((n) => nodeOk(n.v) && /^\/[A-Za-z0-9._/@+-]{1,300}$/.test(n.file));
-  if (!good) throw new SetupError("node_old", `v${nodes.map((n) => n.v).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0]!.join(".")}`);
+  if (!good) throw need("node_old", `v${nodes.map((n) => n.v).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0]!.join(".")}`);
   // 셸 글에 끼워 넣을 것이라 이상한 칸은 버린다
   const dirs = (/^otto:path=(.*)$/m.exec(x.r.stdout)?.[1] ?? "").split(":").filter((d) => /^\/[^'"\\$`\p{C}]{0,300}$/u.test(d));
   return { node: good.file, path: [...new Set([...dirs, path.posix.dirname(good.file), "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":").slice(0, 8000) };

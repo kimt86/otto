@@ -24,7 +24,7 @@ import { KEYS, withCtrl } from "../terminal-screen.ts";
 import { DAYLIGHT_EVENT } from "../ui/daylight.ts";
 import { REOPEN_EVENT } from "./events.ts";
 import { BAR, fitSize, FONT_MAX, FONT_MIN, sameSize, shrinkFont, type Cell } from "./fit.ts";
-import { exitNote } from "./model.ts";
+import { exitNote, lastLinkIn, type ScreenLine } from "./model.ts";
 import { axisOf, followX, splitY, type Axis } from "./pan.ts";
 import { quiet } from "./quiet.ts";
 import { retryWait, TermSocket, type TermSize } from "./socket.ts";
@@ -35,6 +35,10 @@ export interface TermHandle {
   find(): void;
   zoom(d: number): void;
   focus(): void;
+  /** 화면에 마지막으로 나온 바깥 주소 */
+  lastLink(): string | null;
+  /** 글을 치고 Enter */
+  enter(text: string): void;
 }
 
 const FONT_KEY = "otto.shell.font";
@@ -47,6 +51,7 @@ const HIDE_MS = 60_000;
 const TYPING_MS = 1500;
 const LONG_PRESS_MS = 450;
 const PICK_BACK = 500;
+const LINK_BACK = 200;
 const CAN = Uint8Array.of(0x18);
 
 const isTouch = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
@@ -603,7 +608,25 @@ export function TermView({
 
   const zoom = useCallback((d: number) => setFont((f) => Math.max(FONT_MIN, Math.min(FONT_MAX, f + d))), []);
   const focus = useCallback(() => (touch ? lineInput.current?.focus() : term.current?.focus()), [touch]);
-  useImperativeHandle(ref, () => ({ find: () => setFind((f) => f ?? ""), zoom, focus }), [zoom, focus]);
+  const lastLink = useCallback(() => {
+    const b = term.current?.buffer.active;
+    if (!b) return null;
+    const lines: ScreenLine[] = [];
+    for (let i = Math.max(0, b.length - LINK_BACK); i < b.length; i++) {
+      const l = b.getLine(i);
+      if (l) lines.push({ text: l.translateToString(true), wrapped: l.isWrapped });
+    }
+    return lastLinkIn(lines, term.current!.cols);
+  }, []);
+  // 글과 Enter 를 한 덩어리로 보내면 붙여넣기로 본다(아래 sendLine 과 같은 까닭)
+  const enter = useCallback(
+    (text: string) => {
+      send(text);
+      window.setTimeout(() => send(KEYS.enter), 40);
+    },
+    [send],
+  );
+  useImperativeHandle(ref, () => ({ find: () => setFind((f) => f ?? ""), zoom, focus, lastLink, enter }), [zoom, focus, lastLink, enter]);
 
   const fitHere = () => {
     const m = mineRef.current;

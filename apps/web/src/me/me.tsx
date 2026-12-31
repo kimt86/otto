@@ -312,7 +312,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
         </section>
       );
     }
-    return row(id, spec.name, value, open === id ? <AgentGuide spec={spec} hosts={agentHosts.hosts} onHosts={agentHosts.setHosts} extra={extra} /> : <span />, note);
+    return row(id, spec.name, value, open === id ? <AgentGuide spec={spec} hosts={agentHosts.hosts} onHosts={agentHosts.setHosts} extra={extra} onError={onError} /> : <span />, note);
   });
 
   const groups: Record<MeGroup, ReactNode[]> = {

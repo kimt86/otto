@@ -72,6 +72,9 @@ const payloadOf = (a: Approval): CcPayload => (isCc(a) ? ((a.payload as CcPayloa
 const questionsOf = (a: Approval) => payloadOf(a).questions;
 const isDanger = (a: Approval) => Boolean(payloadOf(a).danger);
 
+/** Claude Code 가 저 스스로 띄운 안내 창의 카드(relay notice-dialog.ts). 저절로든 「추천대로」든 대신 고르지 않는다 */
+const NOTICE_TOOL = "Dialog";
+
 /** 결정 브리프로 그릴 카드: Claude Code 질문·권한·결정 카드(신뢰 카드·OTTO 대화 승인은 예전 모양) */
 export const isBrief = (a: Approval) => isCc(a) && !isCcTrust(a) && (!!questionsOf(a) || isCcPermission(a));
 
@@ -314,6 +317,7 @@ export function QuestionForm({
   skipLabel,
   blocked = false,
   recommend = false,
+  fixed = false,
   decide = false,
   onLater,
   soloLegend,
@@ -331,6 +335,8 @@ export function QuestionForm({
   blocked?: boolean;
   /** 결정 브리프: 「추천대로 답하기」 · 직접 쓰기는 여러 줄 */
   recommend?: boolean;
+  /** 보기에서만 고른다(Claude Code 가 띄운 안내 창 — relay notice-dialog.ts) */
+  fixed?: boolean;
   /** 세션 결정 카드(claude_code.decide) */
   decide?: boolean;
   /** 「나중에」(답하지 않고 접어 둠). 없으면 낱말 없음 */
@@ -411,7 +417,7 @@ export function QuestionForm({
                 </label>
               );
             })}
-          <Dictate className="apv-own">
+          {!fixed && <Dictate className="apv-own">
             {recommend ? (
               <textarea
                 className="apv-write"
@@ -430,7 +436,7 @@ export function QuestionForm({
                 aria-label={t("workshop.approvalsWriteOwnAria", { header: q.header || t("workshop.approvalsQuestion") })}
               />
             )}
-          </Dictate>
+          </Dictate>}
           </div>
         </fieldset>
         );
@@ -655,7 +661,8 @@ export function ApprovalCard({
             questions={questions}
             busy={busy}
             hint={null}
-            recommend={isBrief(a)}
+            recommend={isBrief(a) && p.toolName !== NOTICE_TOOL}
+            fixed={p.toolName === NOTICE_TOOL}
             decide={a.action === CC_DECIDE_ACTION}
             onLater={later}
             {...(bt.questionInTitle ? { soloLegend: t("workshop.approvalsSoloLegend") } : {})}

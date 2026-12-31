@@ -80,7 +80,7 @@ export interface MachineInstalled {
 }
 
 /** 설치·올리기·지우기가 지금 하는 일. 화면이 이 차례로 보인다 */
-export const MACHINE_STEPS = ["check", "send", "unpack", "build", "verify", "settings", "start", "connect", "remove", "undo"] as const;
+export const MACHINE_STEPS = ["check", "node", "send", "unpack", "build", "verify", "settings", "start", "connect", "remove", "undo"] as const;
 export type MachineStep = (typeof MACHINE_STEPS)[number];
 export interface MachineJob {
   kind: "install" | "upgrade" | "uninstall";
@@ -104,6 +104,7 @@ export const INSTALL_REASONS = [
   "settings_broken",
   /** 하다가 멈춘 것 */
   "ssh",
+  "node_fetch",
   "damaged",
   "build_failed",
   "verify_failed",
@@ -129,8 +130,10 @@ export interface InstallFail {
 
 /** 허락 화면에 보이는 한 줄: 무엇을 어디에 */
 export interface InstallItem {
-  what: "program" | "relay" | "token" | "supervise" | "hooks" | "keeper" | "app";
+  what: "node" | "program" | "relay" | "token" | "supervise" | "hooks" | "keeper" | "app";
   where: string[];
+  /** what 이 node 일 때 그 판 */
+  version?: string;
 }
 export interface InstallPlan {
   /** 넣을 판. 허락할 때 그대로 돌려보낸다 */

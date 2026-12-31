@@ -2,7 +2,7 @@
 //   - 칸의 Claude 는 앞 프로세스로 안다(pane-claude.ts). 상태는 Claude Code 가 적는 파일(session-states.ts)이고, 화면 글자로 짐작하지 않는다.
 //   - 치기(prompt·sendText·sendKeys)는 그때마다 앞 프로세스를 다시 본다. 셸만 남았으면 아무것도 치지 않는다. 셸에 치는 길은 runInShell 하나다.
 //   - 다시 열 명령(resume)은 세션 ID 나 권한 모드가 바뀔 때마다 고쳐 적고, 사용자가 끝낸 세션이면 비운다.
-import { agentOfCommand, AGENTS, agentSpec, TermMachine, cleanHerdrTitle, isAgentId, modeOfScreen, resumeCommand, type AgentPane, type CliState, type HerdrPane, type HerdrStatus, type PermissionMode, type TermInfo } from "@otto/shared";
+import { agentOfCommand, AGENTS, agentSpec, TermMachine, TermTask, cleanHerdrTitle, isAgentId, modeOfScreen, resumeCommand, type AgentPane, type CliState, type HerdrPane, type HerdrStatus, type PermissionMode, type TermInfo } from "@otto/shared";
 import { paneOf, type KeeperEvent, type KeeperMeta, type KeeperProcs, type KeeperSession } from "@otto/shared/keeper";
 import { KeeperError, type KeeperClient } from "./keeper-client.ts";
 import { shellSplit, shellWords } from "./claude-args.ts";
@@ -18,6 +18,7 @@ export const PANE_ROWS = 40;
 /** Claude 칸은 좁은 화면이 붙어도 이 아래로 줄이지 않는다(화면 풀이가 이 폭부터 맞다) */
 export const CLAUDE_MIN_COLS = 80;
 const POLL_MS = 5_000;
+const LOGIN_KEEP_MS = 60_000;
 /** Claude 가 사라지고 셸만 이만큼 남아 있으면 사용자가 끝낸 것 — 컴퓨터가 꺼지는 중이면 그 전에 relay 도 끝난다 */
 export const ENDED_AFTER_MS = 20_000;
 
@@ -117,6 +118,8 @@ export class KeeperTerminal implements PaneTerminal {
   private readonly modes = new Map<string, string>();
   private readonly watchers = new Set<TerminalHandlers>();
   private readonly changed = new Set<() => void>();
+  private readonly taskEnds = new Set<() => void>();
+  private readonly dropping = new Set<string>();
   private readonly sigs = new Map<string, string>();
 
   constructor(client: KeeperClient, states: Pick<SessionStates, "process" | "get" | "scan">, o: { signals?: SignalSource | undefined; models?: ModelSource | undefined; log?: (m: string) => void; now?: () => number; claudeCommand?: string | undefined } = {}) {
@@ -309,6 +312,22 @@ export class KeeperTerminal implements PaneTerminal {
   /** 세션 상태 파일이 바뀜(SessionStates onChange) */
   statesChanged(): void {
     for (const s of this.client.sessions()) this.glance(s.id);
+    this.dropLogins();
+  }
+
+  /**
+   * 로그인하러 연 칸은 끝나고 1분 뒤 치운다. CLI 가 화면에 되비춘 코드가 지킴이의 화면 기록에 남지 않게.
+   * 지킴이가 다시 켜져 화면만 되살아난 것은 로그인이 이미 끊긴 것이라 바로 치운다.
+   */
+  private dropLogins(): void {
+    for (const s of this.client.sessions()) {
+      if (!str(s.meta, "task")?.startsWith("login:") || this.dropping.has(s.id)) continue;
+      if (!(s.exited ? this.now() - s.exited.at >= LOGIN_KEEP_MS : s.restored)) continue;
+      this.dropping.add(s.id);
+      void this.closePane(s.pane)
+        .catch((e: unknown) => this.log(`로그인 칸 치우기 실패: ${e instanceof Error ? e.message : String(e)}`))
+        .finally(() => this.dropping.delete(s.id));
+    }
   }
 
   /** 권한 모드를 알게 됨(hook · 모드 바꾸기) */
@@ -338,6 +357,8 @@ export class KeeperTerminal implements PaneTerminal {
   // ── 목록 ──
 
   private agentOf(s: KeeperSession, r: Row | undefined): string | null {
+    // 로그인·설치로 연 칸은 그 CLI 의 세션이 아니다. 이어 열기도 적지 않는다(재부팅 뒤 저절로 다시 돌면 안 된다)
+    if (str(s.meta, "task")) return null;
     if (r?.claude) return "claude";
     // 못 읽었으면(지킴이와 끊김) 마지막으로 안 것
     if (!r?.procs || this.bare(s.id, r.procs)) return null;
@@ -396,7 +417,8 @@ export class KeeperTerminal implements PaneTerminal {
     const iso = (ms: number) => new Date(ms).toISOString();
     return this.client.sessions().map((s) => {
       const r = this.rows.get(s.id);
-      const agent = s.exited ? str(s.meta, "agent") : (this.agentOf(s, r) ?? claudeName(r));
+      const agent = s.exited ? str(s.meta, "agent") : (this.agentOf(s, r) ?? (str(s.meta, "task") ? null : claudeName(r)));
+      const task = TermTask.safeParse(s.meta.task);
       const workspace = str(s.meta, "workspace");
       const machine = TermMachine.safeParse(s.meta.machine);
       return {
@@ -409,6 +431,7 @@ export class KeeperTerminal implements PaneTerminal {
         cwd: r?.claude?.cwd ?? s.cwd,
         ...(workspace ? { workspace: workspace.slice(0, 100) } : {}),
         ...(machine.success ? { machine: machine.data } : {}),
+        ...(task.success ? { task: task.data } : {}),
         startedAt: iso(s.startedAt),
         cols: s.cols,
         rows: s.rows,
@@ -424,6 +447,11 @@ export class KeeperTerminal implements PaneTerminal {
   /** 웹 목록이 바뀔 만한 일이 생김 */
   onChanged(cb: () => void): void {
     this.changed.add(cb);
+  }
+
+  /** 로그인·설치로 연 칸이 끝남 */
+  onTaskEnd(cb: () => void): void {
+    this.taskEnds.add(cb);
   }
 
   private notify(id: string): void {
@@ -471,7 +499,10 @@ export class KeeperTerminal implements PaneTerminal {
         if (e.ev === "created") void this.refresh(e.session.id);
         else if (e.ev === "changed") this.notify(e.session.id);
         else if (e.ev === "activity") this.glance(e.session);
-        else if (e.ev === "removed" || e.ev === "exited") this.closed(e.session);
+        else if (e.ev === "removed" || e.ev === "exited") {
+          this.closed(e.session);
+          if (e.ev === "exited" && str(this.client.get(e.session)?.meta ?? {}, "task")) for (const cb of this.taskEnds) cb();
+        }
       },
     });
     const timer = setInterval(() => this.statesChanged(), POLL_MS);
@@ -639,7 +670,7 @@ export class KeeperTerminal implements PaneTerminal {
   /** 터미널(셸 또는 직접 적은 명령) */
   async openTerm(o: { cwd: string; command?: string | undefined; label?: string | undefined; key?: string | undefined; cols: number; rows: number; meta?: KeeperMeta }): Promise<KeeperSession> {
     // 직접 적은 명령이 아는 CLI 면 그것으로 다룬다(상태·이어 열기)
-    const agent = o.command ? agentOfCommand(o.command)?.id : undefined;
+    const agent = o.command && !o.meta?.task ? agentOfCommand(o.command)?.id : undefined;
     const r = await this.client.create({
       cwd: o.cwd,
       cols: o.cols,

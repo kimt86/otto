@@ -680,6 +680,8 @@ export const TermCommand = z.string().trim().min(1).max(TERM_COMMAND_MAX).regex(
 export const TermLabel = z.string().trim().min(1).max(100).regex(/^[^\r\n]+$/);
 /** 어느 기기의 터미널로 연 것인지(machines/term.ts 가 정한다). 기기 id · self · tailnet:<이름> */
 export const TermMachine = z.string().regex(/^[A-Za-z0-9_.:-]{1,100}$/);
+/** OTTO 가 사용자의 누름으로 연 한 가지 일: CLI 로그인·설치, ssh 열쇠 등록. 끝나면 칸도 끝난다. 이런 칸은 CLI 로 다루지 않는다(이어 열기·상태 없음) */
+export const TermTask = z.string().regex(/^(?:(?:login|install):[a-z][a-z0-9-]{0,39}|key:[A-Za-z0-9_-]{1,60})$/);
 /** 지킴이 세션 하나. kind: claude(Claude Code 가 앞에서 돈다) · agent(다른 CLI) · command(직접 적은 명령) · shell */
 export const TermInfo = z.object({
   pane: TermPane,
@@ -693,6 +695,7 @@ export const TermInfo = z.object({
   workspace: z.string().max(100).optional(),
   /** 「기기」에서 연 것이면 그 기기 */
   machine: TermMachine.optional(),
+  task: TermTask.optional(),
   startedAt: z.iso.datetime(),
   cols: z.number().int(),
   rows: z.number().int(),
@@ -760,7 +763,7 @@ export const RelayToCore = z.discriminatedUnion("t", [
     model: z.string().regex(/^[A-Za-z0-9.\-\[\]]{1,80}$/).optional(),
   }),
   /**
-   * 호스트에 설치된 Claude Code 판(cc-version.ts, 11-12): installed 는 `claude --version`, latest 는 npm 최신판(못 읽으면 없음), way 는 설치 방식(npm 전역 등 — 올릴 수 있을 때만).
+   * 호스트에 설치된 Claude Code 판(cc-version.ts, 11-12): installed 는 `claude --version`, latest 는 최신판(못 읽으면 없음), way 는 설치 방식(npm 전역·native — 올릴 수 있을 때만).
    * relay 시작 때·6시간마다·설치 뒤에 보낸다. 옛 core 는 이 메시지를 버린다
    */
   z.object({
@@ -768,7 +771,7 @@ export const RelayToCore = z.discriminatedUnion("t", [
     at: z.iso.datetime(),
     installed: z.string().max(40).nullable(),
     latest: z.string().max(40).nullable(),
-    way: z.enum(["npm-global"]).nullable(),
+    way: z.enum(["npm-global", "native"]).nullable(),
   }),
   /** 세션 업데이트 결과: version 은 다시 뜬 뒤 상태줄에서 본 판(못 봤으면 없음), mode 는 다시 뜬 뒤 권한 모드, modeRestored 는 원래 모드로 되돌렸는지 */
   z.object({
@@ -1023,7 +1026,7 @@ export const CoreToRelay = z.discriminatedUnion("t", [
   z.object({ t: z.literal("term.flow"), viewId: TermViewId, paused: z.boolean() }),
   z.object({ t: z.literal("term.detach"), viewId: TermViewId }),
   /** 새 터미널: command 가 없으면 로그인 셸. key: 같은 key 로 두 번 보내도 하나만 연다. 답은 term.open.result */
-  z.object({ t: z.literal("term.open"), cmdId: z.string(), key: z.string().min(1).max(100).optional(), cwd: StartCwd.optional(), command: TermCommand.optional(), label: TermLabel.optional(), machine: TermMachine.optional(), ...TermSize }),
+  z.object({ t: z.literal("term.open"), cmdId: z.string(), key: z.string().min(1).max(100).optional(), cwd: StartCwd.optional(), command: TermCommand.optional(), label: TermLabel.optional(), machine: TermMachine.optional(), task: TermTask.optional(), ...TermSize }),
   /** 터미널 끝내기(안의 프로그램도 끝난다). 이미 끝난 것이면 목록에서 뺀다. 답은 prompt.result */
   z.object({ t: z.literal("term.close"), cmdId: z.string(), pane: TermPane }),
   z.object({ t: z.literal("term.label"), cmdId: z.string(), pane: TermPane, label: TermLabel }),

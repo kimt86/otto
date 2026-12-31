@@ -37,7 +37,8 @@ export const machinesApi = {
   scan: (id: string) => call<{ ok: true; scan: MachineScan } | { ok: false; fail: MachineFail }>(at(id, "/scan"), post()),
   trust: (id: string, shown: string[], replace: boolean) => orWhy(call(at(id, "/trust"), post({ shown, replace }))),
   test: (id: string) => call<MachineCheck>(at(id, "/test"), post()),
-  copyId: (id: string) => call<{ line: string }>(at(id, "/copy-id")),
+  /** 열쇠 등록 한 줄을 채운 이 맥의 터미널. 비밀번호는 사용자가 거기에 친다 */
+  keyTerm: (id: string) => call<{ host: string; pane: string }>(at(id, "/key-term"), post()),
   /** 설치하면 무엇을 어디에 넣는지. 아무것도 바꾸지 않는다 */
   plan: (id: string) => call<InstallPlanResult>(at(id, "/plan"), post()),
   /** 바로 답한다. 진행은 목록의 job·installFail 로 온다 */

@@ -4,18 +4,20 @@
 //   POST   /api/machines                넣기          PUT /api/machines/:id  고치기      DELETE /api/machines/:id(?keep=1) 지우기
 //   POST   /api/machines/:id/scan       지문 읽기      POST …/trust {shown, replace?}  지문 확인
 //   POST   /api/machines/:id/test       연결해 보기 + 살펴보기
-//   GET    /api/machines/:id/copy-id    사용자가 직접 칠 열쇠 등록 한 줄
+//   POST   /api/machines/:id/key-term   열쇠 등록 한 줄을 채운 이 맥의 터미널 → {host, pane}. 비밀번호는 사용자가 거기에 친다
 //   POST   /api/machines/:id/term       터미널 열기 → {host, pane}. 이미 열린 칸이 있으면 그것
 //   POST   /api/machines/:id/plan       설치하면 무엇을 어디에 넣는지·막힌 것(아무것도 바꾸지 않는다)
 //   POST   /api/machines/:id/install {version}      plan 을 본 뒤 설치·올리기 — 바로 답하고, 진행은 목록의 job·installFail 로
 //   POST   /api/machines/:id/uninstall {allow}      넣은 것 빼기. allow 는 닫아도 된다고 확인한 터미널 수(모르면 "any")
 // 비밀 저장소가 memory 이거나 OTTO_BACKGROUND=off 면 ssh 를 부르지 않는다(시험·미리 보기). 목록과 고치기는 그대로 된다.
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { Hono } from "hono";
 import type { OttoModule } from "../core.ts";
 import { t } from "../i18n.ts";
 import { hashToken, newRelayToken } from "../cc/hub.ts";
 import { MachineInstaller, type InstallerDeps } from "../machines/installer.ts";
+import { nodeDist } from "../machines/node-dist.ts";
 import { MachineService, type MachineDeps, type TailnetMac } from "../machines/service.ts";
 import { MachineTerms } from "../machines/term.ts";
 
@@ -84,6 +86,7 @@ export function createMachinesModule(o: Partial<MachineDeps> = {}, io: Partial<I
         },
         revokeHost: dropped,
         hostVersion: (host) => (services.get("cc.hub")?.isConnected(host) ? (repo.getHost(host)?.version ?? null) : null),
+        nodeDist: nodeDist(path.join(cfg.dataDir, "machines", "node")),
         hasCli: (id) => made.hasCli(id),
         link: (id) => made.link(id),
         load: () => repo.getKv(INSTALLING_KEY) ?? null,
@@ -162,9 +165,16 @@ export function createMachinesModule(o: Partial<MachineDeps> = {}, io: Partial<I
           audit("tested", id, x.ok ? { ok: true } : { ok: false, reason: x.fail.reason });
           return c.json(x);
         });
-        r.get("/machines/:id/copy-id", (c) => {
-          const line = s.copyId(c.req.param("id"));
-          return line ? c.json({ line }) : c.json({ error: "not_found" }, 404);
+        r.post("/machines/:id/key-term", async (c) => {
+          const id = c.req.param("id");
+          const terms = ctx.services.get("machines.terms");
+          const x = s.keyPlace(id);
+          if (!x.ok) return c.json({ error: x.error }, x.error === "not_found" ? 404 : 409);
+          if (!terms) return c.json({ error: "no_relay" }, 409);
+          const o = await terms.key({ id, name: t("coreWork.mcKeyLabel", { name: s.machine(id)!.name }), host: x.host, line: x.line }, "me");
+          if (!o.ok) return c.json({ error: "failed", message: o.error }, 409);
+          audit("key", id, { reused: o.reused });
+          return c.json({ host: o.host, pane: o.pane });
         });
         r.post("/machines/:id/plan", async (c) => {
           if (!s.machine(c.req.param("id"))) return c.json({ error: "not_found" }, 404);

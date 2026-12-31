@@ -915,14 +915,23 @@
 .me-agent__host {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: var(--s-3);
   min-width: 0;
+  min-height: var(--hit);
 }
 .me-agent__host > span:first-child {
   color: var(--ink-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.me-agent__state {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0 var(--s-4);
 }
 .me-agent__step {
   display: grid;

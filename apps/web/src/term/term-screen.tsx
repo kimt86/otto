@@ -2,6 +2,7 @@
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { agentSpec, serviceShort } from "@otto/shared/agents";
 import { AuthError } from "../api.ts";
+import { checkSoon } from "../machines/detail.tsx";
 import { MenuLine } from "../cc-screen/session-sheets.tsx";
 import { PlaceIcon } from "../design/icon.tsx";
 import { Button, Field, Icon, Sheet, WordLink } from "../design/index.ts";
@@ -17,6 +18,7 @@ import { openTerm } from "./open.ts";
 import { TermRail } from "./rail.tsx";
 import { SignalSheet } from "./signals.tsx";
 import { ViewSwitch } from "./switch.tsx";
+import { LoginStrip } from "./task-strip.tsx";
 import type { TermHandle, TermPhase } from "./term-view.tsx";
 import { TermWords } from "./words.tsx";
 import { refreshTerms, useTerms } from "./use-terms.ts";
@@ -71,9 +73,20 @@ export function TermScreen({ host, pane, narrow, onBack, onNew, onError }: { hos
   const again = () => (back ? void (location.hash = back) : void run(() => openTerm(host, known?.cwd ? { cwd: known.cwd } : {})));
   const againWord = back ? t("workshop.mcReopen") : t("terminal.again");
   // 살아 있는 ssh 칸을 다시 열면 core 가 같은 칸을 준다 — 끝났거나 이 맥의 셸로 되살아난 것만
-  const canAgain = !back || !info || !!info.exited || info.restored;
+  const canAgain = !known?.task && (!back || !info || !!info.exited || info.restored);
 
-  const tail = (
+  // 로그인·설치·열쇠 등록으로 연 칸: 다시 여는 것이 아니라 누른 자리로 돌아간다
+  const task = known?.task && !known.restored ? known.task : null;
+  const [getTerm] = useState(() => () => term.current);
+  const leave = () => {
+    if (task?.startsWith("key:")) checkSoon(task.slice(4));
+    if (window.history.length > 1) window.history.back();
+    else onBack();
+  };
+
+  const tail = task ? (
+    <WordLink label={t(task.startsWith("key:") ? "terminal.taskCheck" : "terminal.taskBack")} onClick={leave} />
+  ) : (
     <>
       {hosts.some((h) => h.host === host && h.available) && <WordLink label={againWord} onClick={again} disabled={busy} />}
       <WordLink label={t("terminal.remove")} onClick={() => void (info ? end() : onBack())} disabled={busy} />
@@ -123,6 +136,7 @@ export function TermScreen({ host, pane, narrow, onBack, onNew, onError }: { hos
           <Suspense fallback={<div className="tv" />}>
             <TermView key={`${host}/${pane}`} ref={term} host={host} pane={pane} onPhase={setPhase} onError={onError} ssh={isSshTerm(known)} tail={tail} />
           </Suspense>
+          {task?.startsWith("login:") && phase === "open" && <LoginStrip term={getTerm} />}
         </div>
       </div>
       <Sheet open={sheet === "more"} onClose={() => setSheet(null)} title={title} within>

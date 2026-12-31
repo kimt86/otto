@@ -73,6 +73,32 @@ export function exitNote(code: number | null, signal: string | null, ssh: boolea
   return ssh && code === 255 ? { code } : null;
 }
 
+export interface ScreenLine {
+  text: string;
+  /** 앞줄이 화면 폭에서 접혀 이어진 줄 */
+  wrapped: boolean;
+}
+const LINK = /https:\/\/[^\s"'<>`│]+/g;
+const LINK_REST = /^[A-Za-z0-9%&=_\-.~:/?#+,;@!$*()]+$/;
+/** 화면에 마지막으로 나온 https 주소. 폭에서 접힌 것과, 프로그램이 폭에 맞춰 스스로 끊은 것을 잇는다. 그 기기 안으로 가는 주소는 여기서 열 수 없어 뺀다 */
+export function lastLinkIn(lines: readonly ScreenLine[], cols: number): string | null {
+  const whole: string[] = [];
+  let full = false;
+  for (const l of lines) {
+    const text = l.text.trimEnd();
+    const own = full && LINK_REST.test(text.trim()) && /https:\/\/\S+$/.test(whole.at(-1) ?? "");
+    if (whole.length && (l.wrapped || own)) whole[whole.length - 1] += own && !l.wrapped ? text.trim() : l.text;
+    else whole.push(l.text);
+    full = text.length >= cols - 4;
+  }
+  for (const l of whole.reverse()) {
+    const hit = [...l.matchAll(LINK)].map((m) => m[0].replace(/[.,;:!)]+$/, "")).filter((u) => URL.canParse(u) && !/^(localhost|127\.|\[)/.test(new URL(u).hostname));
+    if (hit.length) return hit.at(-1)!;
+  }
+  return null;
+}
+export const siteOf = (link: string): string => new URL(link).hostname;
+
 export const findTerm = (hosts: readonly TermHost[], host: string, pane: string): TermInfo | undefined => hosts.find((h) => h.host === host)?.terms.find((x) => x.pane === pane);
 
 // ── 이 브라우저의 기억 ──

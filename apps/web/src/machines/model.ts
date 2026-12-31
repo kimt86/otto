@@ -38,9 +38,9 @@ export function installFailText(f: InstallFail, all: readonly Pick<MachineView, 
   return inst(f.reason);
 }
 /** 그 기기에서 사용자가 직접 칠 한 줄 */
-export const blockCommand = (r: InstallReason): string | null => (r === "linger" ? "sudo loginctl enable-linger $USER" : r === "build_tools" ? "sudo apt install -y build-essential python3 npm" : r === "node_missing" || r === "node_old" ? "node --version" : null);
+export const blockCommand = (r: InstallReason): string | null => (r === "linger" ? "sudo loginctl enable-linger $USER" : r === "build_tools" ? "sudo apt install -y build-essential python3 npm" : null);
 
-/** 이 까닭이면 열쇠를 등록하는 한 줄을 보인다 */
+/** 이 까닭이면 「열쇠 등록하기」를 보인다 */
 export const wantsKey = (f: MachineFail | null): boolean => f?.reason === "auth_denied";
 
 /** 줄을 누르면 바로 셸로 가도 되는가. 막힌 기기는 까닭부터 보인다 */

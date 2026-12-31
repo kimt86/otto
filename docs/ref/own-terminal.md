@@ -125,12 +125,15 @@
 
 - core `apps/core/src/machines/`, kv `machines.v1`(마이그레이션 없음): `{id, name, address, port, user, auth:{kind:"key", path}|{kind:"agent"}|{kind:"config", alias}, group, jump, hostKey, installed}`. **열쇠 내용·비밀번호는 어디에도 저장하지 않는다.** 이 맥은 늘 첫 기기다.
 - ssh 는 시스템 `/usr/bin/ssh` 를 argv 로 부른다(셸 문자열을 만들지 않는다). `-` 로 시작하는 값은 거절. `BatchMode=yes`, `StrictHostKeyChecking=yes`, OTTO 전용 `UserKnownHostsFile`. 지문은 `ssh-keyscan` 으로 읽어 사용자가 확인한 것만 적는다. 바뀌면 붙지 않고 알린다.
-- 비밀번호 기기: 사용자가 OTTO 터미널에서 `ssh-copy-id` 를 직접 친다. OTTO 는 비밀번호를 받지도 넘기지도 않는다.
+- 비밀번호 기기: 「열쇠 등록하기」를 누르면 `ssh-copy-id` 가 채워진 이 맥의 터미널이 열리고(`POST /api/machines/:id/key-term`), 사용자는 그 기기의 비밀번호만 친다. OTTO 는 비밀번호를 받아 두지도 대신 넣지도 않는다.
 - 설치(사용자가 무엇을 어디에 넣는지 본 뒤 허락): `~/.otto-remote/<판>/` 에 relay·지킴이와 필요한 것, 감독 등록, Claude Code hook. relay 토큰은 ssh 표준 입력으로만 넘기고 0600 파일(맥이면 Keychain 이 ssh 에서 잠겨 있을 수 있다)로 둔다. 지울 때는 넣은 것만 정확히 뺀다. settings.json 은 백업한다(`~/.otto-remote/settings.before`).
   - 새 판은 제 폴더에 다 넣고 해시를 맞춘 뒤 `current` 링크를 바꾼다. 새 판의 relay 가 붙지 못하면 앞 판으로 돌아가고, 처음 설치면 넣은 것을 도로 뺀다. 옛 지킴이에 세션이 남아 있으면 그 판의 폴더는 남긴다.
   - 원격 맥에는 hub 에 깔린 「OTTO 터미널」 앱을 서명한 그대로 `~/Applications` 에 넣는다(설치 목록에 보인다). hub 에 없으면 넣지 않는다. 우리가 넣지 않은 앱이 이미 있으면 그대로 둔다. 허락은 그 맥의 화면에서 누른다.
   - 실행 글(`run-relay.sh`·`run-keeper.sh`)에는 node 를 찾은 자리(`/opt/homebrew/bin/node` 등) 그대로 적는다. 링크를 푼 Cellar 의 자리는 `brew upgrade` 뒤에 사라진다.
-  - 막는 것: node 없음·24.6 미만(원격 기기만. 이 저장소를 돌리는 hub 는 `package.json` 의 engines 대로 25 이상), 따로 설치한 OTTO relay, 깨진 settings.json, 맥에 로그인한 화면이 없음, 리눅스 linger 꺼짐. 저절로 고치지 않고 할 일을 보인다.
+  - 쓸 node 가 없거나 24.6 미만이면 OTTO 전용 node 를 `~/.otto-remote/node/<판>/` 에 넣는다(설치 목록 첫 줄에 보인다. `node-dist.ts`). hub 가 nodejs.org 배포본을 받아 코드에 적힌 SHA256 으로 확인하고 ssh 로 보내며, 기기에서 해시와 실행을 한 번 더 본다. 그 기기의 node·PATH·셸 설정은 바꾸지 않는다. 지울 때 함께 없어지고, 첫 설치가 끝까지 못 가면 도로 뺀다. 이 hub 의 engines 는 `package.json` 대로 25 이상이다.
+  - 막는 것: 전용 node 가 돌지 않는 기기, 따로 설치한 OTTO relay, 깨진 settings.json, 맥에 로그인한 화면이 없음, 리눅스 linger 꺼짐. 저절로 고치지 않고 할 일을 보인다.
+- 할 일 칸(`TermInfo.task` = `login:<cli>`·`install:<cli>`·`key:<기기>`): 사용자가 단추를 누르면 표(`shared/agents.ts`)의 공식 명령 한 줄로 터미널을 연다(`POST /api/agents/:host/:agent/task`). 브라우저가 명령을 정하지 못한다. 끝나면 칸도 끝나고 relay 가 로그인 상태와 설치 판을 다시 보낸다.
+  - 로그인 칸 아래 띠가 화면에 나온 주소를 지금 쓰는 브라우저에서 열고, 받은 코드를 그 터미널에 친다. 코드는 요청·DB·로그·감사에 자리가 없다. CLI 가 화면에 되비춘 것은 지킴이의 화면 기록(그 기기의 0600 파일)에 들어가므로, 로그인 칸은 끝나고 1분 뒤 기록째 치운다.
 - 연결: core 쪽이 기기마다 ssh 하나를 붙들고(`-R` 로 그 기기의 127.0.0.1 포트 → hub 8802) 끊기면 다시 붙는다. 기기에 바깥으로 열린 포트를 만들지 않는다.
 - 상태 낱말: 연결됨 · 연결하는 중 · 잠듦이나 꺼짐(닿지 않음) · 막힘(열쇠·지문·판 문제, 까닭과 할 일을 함께).
 
@@ -216,6 +219,11 @@
 - 꺼진 동안 터미널에서 답했으면 카드는 뜨지 않는다. 창에 답하지 못했으면 카드는 실패로 닫히고, 창이 그대로면 새 카드가 뜬다.
 - 달라지는 것: 이은 카드의 거절은 창의 「No」 라서 턴이 멈춘다. hook 으로 거절할 때처럼 까닭을 전하고 이어 가지 않는다. 질문의 거절은 Esc 다.
 - 남지 않는 것: relay 가 꺼진 동안 새로 생긴 물음에는 카드가 없다(세션은 「답 기다림」으로 보이고 터미널에서 답한다). 창의 모양이 바뀐 새 판의 Claude Code 에서는 카드를 띄우지 않거나 답을 거절한다.
+
+**안내 창** (`notice-dialog.ts`)
+- Claude Code 가 저 스스로 띄운 고르기 창(「Autocompact now defaults to …」)은 hook 이 오지 않는다. 상태 파일이 `dialog open` 이고 화면 맨 아래가 아는 꼴이면 질문 카드(toolName `Dialog`)로 올린다. 저절로 고르지 않고, 「추천대로」도 두지 않는다.
+- 고른 줄에 커서가 선 것을 본 뒤에만 Enter 를 친다. 「답하지 않기」는 Esc 다. 허락·질문·폴더 신뢰 창과 사용자가 연 명령 창(위 테두리 `▔`)은 올리지 않는다.
+- 세션이 서기 전의 창(MCP 서버·API 키)은 상태 파일이 없어 카드가 없다. 터미널 화면에서 고른다.
 
 **ACP 세션** (`acp-hold.ts` · `acp-link.ts` · `acp-host.ts`)
 - 에이전트는 relay 의 자식이 아니라 떼어 띄운 `acp-hold` 가 쥔다. 세션마다 하나다. 오간 줄을 메모리에 적어 두고, 새 relay 가 붙으면 처음부터 흘려 준다(`<relay 폴더>/acp/<열쇠>.sock`, 0600).

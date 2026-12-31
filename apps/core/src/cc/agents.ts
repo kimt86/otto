@@ -2,10 +2,12 @@
 // Claude 세션(CcService)과 섞지 않는다 — 칸은 DB 에 넣지 않고 메모리에만(relay 가 1분마다·바뀔 때마다 전체를 다시 보낸다).
 // 살핀 값은 kv(agents.probe:<호스트>)에 남겨 core 를 다시 켜도 설정 화면이 비지 않는다.
 // 쓰기(띄우기·키·글·닫기)는 사용자가 앱에서 직접 누른 것만 — 기존 세션 API 와 같은 길(웹 리스너, 같은 인증)이고 감사 로그에 남는다(글 본문은 앞부분만).
-import { agentSpec, CAP_ACP, canStartAgent, isAgentId, type AgentKey, type AgentPane, type AgentProbe, type RelayToCore } from "@otto/shared";
+import { randomBytes } from "node:crypto";
+import { agentSpec, agentTaskLine, CAP_ACP, canStartAgent, isAgentId, type AgentKey, type AgentTaskDo, type AgentPane, type AgentProbe, type RelayToCore } from "@otto/shared";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { AgentSink, AgentScreenReply, Delivery, RelayHub } from "./hub.ts";
+import type { TermService } from "./term.ts";
 import { t } from "../i18n.ts";
 
 export const AGENTS_KEY = "agents.probe";
@@ -36,6 +38,7 @@ export class AgentService implements AgentSink {
   private readonly bus: EventBus;
   private readonly hub: HubPart;
   private readonly probes = new Map<string, { at: string; agents: AgentProbe[] } | null>();
+  private readonly tasks = new Map<string, Promise<{ ok: true; pane: string } | { ok: false; status: 409; error: string }>>();
   private readonly panesBy = new Map<string, AgentPane[]>();
 
   constructor(deps: { repo: Repo; bus: EventBus; hub: HubPart }) {
@@ -138,6 +141,30 @@ export class AgentService implements AgentSink {
     }
     this.repo.audit(actor, "cc.agent.started", `${host}/${r.pane}`, detail);
     return { ok: true, pane: r.pane, agent: spec.id, ...(r.note ? { note: r.note } : {}) };
+  }
+
+  /**
+   * 로그인·설치(O-120): 표에 있는 공식 명령 한 줄을 그 기기의 터미널에서 연다. 로그인도 코드 넣기도 사용자가 그 터미널에서 한다.
+   * 이미 열린 칸이 있으면 그것을 준다. 터미널의 글은 어디에도 남기지 않고, 감사에는 무엇을 했는지만 적는다.
+   */
+  async task(terms: Pick<TermService, "view" | "open">, host: string, agent: string, what: AgentTaskDo, elsewhere: boolean, actor: "me"): Promise<{ ok: true; pane: string } | { ok: false; status: 400 | 409; error: string }> {
+    const spec = agentSpec(agent);
+    const command = spec && agentTaskLine(spec, what, elsewhere);
+    if (!spec || !command) return { ok: false, status: 400, error: t("coreWork.ccAgentUnknown", { agent }) };
+    const task = `${what}:${spec.id}`;
+    const at = `${host}/${task}`;
+    const live = terms.view([{ name: host, connected: true }])[0]!.terms.find((x) => x.task === task && !x.exited && !x.restored);
+    if (live) return { ok: true, pane: live.pane };
+    const opening = this.tasks.get(at);
+    if (opening) return opening;
+    const made = terms.open(host, { cols: 120, rows: 36, command, task, label: t(what === "login" ? "coreWork.ccTaskLogin" : "coreWork.ccTaskInstall", { agent: spec.name }), key: `task:${randomBytes(12).toString("base64url")}` }, actor).then((r) => {
+      this.repo.audit(actor, r.ok ? "cc.agent.task" : "cc.agent.task_failed", `${host}/${spec.id}`, { do: what, ...(r.ok ? {} : { error: r.error }) });
+      return r.ok ? { ok: true as const, pane: r.pane } : { ok: false as const, status: 409 as const, error: r.error };
+    });
+    this.tasks.set(at, made);
+    // 연 칸이 relay 의 목록에 실릴 때까지 — 이 안에 또 누르면 같은 칸이다
+    void made.finally(() => setTimeout(() => this.tasks.delete(at), 1_000).unref()).catch(() => {});
+    return made;
   }
 
   /** 그 칸이 이 호스트의 다른 에이전트 칸으로 알려져 있나(아니면 relay 에 묻지 않는다) */

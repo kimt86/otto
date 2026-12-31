@@ -173,6 +173,7 @@ a.apv-who:hover {
   margin-top: var(--s-6);
 }
 .apv-q__legend {
+  white-space: pre-line;
   display: block;
   padding: 0;
   margin-bottom: var(--s-2);

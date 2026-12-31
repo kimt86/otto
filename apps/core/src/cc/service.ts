@@ -42,7 +42,7 @@ const EFFORT_PIN_KEY = "cc.effortPin";
 export interface ClaudeInstallInfo {
   installed: string | null;
   latest: string | null;
-  way: "npm-global" | null;
+  way: "npm-global" | "native" | null;
   at: string;
 }
 type NoDocs = { ok: false; notFound: true; error: string } | { ok: false; noCwd: true; error: string };

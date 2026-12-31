@@ -113,7 +113,7 @@ export function shq(s: string): string {
 /** 이 맥의 셸에 칠 한 줄. zsh 자리를 ssh 가 대신하므로 접속이 끝나면 셸도 끝난다 */
 export const shellLine = (m: Machine, f: SshFiles, bin = SSH_BIN): string => `exec ${[bin, ...sshArgs(m, "shell", f)].map(shq).join(" ")}`;
 
-/** 사용자가 직접 칠 열쇠 등록 한 줄. OTTO 는 이것을 치지 않는다 — 비밀번호를 받지도 넘기지도 않는다 */
+/** 열쇠 등록 한 줄. 비밀번호는 ssh 가 그 터미널에서 직접 묻는다 — OTTO 는 받아 두지도 대신 넣지도 않는다 */
 export function copyIdLine(m: Machine, f: SshFiles, home = os.homedir()): string | null {
   if (m.auth.kind !== "key") return null;
   return `ssh-copy-id -F ${shq(assertPlainPath(f.shell))} -i ${shq(`${expandHome(m.auth.path, home).replace(/\.pub$/, "")}.pub`)} ${shq(hostAlias(m.id))}`;

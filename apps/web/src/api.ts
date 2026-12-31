@@ -1035,7 +1035,7 @@ export interface CcHost {
   version: string | null;
   connected: boolean;
   /** 호스트의 Claude Code 설치 판(11-12): installed 는 `claude --version`, latest 는 npm 최신(모르면 null), way 는 앱에서 올릴 수 있는 설치 방식(아니면 null). 옛 core·옛 relay 는 없음·null */
-  claude?: { installed: string | null; latest: string | null; way: "npm-global" | null; at: string } | null;
+  claude?: { installed: string | null; latest: string | null; way: "npm-global" | "native" | null; at: string } | null;
 }
 
 /** 한 호스트에서 살핀 코드 에이전트(GET /api/agents, O-55). ready=false 면 relay 가 다른 에이전트를 모르는 판 */
@@ -1478,6 +1478,8 @@ export const api = {
   /** 호스트마다 살핀 코드 에이전트(O-55) */
   agents: () => call<{ hosts: AgentHost[] }>("/api/agents"),
   agentsRefresh: (host: string) => call<{ ok: true; hosts: AgentHost[] }>(`/api/agents/${encodeURIComponent(host)}/refresh`, { method: "POST" }),
+  /** 그 기기의 터미널에서 CLI 의 공식 로그인·설치 명령을 연다 */
+  agentTask: (host: string, agent: string, what: "login" | "install") => call<{ host: string; pane: string }>(`/api/agents/${encodeURIComponent(host)}/${encodeURIComponent(agent)}/task`, { method: "POST", body: JSON.stringify({ do: what }) }),
   agentPanes: () => call<{ panes: AgentPaneView[] }>("/api/agents/panes"),
   agentScreen: (host: string, pane: string) => call<{ ok: true; screen: string; status?: string }>(`/api/agents/panes/${encodeURIComponent(host)}/${encodeURIComponent(pane)}/screen`),
   agentKeys: (host: string, pane: string, keys: string[]) =>

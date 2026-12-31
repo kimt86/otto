@@ -127,7 +127,7 @@ export class TermHost {
   private async open(m: Extract<TermMsg, { t: "term.open" }>): Promise<void> {
     this.d.log(`새 터미널${m.command ? " (직접 적은 명령)" : ""}`);
     try {
-      const s = await this.d.term.openTerm({ cwd: termDir(m.cwd), command: m.command, label: m.label, key: m.key, cols: m.cols, rows: m.rows, ...(m.machine ? { meta: { machine: m.machine } } : {}) });
+      const s = await this.d.term.openTerm({ cwd: termDir(m.cwd), command: m.command, label: m.label, key: m.key, cols: m.cols, rows: m.rows, meta: { ...(m.machine ? { machine: m.machine } : {}), ...(m.task ? { task: m.task } : {}) } });
       this.d.send({ t: "term.open.result", cmdId: m.cmdId, ok: true, pane: s.pane });
       this.sendList();
     } catch (e) {

@@ -87,6 +87,54 @@ describe("기기 모듈(O-120)", () => {
     expect(r.relay.opens()[1]).not.toHaveProperty("command");
   });
 
+  it("열쇠 등록은 명령이 채워진 이 맥의 터미널로 연다. 비밀번호는 요청에도 기록에도 자리가 없고, 다시 누르면 그 칸이다", async () => {
+    const r = await boot();
+    const id = await r.add({ auth: { kind: "key", path: "~/.ssh/id_ed25519" } });
+    // 지문을 확인하기 전에는 비밀번호를 칠 자리를 열지 않는다
+    expect((await r.req("POST", `/machines/${id}/key-term`)).status).toBe(404);
+    await r.trust(id);
+    const key = () => r.req("POST", `/machines/${id}/key-term`, { password: "hunter2" });
+    expect(await key()).toEqual({ status: 200, body: { host: "mbp", pane: "wkaaaa01:p1" } });
+    expect((await key()).body).toEqual({ host: "mbp", pane: "wkaaaa01:p1" });
+    expect(r.relay.opens()).toHaveLength(1);
+    const o = r.relay.opens()[0]!;
+    expect(o.command).toMatch(/^ssh-copy-id .*; exit$/);
+    expect(o).toMatchObject({ task: `key:${id}` });
+    // ssh 칸이 아니다 — 끊겼다고 적거나 다시 이어 열지 않는다
+    expect(o.machine).toBeUndefined();
+    expect(JSON.stringify([o, core!.ctx.repo.listAudit(200)])).not.toContain("hunter2");
+    r.relay.terms[0]!.exited = { code: 0, signal: null, at: new Date().toISOString() } as never;
+    r.relay.list();
+    await new Promise((x) => setTimeout(x, 1100));
+    expect((await key()).body).toEqual({ host: "mbp", pane: "wkaaaa02:p1" });
+    expect((await r.req("POST", "/machines/m_zzzzzzzzzz/key-term")).status).toBe(404);
+  });
+
+  it("CLI 로그인·설치는 표의 공식 명령만. 다른 기기는 브라우저 없이 되는 로그인으로", async () => {
+    const r = await boot();
+    const relay = r.relay;
+    const task = (agent: string, what: unknown, host = "mbp") => r.req("POST", `/agents/${host}/${agent}/task`, { do: what, command: "touch /tmp/pwn" });
+    const both = await Promise.all([task("claude", "login"), task("claude", "login")]);
+    expect(both.map((x) => x.status)).toEqual([200, 200]);
+    expect(both[0]!.body).toEqual(both[1]!.body);
+    expect(relay.opens()).toHaveLength(1);
+    expect(relay.opens()[0]).toMatchObject({ task: "login:claude" });
+    expect(relay.opens()[0]!.command).toMatch(/^PATH="[^"]+" claude auth login; exit$/);
+    expect((await task("claude", "install")).status).toBe(200);
+    expect(relay.opens()[1]!.command).not.toContain("pwn");
+    core!.ctx.repo.createHost("far", hashToken("f".repeat(43)));
+    const far = await fakeTermRelay(core!.ports.relay!, "far", "f".repeat(43), { machineId: "machine-id-aaaaaaaa" });
+    sockets.push(far.ws);
+    await task("codex", "login", "far");
+    await task("codex", "login");
+    expect(far.opens()[0]!.command).toMatch(/ codex login --device-auth; exit$/);
+    expect(relay.opens()[2]!.command).toMatch(/ codex login; exit$/);
+    expect((await task("nope", "login")).status).toBe(400);
+    expect((await task("claude", "logout")).status).toBe(400);
+    expect((await task("claude", "login", "gone")).status).toBe(409);
+    expect(core!.ctx.repo.listAudit(200).filter((a) => a.action.startsWith("cc.agent.task")).map((a) => a.detail)).toEqual(expect.arrayContaining([{ do: "login" }, { do: "install" }]));
+  });
+
   it("끊긴 ssh 는 저절로 다시 치지 않는다: 끊긴 줄로 두고 이름에 적고, 누르면 새 칸을 연다", async () => {
     const r = await boot();
     const id = await r.add();

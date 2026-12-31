@@ -55,6 +55,8 @@ export interface AgentSpec {
   install: readonly string[] | null;
   /** 로그인 명령(사용자가 터미널에서 직접). null 이면 「에이전트를 켜면 처음에 로그인을 묻는다」 */
   loginCommand: string | null;
+  /** 다른 기기에서 로그인할 때(그 기기의 localhost 로 돌아오는 길을 쓸 수 없다). 없으면 loginCommand */
+  loginElsewhere?: string;
   /** 로그인 확인 명령(사람이 터미널에서 칠 것). null 이면 확인 명령이 문서에 없음 */
   statusCommand: string | null;
   /** API 키로 쓸 때의 환경 변수 이름(있으면) */
@@ -130,6 +132,8 @@ export const AGENTS: readonly AgentSpec[] = [
     login: { kind: "exit-code", args: ["login", "--status"] },
     install: ["curl -fsSL https://antigravity.google/cli/install.sh | bash"],
     loginCommand: "agy login",
+    // agy 1.6.6 `login --help`: 「Print the sign-in URL and paste the authorization code」
+    loginElsewhere: "agy login --no-browser",
     statusCommand: "agy login --status",
     apiKeyEnv: null,
     docs: "https://antigravity.google/docs/getting-started",
@@ -178,6 +182,8 @@ export const AGENTS: readonly AgentSpec[] = [
     login: { kind: "exit-code", args: ["login", "status"] },
     install: ["curl -fsSL https://chatgpt.com/codex/install.sh | sh", "npm install -g @openai/codex", "brew install --cask codex"],
     loginCommand: "codex login",
+    // https://learn.chatgpt.com/docs/auth.md (2026-12-31)
+    loginElsewhere: "codex login --device-auth",
     statusCommand: "codex login status",
     apiKeyEnv: "OPENAI_API_KEY",
     docs: "https://developers.openai.com/codex",
@@ -304,6 +310,21 @@ export function acpArgs(id: string | null | undefined): readonly string[] | null
 export function agentByHerdr(kind: string | null | undefined): AgentSpec | null {
   if (!kind) return null;
   return AGENTS.find((a) => a.herdrKind === kind) ?? null;
+}
+
+/** CLI 의 로그인·설치 */
+export type AgentTaskDo = "login" | "install";
+/** 그 일을 할 명령(표에 있는 공식 명령만). 없으면 null */
+export function agentTaskCommand(spec: AgentSpec, what: AgentTaskDo, elsewhere: boolean): string | null {
+  return what === "install" ? (spec.install?.[0] ?? null) : ((elsewhere ? spec.loginElsewhere : undefined) ?? spec.loginCommand);
+}
+
+/**
+ * 그 일을 하는 칸에 칠 한 줄. 끝나면 칸도 끝난다. 막 설치한 CLI 는 아직 셸의 PATH 에 없을 수 있어 흔한 자리를 더한다.
+ */
+export function agentTaskLine(spec: AgentSpec, what: AgentTaskDo, elsewhere: boolean): string | null {
+  const cmd = agentTaskCommand(spec, what, elsewhere);
+  return cmd && `${what === "login" ? 'PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" ' : ""}${cmd}; exit`;
 }
 
 /** 무엇을 띄우나: 표에 있는 에이전트이거나, 사용자가 적은 명령 한 줄(지킴이가 로그인 셸에 그대로 친다) */

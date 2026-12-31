@@ -3,6 +3,7 @@
 //
 //   ~/.otto-remote/<판>/        relay·지킴이와 의존성(묶음 그대로)
 //   ~/.otto-remote/current      지금 도는 판(링크). 감독은 이 이름만 부르므로 올릴 때 다시 등록하지 않아도 된다
+//   ~/.otto-remote/node/<판>/   기기에 쓸 node 가 없을 때만 넣는 전용 node(node-dist.ts)
 //   ~/.otto-remote/relay/       relay 설정·토큰(0600)·상태줄 중계
 //   ~/Applications/OTTO 터미널.app   맥의 허락(문서·데스크탑…)이 붙는 앱. 이 맥에서 서명한 것을 그대로 옮긴다
 //   ~/.otto-remote/state.json   무엇을 넣었는지. 넣기 전에 적는다 — 중간에 끊겨도 지우기가 빠뜨리지 않는다
@@ -539,6 +540,8 @@ function settle(version: string): { kept: string[] } {
       else rmSync(at(n), { recursive: true, force: true });
     }
   }
+  // 전용 node 는 지금 쓰는 것만 둔다
+  for (const n of existsSync(at("node")) ? readdirSync(at("node")) : []) if (!realpathSync(process.execPath).startsWith(realpathSync(at("node", n)) + path.sep)) rmSync(at("node", n), { recursive: true, force: true });
   return { kept };
 }
 

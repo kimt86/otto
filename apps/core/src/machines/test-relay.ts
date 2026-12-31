@@ -17,7 +17,7 @@ export async function fakeTermRelay(port: number, host: string, token: string, h
         resolve();
       } else if (m.t === "term.open") {
         const pane = `wkaaaa${String(++n).padStart(2, "0")}:p1`;
-        terms.push({ pane, kind: m.command ? "command" : "shell", agent: null, sessionId: null, label: m.label ?? null, title: "", cwd: "/", ...(m.machine ? { machine: m.machine } : {}), startedAt: new Date(Date.UTC(2026, 11, 31) + n * 1000).toISOString(), cols: m.cols, rows: m.rows, busy: false, lastOutputAt: null, exited: null, restored: false, locked: false });
+        terms.push({ pane, kind: m.command ? "command" : "shell", agent: null, sessionId: null, label: m.label ?? null, title: "", cwd: "/", ...(m.machine ? { machine: m.machine } : {}), ...(m.task ? { task: m.task } : {}), startedAt: new Date(Date.UTC(2026, 11, 31) + n * 1000).toISOString(), cols: m.cols, rows: m.rows, busy: false, lastOutputAt: null, exited: null, restored: false, locked: false });
         send({ t: "term.open.result", cmdId: m.cmdId, ok: true, pane });
         list();
       } else if (m.t === "term.label") {

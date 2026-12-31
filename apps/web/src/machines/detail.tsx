@@ -7,6 +7,7 @@ import { useT } from "../i18n.ts";
 import { copyText } from "../shell-clipboard.ts";
 import { toast } from "../ui/toast.tsx";
 import { machinesApi } from "./api.ts";
+import { CliSection, OpenButton } from "./clis.tsx";
 import { InstallSection } from "./install.tsx";
 import { doorText, failText, machineHash, opensShell, stateWord, wantsKey } from "./model.ts";
 
@@ -105,21 +106,13 @@ const Rows = ({ rows }: { rows: [string, string][] }) => (
   </dl>
 );
 
-function KeyHelp({ id }: { id: string }) {
+/** 열쇠 등록: 명령이 채워진 터미널이 열리고, 사용자는 그 기기의 비밀번호만 친다 */
+function KeyHelp({ m, onError }: { m: MachineView; onError: (e: unknown) => void }) {
   const t = useT();
-  const [line, setLine] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    machinesApi.copyId(id).then((r) => live && setLine(r.line), () => {});
-    return () => void (live = false);
-  }, [id]);
-  if (!line) return null;
   return (
     <div className="mc-help">
-      <p className="t-label">{t("workshop.mcKeyHelp")}</p>
-      <Copy text={line} />
-      <p className="t-caption">{t("workshop.mcKeyHelpHow")}</p>
-      <WordLink label={t("workshop.mcOpenHere")} href={machineHash("self", "ssh")} />
+      <p className="t-ui">{t("workshop.mcKeyHelpHow", { name: m.name })}</p>
+      <OpenButton label={t("workshop.mcKeyHelp")} open={() => machinesApi.keyTerm(m.id)} onError={onError} />
     </div>
   );
 }
@@ -183,6 +176,7 @@ export function MachineDetail({ m, all, installer, sessions, onReload, onRemoved
   const busy = step.at === "scan" || step.at === "test";
   const fail = step.at === "fail" ? step.fail : step.at === "idle" ? m.fail : null;
   const jump = m.jump ? all.find((x) => x.id === m.jump)?.name : undefined;
+  const needsKey = wantsKey(fail) && m.auth.kind === "key";
   return (
     <div className="mc-detail">
       <header>
@@ -224,7 +218,7 @@ export function MachineDetail({ m, all, installer, sessions, onReload, onRemoved
               <Button onClick={() => (location.hash = machineHash(m.id, "ssh"))}>{t(m.cut ? "workshop.mcReopen" : "workshop.mcOpen")}</Button>
             ))}
           {!m.self &&
-            (opensShell(m) ? (
+            (opensShell(m) || needsKey ? (
               <WordLink label={t("workshop.mcCheck")} onClick={check} disabled={busy} />
             ) : (
               <Button onClick={check} busy={busy}>
@@ -233,13 +227,16 @@ export function MachineDetail({ m, all, installer, sessions, onReload, onRemoved
             ))}
         </div>
       )}
-      {wantsKey(fail) && m.auth.kind === "key" && <KeyHelp id={m.id} />}
+      {needsKey && <KeyHelp m={m} onError={onError} />}
       {m.facts && (
         <section>
           <h3 className="t-label">{t("workshop.mcFacts")}</h3>
           <Facts f={m.facts} />
         </section>
       )}
+      {(m.self ? m.hosts : m.installed ? [m.installed.host] : []).map((h, _, all) => (
+        <CliSection key={h} host={h} named={all.length > 1} onError={onError} />
+      ))}
       {!m.self && (
         <>
           <InstallSection m={m} all={all} installer={installer} onAsk={setInstallAsk} onReload={onReload} onError={onError} />

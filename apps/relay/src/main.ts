@@ -31,6 +31,7 @@ import { switchEffort } from "./effort-switch.ts";
 import { TabNames } from "./tab-names.ts";
 import { SessionRestarter, RestartError } from "./restart-session.ts";
 import { ClaudeInstall } from "./claude-install.ts";
+import { NoticeWatch } from "./notice-dialog.ts";
 import { answerDialog, parseDialog } from "./claude-dialog.ts";
 import { dialogOpen, PromptSender } from "./prompt.ts";
 import { isTrusted, SessionStarter, startReply, trustedRoots, trustReply } from "./new-session.ts";
@@ -87,6 +88,24 @@ const states: SessionStates = new SessionStates(path.join(os.homedir(), ".claude
   if (link.hasCoreCap(CORE_CAP_LIVE_STATE)) send({ t: "sessions.live", at: now(), sessions });
   for (const s of sessions) hooks.paneStatus(s.sessionId, s.status === "waiting" ? "blocked" : s.status === "busy" ? "working" : "idle");
   keeperTerm.statesChanged();
+  notices.update(sessions);
+});
+// Claude Code 가 저 스스로 띄운 안내 창 → 질문 카드
+const notices: NoticeWatch = new NoticeWatch({
+  paneOf: (sid) => [...latest.values()].find((p) => p.sessionId === sid)?.pane ?? null,
+  read: async (pane, sid) => {
+    await gate.check(pane, sid);
+    return herdr.readVisible(pane);
+  },
+  run: (pane, sid, f) => gate.run(pane, sid, f),
+  keys: (pane, k) => herdr.sendKeys(pane, k),
+  locked: (pane) => gate.locked(pane),
+  held: (sid) => hooks.holds(sid),
+  request: (r) => {
+    log(`안내 창 ${r.sessionId.slice(0, 8)} ${r.pane}`);
+    send(r);
+  },
+  closed: (reqId) => send({ t: "perm.closed", reqId, reason: "terminal" }),
 });
 const cliSignals = new CliSignals((s) => {
   log(`CLI 신호 ${s.agent} ${s.state} ${s.pane}`);
@@ -213,6 +232,11 @@ const acpFail = (e: unknown) => (e instanceof AcpError ? e.message : errText(e))
 const termOk = () => link.hasCoreCap(CORE_CAP_TERM);
 const terms = new TermHost({ client: keeper, term: keeperTerm, gate, send: (m) => send(m), sendBinary: (b) => void link.sendBinary(b), ready: termOk, now, log });
 keeperTerm.onChanged(() => terms.changed());
+// 로그인·설치로 연 칸이 끝나면 바로 다시 살핀다(화면이 1분을 기다리지 않게)
+keeperTerm.onTaskEnd(() => {
+  void sendAgentsReport();
+  void sendInstall();
+});
 /** 그 칸의 진행 상태: 화면 + 세션 기록 끝의 서브 에이전트·쉘 */
 const liveOf = (pane: string, o?: { sessionId?: string | undefined; agents?: string[] | undefined }, from: LiveHerdr = herdr) => {
   // 실행 중 서브 에이전트의 지금 도구(G7): 그 세션 기록 폴더의 subagents/agent-<id>.jsonl 끝에서
@@ -449,6 +473,7 @@ const link: CoreLink = new CoreLink({
   handlers: {
     onReady: () => {
       const n = hooks.resendHeld();
+      notices.resend();
       if (n) log(`기다리던 권한 요청 ${n}개를 core 에 다시 보냄`);
       void sendSnapshot();
       terms.sendList();
@@ -469,7 +494,7 @@ const link: CoreLink = new CoreLink({
     },
     onDecision: (reqId, behavior, message, answers) => {
       if (answers) log(`질문 답 전달 ${reqId.slice(0, 8)} (${Object.keys(answers).length}개)`);
-      void hooks.decide(reqId, behavior, message, answers).then((r) => send(r.ok ? { t: "perm.delivered", reqId, ok: true } : { t: "perm.delivered", reqId, ok: false, error: r.error.slice(0, 400) }));
+      void (notices.has(reqId) ? notices.decide(reqId, behavior, answers) : hooks.decide(reqId, behavior, message, answers)).then((r) => send(r.ok ? { t: "perm.delivered", reqId, ok: true } : { t: "perm.delivered", reqId, ok: false, error: r.error.slice(0, 400) }));
     },
     onPrompt: (cmdId, pane, text, images, files, sessionId) => {
       if (images.length) log(`사진 ${images.length}장과 함께 보냄 ${pane}`);
@@ -831,6 +856,7 @@ function shutdown(sig: string) {
   acp.stopAll();
   stopHerdr();
   states.stop();
+  notices.stop();
   hooks.close();
   link.stop();
   setTimeout(() => process.exit(0), 300).unref();

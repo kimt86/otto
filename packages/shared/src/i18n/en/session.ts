@@ -643,7 +643,7 @@ export default {
   updateUpgradeTitle: "Update installed Claude Code",
   updateUpgrading: "Updating…",
   updateUpgrade: "Update",
-  updateUpgradeInfo: "Updates the globally installed Claude Code to the latest version (npm install -g). It can take a few minutes, and open sessions keep running the old version — afterwards, restart each with “Update”.",
+  updateUpgradeInfo: "Updates Claude Code to the latest version. It can take a few minutes, and open sessions keep running the old version — afterwards, restart each with “Update”.",
   // turn.tsx
   turnPhotoZoom: "View photo",
   turnPhoto: "Photo",

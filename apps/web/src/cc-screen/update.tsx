@@ -18,7 +18,7 @@ export const installedOf = (s: Pick<CcSession, "host">, hosts: readonly CcHost[]
 export const sessionOutdated = (s: Pick<CcSession, "host" | "version" | "state">, hosts: readonly CcHost[]): boolean => s.state !== "ended" && isOlder(s.version, installedOf(s, hosts));
 
 /** 호스트에 새 판이 있고 앱에서 올릴 수 있나 */
-export const hostUpdatable = (h: CcHost): boolean => !!h.claude && h.claude.way === "npm-global" && isOlder(h.claude.installed, h.claude.latest);
+export const hostUpdatable = (h: CcHost): boolean => !!h.claude && h.claude.way !== null && isOlder(h.claude.installed, h.claude.latest);
 
 /**
  * 다시 띄울 수 있는 세션인가(2026-11-12 「세션 재시작 버튼 — 업데이트 버튼과 동일한 기능, 단 항시 떠 있음」):

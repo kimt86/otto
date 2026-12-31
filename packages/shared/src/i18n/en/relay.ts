@@ -24,7 +24,7 @@ export default {
   insideGitDir: "Files inside .git are not opened",
   unknown: "unknown",
   // Claude Code 설치 판 올리기
-  installNotNpm: "Claude Code on this host is not a global npm install, so it can't be updated from the app (update it in the terminal)",
+  installNotNpm: "Claude Code on this host is neither a global npm install nor the official installer's, so it can't be updated from the app",
   installBusy: "Already updating the installed version",
   // 세션 닫기·다시 띄우기
   exitNoPane: "That terminal pane doesn't exist — it was already closed",
@@ -172,6 +172,7 @@ export default {
   // 셸(터미널)
   askGone: "That question is already closed (it may have been answered in the terminal)",
   askUnknown: "The prompt in the terminal can't be answered from here. Answer it in the terminal",
+  askPick: "Pick one of the choices in the prompt",
   askSlow: "Answering the prompt in the terminal took too long, so it was stopped. Check the terminal",
   askStuck: "The answer was entered in the terminal but the prompt didn't close. Check the terminal",
   shellRemoved: "This shell is gone. Refresh OTTO to use the terminal instead.",
@@ -213,7 +214,7 @@ export default {
   acpNoBin: "Couldn't find the {agent} executable — check that it's installed",
   acpNotAcp: "{agent} can't be started over ACP",
   acpStartFailed: "Couldn't start {agent}: {error}",
-  acpNeedsLogin: "{agent} needs you to sign in — sign in from a terminal on the Mac",
+  acpNeedsLogin: "{agent} needs you to sign in — press Sign in under Machines",
   acpNoFolder: "That folder doesn't exist: {cwd}",
   acpUnknownSession: "Unknown session (it was closed or the relay restarted)",
   acpEnded: "This session is closed",

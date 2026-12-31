@@ -116,7 +116,7 @@ export function createCcModule(): OttoModule {
       web(ctx) {
         const { hub, cc, summarizer } = b!;
         const app = new Hono();
-        app.route("/", ccRoutes({ repo: ctx.repo, bus: ctx.bus, cc, hub, terms: b!.terms, summarizer, agents: b!.agents }));
+        app.route("/", ccRoutes({ repo: ctx.repo, bus: ctx.bus, cc, hub, terms: b!.terms, summarizer, agents: b!.agents, elsewhere: (h) => (ctx.services.get("machines")?.localHost() ?? h) !== h }));
         app.route("/", ccNoteRoutes({ repo: ctx.repo, bus: ctx.bus, cc }));
         app.route("/", filesRoutes({ files: b!.files, cfg: ctx.cfg, identify: ctx.identify, log: ctx.log }));
         return app;

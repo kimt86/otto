@@ -7,7 +7,8 @@ import { parseHash } from "./nav.ts";
 import { workshopBare, workshopPane } from "./workshop.tsx";
 import { agentChoices, agentGuideHash, agentPaneHash, agentRowValue, paneState, paneTitle, probeWord } from "./workshop-agents.ts";
 import { applySgr, color256, parseAnsi, spanCss, ANSI16, type Ansi16Palette } from "./cc-screen/ansi-screen.ts";
-import { AgentGuide, checkCommand } from "./me/agent-row.tsx";
+import { cliActs } from "./machines/clis.tsx";
+import { AgentGuide } from "./me/agent-row.tsx";
 import { AgentPaneScreen } from "./cc-screen/agent-pane.tsx";
 import { agentFace, SessionsPage } from "./projects/sessions-page.tsx";
 import { rowFromQuery } from "./me/me.tsx";
@@ -100,13 +101,25 @@ describe("ANSI 읽기", () => {
 });
 
 describe("그리기", () => {
-  it("설정 안내: 설치(복사)·로그인·확인·되는 것·공식 문서, 표가 모르는 칸은 문서로", () => {
-    const agy = renderToStaticMarkup(<AgentGuide spec={agentSpec("agy")!} hosts={[host([AGY_YES])]} onHosts={() => {}} />);
-    for (const s of ["① 설치", "② 로그인", "③ 확인", "④ OTTO 에서 되는 것", "⑤ 공식 문서", "curl -fsSL https://antigravity.google/cli/install.sh | bash", "agy login", "agy login --status", "다시 살피기", "https://antigravity.google/docs/getting-started", "mac-a"]) expect(agy).toContain(s);
-    const cursor = renderToStaticMarkup(<AgentGuide spec={agentSpec("cursor")!} hosts={[]} onHosts={() => {}} />);
+  it("설정 안내: 기기마다 상태와 할 일 단추, 되는 것·공식 문서. 칠 명령은 보이지 않는다", () => {
+    const no = (x: typeof AGY_YES) => ({ ...x, login: "no" as const });
+    const agy = renderToStaticMarkup(<AgentGuide spec={agentSpec("agy")!} hosts={[host([no(AGY_YES)])]} onHosts={() => {}} onError={() => {}} />);
+    for (const s of [">로그인</", "OTTO 에서 되는 것", "공식 문서", "다시 살피기", "https://antigravity.google/docs/getting-started", "mac-a"]) expect(agy).toContain(s);
+    for (const s of ["curl", "agy login"]) expect(agy).not.toContain(s);
+    const cursor = renderToStaticMarkup(<AgentGuide spec={agentSpec("cursor")!} hosts={[]} onHosts={() => {}} onError={() => {}} />);
     expect(cursor).toContain("설치 방법은 공식 문서를 보세요.");
     expect(cursor).not.toContain(">다시 살피기<");
-    expect(checkCommand(agentSpec("gemini")!)).toBe("gemini --version");
+  });
+
+  it("CLI 마다 할 일: 없으면 설치, 로그인이 필요하면 로그인, Claude Code 는 낡았으면 올리기", () => {
+    const at = (over: Partial<AgentHost["agents"][number]>, id = "claude") => ({ connected: true, ready: true, agents: [{ ...AGY_YES, id, ...over }] });
+    const cc = (way: "native" | null) => ({ claude: { installed: "2.1.287", latest: "2.1.358", way, at: "" } });
+    const claude = agentSpec("claude")!;
+    expect(cliActs(claude, at({ installed: false, login: "unknown" }), undefined)).toEqual(["install"]);
+    expect(cliActs(claude, at({ login: "no" }), cc("native"))).toEqual(["login", "update"]);
+    expect(cliActs(claude, at({ login: "yes" }), cc(null))).toEqual([]);
+    expect(cliActs(claude, { ...at({ login: "no" }), connected: false }, cc("native"))).toEqual([]);
+    expect(cliActs(agentSpec("cursor")!, at({ installed: false }, "cursor"), undefined)).toEqual([]);
   });
 
   it("화면 보기: ANSI 색 글, 키 단추, 입력, 닫기 — Claude 전용 탭 없음", () => {

@@ -241,6 +241,7 @@
 .mc-help {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--s-2);
 }
 .mc-help p {
@@ -351,4 +352,36 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ── 코딩 CLI ── */
+.mc-clis {
+  margin: var(--s-1) 0 var(--s-2);
+  padding: 0;
+  list-style: none;
+}
+.mc-clis > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-4);
+  min-height: var(--hit);
+}
+.mc-clis > li + li {
+  border-top: 1px solid var(--rule);
+}
+.mc-clis__name {
+  min-width: 132px;
+}
+.mc-clis__state {
+  flex: 1;
+  color: var(--ink-3);
+}
+.mc-clis__state--seal {
+  color: var(--seal);
+}
+.mc-clis__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-4);
 }

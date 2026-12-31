@@ -440,3 +440,30 @@
   justify-content: flex-end;
   gap: var(--s-5);
 }
+
+/* ── 로그인하러 연 터미널의 띠: 주소 열기 · 받은 코드 ── */
+.ts-task {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3) var(--s-6);
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+}
+.ts-task > .d-button {
+  max-width: 100%;
+}
+.ts-task__code {
+  flex: 1 1 280px;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-4);
+  min-width: 0;
+  max-width: 520px;
+}
+.ts-task__code .d-field {
+  flex: 1;
+  min-width: 0;
+}

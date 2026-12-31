@@ -11,7 +11,8 @@ import { createMachinesModule } from "../modules/machines.ts";
 import { MODULES } from "../modules/index.ts";
 import { createRemoteModule } from "../modules/remote.ts";
 import { buildBundle, bundleVersion, canBundle, REPO, secretIn } from "./bundle.ts";
-import { nodeOk, probe, setup, setupScript, upload, type Remote } from "./remote.ts";
+import { NODE_VERSION, nodeDist, type NodeDist } from "./node-dist.ts";
+import { nodeOk, probe, setup, SetupError, setupScript, upload, type Remote } from "./remote.ts";
 import { runBin, type Runner } from "./ssh.ts";
 import { copyRepo, RemoteBox } from "./test-remote.ts";
 import { hasSshd, until } from "./test-sshd.ts";
@@ -76,12 +77,15 @@ describe.skipIf(!hasSshd || !canBundle() || process.platform !== "darwin")("설�
   let id = "";
   let argv: string[] = [];
   const sockets: WebSocket[] = [];
+  let dist: NodeDist | null = null;
+  /** node 가 없는 기기인 척 — 찾는 자리에 이 맥의 homebrew 가 있어 그 자리를 뺀다 */
+  let bare = false;
   /** 다음 ssh 를 가로챈다 */
   let cut: ((cmd: string, input: string | Buffer) => boolean) | null = null;
   const run: Runner = (bin, args, o) => {
     argv.push(args.join(" "));
     if (bin.endsWith("/ssh") && cut?.(args.at(-1)!, o?.input ?? "")) return Promise.resolve({ code: 255, stdout: "", stderr: "Connection reset by peer", timedOut: false });
-    return runBin(bin, args, o);
+    return runBin(bin, args, bare && typeof o?.input === "string" && o.input.includes("otto:node=") ? { ...o, input: o.input.replaceAll(/\/(opt\/homebrew|usr\/local)\/bin/g, "/none") } : o);
   };
   const req = async <T>(method: string, p: string, body?: unknown): Promise<{ status: number; body: T }> => {
     const r = await fetch(`http://127.0.0.1:${core!.ports.web}/api${p}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -125,7 +129,7 @@ describe.skipIf(!hasSshd || !canBundle() || process.platform !== "darwin")("설�
         OTTO_DATA_DIR: data, OTTO_WEB_PORT: "0", OTTO_MACHINE_PORT: "0", OTTO_RELAY_PORT: "0", OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off",
         OTTO_CC_POLICY_FILE: path.join(data, "none.yaml"), OTTO_POLICY_FILE: path.join(data, "none.yaml"), OTTO_TAILNET: "example-net.ts.net",
       },
-      modules: MODULES.map((m) => (m.name === "remote" ? createRemoteModule({ run: () => Promise.reject(new Error("꺼짐")), probe: async () => true }) : m.name === "machines" ? createMachinesModule({ enabled: true, run, home, reach: async () => true, tunnel: { backoff: [100, 300] } }, { repo, connectMs: 40_000 }) : m)),
+      modules: MODULES.map((m) => (m.name === "remote" ? createRemoteModule({ run: () => Promise.reject(new Error("꺼짐")), probe: async () => true }) : m.name === "machines" ? createMachinesModule({ enabled: true, run, home, reach: async () => true, tunnel: { backoff: [100, 300] } }, { repo, connectMs: 40_000, nodeDist: (p) => (dist ? dist(p) : Promise.reject(new SetupError("node_fetch", "꺼짐"))) }) : m)),
       log: () => {},
     });
     core.ctx.services.get("machines")!.startTunnels(core.ports.relay);
@@ -334,4 +338,46 @@ describe.skipIf(!hasSshd || !canBundle() || process.platform !== "darwin")("설�
     expect(rest()).toEqual(before);
     expect(core!.ctx.repo.listHosts().map((h) => h.name)).not.toContain("test-box");
   }, 120_000);
+
+  // OTTO_TEST_NODE_DIST: 공식 배포본(node-v…-darwin-….tar.gz)이 있는 폴더. 50MB 라 있을 때만 돈다
+  it.skipIf(!process.env.OTTO_TEST_NODE_DIST)("node 가 없으면 OTTO 전용 node 를 넣어 설치하고, 지우면 함께 없어진다", async () => {
+    dist = nodeDist(process.env.OTTO_TEST_NODE_DIST!, () => Promise.reject(new Error("받지 않는다")));
+    const profile = readFileSync(box.h(".profile"), "utf8");
+    bare = true;
+    core!.ctx.services.get("machines.installer")!["latest"] = null;
+    // 가짜 CLI 자리는 두고 node 와 이 맥의 PATH 만 뺀다
+    writeFileSync(box.h(".profile"), profile.replace(/:.*"/, ':/usr/bin:/bin"'));
+    try {
+      const start = rest();
+      const p = await plan();
+      expect(p).toMatchObject({ blocks: [], takeover: false, live: 0 });
+      expect(p.items[0]).toEqual({ what: "node", where: [`~/.otto-remote/node/${NODE_VERSION}/`], version: NODE_VERSION });
+      expect(rest()).toEqual(start);
+      // node 를 넣은 뒤에야 보이는 막힘: node 도 도로 뺀다
+      box.setNoGui(true);
+      expect((await install()).v.installFail).toMatchObject({ reason: "no_gui" });
+      box.setNoGui(false);
+      expect(rest()).toEqual(start);
+      const { v, steps } = await install();
+      expect(v).toMatchObject({ state: "connected", installFail: null });
+      expect(steps).toContain("node");
+      expect(readFileSync(box.h(".otto-remote/run-relay.sh"), "utf8")).toContain(`/.otto-remote/node/${NODE_VERSION}/bin/node`);
+      // 고쳐 놓기는 넣어 둔 것을 그대로 쓴다
+      expect((await plan()).items[0]!.what).toBe("program");
+      expect((await install()).steps).not.toContain("node");
+      await req("POST", `/machines/${id}/uninstall`, { allow: "any" });
+      expect((await settle()).v).toMatchObject({ installed: null, installFail: null });
+      expect(rest()).toEqual(start);
+    } finally {
+      writeFileSync(box.h(".profile"), profile);
+      dist = null;
+      bare = false;
+    }
+  }, 240_000);
+
+  it("해시가 다른 node 는 보내지 않는다", async () => {
+    const dir = (dirs.push(tmp()), dirs.at(-1)!);
+    await expect(nodeDist(dir, async () => Buffer.from("다른 것"))("darwin-arm64")).rejects.toMatchObject({ reason: "node_fetch", message: "sha256" });
+    expect(readdirSync(dir)).toEqual([]);
+  });
 });

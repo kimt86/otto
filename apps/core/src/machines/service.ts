@@ -471,12 +471,21 @@ export class MachineService {
     return { ok: true, host, run: shellLine(m, this.files, this.d.bins?.ssh) };
   }
 
-  /** 비밀번호로 들어가는 기기에 열쇠를 등록하는 한 줄. 사용자가 이 맥의 터미널에서 직접 친다 */
+  /** 비밀번호로 들어가는 기기에 열쇠를 등록하는 한 줄. 이 맥의 터미널에 채워 열고, 비밀번호는 사용자가 그 터미널에 직접 친다 */
   copyId(id: string): string | null {
     const m = this.machine(id);
     if (!m?.hostKey) return null;
     this.prepare();
     return copyIdLine(m, this.files, this.home);
+  }
+
+  /** 위 한 줄을 돌릴 자리 */
+  keyPlace(id: string): { ok: true; host: string; line: string } | { ok: false; error: "not_found" | "no_relay" | "off" } {
+    const line = this.copyId(id);
+    if (!line) return { ok: false, error: "not_found" };
+    if (!this.d.enabled) return { ok: false, error: "off" };
+    const host = this.localHost();
+    return host ? { ok: true, host, line } : { ok: false, error: "no_relay" };
   }
 
   // ── 연결 붙들기 ──

@@ -4,7 +4,8 @@
 import type { InstallFail, InstallItem, InstallPlan, InstallPlanResult, MachineFail, MachineInstalled, MachineJob, MachineStep } from "@otto/shared/machines";
 import { buildBundle, bundleVersion, canBundle, hasMacApp, REPO } from "./bundle.ts";
 import { newInstallId, type Machine } from "./model.ts";
-import { probe, setup, SetupError, upload, type Probe, type Remote } from "./remote.ts";
+import { dropNode, NODE_VERSION, nodeFits, nodeWhere, putNode, type NodeDist } from "./node-dist.ts";
+import { NodeMissing, probe, setup, SetupError, upload, type NodeNeed, type Probe, type Remote } from "./remote.ts";
 import type { SetupStatus } from "./remote-setup.ts";
 
 export interface InstallerDeps {
@@ -30,6 +31,8 @@ export interface InstallerDeps {
   now: () => number;
   log?: ((m: string) => void) | undefined;
   repo?: string | undefined;
+  /** 전용 node 를 받아 오는 길. 없으면 node 가 없는 기기는 막힌다 */
+  nodeDist?: NodeDist | undefined;
   /** relay 가 붙기를 기다리는 시간 */
   connectMs?: number | undefined;
 }
@@ -100,7 +103,13 @@ export class MachineInstaller {
     if (!m || !version) return { ok: false, fail: { kind, reason: "pack_failed" } };
     try {
       const remote = this.d.remote(m);
-      const p = await probe(remote);
+      let p: Probe;
+      try {
+        p = await probe(remote);
+      } catch (e) {
+        if (e instanceof NodeMissing && this.canPut(e.need)) return { ok: true, plan: this.nodeless(m, version, e.need) };
+        throw e;
+      }
       const s = await setup(remote, p.node, "status", {}, { repo: this.repo });
       return { ok: true, plan: this.planOf(m, version, s) };
     } catch (e) {
@@ -108,6 +117,27 @@ export class MachineInstaller {
       // node 문제는 그 기기에서 할 일이 있는 「막힘」이다
       if (f.reason === "node_missing" || f.reason === "node_old") return { ok: true, plan: { version, current: m.installed?.version ?? null, items: [], blocks: [f.reason], takeover: false, live: null, after: [] } };
       return { ok: false, fail: f };
+    }
+  }
+
+  private canPut(n: NodeNeed): boolean {
+    return !!this.d.nodeDist && nodeFits(n.platform);
+  }
+  /** 전용 node 를 넣어야 하는 기기. 설치 글이 아직 돌 수 없어, 나머지 막힘(디스크·감독)은 node 를 넣은 뒤에 본다 — 막히면 node 도 도로 뺀다 */
+  private nodeless(m: Machine, version: string, n: NodeNeed): InstallPlan {
+    const s = { platform: n.platform.split("-")[0]!, state: n.owner ? { machineId: n.owner } : null, blocks: [], live: n.owner ? null : 0 } as unknown as SetupStatus;
+    const plan = this.planOf(m, version, s);
+    return { ...plan, current: m.installed?.version ?? null, items: [{ what: "node", where: [nodeWhere], version: NODE_VERSION }, ...plan.items] };
+  }
+  /** 돌 수 있는 node. 없으면 전용 node 를 넣는다. 돌려준 made 는 이번에 넣었는가 */
+  private async node(remote: Remote, step: (s: MachineStep) => void): Promise<{ p: Probe; made: boolean }> {
+    try {
+      return { p: await probe(remote), made: false };
+    } catch (e) {
+      if (!(e instanceof NodeMissing) || !this.canPut(e.need)) throw e;
+      step("node");
+      await putNode(remote, e.need, this.d.nodeDist!);
+      return { p: await probe(remote), made: true };
     }
   }
 
@@ -157,7 +187,7 @@ export class MachineInstaller {
       "uninstall",
       async (step) => {
         const remote = this.d.remote(m);
-        const p = await probe(remote);
+        const { p } = await this.node(remote, step);
         const r = await setup(remote, p.node, "uninstall", { allow }, { onStep: step, repo: this.repo });
         if (m.installed) this.d.revokeHost(m.installed.host);
         this.d.setInstalled(id, null);
@@ -195,8 +225,18 @@ export class MachineInstaller {
 
   private async doInstall(m: Machine, kind: "install" | "upgrade", version: string, step: (s: MachineStep) => void): Promise<void> {
     const remote = this.d.remote(m);
+    const { p, made } = await this.node(remote, step);
+    try {
+      await this.put(m, kind, version, step, remote, p);
+    } catch (e) {
+      // 설치 기록이 남아 있으면(되돌리지 못했거나 앞 판이 돈다) 그대로 둔다
+      if (made) await dropNode(remote).catch(() => {});
+      throw e;
+    }
+  }
+
+  private async put(m: Machine, kind: "install" | "upgrade", version: string, step: (s: MachineStep) => void, remote: Remote, p: Probe): Promise<void> {
     const opt = { onStep: step, repo: this.repo };
-    const p = await probe(remote);
     const s = await setup(remote, p.node, "status", {}, opt);
     if (s.blocks.length) throw new SetupError(s.blocks[0]!);
     let b;

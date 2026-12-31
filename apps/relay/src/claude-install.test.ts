@@ -25,7 +25,7 @@ describe("설치 판", () => {
     const f = fake({ claude: "2.1.316", npmView: "2.1.322" });
     expect(await f.inst.info()).toEqual({ installed: "2.1.316", latest: "2.1.322", way: "npm-global" });
   });
-  it("네트워크·명령이 실패하면 그 칸만 null, 네이티브 설치면 way null", async () => {
+  it("네트워크·명령이 실패하면 그 칸만 null, 모르는 자리면 way null", async () => {
     expect(await fake({ fail: ["npm view"] }).inst.info()).toEqual({ installed: "2.1.322", latest: null, way: "npm-global" });
     expect(await fake({ which: "/Users/a/.local/bin/claude" }).inst.info()).toMatchObject({ way: null });
     expect(await fake({ fail: ["claude"] }).inst.installed()).toBeNull();
@@ -34,7 +34,26 @@ describe("설치 판", () => {
     const f = fake({});
     await expect(f.inst.update()).resolves.toBe("2.1.322");
     expect(f.calls).toContain("npm install -g @anthropic-ai/claude-code@latest --no-audit --no-fund --loglevel=error");
-    await expect(fake({ which: "/Users/a/.local/bin/claude" }).inst.update()).rejects.toThrow(/npm 전역 설치가 아니라/);
+    await expect(fake({ which: "/Users/a/.local/bin/claude" }).inst.update()).rejects.toThrow(/공식 설치도 아니라/);
+  });
+});
+
+describe("공식 설치(native)", () => {
+  it("claude update 로 올리고, 최신판도 그것이 보는 곳에서 읽는다. npm 은 부르지 않는다", async () => {
+    const calls: string[] = [];
+    const r: InstallRunner = {
+      async run(cmd, args) {
+        calls.push([cmd, ...args].join(" "));
+        if (cmd === "npm") throw new Error("npm 없음");
+        if (cmd === "sh") return "/h/.local/bin/claude\n";
+        return cmd === "curl" ? "2.1.358\n" : args[0] === "--version" ? "2.1.287 (Claude Code)\n" : "";
+      },
+    };
+    const inst = new ClaudeInstall(r, (p) => (p === "/h/.local/bin/claude" ? "/h/.local/share/claude/versions/2.1.287" : p), "/h");
+    expect(await inst.info()).toEqual({ installed: "2.1.287", latest: "2.1.358", way: "native" });
+    await inst.update();
+    expect(calls).toContain("claude update");
+    expect(calls.some((c) => c.startsWith("npm"))).toBe(false);
   });
 });
 

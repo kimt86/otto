@@ -21,7 +21,7 @@ export default {
   insideGitDir: ".git 안은 열지 않습니다",
   unknown: "알 수 없음",
   // Claude Code 설치 판 올리기
-  installNotNpm: "이 호스트의 Claude Code 는 npm 전역 설치가 아니라 앱에서 올리지 못합니다(터미널에서 올려 주세요)",
+  installNotNpm: "이 호스트의 Claude Code 는 npm 전역 설치도 공식 설치도 아니라 앱에서 올리지 못합니다",
   installBusy: "이미 설치 판을 올리는 중입니다",
   // 세션 닫기·다시 띄우기
   exitNoPane: "그 터미널 칸이 없습니다 — 이미 닫혀 있었습니다",
@@ -169,6 +169,7 @@ export default {
   // 셸(터미널)
   askGone: "그 물음이 이미 닫혔습니다(터미널에서 답했을 수 있습니다)",
   askUnknown: "터미널의 창에 답할 수 없는 모양입니다. 터미널에서 답해 주세요",
+  askPick: "창에 있는 보기에서 골라 주세요",
   askSlow: "터미널의 창에 답하는 데 오래 걸려 그만두었습니다. 터미널을 확인해 주세요",
   askStuck: "터미널의 창에 답을 눌렀지만 닫히지 않았습니다. 터미널을 확인해 주세요",
   shellRemoved: "이 셸은 없어졌습니다. OTTO 를 새로 고치면 터미널을 쓸 수 있습니다.",
@@ -210,7 +211,7 @@ export default {
   acpNoBin: "{agent} 실행 파일을 찾지 못했어요 — 설치돼 있는지 확인해 주세요",
   acpNotAcp: "{agent} 는 ACP 로 띄울 수 없어요",
   acpStartFailed: "{agent} 를 띄우지 못했어요: {error}",
-  acpNeedsLogin: "{agent} 에 로그인이 필요해요 — 맥 터미널에서 로그인해 주세요",
+  acpNeedsLogin: "{agent} 에 로그인이 필요해요 — 「기기」에서 로그인을 눌러 주세요",
   acpNoFolder: "폴더가 없어요: {cwd}",
   acpUnknownSession: "모르는 세션이에요(닫혔거나 relay 가 다시 켜졌어요)",
   acpEnded: "닫힌 세션이에요",
