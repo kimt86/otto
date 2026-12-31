@@ -154,6 +154,8 @@ describe("ACP 호스트(가짜 에이전트 프로세스)", () => {
     const r = await host.start({ agent: "agy", cwd, prompt: "hi", name: "인사" });
     expect(r.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     await until(() => lastInfo(sent, r.sessionId)?.state === "done");
+    // 명령 목록은 첫 차례보다 늦게 올 수 있다(가짜 에이전트가 따로 5ms 뒤에 보낸다)
+    await until(() => !!lastInfo(sent, r.sessionId)?.commands.length);
     const info = lastInfo(sent, r.sessionId)!;
     expect(info).toMatchObject({ agent: "agy", name: "인사", modelId: "fake-pro", modeId: "default", running: true, lastPrompt: "hi", lastMessage: "hi", title: "Greeting" });
     expect(info.models.map((m) => m.id)).toEqual(["fake-pro", "fake-flash"]);
