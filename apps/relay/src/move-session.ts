@@ -19,6 +19,7 @@ import { claudeMissing, parseStartArgs, resumeArgs, settable, shellWord, shellWo
 import { parseExitDialog } from "./exit-dialog.ts";
 import type { HerdrClient } from "./herdr.ts";
 import type { KeeperTerminal } from "./keeper-terminal.ts";
+import { leftNow, type LastStop, type LeftTask } from "./left-tasks.ts";
 import { switchMode } from "./mode-switch.ts";
 import { claudeAmong } from "./pane-claude.ts";
 import { writePrivate } from "./private-file.ts";
@@ -55,7 +56,16 @@ export interface MoveRecord {
   shown: { pane: HerdrPane; live: LiveSession };
 }
 
-export type Inspection = { ok: true; record: MoveRecord; line: string } | { ok: false; why: Why[]; pane: string | null; name: string | null; line: string | null };
+/** notes: 막지는 않지만 옮기기 전에 알아 둘 것 */
+export type Inspection = { ok: true; record: MoveRecord; line: string; notes: string[] } | { ok: false; why: Why[]; pane: string | null; name: string | null; line: string | null; notes: string[] };
+
+/** 남은 일의 종류를 사람 말로: 「모니터 2, MCP 작업 1」. 모르는 종류는 Claude Code 가 부른 이름 그대로 */
+function kindList(tasks: readonly LeftTask[]): string {
+  const n = new Map<string, number>();
+  for (const t of tasks) n.set(t.type, (n.get(t.type) ?? 0) + 1);
+  const known: Record<string, string> = { shell: tr("relay.taskShell"), monitor: tr("relay.taskMonitor"), subagent: tr("relay.taskSubagent"), workflow: tr("relay.taskWorkflow"), teammate: tr("relay.taskTeammate"), "MCP task": tr("relay.taskMcp"), "cloud session": tr("relay.taskCloud") };
+  return [...n].map(([k, c]) => `${(Object.hasOwn(known, k) && known[k]) || tr("relay.taskOther", { type: k })} ${c}`).join(", ");
+}
 
 type Step = "ready" | "exiting" | "gone" | "opening" | "opened" | "checked" | "undo" | "done";
 interface Journal {
@@ -112,8 +122,8 @@ export interface MoveDeps {
   block: (pane: string) => () => void;
   /** 답을 기다리는 권한 요청·질문(붙잡은 hook) */
   held: (sessionId: string) => boolean;
-  /** 마지막 Stop hook 이 알린, 뒤에서 도는 것의 수 */
-  background: (sessionId: string) => number;
+  /** 마지막 Stop hook 이 알린, 뒤에 남은 일(left-tasks.ts) */
+  lastStop: (sessionId: string) => LastStop | null;
   transcript: (sessionId: string) => string | null;
   nameOf: (file: string) => Promise<string | undefined>;
   shells: (file: string) => Promise<LiveShell[]>;
@@ -287,8 +297,9 @@ export class SessionMover {
   /** 아무것도 바꾸지 않고 살핀다 */
   async inspect(sessionId: string): Promise<Inspection> {
     const why: Why[] = [];
+    const notes: string[] = [];
     const no = (text: string, wait = false) => void why.push({ text, wait });
-    const fail = (pane: string | null = null, name: string | null = null, line: string | null = null): Inspection => ({ ok: false, why, pane, name, line });
+    const fail = (pane: string | null = null, name: string | null = null, line: string | null = null): Inspection => ({ ok: false, why, pane, name, line, notes });
     if (this.busy && this.hides(sessionId)) return no(tr("relay.moveBusy"), true), fail();
     const open = this.opens(sessionId);
     if (!open.length) return no(tr("relay.moveNotRunning")), fail();
@@ -342,7 +353,13 @@ export class SessionMover {
       if (running && live?.status !== "shell") no(tr("relay.moveShells", { n: running }), true);
       const agents = Math.max(work.agents, seen.waitingAgents ?? 0);
       if (agents) no(tr("relay.moveAgents", { n: agents }), true);
-      else if (!running && this.d.background(sessionId)) no(tr("relay.moveBackground"), true);
+      const left = leftNow(this.d.lastStop(sessionId), work, since);
+      // 위에서 이미 말한 종류는 되풀이하지 않는다
+      const told = (type: string) => (type === "shell" || type === "monitor" ? running > 0 || live?.status === "shell" : (type === "subagent" || type === "workflow") && agents > 0);
+      const more = left.running.filter((t) => !told(t.type));
+      if (left.unknown) no(tr("relay.moveBackgroundUnknown"), true);
+      else if (more.length) no(tr("relay.moveBackground", { kinds: kindList(more) }), true);
+      if (left.watches) notes.push(tr("relay.moveWatches", { n: left.watches }));
       if (work.jobs) no(tr("relay.moveJobs", { n: work.jobs }), true);
     }
 
@@ -381,7 +398,7 @@ export class SessionMover {
     const line = shellWords(resumeArgs(args, { sessionId, mode, model: record.model, effort: record.effort, name: giveName ? name : null, remote: record.remote }));
     if (!line || shellWord(p.cwd) === null) no(tr("relay.moveControlChar"));
     else if (line.length > 4000) no(tr("relay.moveLongArgs"));
-    return why.length || !line ? fail(pane.pane, name, line) : { ok: true, record, line };
+    return why.length || !line ? fail(pane.pane, name, line) : { ok: true, record, line, notes };
   }
 
   // ── 옮기기 ──

@@ -68,6 +68,7 @@ export function formatReport(r: MoveReport): string {
     const what = i.outcome ? tr(OUTCOME[i.outcome]) : tr(i.state === "moving" ? "relay.moveOutMoving" : "relay.moveOutWaiting");
     out.push([what, (i.sessionId ?? i.target).slice(0, 8), i.pane ?? "-", i.name ?? "-"].join("  "));
     for (const w of i.why) out.push(`    ${w}`);
+    for (const n of i.notes ?? []) out.push(`    ${n}`);
     if (i.result && i.result.newPid) out.push(`    pid ${i.result.oldPid} → ${i.result.newPid}`);
     for (const n of i.result?.notes ?? []) out.push(`    ${n}`);
     if (i.then) out.push(`    --then: ${i.then}`);

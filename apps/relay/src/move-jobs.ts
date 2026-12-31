@@ -36,6 +36,8 @@ export interface MoveItem {
   /** can·cannot 은 check 의 답. no 옮길 수 없음 · late 기한이 지남 · 나머지는 move-session.ts */
   outcome?: "can" | "cannot" | "no" | "late" | MoveResult["outcome"];
   why: string[];
+  /** 막지는 않지만 알아 둘 것(잠깐 끊기는 것 등) */
+  notes?: string[];
   /** 되살릴 시작 인자 */
   line: string | null;
   result?: MoveResult;
@@ -225,11 +227,12 @@ export class MoveJobs {
       const since = this.failing.get(id) ?? this.now();
       this.failing.set(id, since);
       if (!job.whenIdle && this.now() - since < FAIL_MS) return;
-      look = { ok: false, why: [{ text: errText(e), wait: true }], pane: null, name: null, line: null };
+      look = { ok: false, why: [{ text: errText(e), wait: true }], pane: null, name: null, line: null, notes: [] };
     }
     item.name = look.ok ? look.record.name : look.name;
     item.pane = look.ok ? look.record.old.pane : look.pane;
     item.line = look.line;
+    item.notes = look.notes;
     if (job.kind === "check") return end(look.ok ? "can" : "cannot", look.ok ? [] : look.why.map((w) => w.text));
 
     if (!look.ok) {

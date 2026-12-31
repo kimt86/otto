@@ -13,6 +13,7 @@ import { canAnswer, dialogIs, type ClaudeDialog } from "./claude-dialog.ts";
 import { writePrivate } from "./private-file.ts";
 import { unwrapPasted } from "./transcript.ts";
 import { t as tr } from "./i18n.ts";
+import { leftTasks, type LeftTask } from "./left-tasks.ts";
 
 /** 화면에 보일 앞부분만 보낸다 */
 export const cut = (s: unknown, n: number): string | undefined =>
@@ -76,24 +77,6 @@ export function toHookEvent(body: Record<string, unknown>, pane: string | null):
   return ev;
 }
 
-/** 어느 종류에나 있는 칸 — 이 밖의 칸 이름이 종류를 가르는 단서다 */
-const TASK_COMMON = new Set(["id", "type", "status", "description"]);
-
-/**
- * Stop 의 background_tasks 를 로그에 적을 글로: 「monitor:running[server,tool]」. 종류·상태와 칸의 이름, 설명에 artifact 라는
- * 말이 있는지(~artifact)만 적는다 — 명령·설명 같은 내용은 적지 않는다.
- */
-export function taskKinds(v: unknown): string {
-  if (!Array.isArray(v)) return "";
-  const word = (x: unknown) => (typeof x === "string" ? x.replace(/[^\w -]/g, "?").slice(0, 40) : "?");
-  return v.slice(0, 50).map((t) => {
-    const o = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
-    const more = Object.keys(o).filter((k) => !TASK_COMMON.has(k)).slice(0, 8).map(word);
-    const artifact = typeof o.description === "string" && /artifact/i.test(o.description);
-    return `${word(o.type)}:${word(o.status)}${more.length ? `[${more.join(",")}]` : ""}${artifact ? "~artifact" : ""}`;
-  }).join(" ");
-}
-
 /** Stop 의 background_tasks → 종류·상태·설명만(명령 전체 등은 안 보냄). 배열이 아니면 없음(예전 Claude Code). */
 export function backgroundOf(v: unknown): HookEvent["background"] {
   if (!Array.isArray(v)) return undefined;
@@ -132,8 +115,8 @@ export interface HookSink {
   event(ev: HookEvent): void;
   permRequest(r: PermRequest): void;
   permClosed(reqId: string, reason: "terminal" | "timeout"): void;
-  /** Stop 뒤에도 남은 일의 종류·상태(로그에만 쓴다 — taskKinds) */
-  stopTasks?(sessionId: string, kinds: string): void;
+  /** Stop 뒤에도 남은 일(left-tasks.ts). null: 목록이 실려 오지 않음 */
+  left?(sessionId: string, tasks: LeftTask[] | null): void;
   /** hook 이 실어 온 지금 권한 모드 */
   mode?(sessionId: string, mode: string): void;
 }
@@ -471,7 +454,7 @@ export class HookServer {
     if (hookName === "SessionEnd") for (const [id, h] of this.held) if (h.sessionId === sessionId) this.closeByTerminal(id);
     if (TURN_OVER.has(hookName)) void this.closeIfGone(sessionId);
     const ev = toHookEvent(body, pane);
-    if (ev?.hook === "Stop") this.sink.stopTasks?.(ev.sessionId, taskKinds(body.background_tasks));
+    if (ev?.hook === "Stop") this.sink.left?.(ev.sessionId, leftTasks(body.background_tasks));
     if (ev) this.sink.event(bg ? { ...ev, bgSession: true } : ev);
     res.writeHead(200).end();
   }

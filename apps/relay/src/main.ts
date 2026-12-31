@@ -34,6 +34,7 @@ import { answerDialog, parseDialog } from "./claude-dialog.ts";
 import { dialogOpen, PromptSender } from "./prompt.ts";
 import { isTrusted, SessionStarter, startReply, trustedRoots, trustReply } from "./new-session.ts";
 import { ExitError, SessionCloser } from "./close-session.ts";
+import { LastStops, taskSummary } from "./left-tasks.ts";
 import { readSession, SessionMover } from "./move-session.ts";
 import { MoveJobs } from "./move-jobs.ts";
 import { readProcArgs } from "./claude-args.ts";
@@ -294,7 +295,8 @@ async function sendSnapshot(): Promise<void> {
 }
 
 // 세션 옮기기(O-120): herdr 칸의 세션을 지킴이 칸으로. 할 일은 move-cli.ts 가 파일로 맡긴다
-const backgrounds = new Map<string, number>();
+/** 세션마다 마지막 Stop 뒤에 남은 일. relay 를 다시 켜도 남는다 */
+const lastStops = new LastStops(path.join(cfg.dir, "last-stops.json"));
 const moveDir = path.join(cfg.dir, "move");
 const mover: SessionMover | null = useKeeper
   ? new SessionMover({
@@ -304,7 +306,7 @@ const mover: SessionMover | null = useKeeper
       alive: new PidCheck().alive,
       block: (pane) => gate.block(pane),
       held: (sid) => hooks.holds(sid),
-      background: (sid) => backgrounds.get(sid) ?? 0,
+      lastStop: (sid) => lastStops.get(sid),
       transcript: (sid) => transcripts.find(sid),
       nameOf: (f) => names.refresh(f),
       shells: readRunningShells,
@@ -365,8 +367,7 @@ const hooks = new HookServer(
       const pane = currentPane(latest.values(), raw.sessionId, raw.pane);
       const ev = pane === raw.pane ? raw : { ...raw, pane };
       log(`hook ${ev.hook} ${ev.sessionId.slice(0, 8)} ${ev.pane ?? "-"}${pane === raw.pane ? "" : ` (옮김 ${raw.pane})`}${ev.source ? ` (${ev.source})` : ""}`);
-      if (ev.hook === "Stop") backgrounds.set(ev.sessionId, ev.background?.length ?? 0);
-      else if (ev.hook === "SessionEnd") backgrounds.delete(ev.sessionId);
+      if (ev.hook === "SessionEnd") lastStops.delete(ev.sessionId);
       // 옮기는 중인 세션의 끝남·다시 뜸은 core 에 보내지 않는다(버퍼에도 넣지 않는다)
       if (mover && !mover.hook(ev)) return;
       const at = now();
@@ -382,8 +383,9 @@ const hooks = new HookServer(
         if (link.accepts(e.ev)) send({ t: "event", seq: e.seq, at: e.at, ev: e.ev });
       }).catch((e: unknown) => log(`hook 이벤트 처리 실패: ${errText(e)}`)); // 한 번 실패해도 줄이 멈추지 않게
     },
-    stopTasks: (sessionId, kinds) => {
-      if (kinds) log(`hook Stop ${sessionId.slice(0, 8)} 뒤의 일: ${kinds}`);
+    left: (sessionId, tasks) => {
+      lastStops.set(sessionId, Date.now(), tasks);
+      if (tasks?.length) log(`hook Stop ${sessionId.slice(0, 8)} 뒤의 일: ${taskSummary(tasks)}`);
     },
     permRequest: (raw) => {
       const pane = currentPane(latest.values(), raw.sessionId, raw.pane);

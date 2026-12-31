@@ -16,6 +16,12 @@ export interface SessionWork {
   agents: number;
   /** 예약된 일(다시 깨우기 포함) */
   jobs: number;
+  /** 이번 프로세스에서 마지막으로 차례가 끝난 때(system 줄 stop_hook_summary·turn_duration). 없으면 null */
+  lastTurn: number | null;
+  /** 그 뒤에 끝났다고 알려 온 일의 id */
+  ended: ReadonlySet<string>;
+  /** Claude Code 가 댓글을 지켜보는 페이지의 수(artifact-autoreact-ledger 줄 — 이어 열면 여기 적힌 것을 다시 켠다) */
+  watched: number;
 }
 
 const DAY = 24 * 3600_000;
@@ -38,6 +44,9 @@ export class WorkReader {
   private readonly agents = new Map<string, string>();
   private readonly jobs = new Map<string, { at: number; until: number | null; cron: string | null }>();
   private wake: number | null = null;
+  private lastTurn: number | null = null;
+  private readonly ended = new Set<string>();
+  private watched = 0;
 
   /** since: 그 Claude 프로세스가 뜬 때 */
   constructor(since: number) {
@@ -45,11 +54,22 @@ export class WorkReader {
   }
 
   line(l: string): void {
-    if (!l.includes('"tool_use"') && !l.includes('"tool_result"') && !l.includes("task-notification")) return;
+    if (!l.includes('"tool_use"') && !l.includes('"tool_result"') && !l.includes("task-notification") && !l.includes('"stop_hook_summary"') && !l.includes('"turn_duration"') && !l.includes('"artifact-autoreact-ledger"')) return;
     let o: Json;
     try {
       o = JSON.parse(l) as Json;
     } catch {
+      return;
+    }
+    if (o.type === "artifact-autoreact-ledger") {
+      this.watched = o.artifacts && typeof o.artifacts === "object" ? Object.keys(o.artifacts).length : 0;
+      return;
+    }
+    if (o.type === "system" && (o.subtype === "stop_hook_summary" || o.subtype === "turn_duration")) {
+      const t = Date.parse(str(o.timestamp)) || 0;
+      if (t < this.since) return;
+      this.lastTurn = t;
+      this.ended.clear();
       return;
     }
     if (typeof o.content === "string") return this.notes(o.content);
@@ -76,7 +96,9 @@ export class WorkReader {
   }
 
   private stop(task: string | undefined): void {
-    if (task) for (const [k, v] of this.agents) if (v === task) this.agents.delete(k);
+    if (!task) return;
+    this.ended.add(task);
+    for (const [k, v] of this.agents) if (v === task) this.agents.delete(k);
   }
 
   private result(id: string, text: string, failed: boolean, at: number): void {
@@ -101,7 +123,7 @@ export class WorkReader {
   done(now: number): SessionWork {
     let jobs = this.wake !== null && this.wake + 60_000 > now ? 1 : 0;
     for (const j of this.jobs.values()) if (j.cron !== null ? !oneShotPassed(j.cron, j.at, now) : j.until! > now) jobs++;
-    return { agents: this.agents.size, jobs };
+    return { agents: this.agents.size, jobs, lastTurn: this.lastTurn, ended: new Set(this.ended), watched: this.watched };
   }
 }
 

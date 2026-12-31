@@ -4,6 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { HerdrPane, LiveSession, RelayToCore } from "@otto/shared";
 import { MoveJobs, readReport, jobFile, type MoveJob } from "./move-jobs.ts";
+import type { LastStop, LeftTask } from "./left-tasks.ts";
+import type { SessionWork } from "./session-work.ts";
 import { inputText, parseResumeChoice, SessionMover, type MoveDeps, type MoveTiming } from "./move-session.ts";
 import { writePrivate } from "./private-file.ts";
 import type { ClaudeProcess } from "./session-states.ts";
@@ -35,6 +37,8 @@ class World {
   done: string[] = [];
   lines: string[] = [];
   held = false;
+  lastStop: LastStop | null = null;
+  work: SessionWork = { agents: 0, jobs: 0, lastTurn: null, ended: new Set(), watched: 0 };
   // 고장
   noExit = false;
   exitDialog = false;
@@ -151,11 +155,11 @@ class World {
       alive: (pid) => this.procs.has(pid),
       block: () => () => {},
       held: () => this.held,
-      background: () => 0,
+      lastStop: () => this.lastStop,
       transcript: () => `/p/${CWD.replace(/[^a-z]/g, "-")}/${SID}.jsonl`,
       nameOf: async () => "이름",
       shells: async () => [],
-      work: async () => ({ agents: 0, jobs: 0 }),
+      work: async () => this.work,
       procArgs: async (pid) => (this.procs.has(pid) ? { argv: ["claude", "--settings", "a b", "첫 요청"], pane: null, envNames: [] } : null),
       trusted: () => true,
       installed: () => this.installed,
@@ -203,6 +207,23 @@ describe("옮길 수 있나", () => {
     w.input.set(OLD, "쓰던 글");
     w.held = true;
     expect(await why()).toEqual(["일하는 중입니다", "답을 기다리는 카드가 있습니다", "입력칸에 쓰던 글이 있거나 입력칸이 보이지 않습니다"]);
+  });
+  it("남은 일은 종류를 대고 막고, 댓글 지켜보기는 막지 않고 알린다", async () => {
+    const at = Date.now();
+    const task = (type: string, watch = false, id = type): LeftTask => ({ id, type, status: "running", watch });
+    w.work = { ...w.work, lastTurn: at, watched: 2 };
+    w.lastStop = { at, tasks: [task("monitor", true, "a"), task("monitor", true, "b")] };
+    expect(await w.mover.inspect(SID)).toMatchObject({ ok: true, notes: [expect.stringContaining("페이지 2개의 댓글 지켜보기")] });
+    w.lastStop = { at, tasks: [task("MCP task"), task("monitor", true, "a"), task("new_kind"), task("subagent"), task("monitor", false, "c")] };
+    expect(await why()).toEqual(["뒤에서 도는 일이 있습니다: MCP 작업 1, 모르는 종류(new_kind) 1, 서브 에이전트 1, 모니터 1"]);
+    // 기록이 이미 말한 종류는 되풀이하지 않는다
+    w.work = { ...w.work, agents: 1 };
+    w.lastStop = { at, tasks: [task("subagent")] };
+    expect(await why()).toEqual(["서브 에이전트가 1개 돌고 있습니다"]);
+  });
+  it("relay 가 마지막 차례의 끝을 보지 못했으면 기다린다", async () => {
+    w.work = { ...w.work, lastTurn: Date.now() };
+    expect(await w.mover.inspect(SID)).toMatchObject({ ok: false, why: [{ text: expect.stringContaining("마지막 차례의 끝을 보지 못해"), wait: true }] });
   });
   it("같은 대화를 둘이 열고 있으면 옮기지 않는다", async () => {
     w.start("w2:p1", "auto", "m", "high");

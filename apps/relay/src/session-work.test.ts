@@ -27,7 +27,7 @@ const launched = "Async agent launched successfully. (internal)\nagentId: abc123
 describe("서브 에이전트", () => {
   it("끝남 알림이 올 때까지 도는 것", () => {
     const a = call("Agent", { prompt: "x" }, launched);
-    expect(work(a.lines)).toEqual({ agents: 1, jobs: 0 });
+    expect(work(a.lines)).toMatchObject({ agents: 1, jobs: 0 });
     const note = (body: string) => JSON.stringify({ type: "queue-operation", content: `<task-notification>${body}<status>completed</status></task-notification>` });
     expect(work([...a.lines, note(`<tool-use-id>${a.id}</tool-use-id>`)]).agents).toBe(0);
     expect(work([...a.lines, note("<task-id>abc123</task-id>")]).agents).toBe(0);
@@ -74,7 +74,7 @@ it("파일은 붙은 줄만 이어 읽고, 쓰는 중인 끝줄은 다음에 읽
     const f = path.join(dir, "a.jsonl");
     const a = call("Agent", {}, launched);
     writeFileSync(f, `${a.lines[0]}\n${a.lines[1]!.slice(0, 40)}`);
-    expect(await readSessionWork(f, 0, T0)).toEqual({ agents: 0, jobs: 0 });
+    expect(await readSessionWork(f, 0, T0)).toMatchObject({ agents: 0, jobs: 0 });
     appendFileSync(f, `${a.lines[1]!.slice(40)}\n`);
     expect((await readSessionWork(f, 0, T0)).agents).toBe(1);
     appendFileSync(f, `${JSON.stringify({ type: "queue-operation", content: `<task-notification><tool-use-id>${a.id}</tool-use-id></task-notification>` })}\n`);
