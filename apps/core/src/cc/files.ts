@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import {
   EDIT_FILE_MAX,
-  FILES_RAW_MAX,
+  FILES_STREAM_CHUNK,
   FilesResultOf,
   dirShape,
   homeBlocked,
@@ -20,6 +20,7 @@ import {
   isHtmlPath,
   isSecretFile,
   queryShape,
+  rawMaxOf,
   relPathShape,
   scratchPathShape,
   scratchSecret,
@@ -198,9 +199,11 @@ export class FilesService {
   /**
    * 원본 바이트 조각을 차례로 받는다(start 부터 end 까지, end 포함). 첫 조각을 받은 뒤에 크기·시각을 알려 주고, 나머지는 pull 로.
    * auto: 자동 흐름(열쇠 보기) — relay 가 비밀 이름·git 밖 파일을 막는다. 크기·시각이 조각 사이에 바뀌면 끊는다.
+   * end: 여기까지만 받는다(end 포함). 받는 쪽이 천천히 읽으면 다음 조각도 그만큼 늦게 묻는다 — 통째로 쌓지 않는다.
+   * fromCwd: 경로가 세션 폴더 기준(O-121). at 은 relay 가 푼 레포 기준 경로.
    * scratch: 원본 길(files/raw)만 — 스크래치 절대 경로(O-50)를 받는다. auto 와 함께는 받지 않는다. 감사는 부르는 쪽(noteScratch).
    */
-  async open(host: string, sessionId: string, path: string, o: { auto?: boolean; start?: number; max?: number; scratch?: boolean } = {}) {
+  async open(host: string, sessionId: string, path: string, o: { auto?: boolean; start?: number; end?: number; max?: number; scratch?: boolean; fromCwd?: boolean } = {}) {
     const scratch = !!o.scratch && !o.auto && path.startsWith("/");
     const home = !!o.scratch && !o.auto && isHomePath(path);
     const bad = home ? this.homeShape(path) : scratch ? this.scratchShape(path) : this.fileShape(path);
@@ -211,14 +214,20 @@ export class FilesService {
     const cwd = c.v;
     const start = o.start ?? 0;
     type RawK = "raw" | "scratch.raw" | "home.raw";
-    const rawOp = (offset: number): Extract<FilesOp, { op: RawK }> =>
-      home ? { op: "home.raw", path, offset } : scratch ? { op: "scratch.raw", path, offset } : { op: "raw", path, offset, ...(o.auto ? { auto: true } : {}) };
+    const rawOp = (offset: number): Extract<FilesOp, { op: RawK }> => {
+      const len = Math.max(1, Math.min(FILES_STREAM_CHUNK, (o.end ?? Infinity) - offset + 1));
+      return home
+        ? { op: "home.raw", path, offset, len }
+        : scratch
+          ? { op: "scratch.raw", path, offset, len }
+          : { op: "raw", path, offset, len, ...(o.auto ? { auto: true } : {}), ...(o.fromCwd ? { from: "cwd" as const } : {}) };
+    };
     const first = await this.ask<RawK>(host, cwd, rawOp(start));
     if (!first.ok) return first;
     const f = first.v;
     if (f.status === "missing") return fail({ fail: "missing", message: t("coreWork.ccFileGone") });
     if (f.status === "denied") return fail({ fail: "forbidden", message: f.reason });
-    if (f.status === "too-large" || f.size > (o.max ?? FILES_RAW_MAX)) return fail({ fail: "too-large", message: tooLargeMessage(), size: f.status === "too-large" ? f.size : f.size });
+    if (f.status === "too-large" || f.size > (o.max ?? rawMaxOf(path))) return fail({ fail: "too-large", message: tooLargeMessage(), size: f.size });
     const { size, mtime } = f;
     const firstChunk = Buffer.from(f.chunk, "base64");
     const firstDone = f.done;
@@ -228,7 +237,7 @@ export class FilesService {
       yield firstChunk;
       let at = start + firstChunk.length;
       let done = firstDone;
-      while (!done) {
+      while (!done && !(o.end !== undefined && at > o.end)) {
         const r = await ask<RawK>(host, cwd, rawOp(at));
         // i18n-ignore — 스트림 도중 끊김(운영 기록 — 응답 머리는 이미 나갔다)
         if (!r.ok || r.v.status !== "ok") throw new Error("다음 조각을 받지 못함");
@@ -242,10 +251,11 @@ export class FilesService {
         yield b;
       }
       // i18n-ignore — 위와 같음
-      if (at !== size) throw new Error("크기가 맞지 않음");
+      if (done && at !== size) throw new Error("크기가 맞지 않음");
     }
     const secret = !scratch && !home && isSecretFile(path);
-    return { ok: true as const, v: { size, mtime, chunks, secret, scratch: scratch || home } };
+    const at = "path" in f && typeof f.path === "string" ? f.path : null;
+    return { ok: true as const, v: { size, mtime, chunks, secret, scratch: scratch || home, at } };
   }
 
   /** 파일 전체(편집용 — 5MB 까지) */

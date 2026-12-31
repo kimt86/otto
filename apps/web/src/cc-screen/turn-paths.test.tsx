@@ -61,13 +61,14 @@ describe("도구 줄", () => {
 
 describe("세션 답 글 그림(2026-12-14 「세션에서 그림 깨져 보여」)", () => {
   it("세션 폴더 안 로컬 그림은 파일 탭 원본 길로, http(s) 는 그대로", () => {
-    expect(replyImageSrc(`${CWD}/docs/shot.png`, ctx)).toBe("/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fshot.png");
-    expect(replyImageSrc("docs/a b/x.jpg".replace(" ", "_"), ctx)).toBe("/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fa_b%2Fx.jpg");
+    expect(replyImageSrc(`${CWD}/docs/shot.png`, ctx)).toBe("/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fshot.png&from=cwd");
+    expect(replyImageSrc("docs/a b/x.jpg".replace(" ", "_"), ctx)).toBe("/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fa_b%2Fx.jpg&from=cwd");
     expect(replyImageSrc("https://a.com/x.png", null)).toBe("https://a.com/x.png");
   });
   it("세션 폴더 밖·그림 아닌 파일·data:·자리 모름은 null", () => {
     expect(replyImageSrc("/tmp/other/deep7-v2.jpg", ctx)).toBeNull();
-    expect(replyImageSrc("/Users/a/Pictures/x.png", ctx)).toBeNull();
+    expect(replyImageSrc("/Users/a/Library/x.png", ctx)).toBeNull();
+    expect(replyImageSrc("/Users/b/Pictures/x.png", ctx)).toBeNull();
     expect(replyImageSrc(`${CWD}/NOTES.md`, ctx)).toBeNull();
     expect(replyImageSrc("data:image/png;base64,AAAA", ctx)).toBeNull();
     expect(replyImageSrc(`${CWD}/x.png`, null)).toBeNull();
@@ -81,14 +82,13 @@ describe("세션 답 글 그림(2026-12-14 「세션에서 그림 깨져 보여�
     expect(replyImageSrc("/tmp/claude-501/s/server.pem", ctx)).toBeNull();
     expect(replyImageSrc(sc, null)).toBeNull();
   });
-  it("못 여는 그림은 깨진 그림 대신 이름 한 줄, 여는 그림은 새 탭 원본 링크 속 img", () => {
+  it("못 여는 그림은 깨진 그림 대신 이름 한 줄, 여는 그림은 묶음으로", () => {
     const out = reply("![2화 새 그림 미리보기](/tmp/other/deep7-v2.jpg)");
     expect(out).not.toContain("<img");
     expect(out).toContain("그림 · 2화 새 그림 미리보기 — 세션 폴더 밖 파일이라 여기서 못 열어요");
-    const sc = reply("![2화 새 그림 미리보기](/tmp/claude-501/s/156517034720/scratchpad/deep7-v2.jpg)");
-    expect(sc).toContain(`<img src="/api/cc/sessions/mbp/s1/files/raw?path=${encodeURIComponent("/tmp/claude-501/s/156517034720/scratchpad/deep7-v2.jpg")}"`);
-    const ok = reply(`![시안](${CWD}/docs/shot.png)`);
-    expect(ok).toContain('<a class="ccs-prose__img" href="/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fshot.png" target="_blank" rel="noreferrer"><img src="/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fshot.png" alt="시안"');
+    // 표 밖의 여는 그림은 묶음(media.tsx)으로, 표 안은 그 칸에
+    expect(reply(`![시안](${CWD}/docs/shot.png)`)).toContain('<button type="button" class="ccs-media__slot"');
+    expect(reply(`| a |\n|---|\n| ![시안](${CWD}/docs/shot.png) |`)).toContain('<a class="ccs-prose__img"');
   });
 });
 

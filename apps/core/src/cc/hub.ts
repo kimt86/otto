@@ -30,6 +30,8 @@ import {
   CAP_FILES_TAB,
   CAP_FILES_SCRATCH,
   CAP_FILES_HOME,
+  CAP_FILES_MEDIA,
+  FILES_RAW_MAX,
   CAP_AGENTS,
   CAP_ACP,
   type AcpPerm,
@@ -472,6 +474,9 @@ export class RelayHub {
     // 홈 폴더(O-97)도 같다
     if ((op.op === "home.list" || op.op === "home.read" || op.op === "home.raw") && this.conns.has(host) && !this.hasCap(host, CAP_FILES_HOME))
       return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayFiles", { host, what: t("coreWork.ccOwHome") }) });
+    // 20MB 너머의 소리·영상(O-121): 옛 relay 는 그 자리를 모르는 모양으로 보고 버린다
+    if ("offset" in op && op.offset > FILES_RAW_MAX && this.conns.has(host) && !this.hasCap(host, CAP_FILES_MEDIA))
+      return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayFiles", { host, what: t("coreWork.ccOwFilesTab") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `files:${cmdId}`, { t: "files", cmdId, cwd, op }, op.op === "edit" ? 30_000 : DOCS_WAIT_MS);
   }

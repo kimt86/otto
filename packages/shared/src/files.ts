@@ -31,6 +31,10 @@ export const FILES_WEB_DIR_TTL_MS = 60_000;
 export const FILES_READ_MAX = 256 * 1024;
 /** 원본·내려받기(files/raw)·보기 주소 — 20MB, 넘으면 413 */
 export const FILES_RAW_MAX = 20 * 1024 * 1024;
+/** 소리·영상 원본(O-121) — 필요한 만큼만 잘라 받아(Range) 메모리에 쌓이지 않는다. 넘으면 413 */
+export const FILES_MEDIA_MAX = 4 * 1024 * 1024 * 1024;
+/** 원본 길(files/raw)이 한 번에 묻는 조각(O-121). 2MB 면 느린 길의 기기에서 다른 소식이 그 뒤에 선다 */
+export const FILES_STREAM_CHUNK = 256 * 1024;
 /** 장비 → core 원본 조각(base64 로 보냄 — 메시지 4MB 안) */
 export const FILES_CHUNK = 2 * 1024 * 1024;
 /** 원본 조각 base64 길이 상한 */
@@ -259,6 +263,10 @@ export type ViewKind =
 const AUDIO = new Set(["mp3", "wav", "ogg", "m4a"]);
 const VIDEO = new Set(["mp4", "webm", "mov"]);
 const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
+/** 틀 수 있는 소리·영상인가 — 이것만 20MB 를 넘어도 된다(O-121) */
+export const isAvPath = (p: string): boolean => AUDIO.has(extOf(p)) || VIDEO.has(extOf(p));
+/** 원본 크기 상한 */
+export const rawMaxOf = (p: string): number => (isAvPath(p) ? FILES_MEDIA_MAX : FILES_RAW_MAX);
 /** 스크립트가 돌 수 있는 형식이라 그리지 않고 글로만 */
 const SCRIPTY_TEXT = new Set(["xhtml", "svgz", "xml"]);
 
@@ -350,8 +358,8 @@ export const directViewType = (p: string): string | null => VIEW_DIRECT[extOf(p)
 export const keyViewType = (p: string): string | null => VIEW_DIRECT[extOf(p)] ?? VIEW_KEY_EXTRA[extOf(p)] ?? null;
 
 const RAW_KEEP: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon" };
-/** files/raw 의 Content-Type: PDF·그림만 원래 형식, 그 밖은 모두 octet-stream(7절) */
-export const rawContentType = (p: string): string => RAW_KEEP[extOf(p)] ?? "application/octet-stream";
+/** files/raw 의 Content-Type: PDF·그림·소리·영상만 원래 형식, 그 밖은 모두 octet-stream(7절, 소리·영상은 O-121 — iPhone 은 형식을 보고 튼다) */
+export const rawContentType = (p: string): string => RAW_KEEP[extOf(p)] ?? (isAvPath(p) ? VIEW_DIRECT[extOf(p)] : undefined) ?? "application/octet-stream";
 
 /** HTML 편집할 수 있는 확장자 */
 export const isHtmlPath = (p: string) => extOf(p) === "html" || extOf(p) === "htm";

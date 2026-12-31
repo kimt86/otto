@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { CcPolicyFile } from "@otto/connector-claude-code";
-import { FILES_RAW_MAX, type CoreToRelay, type FilesOp, type RelayToCore } from "@otto/shared";
+import { FILES_RAW_MAX, FILES_STREAM_CHUNK, type CoreToRelay, type FilesOp, type RelayToCore } from "@otto/shared";
 import { applySourceEdits } from "@otto/shared/html-text";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -194,8 +194,8 @@ describe("스크래치 파일(O-50)", () => {
     }
     expect(got.map((m) => m.op)).toEqual([
       { op: "scratch.read", path: `${SC}/report.md` },
-      { op: "scratch.raw", path: `${SC}/deep7-v2.png`, offset: 0 },
-      { op: "scratch.raw", path: `${SC}/deep7-v2.png`, offset: 0 },
+      { op: "scratch.raw", path: `${SC}/deep7-v2.png`, offset: 0, len: FILES_STREAM_CHUNK },
+      { op: "scratch.raw", path: `${SC}/deep7-v2.png`, offset: 0, len: FILES_STREAM_CHUNK },
     ]);
     const rows = repo.db.prepare("SELECT action, detail FROM audit_log WHERE action != 'relay.connected'").all() as { action: string; detail: string }[];
     expect(rows).toEqual([
@@ -242,6 +242,47 @@ describe("스크래치 파일(O-50)", () => {
     expect((await app().request(`${B}/raw?path=${q(`${SC}/gone.png`)}`)).status).toBe(404);
     const rows = repo.db.prepare("SELECT action FROM audit_log WHERE action = 'files.scratch.read'").all();
     expect(rows).toHaveLength(0);
+  });
+});
+
+describe("원본의 Range(O-121)", () => {
+  const data = Buffer.from("0123456789");
+  const get = (q: string, headers: Record<string, string> = {}) => app().request(`${B}/raw?${q}`, { headers });
+  it("앞·가운데·끝에서·밖, 형식과 ETag", async () => {
+    const got = await relay((op) => (op.op === "raw" ? rawOf(data, 4)(op) : undefined));
+    const all = await get("path=a.mp4");
+    expect([all.status, all.headers.get("accept-ranges"), all.headers.get("content-type"), all.headers.get("content-length")]).toEqual([200, "bytes", "video/mp4", "10"]);
+    expect(await all.text()).toBe("0123456789");
+    for (const [range, body, cr] of [["bytes=0-1", "01", "bytes 0-1/10"], ["bytes=3-8", "345678", "bytes 3-8/10"], ["bytes=6-", "6789", "bytes 6-9/10"], ["bytes=-3", "789", "bytes 7-9/10"]] as const) {
+      const r = await get("path=a.mp4", { range });
+      expect([r.status, r.headers.get("content-range"), await r.text()]).toEqual([206, cr, body]);
+    }
+    expect((await get("path=a.mp4", { range: "bytes=10-" })).status).toBe(416);
+    const etag = all.headers.get("etag")!;
+    expect((await get("path=a.mp4", { "if-none-match": etag })).status).toBe(304);
+    // 그 사이 바뀐 파일이면 이어 받지 않고 처음부터
+    const changed = await get("path=a.mp4", { range: "bytes=6-", "if-range": '"old"' });
+    expect([changed.status, await changed.text()]).toEqual([200, "0123456789"]);
+    // 물은 만큼만 장비에 묻는다
+    expect(got.map((m) => m.op)).toContainEqual({ op: "raw", path: "a.mp4", offset: 0, len: 2 });
+  });
+  it("from=cwd 를 넘기고 레포 기준 경로를 알린다. HTML·SVG 는 실행되는 형식으로 주지 않는다", async () => {
+    const got = await relay((op) => (op.op === "raw" ? { ...(rawOf(data, 99)(op) as object), path: `app/${op.path}` } : undefined));
+    const r = await get("path=out/a.png&from=cwd", { range: "bytes=0-0" });
+    expect(decodeURIComponent(r.headers.get("x-otto-path")!)).toBe("app/out/a.png");
+    expect(got[0]!.op).toMatchObject({ from: "cwd", path: "out/a.png" });
+    for (const f of ["a.html", "a.svg"]) expect((await get(`path=${f}`)).headers.get("content-type")).toBe("application/octet-stream");
+  });
+  it("소리·영상만 20MB 를 넘는다. 그 너머를 모르는 옛 relay 에는 묻지 않는다", async () => {
+    const size = FILES_RAW_MAX * 3;
+    const big = (op: FilesOp) => (op.op === "raw" ? { status: "ok", chunk: "AAAA", size, mtime: MT, done: false } : undefined);
+    const far = { range: `bytes=${FILES_RAW_MAX * 2}-${FILES_RAW_MAX * 2 + 2}` };
+    const old = await relay(big);
+    expect((await get("path=a.mov", far)).status).toBe(409);
+    expect(old).toHaveLength(0);
+    await relay(big, [...CAPS, "files.media"]);
+    expect((await get("path=a.mov", far)).status).toBe(206);
+    expect((await get("path=a.png")).status).toBe(413);
   });
 });
 
@@ -464,7 +505,7 @@ describe("홈 폴더(O-97)", () => {
     expect(await (await app().request(`${B}?dir=${q("~")}`)).json()).toMatchObject({ dir: "~", entries: [{ path: "~/a.md" }] });
     expect(await (await app().request(`${B}/file?path=${q("~/a.md")}`)).json()).toMatchObject({ path: "~/a.md", text: "글" });
     expect(await (await app().request(`${B}/raw?path=${q("~/a.md")}`)).text()).toBe("abc");
-    expect(got.map((m) => m.op)).toEqual([{ op: "home.list", dir: "~" }, { op: "home.read", path: "~/a.md" }, { op: "home.raw", path: "~/a.md", offset: 0 }]);
+    expect(got.map((m) => m.op)).toEqual([{ op: "home.list", dir: "~" }, { op: "home.read", path: "~/a.md" }, { op: "home.raw", path: "~/a.md", offset: 0, len: FILES_STREAM_CHUNK }]);
     const rows = repo.db.prepare("SELECT action, detail FROM audit_log WHERE action LIKE 'files.%'").all();
     expect(rows).toEqual(["file", "raw"].map((via) => ({ action: "files.home.read", detail: JSON.stringify({ path: "~/a.md", via }) })));
   });

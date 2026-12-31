@@ -4,7 +4,7 @@
 //   GET  …/files?dir=&fresh=1         폴더 하나(빈 값이면 뿌리)            400 모양 · 403 .git · 409 오프라인·옛 relay
 //   GET  …/files/find?q=              이름 찾기                            400
 //   GET  …/files/file?path=           글 읽기(앞 256KB)                     404 · 403
-//   GET  …/files/raw?path=&download=1 원본 바이트(20MB)                     413 · 404 · 403
+//   GET  …/files/raw?path=&download=1&from=cwd 원본 바이트(20MB, 소리·영상 4GB. Range) 413 · 404 · 403 · 416
 //     file·raw 의 path 는 Claude Code 스크래치 절대 경로(/tmp/claude-<uid>/…)도 받는다(O-50 — 읽기만, 비밀 이름 403, 옛 relay 409 old_relay)
 //     dir·path 는 홈 아래 `~/…` 도 받는다(O-97 — 읽기만, Library·로그인 정보가 든 점 폴더·비밀 이름 403). 찾기·보기 주소·편집은 받지 않는다
 //   GET  …/files/view/<경로>          바로 보기(스크립트 없음, Range)       415 · 416 · 413
@@ -151,6 +151,18 @@ export function parseRange(h: string | undefined, size: number): { start: number
   return { start, end };
 }
 
+/** Range 머리에서 크기를 몰라도 아는 만큼(첫 조각을 그 자리에서 받으려고). 끝에서 n 바이트는 크기를 먼저 알아야 해 한 바이트만 */
+function askedRange(h: string | undefined): { start?: number; end?: number } {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(h?.trim() ?? "");
+  if (!m || (!m[1] && !m[2])) return {};
+  if (!m[1]) return { start: 0, end: 0 };
+  const start = Number(m[1]);
+  return m[2] && Number(m[2]) >= start ? { start, end: Number(m[2]) } : { start };
+}
+/** relay.rangeOutside(두 말) — 파일 끝을 넘은 자리 */
+// i18n-ignore
+const OUT_OF_RANGE = /범위|range/i;
+
 type Opened = Extract<Awaited<ReturnType<FilesService["open"]>>, { ok: true }>["v"];
 /** 조각 반복자 → 응답 몸(start 부터 length 바이트). 도중 실패면 끊는다(Content-Length 보다 짧게 끝나 브라우저가 실패로 안다) */
 function bodyOf(o: Opened, length: number, log: (s: string) => void): ReadableStream<Uint8Array> {
@@ -263,19 +275,41 @@ export function filesRoutes(d: FilesRouteDeps): Hono {
     const path = c.req.query("path") ?? "";
     const download = c.req.query("download") === "1";
     // 원본 길만 스크래치 절대 경로(O-50)를 받는다 — 바로 보기·열쇠 보기는 받지 않는다
-    const r = await files.open(t.host, t.sessionId, path, { scratch: true });
+    const base = { scratch: true, fromCwd: c.req.query("from") === "cwd" };
+    const get = (o: { start?: number; end?: number }) => files.open(t.host, t.sessionId, path, { ...base, ...o });
+    const rangeH = c.req.header("range");
+    const want = askedRange(rangeH);
+    let r = await get(want);
+    if (!r.ok && r.fail === "forbidden" && (want.start ?? 0) > 0 && OUT_OF_RANGE.test(r.message)) return new Response(null, { status: 416, headers: { "content-range": "bytes */*" } });
     if (!r.ok) return out(c, r);
+    const { size, mtime } = r.v;
+    const etag = `"${size.toString(36)}-${Date.parse(mtime).toString(36)}"`;
+    // 받아 둔 앞부분이 옛 파일의 것이면 처음부터 다시 준다
+    const stale = c.req.header("if-range") !== undefined && c.req.header("if-range") !== etag;
+    const range = stale ? null : parseRange(rangeH, size);
     if (r.v.secret) files.noteSecret(t.host, t.sessionId, path, download ? "download" : "raw");
     if (r.v.scratch) files.noteScratch(t.host, t.sessionId, path, download ? "download" : "raw");
-    return new Response(bodyOf(r.v, r.v.size, d.log), {
-      status: 200,
-      headers: {
-        "content-type": rawContentType(path),
-        "content-length": String(r.v.size),
-        "x-content-type-options": "nosniff",
-        "content-disposition": contentDisposition(path.slice(path.lastIndexOf("/") + 1), download),
-        "cache-control": r.v.secret ? "no-store" : "private, no-cache",
-      },
+    const headers: Record<string, string> = {
+      "content-type": rawContentType(path),
+      "x-content-type-options": "nosniff",
+      "content-disposition": contentDisposition(path.slice(path.lastIndexOf("/") + 1), download),
+      "cache-control": r.v.secret ? "no-store" : "private, no-cache",
+      "accept-ranges": "bytes",
+      etag,
+      ...(r.v.at ? { "x-otto-path": encodeURIComponent(r.v.at) } : {}),
+    };
+    if (range === "bad") return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+    if (!rangeH && c.req.header("if-none-match") === etag && !r.v.secret) return new Response(null, { status: 304, headers });
+    const start = range?.start ?? 0;
+    // 끝에서 n 바이트(bytes=-n)이거나 처음부터 다시 줄 때는 그 자리에서 다시 받는다
+    if (start !== (want.start ?? 0) || (range ? range.end : size - 1) > (want.end ?? Infinity)) {
+      r = await get(range ?? {});
+      if (!r.ok) return out(c, r);
+    }
+    const length = range ? range.end - range.start + 1 : size;
+    return new Response(bodyOf(r.v, length, d.log), {
+      status: range ? 206 : 200,
+      headers: { ...headers, "content-length": String(length), ...(range ? { "content-range": `bytes ${range.start}-${range.end}/${size}` } : {}) },
     });
   });
 
@@ -369,7 +403,7 @@ async function serveView(
   const pre = rangeH ? /^bytes=(\d+)-/.exec(rangeH.trim()) : null;
   const start0 = pre ? Number(pre[1]) : 0;
   let r = await d.files.open(t.host, t.sessionId, path, { auto: o.auto, start: start0 });
-  if (!r.ok && r.fail === "forbidden" && start0 > 0 && /범위/.test(r.message)) return plain(416, tr("coreApi.badRange"), { "content-range": "bytes */*" });
+  if (!r.ok && r.fail === "forbidden" && start0 > 0 && OUT_OF_RANGE.test(r.message)) return plain(416, tr("coreApi.badRange"), { "content-range": "bytes */*" });
   if (!r.ok) {
     const s = failStatus(r);
     return plain(s.status, String(s.body.message ?? tr("coreApi.cantOpen")));

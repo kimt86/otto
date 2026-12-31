@@ -29,7 +29,6 @@ import {
   FILES_FIND_MAX,
   FILES_INDEX_CACHE_MS,
   FILES_INDEX_REPOS,
-  FILES_RAW_MAX,
   FILES_READ_MAX,
   FILES_SNIFF_BYTES,
   FILES_WALK_MAX,
@@ -42,6 +41,7 @@ import {
   isHtmlPath,
   isSecretFile,
   isSecretName,
+  rawMaxOf,
   relPathShape,
   homeBlocked,
   homePathShape,
@@ -488,24 +488,25 @@ async function readTextAt(real: string, o: FilesOptions): Promise<FilesResult<"r
   }
 }
 
-export async function readFileRaw(root: string, git: boolean, rel: string, offset: number, auto: boolean, o: FilesOptions = {}): Promise<FilesResult<"raw">> {
+export async function readFileRaw(root: string, git: boolean, rel: string, offset: number, auto: boolean, o: FilesOptions = {}, len?: number): Promise<FilesResult<"raw">> {
   const c = await checkFile(root, rel);
   if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
   if (auto) {
     const why = await autoBlocked(root, git, rel, toRel(root, c.real), o);
     if (why) return { status: "denied", reason: why };
   }
-  return readRawAt(c.real, offset, o);
+  return readRawAt(c.real, offset, o, len);
 }
 
 /** 검사를 마친 실제 경로 → offset 부터 조각 하나 */
-async function readRawAt(real: string, offset: number, o: FilesOptions): Promise<FilesResult<"raw">> {
+async function readRawAt(real: string, offset: number, o: FilesOptions, len = FILES_CHUNK): Promise<FilesResult<"raw">> {
   const f = await openPlain(real);
   if (!f.ok) return f.status === "missing" ? { status: "missing" } : { status: "denied", reason: f.reason };
   try {
-    if (f.size > (o.rawMax ?? FILES_RAW_MAX)) return { status: "too-large", size: f.size };
+    // 소리·영상만 20MB 를 넘는다 — 링크를 푼 실제 이름으로 본다(O-121)
+    if (f.size > (o.rawMax ?? rawMaxOf(real))) return { status: "too-large", size: f.size };
     if (offset > f.size) return { status: "denied", reason: tr("relay.rangeOutside") };
-    const buf = await readAt(f.fh, offset, Math.min(o.chunk ?? FILES_CHUNK, f.size - offset));
+    const buf = await readAt(f.fh, offset, Math.min(o.chunk ?? FILES_CHUNK, len, f.size - offset));
     return { status: "ok", chunk: buf.toString("base64"), size: f.size, mtime: f.mtime, done: offset + buf.length >= f.size };
   } finally {
     await f.fh.close().catch(() => {});
@@ -560,10 +561,10 @@ export async function readScratchText(abs: string, o: FilesOptions = {}): Promis
   return readTextAt(c.real, o);
 }
 
-export async function readScratchRaw(abs: string, offset: number, o: FilesOptions = {}): Promise<FilesResult<"scratch.raw">> {
+export async function readScratchRaw(abs: string, offset: number, o: FilesOptions = {}, len?: number): Promise<FilesResult<"scratch.raw">> {
   const c = await checkScratch(abs, o);
   if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
-  return readRawAt(c.real, offset, o);
+  return readRawAt(c.real, offset, o, len);
 }
 
 // ── 홈 폴더(O-97) ──
@@ -663,10 +664,10 @@ export async function readHomeText(p: string, o: FilesOptions = {}): Promise<Fil
   return readTextAt(c.real, o);
 }
 
-export async function readHomeRaw(p: string, offset: number, o: FilesOptions = {}): Promise<FilesResult<"home.raw">> {
+export async function readHomeRaw(p: string, offset: number, o: FilesOptions = {}, len?: number): Promise<FilesResult<"home.raw">> {
   const c = await checkHome(p, o);
   if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
-  return readRawAt(c.real, offset, o);
+  return readRawAt(c.real, offset, o, len);
 }
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -762,11 +763,11 @@ export async function answerFiles(m: FilesCommand, log: (s: string) => void = ()
   try {
     // 스크래치(O-50)는 세션 폴더와 상관없이 그 파일 하나만 본다
     if (m.op.op === "scratch.read") return ok(await readScratchText(m.op.path, o));
-    if (m.op.op === "scratch.raw") return ok(await readScratchRaw(m.op.path, m.op.offset, o));
+    if (m.op.op === "scratch.raw") return ok(await readScratchRaw(m.op.path, m.op.offset, o, m.op.len));
     // 홈(O-97)도 세션 폴더와 상관없다
     if (m.op.op === "home.list") return ok(await listHome(m.op.dir, o));
     if (m.op.op === "home.read") return ok(await readHomeText(m.op.path, o));
-    if (m.op.op === "home.raw") return ok(await readHomeRaw(m.op.path, m.op.offset, o));
+    if (m.op.op === "home.raw") return ok(await readHomeRaw(m.op.path, m.op.offset, o, m.op.len));
     const root = await filesRoot(m.cwd, o);
     if (!root.ok) {
       if ("denied" in root) return ok(m.op.op === "resolve" ? { status: "ok", files: [] } : { status: "denied", reason: root.denied });
@@ -781,8 +782,13 @@ export async function answerFiles(m: FilesCommand, log: (s: string) => void = ()
         return ok(await findFiles(root.root, root.git, op.q, !!op.fresh, o));
       case "read":
         return ok(await readFileText(root.root, op.path, o));
-      case "raw":
-        return ok(await readFileRaw(root.root, root.git, op.path, op.offset, !!op.auto, o));
+      case "raw": {
+        // 답 글의 상대 경로는 세션 폴더 기준이다. 레포 아래 폴더에서 연 세션이면 뿌리 기준과 다르다(O-121)
+        const under = op.from === "cwd" ? toRel(root.root, await realpath(m.cwd)) : "";
+        const rel = under ? `${under}/${op.path}` : op.path;
+        const r = await readFileRaw(root.root, root.git, rel, op.offset, !!op.auto, o, op.len);
+        return ok(r.status === "ok" && op.from ? { ...r, path: rel } : r);
+      }
       case "edit": {
         const r = await editHtml(root.root, op.path, op.baseSha256, op.edits, o);
         log(`HTML 글자 편집 ${r.status}(바뀐 곳 ${op.edits.length}, 경로 ${op.path.length}자)`);

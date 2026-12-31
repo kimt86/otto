@@ -65,7 +65,7 @@ import { MEMO_LIST_MAX, MEMO_MAX, MemoItemSchema, MemoName } from "./cc-memo.ts"
 import { CLI_MESSAGE_MAX, CliState } from "./cli-signals.ts";
 import { KEEPER_PANE_RE } from "./keeper.ts";
 import { DOC_PATH_MAX, DOC_READ_MAX, FILE_DIR_MAX, FILE_NAME_MAX, type DirEntry } from "./cc-docs.ts";
-import { EDIT_MAX, EDIT_TEXT_MAX, FILES_CHUNK_B64_MAX, FILES_DIR_MAX, FILES_FIND_MAX, FILES_NAME_MAX, FILES_PATH_MAX, FILES_QUERY_MAX, FILES_RAW_MAX, FILES_READ_MAX, RESOLVE_MAX, RESOLVE_PATH_MAX, homePathShape, relPathShape, scratchPathShape, type FileEntry } from "./files.ts";
+import { EDIT_MAX, EDIT_TEXT_MAX, FILES_CHUNK, FILES_CHUNK_B64_MAX, FILES_DIR_MAX, FILES_FIND_MAX, FILES_MEDIA_MAX, FILES_NAME_MAX, FILES_PATH_MAX, FILES_QUERY_MAX, FILES_READ_MAX, RESOLVE_MAX, RESOLVE_PATH_MAX, homePathShape, relPathShape, scratchPathShape, type FileEntry } from "./files.ts";
 
 export const RELAY_PROTOCOL = 1;
 
@@ -315,6 +315,11 @@ export const CAP_FILES_SCRATCH = "files.scratch";
 /** 홈 폴더 둘러보기(O-97, 2026-12-23): files 명령의 home.list·home.read·home.raw(`~/…` — 읽기만)를 아는 relay. 없으면 보내지 않고 409 old_relay */
 export const CAP_FILES_HOME = "files.home";
 /**
+ * 대화 안 파일 보기(O-121): raw·scratch.raw·home.raw 의 len(조각 크기)·from(세션 폴더 기준), 20MB 를 넘는 소리·영상을 아는 relay.
+ * 없으면 core 가 20MB 너머를 묻지 않는다. len·from 은 옛 relay 가 모르는 칸이라 버리고 예전처럼 답한다.
+ */
+export const CAP_FILES_MEDIA = "files.media";
+/**
  * 폴더 둘러보기·만들기(dirs → dirs.result, 2026-12-17 새 프로젝트 시트): 홈 아래 폴더만 — 숨긴 폴더 빼고, 만들기는 한 칸 이름만.
  * core 는 이 caps 가 있을 때만 dirs 를 보낸다(옛 core 의 hello caps 상한 20 을 넘긴다 — core 를 먼저 올린다).
  */
@@ -414,12 +419,14 @@ const ScratchAbs = z.string().min(1).max(FILES_PATH_MAX).refine((p) => scratchPa
 const HomePath = z.string().min(1).max(FILES_PATH_MAX).refine((p) => homePathShape(p).ok);
 const Iso = z.string().max(40);
 const B64 = z.string().max(FILES_CHUNK_B64_MAX).regex(/^[A-Za-z0-9+/]*={0,2}$/);
-/** core → relay 파일 명령 하나. fresh: 색인 캐시를 비우고 다시 훑기. auto: 사람이 직접 누른 것이 아닌 자동 흐름(열쇠 보기 — 비밀 이름 막기 + git 이 보는 파일만) */
+/** 원본 조각: offset 부터 len 까지만(없으면 FILES_CHUNK) */
+const RawAt = { offset: z.number().int().nonnegative().max(FILES_MEDIA_MAX), len: z.number().int().positive().max(FILES_CHUNK).optional() };
+/** core → relay 파일 명령 하나. from cwd: 경로가 레포 뿌리가 아니라 세션 폴더 기준(답 글의 상대 경로 — O-121). fresh: 색인 캐시를 비우고 다시 훑기. auto: 사람이 직접 누른 것이 아닌 자동 흐름(열쇠 보기 — 비밀 이름 막기 + git 이 보는 파일만) */
 export const FilesOp = z.discriminatedUnion("op", [
   z.object({ op: z.literal("list"), dir: z.string().max(FILES_PATH_MAX), fresh: z.boolean().optional() }),
   z.object({ op: z.literal("find"), q: z.string().min(1).max(FILES_QUERY_MAX), fresh: z.boolean().optional() }),
   z.object({ op: z.literal("read"), path: FileRel }),
-  z.object({ op: z.literal("raw"), path: FileRel, offset: z.number().int().nonnegative().max(FILES_RAW_MAX), auto: z.boolean().optional() }),
+  z.object({ op: z.literal("raw"), path: FileRel, ...RawAt, auto: z.boolean().optional(), from: z.literal("cwd").optional() }),
   /** HTML 글자 편집: 소스 범위 편집(core 가 글 조각 표로 바꾼 것). relay 가 같은 함수(html-text.ts)로 다시 검사한다 */
   z.object({
     op: z.literal("edit"),
@@ -429,11 +436,11 @@ export const FilesOp = z.discriminatedUnion("op", [
   }),
   /** 스크래치 파일 글 읽기·원본(O-50, relay caps files.scratch 일 때만). 답 모양은 read·raw 와 같다 */
   z.object({ op: z.literal("scratch.read"), path: ScratchAbs }),
-  z.object({ op: z.literal("scratch.raw"), path: ScratchAbs, offset: z.number().int().nonnegative().max(FILES_RAW_MAX) }),
+  z.object({ op: z.literal("scratch.raw"), path: ScratchAbs, ...RawAt }),
   /** 홈 폴더(O-97, relay caps files.home 일 때만). 답 모양은 list·read·raw 와 같다(경로는 `~/…`) */
   z.object({ op: z.literal("home.list"), dir: HomePath }),
   z.object({ op: z.literal("home.read"), path: HomePath }),
-  z.object({ op: z.literal("home.raw"), path: HomePath, offset: z.number().int().nonnegative().max(FILES_RAW_MAX) }),
+  z.object({ op: z.literal("home.raw"), path: HomePath, ...RawAt }),
   /** 대화 글 경로 후보 → 레포 파일(자동 흐름 규칙) */
   z.object({ op: z.literal("resolve"), paths: z.array(z.string().min(1).max(RESOLVE_PATH_MAX)).max(RESOLVE_MAX) }),
 ]);
@@ -482,7 +489,8 @@ export const FilesResultOf = {
     Denied,
   ]),
   raw: z.discriminatedUnion("status", [
-    z.object({ status: z.literal("ok"), chunk: B64, size: z.number().int().nonnegative(), mtime: Iso, done: z.boolean() }),
+    /** path: from cwd 로 물었을 때 레포 뿌리 기준 경로 */
+    z.object({ status: z.literal("ok"), chunk: B64, size: z.number().int().nonnegative(), mtime: Iso, done: z.boolean(), path: FileRel.optional() }),
     Missing,
     Denied,
     TooLarge,
@@ -553,7 +561,7 @@ export const CAP_TERM = "term";
 /** term.sessions·이진 터미널 프레임·live.push 를 아는 core(O-120) — relay 는 이 caps 가 있을 때만 보낸다 */
 export const CORE_CAP_TERM = "term";
 /** 이 relay 가 hello 로 알리는 기능 전부 */
-export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_FILES_SCRATCH, CAP_DIRS, CAP_FILES_HOME, CAP_TERM];
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_FILES_SCRATCH, CAP_DIRS, CAP_FILES_HOME, CAP_TERM, CAP_FILES_MEDIA];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
 /** 세션 상태 파일(O-119 sessions.live)을 아는 core — relay 는 이 caps 가 있을 때만 보낸다 */
 export const CORE_CAP_LIVE_STATE = "cc.live_state";

@@ -18,6 +18,7 @@ import { failureOf, hhmm, isRawFailureText, sentencesOf, type Failure, type Rece
 import { Receipts, ReceiptWhat, type ReceiptActs } from "./receipt-line.tsx";
 import { t, useT } from "../i18n.ts";
 import { MD } from "./md.tsx";
+import { SayMedia, withoutPictures } from "./say-media.tsx";
 import { SayPageView, type AnswerWay } from "./say-page.tsx";
 import type { SayFace } from "@otto/shared/say-page";
 import type { Answer } from "./say-model.ts";
@@ -212,7 +213,10 @@ export function OttoLine({
   return (
     <>
       {page && text && !fail && m.status === "complete" ? (
-        <SayPageView m={m} {...page} eyebrow={eyebrow ?? t("otto.sayAt", { time: hhmm(m.createdAt) })} found={found} fresh={fresh} after={tools ? <span className="otto-says__aside">{tools}</span> : undefined} />
+<>
+          <SayPageView m={withoutPictures(m)} {...page} eyebrow={eyebrow ?? t("otto.sayAt", { time: hhmm(m.createdAt) })} found={found} fresh={fresh} after={tools ? <span className="otto-says__aside">{tools}</span> : undefined} />
+          <SayMedia m={m} />
+        </>
       ) : text ? (
         <OttoFrame eyebrow={eyebrow} fresh={fresh} msg={m.id} found={found} size={fail ? undefined : saysSize(text)}>
           <div className="otto-says__body">
@@ -220,6 +224,7 @@ export function OttoLine({
               {text}
             </Markdown>
           </div>
+          <SayMedia m={m} />
           {fail && <FailLine f={fail} onRetry={onRetry} />}
           {m.status === "interrupted" && <p className="otto-says__aside">{t("otto.stoppedHere")}</p>}
           {tools && <p className="otto-says__aside">{tools}</p>}

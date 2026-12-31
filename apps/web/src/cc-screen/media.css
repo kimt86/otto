@@ -1,0 +1,155 @@
+/* 대화 안 파일(O-121). 칸의 높이는 받기 전에 정해진다 — 그림이 와도 대화가 움직이지 않는다 */
+.ccs-media {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
+  min-width: 0;
+  margin: var(--s-3) 0;
+}
+.ccs-media__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--s-3);
+}
+.ccs-media__grid[data-one] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ccs-media__item {
+  min-width: 0;
+  margin: 0;
+}
+.ccs-media__slot {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: 200px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
+}
+button.ccs-media__slot {
+  cursor: zoom-in;
+}
+.ccs-media__grid[data-one] .ccs-media__slot {
+  height: 420px;
+}
+.ccs-media__slot > img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.ccs-media__slot > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ccs-media__sound {
+  height: 54px;
+}
+.ccs-media__sound > audio {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  height: 54px;
+}
+.ccs-media__foot {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+  color: var(--ink-3);
+}
+.ccs-media__name {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ccs-media__name:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ccs-media__size {
+  flex: none;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ccs-media__card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  width: 100%;
+  max-width: 480px;
+  min-height: var(--row-min);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-1);
+  background: var(--raised);
+  box-shadow: var(--up-1);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ccs-media__card:active {
+  box-shadow: var(--in);
+}
+.ccs-media__file {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ccs-media__trouble {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+  margin: 0;
+  color: var(--ink-3);
+}
+.ccs-media__caption {
+  margin: 0;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ccs-media__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-2);
+  }
+  .ccs-media__slot {
+    height: 150px;
+  }
+  .ccs-media__grid[data-one] .ccs-media__slot {
+    height: 260px;
+  }
+  /* 재생 단추가 들어갈 폭 */
+  .ccs-media__item[data-kind="video"] {
+    grid-column: 1 / -1;
+  }
+  .ccs-media__item[data-kind="video"] .ccs-media__slot {
+    height: 210px;
+  }
+}
+@media (pointer: coarse) {
+  .ccs-media__name {
+    min-height: var(--hit);
+  }
+}

@@ -135,6 +135,13 @@ describe("찾기·읽기·원본", () => {
     expect(await readFileRaw(repo, true, "r.bin", 0, false, { chunk: 4 })).toMatchObject({ status: "ok", chunk: Buffer.from("0123").toString("base64"), size: 10, done: false });
     expect(await readFileRaw(repo, true, "r.bin", 8, false, { chunk: 4 })).toMatchObject({ chunk: Buffer.from("89").toString("base64"), done: true });
     expect(await readFileRaw(repo, true, "r.bin", 0, false, { rawMax: 5 })).toEqual({ status: "too-large", size: 10 });
+    // 소리·영상만 20MB 를 넘는다, len 만큼만(O-121)
+    for (const n of ["big.mp4", "big.bin"]) (await import("node:fs")).truncateSync((writeFileSync(path.join(repo, n), "x"), path.join(repo, n)), 21 * 1024 * 1024);
+    expect(await readFileRaw(repo, true, "big.mp4", 20 * 1024 * 1024 + 5, false, {}, 3)).toMatchObject({ status: "ok", chunk: "AAAA", done: false });
+    expect(await readFileRaw(repo, true, "big.bin", 0, false)).toMatchObject({ status: "too-large" });
+    const under = path.join(repo, "docs");
+    const op = { op: "raw", path: "b.html", offset: 0, from: "cwd" } as const;
+    expect(await answerFiles({ t: "files", cmdId: "c", sessionId: "s", cwd: under, op } as never)).toMatchObject({ ok: true, r: { status: "ok", path: "docs/b.html" } });
     expect(await readFileRaw(repo, true, "r.bin", 11, false)).toMatchObject({ status: "denied" });
   });
 

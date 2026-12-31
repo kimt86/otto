@@ -173,12 +173,14 @@ export function ImageView({ src, alt, downloadHref }: { src: string; alt: string
   );
 }
 
-/** 소리·영상 재생기(바로 보기 주소 — Range 를 받는다) */
-export function MediaView({ src, kind }: { src: string; kind: "audio" | "video" }) {
+/** 소리·영상 재생기(원본 길 — Range 를 받는다). 브라우저가 못 트는 형식이면 까닭과 내려받기 */
+export function MediaView({ src, kind, downloadHref }: { src: string; kind: "audio" | "video"; downloadHref?: string | undefined }) {
   useT();
+  const [bad, setBad] = useState(false);
+  if (bad) return <Unviewable reason={tr("session.mediaCantPlay")} downloadHref={downloadHref} />;
   return (
     <figure className="files-figure">
-      {kind === "video" ? <video src={src} controls playsInline preload="metadata" /> : <audio src={src} controls preload="metadata" />}
+      {kind === "video" ? <video src={src} controls playsInline preload="metadata" onError={() => setBad(true)} onLoadedMetadata={(e) => e.currentTarget.videoWidth === 0 && setBad(true)} /> : <audio src={src} controls preload="metadata" onError={() => setBad(true)} />}
       <figcaption className="t-caption">{tr("session.filesViewersMediaHint")}</figcaption>
     </figure>
   );

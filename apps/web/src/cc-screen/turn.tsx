@@ -7,14 +7,14 @@
 //   도구: 구슬 · 이름 · 경로나 명령(mono) · 끝 한마디. 누르면 바꾼 줄이나 입력, 그리고 결과.
 //   질문: label 「질문」 + lead 물음 + 선택지 caption. 답을 기다리는 지면이 아래에 있으면 기록에는 한 줄만.
 // 글·파일 도구 줄 속 세션 폴더 안 경로는 이 세션 문서 보기 링크(path-links.tsx).
-import { memo, useContext, useEffect, useMemo, useState, type ComponentPropsWithoutRef, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useState, type ComponentPropsWithoutRef, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { MD_PLUGINS } from "../markdown-links.ts";
 import { CodeBlock, copyText } from "../code-block.tsx";
 import { LinkText } from "../link-text.tsx";
-import { PathLink, pathLinkClick, pathTarget, remarkSessionPaths, scratchTarget, SessionPathContext, type PathCtx } from "./path-links.tsx";
-import { filesRawUrl } from "./files-api.ts";
-import { extOf } from "@otto/shared/files";
+import { MediaGroup, MediaTag } from "./media.tsx";
+import { MEDIA_TAG, mediaAt, mediaSkips, mediaUrl, remarkMedia, sentFiles } from "./media-model.ts";
+import { localPathOf, PathLink, pathLinkClick, remarkSessionPaths, scratchTarget, SessionPathContext, type PathCtx } from "./path-links.tsx";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 import { bubbleTime } from "../chat-parts.tsx";
 import { t, useT } from "../i18n.ts";
@@ -112,29 +112,38 @@ export const ReplyBlock = memo(function ReplyBlock({
 }) {
   const tr = useT();
   const r = reportOf(turn, { live, last, wait: waitKind ? { kind: waitKind, tool: waitTool } : null });
+  const ctx = useContext(SessionPathContext);
+  const sent = useMemo(() => (ctx ? sentFiles(turn.reply, ctx) : []), [turn, ctx]);
+  const skips = useMemo(() => (ctx ? mediaSkips(turn, r.conclusion, sent, ctx) : null), [turn, r, sent, ctx]);
   if (r.state === "empty") return null;
   const began = turn.request ? Date.parse(turn.at) : NaN;
   const active = r.state === "running" || r.state === "approval" || r.state === "question";
   const time = active ? (now > began ? tr("session.reportSoFar", { time: tookText(now - began) }) : null) : r.ms !== null && r.conclusion.length === 0 ? tookText(r.ms) : null;
   return (
-    <div className="ccs-cc" data-state={r.state}>
-      {r.steps.length > 0 && <Groove report={r} last={last} whole={whole} askCard={askCard} time={time} now={now} />}
-      {r.conclusion.length > 0 && (
-        <div className={`ccs-answer${active ? " ccs-answer--live" : ""}`}>
-          {r.conclusion.map((p) => (
-            <ReplyText key={p.id} text={p.text} />
-          ))}
-        </div>
-      )}
-      {r.after.map((p) => (
-        <p key={p.id} className="ccs-cc__notice t-caption">
-          {p.text}
-        </p>
-      ))}
-      <TailNote state={r.state} written={r.conclusion.length > 0} card={card} />
-      {!active && r.files.length > 0 && <FileChips files={r.files} />}
-      {!active && (r.conclusion.length > 0 || r.tools > 0) && <Foot turn={turn} report={r} onRedo={onRedo} />}
-    </div>
+    <SkipContext.Provider value={skips}>
+      <div className="ccs-cc" data-state={r.state}>
+        {r.steps.length > 0 && <Groove report={r} last={last} whole={whole} askCard={askCard} time={time} now={now} />}
+        {/* 보낸 파일은 결론 앞: 도는 동안 먼저 보이고, 결론이 와도 자리를 옮기지 않는다 */}
+        {sent.map((g) => (
+          <MediaGroup key={g.id} items={g.items} caption={g.caption} />
+        ))}
+        {r.conclusion.length > 0 && (
+          <div className={`ccs-answer${active ? " ccs-answer--live" : ""}`}>
+            {r.conclusion.map((p) => (
+              <ReplyText key={p.id} text={p.text} id={p.id} />
+            ))}
+          </div>
+        )}
+        {r.after.map((p) => (
+          <p key={p.id} className="ccs-cc__notice t-caption">
+            {p.text}
+          </p>
+        ))}
+        <TailNote state={r.state} written={r.conclusion.length > 0} card={card} />
+        {!active && r.files.length > 0 && <FileChips files={r.files} />}
+        {!active && (r.conclusion.length > 0 || r.tools > 0) && <Foot turn={turn} report={r} onRedo={onRedo} />}
+      </div>
+    </SkipContext.Provider>
   );
 });
 
@@ -462,7 +471,7 @@ function StepBody({ step, askCard, now, solo }: { step: WorkStep; askCard: boole
 }
 
 function Say({ p, open }: { p: SayPart; open: boolean }) {
-  if (p.kind === "text") return <ReplyText text={p.text} />;
+  if (p.kind === "text") return <ReplyText text={p.text} id={p.id} />;
   if (p.kind === "notice") return <p className="ccs-cc__notice t-caption">{p.text}</p>;
   return <ThoughtPart text={p.text} open={open} />;
 }
@@ -476,25 +485,15 @@ function Table({ node: _n, ...t }: ComponentPropsWithoutRef<"table"> & { node?: 
   );
 }
 
-const IMG_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"]);
-const SCRATCH_IMG_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"]);
-
 /**
- * 답 글 속 그림 주소 → 화면이 받을 주소(2026-12-14 사용자 「세션에서 그림 깨져 보여」).
- * Claude 는 맥의 로컬 경로(/Users/…/x.png, /tmp/…/x.jpg)로 그림을 적는다 — 브라우저가 그대로 받으면 깨진다.
- * 세션 폴더 안 그림과 Claude Code 스크래치 폴더(/tmp/claude-<uid>/, O-50) 그림은 파일 탭 원본 길(…/files/raw)로, http(s) 는 그대로,
- * 그 밖(세션 폴더 밖·data:·모르는 꼴)은 null(글로 알림).
+ * 답 글 속 그림 주소 → 화면이 받을 주소(2026-12-14 사용자 「세션에서 그림 깨져 보여」). 표 안의 그림과 웹 그림만 여기로 온다 — 나머지는 media.tsx 가 그린다.
+ * http(s) 는 그대로, 세션이 읽을 수 있는 자리(media-model.ts)는 파일 탭 원본 길로, 그 밖은 null(글로 알림).
  */
 export function replyImageSrc(src: string, ctx: PathCtx | null): string | null {
   const s = src.trim();
   if (/^https?:\/\//i.test(s)) return s;
-  if (!ctx) return null;
-  const rel = pathTarget(s, ctx.cwd);
-  if (rel) return IMG_EXT.has(extOf(rel)) ? filesRawUrl(ctx.host, ctx.sessionId, rel) : null;
-  // Claude Code 스크래치 폴더 그림(O-50): 원본 길이 절대 경로를 받는다. svg 는 원본 길이 그림 형식으로 주지 않아 뺀다
-  const abs = scratchTarget(s);
-  if (abs && SCRATCH_IMG_EXT.has(extOf(abs))) return filesRawUrl(ctx.host, ctx.sessionId, abs);
-  return null;
+  const m = ctx && mediaAt(localPathOf(s) ?? "", ctx);
+  return ctx && m?.kind === "image" ? mediaUrl(ctx, m) : null;
 }
 
 /** 답 글 그림: 받을 수 있으면 그림(누르면 새 탭 원본), 못 받으면 「그림 · 이름 — 세션 폴더 밖 파일이라 여기서 못 열어요」 한 줄 */
@@ -520,7 +519,8 @@ function ReplyImage({ node: _n, src, alt }: ComponentPropsWithoutRef<"img"> & { 
 }
 
 /** 답 글 링크: 앱 안 주소(#/ — 파일은 파일 창)는 그대로, 바깥 주소는 새 탭. 열 수 없는 로컬 경로는 글만(누르면 OTTO 가 새로 뜨던 것 — O-90) */
-const REPLY_MD: Components = {
+const REPLY_MD = {
+  [MEDIA_TAG]: MediaTag,
   img: ReplyImage,
   a: ({ node: _n, ...a }) =>
     a.href?.startsWith("#/") ? (
@@ -534,12 +534,16 @@ const REPLY_MD: Components = {
     ),
   pre: CodeBlock,
   table: Table,
-};
+} as Components;
+
+/** 글(id)마다 그리지 않을 파일 — 같은 답의 다른 자리가 이미 그린다(O-121) */
+const SkipContext = createContext<ReadonlyMap<string, ReadonlySet<string>> | null>(null);
 
 /** 답 글(마크다운) 한 덩어리 */
-export const ReplyText = memo(function ReplyText({ text }: { text: string }) {
+export const ReplyText = memo(function ReplyText({ text, id }: { text: string; id?: string }) {
   const ctx = useContext(SessionPathContext);
-  const plugins = useMemo(() => (ctx ? [...MD_PLUGINS, remarkSessionPaths(ctx)] : MD_PLUGINS), [ctx]);
+  const skip = useContext(SkipContext)?.get(id ?? "");
+  const plugins = useMemo(() => (ctx ? [...MD_PLUGINS, remarkMedia(ctx, skip), remarkSessionPaths(ctx)] : MD_PLUGINS), [ctx, skip]);
   return (
     <div className="ccs-prose" onClickCapture={pathLinkClick(ctx)}>
       <Markdown remarkPlugins={plugins} components={REPLY_MD}>

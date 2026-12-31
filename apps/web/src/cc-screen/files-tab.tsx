@@ -218,19 +218,6 @@ function useEntry(host: string, sessionId: string, path: string, nonce: number):
   return st;
 }
 
-/** 받아 둔 소리·영상 틀기(스크래치 파일). mov 는 mp4 로 알려야 Chrome 이 튼다 */
-function BytesMedia({ bytes, kind, path }: { bytes: ArrayBuffer; kind: "audio" | "video"; path: string }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    const x = extOf(path);
-    const type = kind === "video" ? `video/${x === "webm" ? "webm" : "mp4"}` : { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", ogg: "audio/ogg" }[x];
-    const url = URL.createObjectURL(new Blob([bytes], type ? { type } : {}));
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [bytes, kind, path]);
-  return src ? <MediaView src={src} kind={kind} /> : null;
-}
-
 /** 파일 창의 PDF: 브라우저의 PDF 보기로 바꾼다 */
 function GoRaw({ href }: { href: string }) {
   useEffect(() => location.replace(href), [href]);
@@ -255,7 +242,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
   const wantText = !!kind && TEXT_VIEWS.has(kind) && !(kind === "html" && mode === "view") && !(kind === "svg" && mode === "view");
   const text = useText(host, sessionId, path, entry?.mtime, wantText, !!kind && FULL_VIEWS.has(kind) && mode === "view", nonce);
   const tooBig = !!entry?.size && entry.size > FILES_RAW_MAX;
-  const bytes = useBytes(host, sessionId, path, (kind === "xlsx" || kind === "docx" || (outside && (kind === "audio" || kind === "video"))) && !tooBig, nonce);
+  const bytes = useBytes(host, sessionId, path, (kind === "xlsx" || kind === "docx") && !tooBig, nonce);
   const [lineMissing, setLineMissing] = useState<number | null>(null);
   useEffect(() => setLineMissing(null), [path, line]);
   const now = Date.now();
@@ -343,15 +330,8 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
         break;
       case "audio":
       case "video":
-        body = !outside ? (
-          <MediaView src={filesViewUrl(host, sessionId, path)} kind={k} />
-        ) : !bytes ? (
-          <p className="files-wait">{tr("session.filesTabDownloading")}</p>
-        ) : "fail" in bytes ? (
-          <Fail f={bytes.fail} onRetry={() => setNonce((n) => n + 1)} />
-        ) : (
-          <BytesMedia bytes={bytes.bytes} kind={k} path={path} />
-        );
+        // 원본 길이 Range 를 받는다(O-121) — 프로젝트 밖 파일도 통째로 받지 않고 튼다
+        body = <MediaView key={nonce} src={filesRawUrl(host, sessionId, path)} kind={k} downloadHref={rawDownload} />;
         break;
       case "xlsx":
       case "docx":
