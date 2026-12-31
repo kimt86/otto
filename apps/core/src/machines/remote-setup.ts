@@ -9,7 +9,7 @@
 // 순서: 옆 폴더(.new-…)에 풀고 해시·실행을 확인 → 이름 바꾸기 → 적기 → 설정·hook → 링크 → 감독. 다시 부르면 된 것은 건너뛴다.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statfsSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statfsSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -45,10 +45,10 @@ export interface SetupStatus {
   /** 살아 있는 터미널 수. 지킴이가 대답하지 않으면 null */
   live: number | null;
 }
-export type SetupRequest = { hooks: string; tee: string; permissionTimeoutS: number; holdS: number; nodeMin: number } & (
+export type SetupRequest = { hooks: string; tee: string; permissionTimeoutS: number; holdS: number; nodeMin: readonly [number, number] } & (
   | { do: "status" }
   | { do: "prepare"; version: string; sha256: string }
-  | { do: "activate"; version: string; machineId: string; host: string; port: number; hookPort: number; path: string; token?: string }
+  | { do: "activate"; version: string; machineId: string; host: string; port: number; hookPort: number; path: string; node: string; token?: string }
   | { do: "settle"; version: string }
   | { do: "uninstall"; allow: number | "any" }
 );
@@ -457,7 +457,8 @@ async function activate(o: Extract<SetupRequest, { do: "activate" }>, hooks: Hoo
   mkdirs(at("logs"));
   if (o.token) put(at("relay/token"), o.token);
   put(at("relay/config.json"), `${JSON.stringify({ host: o.host, coreUrl: `ws://127.0.0.1:${o.port}/relay`, hookPort: o.hookPort, holdSeconds: o.holdS, machineId: o.machineId }, null, 2)}\n`);
-  const env = `export PATH=${sq(o.path)}\nN=${sq(process.execPath)}\nD=${sq(ROOT)}\n`;
+  // node 는 찾은 자리로 적는다. process.execPath 는 링크를 푼 자리(brew 의 Cellar/node/<판>)라 brew upgrade 뒤에 사라진다
+  const env = `export PATH=${sq(o.path)}\nN=${sq(o.node)}\nD=${sq(ROOT)}\n`;
   put(at("run-relay.sh"), `#!/bin/sh\numask 077\n${env}OTTO_RELAY_TOKEN=$(cat "$D/relay/token") || exit 78\nexport OTTO_RELAY_TOKEN OTTO_RELAY_DIR="$D/relay"\nexec "$N" "$D/current/apps/relay/src/main.ts"\n`, 0o700);
   put(at("run-keeper.sh"), `#!/bin/sh\numask 077\n${env}exec "$N" "$D/current/apps/keeper/src/main.ts" ensure --take-over\n`, 0o700);
 
@@ -482,7 +483,8 @@ async function activate(o: Extract<SetupRequest, { do: "activate" }>, hooks: Hoo
 
   step("start");
   const link = at(`.current-${process.pid}`);
-  rmSync(link, { force: true });
+  // node 24.6 의 rmSync 는 폴더를 가리키는 링크를 지우지 못한다(ERR_FS_EISDIR)
+  if (readdirSync(ROOT).includes(path.basename(link))) unlinkSync(link);
   symlinkSync(o.version, link);
   renameSync(link, at("current"));
   for (const [f, text] of Object.entries(files)) {
@@ -609,7 +611,8 @@ export async function main(o: SetupRequest): Promise<void> {
   process.on("SIGHUP", () => {});
   process.umask(0o077);
   try {
-    if (Number(process.versions.node.split(".")[0]) < o.nodeMin) throw new Fail("other", "node");
+    const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
+    if (major < o.nodeMin[0] || (major === o.nodeMin[0] && minor < o.nodeMin[1])) throw new Fail("other", "node");
     const lib = async (src: string): Promise<unknown> => import(`data:text/javascript;base64,${Buffer.from(src).toString("base64")}`);
     const hooks = (await lib(o.hooks)) as Hooks;
     const tee = (await lib(o.tee)) as Tee;

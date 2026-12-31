@@ -129,7 +129,8 @@
 - 설치(사용자가 무엇을 어디에 넣는지 본 뒤 허락): `~/.otto-remote/<판>/` 에 relay·지킴이와 필요한 것, 감독 등록, Claude Code hook. relay 토큰은 ssh 표준 입력으로만 넘기고 0600 파일(맥이면 Keychain 이 ssh 에서 잠겨 있을 수 있다)로 둔다. 지울 때는 넣은 것만 정확히 뺀다. settings.json 은 백업한다(`~/.otto-remote/settings.before`).
   - 새 판은 제 폴더에 다 넣고 해시를 맞춘 뒤 `current` 링크를 바꾼다. 새 판의 relay 가 붙지 못하면 앞 판으로 돌아가고, 처음 설치면 넣은 것을 도로 뺀다. 옛 지킴이에 세션이 남아 있으면 그 판의 폴더는 남긴다.
   - 원격 맥에는 hub 에 깔린 「OTTO 터미널」 앱을 서명한 그대로 `~/Applications` 에 넣는다(설치 목록에 보인다). hub 에 없으면 넣지 않는다. 우리가 넣지 않은 앱이 이미 있으면 그대로 둔다. 허락은 그 맥의 화면에서 누른다.
-  - 막는 것: node 없음·25 미만, 따로 설치한 OTTO relay, 깨진 settings.json, 맥에 로그인한 화면이 없음, 리눅스 linger 꺼짐. 저절로 고치지 않고 할 일을 보인다.
+  - 실행 글(`run-relay.sh`·`run-keeper.sh`)에는 node 를 찾은 자리(`/opt/homebrew/bin/node` 등) 그대로 적는다. 링크를 푼 Cellar 의 자리는 `brew upgrade` 뒤에 사라진다.
+  - 막는 것: node 없음·24.6 미만(원격 기기만. 이 저장소를 돌리는 hub 는 `package.json` 의 engines 대로 25 이상), 따로 설치한 OTTO relay, 깨진 settings.json, 맥에 로그인한 화면이 없음, 리눅스 linger 꺼짐. 저절로 고치지 않고 할 일을 보인다.
 - 연결: core 쪽이 기기마다 ssh 하나를 붙들고(`-R` 로 그 기기의 127.0.0.1 포트 → hub 8802) 끊기면 다시 붙는다. 기기에 바깥으로 열린 포트를 만들지 않는다.
 - 상태 낱말: 연결됨 · 연결하는 중 · 잠듦이나 꺼짐(닿지 않음) · 막힘(열쇠·지문·판 문제, 까닭과 할 일을 함께).
 

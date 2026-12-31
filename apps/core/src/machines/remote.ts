@@ -8,8 +8,13 @@ import { FIND_PATH } from "./inspect.ts";
 import type { SetupRequest, SetupStatus } from "./remote-setup.ts";
 import { shq, type RunResult } from "./ssh.ts";
 
-/** relay 와 지킴이가 돌 수 있는 가장 낮은 node */
-export const NODE_MIN = 25;
+/**
+ * 원격 기기의 relay 와 지킴이가 돌 수 있는 가장 낮은 node [major, minor]. 24 는 24.6.0 으로 돌려 본 것까지만 받는다.
+ * 이 저장소를 돌리는 hub 는 더 높다(package.json 의 engines). 기기는 남의 것이라 node 를 올리게 하지 않는 쪽을 택했다.
+ */
+export const NODE_MIN = [24, 6] as const;
+type NodeVersion = readonly [number, number];
+export const nodeOk = ([major, minor]: NodeVersion): boolean => major > NODE_MIN[0] || (major === NODE_MIN[0] && minor >= NODE_MIN[1]);
 /** relay 의 config.ts 와 같은 값 */
 const PERMISSION_HOOK_TIMEOUT_S = 7 * 24 * 3600;
 
@@ -38,19 +43,20 @@ done
 echo "otto:end=1"
 `;
 export interface Probe {
+  /** PATH 에서 찾은 자리 그대로(링크를 풀지 않는다). 이 자리가 실행 글에 적힌다 */
   node: string;
   path: string;
 }
 
-/** 그 기기의 node(25 이상 가운데 PATH 에서 먼저 나오는 것)와 PATH */
+/** 그 기기의 node(NODE_MIN 이상 가운데 PATH 에서 먼저 나오는 것)와 PATH */
 export async function probe(remote: Remote): Promise<Probe> {
   const x = await remote(["sh", "-s"], { input: PROBE, timeoutMs: 40_000 });
   if (!x.ok) throw new SetupError("ssh", "", x.fail);
   if (!/^otto:end=1\r?$/m.test(x.r.stdout)) throw new SetupError("other", x.r.stderr.trim().slice(-300));
-  const nodes = [...x.r.stdout.matchAll(/^otto:node=v(\d+)\.\S* (\/\S*)\r?$/gm)].map((m) => ({ major: Number(m[1]), file: m[2]! }));
+  const nodes = [...x.r.stdout.matchAll(/^otto:node=v(\d+)\.(\d+)\.\S* (\/\S*)\r?$/gm)].map((m) => ({ v: [Number(m[1]), Number(m[2])] as const, file: m[3]! }));
   if (!nodes.length) throw new SetupError("node_missing");
-  const good = nodes.find((n) => n.major >= NODE_MIN && /^\/[A-Za-z0-9._/@+-]{1,300}$/.test(n.file));
-  if (!good) throw new SetupError("node_old", `v${Math.max(...nodes.map((n) => n.major))}`);
+  const good = nodes.find((n) => nodeOk(n.v) && /^\/[A-Za-z0-9._/@+-]{1,300}$/.test(n.file));
+  if (!good) throw new SetupError("node_old", `v${nodes.map((n) => n.v).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0]!.join(".")}`);
   // 셸 글에 끼워 넣을 것이라 이상한 칸은 버린다
   const dirs = (/^otto:path=(.*)$/m.exec(x.r.stdout)?.[1] ?? "").split(":").filter((d) => /^\/[^'"\\$`\p{C}]{0,300}$/u.test(d));
   return { node: good.file, path: [...new Set([...dirs, path.posix.dirname(good.file), "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":").slice(0, 8000) };

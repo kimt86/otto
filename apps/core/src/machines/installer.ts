@@ -225,7 +225,7 @@ export class MachineInstaller {
     // 연결과 machineId 확인이 이 기록을 본다. 그래서 켜기 전에 적는다
     const installed: MachineInstalled = { host, version, machineId, port: ports.port, at: this.d.now() };
     this.d.setInstalled(m.id, installed);
-    const on = (v: string) => ({ version: v, machineId, host, port: ports.port, hookPort: ports.hookPort, path: p.path });
+    const on = (v: string) => ({ version: v, machineId, host, port: ports.port, hookPort: ports.hookPort, path: p.path, node: p.node });
     try {
       await setup(remote, p.node, "activate", { ...on(version), ...(token ? { token } : {}) }, opt);
       step("connect");

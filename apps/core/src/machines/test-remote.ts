@@ -2,7 +2,7 @@
 // HOME 은 짧아야 한다: 지킴이의 소켓 경로가 103바이트를 넘으면 뜨지 못한다. 그래서 /tmp 를 쓴다.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { AGENTS } from "@otto/shared/agents";
 import { REPO } from "./bundle.ts";
@@ -29,9 +29,35 @@ export class RemoteBox {
   readonly lab = new SshLab();
   readonly home = realpathSync(mkdtempSync("/tmp/ob-"));
   readonly bin = path.join(this.lab.dir, "bin");
+  /** brew 처럼 놓은 node: bin/node → Cellar/node/<판>/bin/node. 이 맥의 brew 는 건드리지 않는다 */
+  readonly brew = path.join(this.lab.dir, "brew");
+  readonly node = path.join(this.brew, "bin/node");
+  private keg = "";
   port = 0;
 
+  /** brew upgrade node 와 같은 일: 새 판을 놓고, 링크를 돌리고, 옛 판을 지운다. OTTO_TEST_NEXT_NODE 로 다른 판의 node 를 줄 수 있다 */
+  brewNode(version: string, from = process.execPath): void {
+    const keg = path.join(this.brew, "Cellar/node", version);
+    const real = realpathSync(from);
+    const lib = path.join(path.dirname(real), "../lib");
+    const clone = (a: string, b: string): void => void (mkdirSync(path.dirname(b), { recursive: true }), cpSync(a, b, { mode: constants.COPYFILE_FICLONE }));
+    clone(real, path.join(keg, "bin/node"));
+    for (const f of existsSync(lib) ? readdirSync(lib).filter((n) => /^libnode\..*dylib$/.test(n)) : []) clone(path.join(lib, f), path.join(keg, "lib", f));
+    mkdirSync(path.dirname(this.node), { recursive: true });
+    if (this.keg) unlinkSync(this.node);
+    symlinkSync(path.relative(path.dirname(this.node), path.join(keg, "bin/node")), this.node);
+    if (this.keg) rmSync(this.keg, { recursive: true });
+    this.keg = keg;
+  }
+  /** launchd 가 그 작업을 다시 띄운 것처럼 */
+  relaunch(what: "relay" | "keeper"): void {
+    const env = { HOME: this.home, PATH: `${this.bin}:/usr/bin:/bin` };
+    const label = `com.akadia.otto-remote-${what}`;
+    for (const a of [["bootout", `gui/0/${label}`], ["bootstrap", "gui/0", this.h(`Library/LaunchAgents/${label}.plist`)]]) spawnSync(process.execPath, [path.join(this.bin, "launchctl"), ...a], { env });
+  }
+
   async start(): Promise<void> {
+    this.brewNode("1.0.0");
     mkdirSync(this.bin);
     writeFileSync(path.join(this.bin, "launchctl"), FAKE, { mode: 0o755 });
     const wrap = this.lab.p("wrap.sh");
@@ -40,7 +66,7 @@ export class RemoteBox {
     const none = path.join(this.lab.dir, "clis");
     mkdirSync(none);
     for (const b of ["npm", ...AGENTS.flatMap((a) => a.bins)]) writeFileSync(path.join(none, b), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    writeFileSync(path.join(this.home, ".profile"), `PATH="${none}:${path.dirname(process.execPath)}:$PATH"\n`);
+    writeFileSync(path.join(this.home, ".profile"), `PATH="${none}:${path.dirname(this.node)}:$PATH"\n`);
     this.port = await freePort(true);
     await this.lab.start(this.port, undefined, `ForceCommand ${wrap}`);
   }

@@ -1,7 +1,7 @@
 // 세션 메모 파일(11-26): .momo/memos 안 .md 만, 새로 만들기·덮어쓰기(base)·이름 바꾸기·휴지통, git info/exclude, 링크 거절
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { RelayToCore } from "@otto/shared";
@@ -84,7 +84,7 @@ describe("세션 메모 파일", () => {
     symlinkSync(outside, path.join(root, ".momo"));
     expect(await ask({ op: "write", name: "a.md", text: "x", base: null })).toMatchObject({ status: "denied" });
     expect(readdirSync(outside)).toEqual([]);
-    rmSync(path.join(root, ".momo"));
+    unlinkSync(path.join(root, ".momo")); // node 24.6 의 rmSync 는 폴더를 가리키는 링크를 지우지 못한다
     await ask({ op: "write", name: "a.md", text: "x", base: null });
     writeFileSync(path.join(outside, "secret.md"), "밖");
     symlinkSync(path.join(outside, "secret.md"), path.join(root, ".momo/memos/link.md"));

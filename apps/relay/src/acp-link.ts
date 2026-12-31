@@ -1,7 +1,7 @@
 // ACP 에이전트의 stdio 로 가는 길(O-120): 떼어 띄운 acp-hold.ts 의 소켓. relay 가 끝나도 에이전트는 남는다.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { HOLD_V, lines, type FromHold, type HoldEntry, type ToHold } from "./acp-hold.ts";
@@ -60,6 +60,12 @@ export interface HoldPast {
   over: boolean;
 }
 
+/**
+ * 지금 부를 node. process.execPath 는 링크를 푼 자리(brew 의 Cellar/node/<판>)라 relay 가 도는 사이 brew upgrade 하면 사라진다.
+ * 그때는 relay 를 띄운 자리(argv0 — 실행 글에 적힌 /opt/homebrew/bin/node 같은 것)로 부른다.
+ */
+export const nodeBin = (p: Pick<NodeJS.Process, "execPath" | "argv0"> = process): string => (existsSync(p.execPath) ? p.execPath : p.argv0);
+
 export class AcpHolds {
   private readonly dir: string;
   constructor(relayDir: string) {
@@ -83,7 +89,7 @@ export class AcpHolds {
   open(bin: string, args: readonly string[], cwd: string): { key: string; link: AcpLink } {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const key = randomBytes(6).toString("hex");
-    const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", path.join(import.meta.dirname, "acp-hold.ts"), this.sock(key), cwd, bin, ...args], { cwd: "/", detached: true, stdio: "ignore", env: process.env });
+    const child = spawn(nodeBin(), ["--disable-warning=ExperimentalWarning", path.join(import.meta.dirname, "acp-hold.ts"), this.sock(key), cwd, bin, ...args], { cwd: "/", detached: true, stdio: "ignore", env: process.env });
     child.unref();
     const link = new HoldLink(this.sock(key), child.pid);
     let gone = false;

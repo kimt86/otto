@@ -1,5 +1,5 @@
 // 원격 설치(O-120): 시험 sshd 뒤의 임시 HOME 에 진짜 relay·지킴이를 넣고, 진짜 core 에 -R 을 지나 붙이고, 올리고, 지운다.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,7 +11,7 @@ import { createMachinesModule } from "../modules/machines.ts";
 import { MODULES } from "../modules/index.ts";
 import { createRemoteModule } from "../modules/remote.ts";
 import { buildBundle, bundleVersion, canBundle, REPO, secretIn } from "./bundle.ts";
-import { probe, setup, setupScript, upload } from "./remote.ts";
+import { nodeOk, probe, setup, setupScript, upload, type Remote } from "./remote.ts";
 import { runBin, type Runner } from "./ssh.ts";
 import { copyRepo, RemoteBox } from "./test-remote.ts";
 import { hasSshd, until } from "./test-sshd.ts";
@@ -52,6 +52,19 @@ describe.skipIf(!canBundle())("묶음", () => {
     const s = setupScript({ do: "status" });
     expect(s.trimEnd().split("\n").at(-1)).toMatch(/^await main\(\{/);
     expect(s.trimEnd().split("\n").slice(0, -1).join("\n")).not.toMatch(/^await /m);
+  });
+});
+
+describe("node 고르기", () => {
+  const found = (...nodes: [string, string][]): Remote => async () => ({ ok: true, r: { code: 0, stdout: `otto:path=/usr/bin\n${nodes.map(([v, f]) => `otto:node=${v} ${f}\n`).join("")}otto:end=1\n`, stderr: "", timedOut: false } });
+  it("24.6 부터 받는다. 해 보지 않은 24 의 낮은 판과 그 아래는 막는다", async () => {
+    expect([[22, 20], [24, 0], [24, 5], [24, 6], [24, 24], [25, 0], [26, 15]].map((v) => nodeOk(v as [number, number]))).toEqual([false, false, false, true, true, true, true]);
+    await expect(probe(found(["v22.20.0", "/a/node"], ["v24.5.0", "/b/node"], ["v24.10.0-nightly", "/c/no de"]))).rejects.toMatchObject({ reason: "node_old" });
+    await expect(probe(found(["v9.11.0", "/a/node"], ["v24.5.0", "/b/node"]))).rejects.toMatchObject({ reason: "node_old", message: "v24.5" });
+    await expect(probe(found())).rejects.toMatchObject({ reason: "node_missing" });
+  });
+  it("찾은 자리를 그대로 돌려준다(링크를 풀지 않는다)", async () => {
+    expect((await probe(found(["v22.1.0", "/usr/local/bin/node"], ["v24.6.0", "/opt/homebrew/bin/node"]))).node).toBe("/opt/homebrew/bin/node");
   });
 });
 
@@ -268,6 +281,33 @@ describe.skipIf(!hasSshd || !canBundle() || process.platform !== "darwin")("설�
     await until(async () => (await view()).state === "connected", 60_000);
     writeFileSync(main, good);
   }, 240_000);
+
+  it("brew upgrade 로 옛 node 가 지워져도 relay 와 지킴이가 다시 켜진다", async () => {
+    for (const f of ["run-relay.sh", "run-keeper.sh"]) {
+      const text = readFileSync(box.h(`.otto-remote/${f}`), "utf8");
+      expect(text).toContain(`N='${box.node}'`);
+      expect(text).not.toContain("Cellar");
+    }
+    const hub = core!.ctx.services.get("cc.hub")!;
+    box.brewNode("2.0.0", process.env.OTTO_TEST_NEXT_NODE);
+    expect(existsSync(path.join(box.brew, "Cellar/node/1.0.0"))).toBe(false);
+    // 도는 지킴이의 터미널은 그대로다
+    const t = await type("echo k''ept\r", pane);
+    await until(() => t.text().includes("kept"));
+    hub.disconnect("test-box");
+    box.relaunch("relay");
+    await until(() => hub.isConnected("test-box"), 30_000);
+    // 지킴이가 없어진 뒤(재부팅)에도 새 node 로 뜨고, 새 터미널이 열린다
+    const main = box.h(".otto-remote/current/apps/keeper/src/main.ts");
+    const env = { HOME: box.home, PATH: "/usr/bin:/bin" };
+    execFileSync(box.node, [main, "shutdown", "--force"], { env, stdio: "pipe" });
+    box.relaunch("keeper");
+    const status = () => JSON.parse(spawnSync(box.node, [main, "status", "--json"], { env, encoding: "utf8" }).stdout) as { app: { outside: string[] }; keepers: { up: boolean }[] };
+    await until(() => status().keepers.some((k) => k.up), 30_000);
+    expect(status().app.outside).toEqual([]);
+    const n = await type("echo n''ew; node --version\r");
+    await until(() => /new\s+v\d+/.test(n.text()));
+  }, 120_000);
 
   it("지우기: 살아 있는 터미널이 있으면 먼저 알리고, 지우면 처음 모습 그대로다", async () => {
     await req("POST", `/machines/${id}/uninstall`, {});

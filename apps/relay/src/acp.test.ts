@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CoreToRelay, RelayToCore, type AcpItem, type TranscriptItem } from "@otto/shared";
 import { AcpLog, permWhat } from "./acp-items.ts";
 import { AcpHost, capsOf, modelsModesOf } from "./acp-host.ts";
-import { AcpHolds } from "./acp-link.ts";
+import { AcpHolds, nodeBin } from "./acp-link.ts";
 import { AGY_INITIALIZE, AGY_LIVE, AGY_LOAD, AGY_LOAD_RESULT, AGY_SESSION_NEW } from "./fixtures/acp-agy.fixture.ts";
 
 const FAKE = path.join(import.meta.dirname, "fixtures", "fake-acp-agent.mjs");
@@ -402,6 +402,21 @@ describe("relay 를 다시 켜도 에이전트가 남는다(acp-hold)", () => {
       await until(() => socks(a.dir).length === 0);
     } finally {
       delete process.env.OTTO_ACP_JOURNAL_MAX;
+    }
+  });
+
+  it("relay 가 도는 사이 brew upgrade 로 제 node 가 지워져도 새 에이전트를 띄운다", async () => {
+    expect(nodeBin({ execPath: "/gone/Cellar/node/1/bin/node", argv0: "/opt/homebrew/bin/node" })).toBe("/opt/homebrew/bin/node");
+    expect(nodeBin()).toBe(process.execPath);
+    const was = process.execPath;
+    process.execPath = "/gone/Cellar/node/1/bin/node";
+    try {
+      const a = setup({}, { hold: true });
+      const { sessionId } = await a.host.start({ agent: "agy", cwd: a.cwd });
+      await a.host.close(sessionId);
+      await until(() => socks(a.dir).length === 0);
+    } finally {
+      process.execPath = was;
     }
   });
 
