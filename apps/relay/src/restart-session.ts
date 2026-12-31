@@ -85,7 +85,8 @@ export class SessionRestarter {
     this.log = log;
   }
 
-  async restart(pane: string, sessionId: string): Promise<RestartResult> {
+  /** want: 다시 연 뒤의 권한 모드(없으면 지금 모드 그대로) */
+  async restart(pane: string, sessionId: string, want: SettableMode | null = null): Promise<RestartResult> {
     const before = await this.herdr.paneInfo(pane);
     if (!before) throw new RestartError(tr("relay.restartNoPane"));
     if (before.agent !== "claude") throw new RestartError(tr("relay.noClaudeInPane"));
@@ -93,6 +94,7 @@ export class SessionRestarter {
     if (before.status === "blocked") throw new RestartError(tr("relay.restartBlocked"));
     if (before.status !== "idle" && before.status !== "done") throw new RestartError(tr("relay.restartUnknownState"));
     const wasMode = modeOfScreen(await this.herdr.readVisible(pane).catch(() => ""));
+    const mode = want ?? wasMode;
 
     // 끝내면 프로세스를 볼 수 없다. 그대로 이어 열면 마지막 답의 모델로 돌아간다
     const now = await this.model(sessionId, wasMode).catch(() => null);
@@ -105,7 +107,7 @@ export class SessionRestarter {
 
     // 빠져나간 셸에 띄운다. clear 로 앞 화면을 지워 옛 입력칸·결과 줄을 새 것으로 읽지 않게(실측: 스크롤백의 옛 줄이 그대로 보였다)
     const launchedAt = Date.now();
-    const line = `clear; ${this.herdr.resumeCommand?.(pane, sessionId, wasMode, now) ?? resumeLine("claude", sessionId, null, null, now)}`;
+    const line = `clear; ${this.herdr.resumeCommand?.(pane, sessionId, mode, now) ?? resumeLine("claude", sessionId, want, null, now)}`;
     if (this.herdr.runInShell) await this.herdr.runInShell(pane, line);
     else await this.herdr.sendText(pane, `${line}\n`);
     const up = await this.waitUp(pane, sessionId, launchedAt);
@@ -119,12 +121,12 @@ export class SessionRestarter {
     if (version) out.version = version;
     const nowMode = modeOfScreen(await this.herdr.readVisible(pane).catch(() => ""));
     if (nowMode) out.mode = nowMode;
-    if (wasMode && nowMode && wasMode !== nowMode && (SETTABLE_MODES as readonly string[]).includes(wasMode)) {
-      const r = await switchMode(this.herdr, pane, wasMode as SettableMode);
-      out.modeRestored = r.ok && r.mode === wasMode;
-      if (r.ok) out.mode = r.mode;
-      else out.note = [out.note, tr("relay.restartModeNotRestored", { mode: wasMode, error: String(r.error) })].filter(Boolean).join(" ");
-      this.log(`세션 다시 띄움 ${pane} — 권한 모드 ${nowMode}→${wasMode} ${out.modeRestored ? "되돌림" : "못 되돌림"}`);
+    if (mode && nowMode && mode !== nowMode && (SETTABLE_MODES as readonly string[]).includes(mode)) {
+      const r = await switchMode(this.herdr, pane, mode as SettableMode);
+      out.modeRestored = r.ok && r.mode === mode;
+      if (r.mode) out.mode = r.mode;
+      else out.note = [out.note, tr("relay.restartModeNotRestored", { mode, error: String(r.error) })].filter(Boolean).join(" ");
+      this.log(`세션 다시 띄움 ${pane} — 권한 모드 ${nowMode}→${mode} ${out.modeRestored ? "되돌림" : "못 되돌림"}`);
     }
     return out;
   }

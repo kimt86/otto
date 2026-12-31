@@ -113,6 +113,16 @@ describe("세션 업데이트 차례", () => {
     expect(asked).toEqual([[SID, "auto", 0]]);
     expect(h.calls[1]).toBe(`text w1:p9 ${JSON.stringify(`clear; claude --resume ${SID} --model 'claude-opus-5-6[1m]' --effort medium\n`)}`);
   });
+  it("모드를 주면 그 모드로 연다. 모델은 지금 모드로 읽는다", async () => {
+    const h = new Fake("idle");
+    h.modeAfter = "⏸ plan mode on";
+    const asked: unknown[] = [];
+    const r = await new SessionRestarter(h, statusFile, T, undefined, async (_sid, mode) => (asked.push(mode), { model: "m", effort: null })).restart("w1:p9", SID, "plan");
+    expect(asked).toEqual(["auto"]);
+    expect(h.calls[1]).toBe(`text w1:p9 ${JSON.stringify(`clear; claude --resume ${SID} --permission-mode plan --model m\n`)}`);
+    expect(r).toEqual({ version: "2.1.322", mode: "plan" });
+    expect(h.calls).toHaveLength(2);
+  });
   it("다시 뜬 뒤 권한 모드가 달라졌으면 원래대로(Shift+Tab) 되돌린다", async () => {
     const h = new Fake("done");
     h.modeAfter = "⏸ manual mode on";

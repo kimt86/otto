@@ -436,7 +436,7 @@ export class HookServer {
     // 백그라운드 세션은 데몬을 띄운 터미널의 칸을 물려받아 싣는다 → herdr 밖 세션으로 본다
     const bg = this.background(typeof body.session_id === "string" ? body.session_id : "");
     const pane = bg ? null : headerPane;
-    if (typeof body.session_id === "string" && typeof body.permission_mode === "string") this.sink.mode?.(body.session_id, body.permission_mode);
+    if (typeof body.session_id === "string" && typeof body.permission_mode === "string" && !body.agent_id) this.sink.mode?.(body.session_id, body.permission_mode);
 
     if (body.hook_event_name === "PermissionRequest") {
       this.holdPermission(body, pane, res);

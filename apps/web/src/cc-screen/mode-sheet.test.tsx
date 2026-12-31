@@ -36,6 +36,11 @@ describe("권한 모드 시트", () => {
     // 지금 모드를 못 읽었으면 그렇다고 한 줄
     expect(renderToStaticMarkup(<ModeChoices s={ses("a1", "working")} mode={null} onPick={() => {}} />)).toContain("화면을 아직 못 읽어 몰라요");
   });
+  it("Shift+Tab 으로 못 가는 계획 모드: 까닭과 「다시 열어 계획 모드로」", () => {
+    const at = (onReopen?: () => void) => renderToStaticMarkup(<ModeChoices s={ses("a1", "waiting_input")} mode="auto" problem="까닭" onPick={() => {}} onReopen={onReopen} />);
+    expect(at()).not.toContain("다시 열어");
+    expect(at(() => {})).toMatch(/다시 열어 계획 모드로.*대화는 남습니다.*role="alert"[^>]*>까닭/);
+  });
   it("못 바꾸는 까닭: 일하는 중은 된다, 답 기다림·보기 전용·relay 끊김·끝남은 막음", () => {
     expect(modeBlock(ses("a", "working"))).toBeNull();
     expect(modeBlock(ses("a", "waiting_input"))).toBeNull();

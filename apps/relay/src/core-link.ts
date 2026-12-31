@@ -17,7 +17,7 @@ export interface LinkHandlers {
   /** 모델을 그 세션만 바꾼다(model-switch.ts). 없으면(시험용 핸들러) 모른다고 답한다 */
   onModel?(cmdId: string, pane: string, family: ModelFamily, label?: string, sessionId?: string): void;
   onEffort?(cmdId: string, pane: string, level: EffortLevel, sessionId?: string): void;
-  onRestart?(cmdId: string, pane: string, sessionId: string): void;
+  onRestart?(cmdId: string, pane: string, sessionId: string, mode?: SettableMode): void;
   onInstallUpdate?(cmdId: string): void;
   /** 권한 모드 바꾸기(mode-switch.ts). 없으면 모른다고 답한다 */
   onMode?(cmdId: string, pane: string, mode: SettableMode, sessionId?: string): void;
@@ -240,7 +240,7 @@ export class CoreLink {
         else this.ws?.send(JSON.stringify({ t: "mode.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownMode") } satisfies RelayToCore));
         return;
       case "session.restart":
-        if (this.o.handlers.onRestart) this.o.handlers.onRestart(m.cmdId, m.pane, m.sessionId);
+        if (this.o.handlers.onRestart) this.o.handlers.onRestart(m.cmdId, m.pane, m.sessionId, ...(m.mode ? [m.mode] : []));
         else this.ws?.send(JSON.stringify({ t: "session.restart.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownRestart") } satisfies RelayToCore));
         return;
       case "cc.install.update":

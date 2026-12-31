@@ -1515,8 +1515,8 @@ export const api = {
       body: JSON.stringify({ family, ...(label ? { label } : {}) }),
     }),
   /** 세션 업데이트(11-12): /exit 뒤 같은 칸에서 새 Claude Code 판으로 다시 띄움(같은 세션 ID). 못 하면 409 + 까닭. 20초 안팎 걸린다 */
-  ccRestart: (host: string, sessionId: string) =>
-    call<{ ok: boolean; sessionId: string; version?: string; mode?: string; modeRestored?: boolean; restored?: { model?: string; effort?: string }; note?: string }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/restart`, { method: "POST" }),
+  ccRestart: (host: string, sessionId: string, mode?: "plan") =>
+    call<{ ok: boolean; sessionId: string; version?: string; mode?: string; modeRestored?: boolean; restored?: { model?: string; effort?: string }; note?: string }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/restart`, { method: "POST", ...(mode ? { body: JSON.stringify({ mode }) } : {}) }),
   /** 호스트의 Claude Code 설치 판 올리기(npm -g, 11-12). 몇 분 걸릴 수 있다. 못 하면 409 */
   ccClaudeUpdate: (host: string) => call<{ ok: boolean; installed?: string }>(`/api/cc/hosts/${encodeURIComponent(host)}/claude/update`, { method: "POST" }),
   /** 세션 effort 바꾸기 — 그 세션만(11-12). 못 하면 409 + 까닭 */

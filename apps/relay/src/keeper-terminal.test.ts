@@ -147,8 +147,9 @@ describe("지킴이 칸", () => {
       models.set("s1", S("claude-sonnet-5-6"));
       await up();
       await look();
-      expect(resume(f)).toBe("claude --resume s1 --permission-mode auto --model claude-haiku-5-5");
+      expect(resume(f)).toBe("claude --resume s1 --permission-mode plan --model claude-haiku-5-5");
       f.screen = AUTO;
+      term.setMode("s1", "auto");
       await look();
       expect(resume(f)).toBe("claude --resume s1 --permission-mode auto --model claude-sonnet-5-6 --effort high");
     });
@@ -171,6 +172,103 @@ describe("지킴이 칸", () => {
       expect(resumeLine("claude", "s", "auto", "--model old --verbose")).toBe("claude --resume s --permission-mode auto --model old --verbose");
       // 읽지 못하는 모양이면 건드리지 않고 겹쳐 주지도 않는다
       expect(resumeLine("claude", "s", "auto", '--model "a b"', now)).toBe('claude --resume s --permission-mode auto --model "a b"');
+    });
+  });
+
+  describe("터미널에서 바꾼 권한 모드를 화면으로 따라 적는다", () => {
+    const MANUAL = screenOf("⏸ manual mode on");
+    const EDITS = screenOf("⏵⏵ accept edits on");
+    const arg = (f: FakeSession) => /--permission-mode (\S+)/.exec(fake.sessions.get(f.s.id)!.s.resume ?? "")?.[1] ?? null;
+    const reads = () => fake.calls.filter((c) => c.op === "screen").length;
+    const settle = () => new Promise((r) => setTimeout(r, 30));
+    /** 화면이 바뀜(출력이 나옴) */
+    const show = async (f: FakeSession, screen: string, after = 5_000) => {
+      now += after;
+      f.screen = screen;
+      fake.emit({ ev: "activity", session: f.s.id, at: now, busy: false });
+      await settle();
+    };
+    const watch = () => term.subscribe({ onUpdate: () => {}, onConnected: () => {}, onDisconnected: () => {} });
+    const begin = async (mode = "auto", screen = AUTO) => {
+      watch();
+      const f = fake.add({ meta: { agent: "claude", sessionId: "s1", mode } });
+      f.screen = screen;
+      runClaude(f);
+      await up();
+      await term.listAll();
+      await settle();
+      return f;
+    };
+
+    it("좁힌 것은 바로 적는다", async () => {
+      const f = await begin();
+      expect(arg(f)).toBe("auto");
+      await show(f, MANUAL);
+      expect(arg(f)).toBe("manual");
+      await show(f, PLAN);
+      expect(arg(f)).toBe("plan");
+    });
+    it("넓힌 것은 얼마 뒤 다시 읽어도 같을 때만 적는다", async () => {
+      const f = await begin("default", MANUAL);
+      await show(f, EDITS);
+      expect(arg(f)).toBe("manual");
+      await show(f, AUTO, 500);
+      now += 2_000;
+      term.statesChanged();
+      await settle();
+      expect(arg(f)).toBe("manual");
+      now += 1_000;
+      term.statesChanged();
+      await settle();
+      expect(arg(f)).toBe("auto");
+    });
+    it("화면을 못 읽으면 그대로 두고, 그 앞에 본 넓은 모드도 잊는다", async () => {
+      const f = await begin("default", MANUAL);
+      await show(f, AUTO);
+      await show(f, "Do you want to proceed?");
+      await show(f, AUTO);
+      expect(arg(f)).toBe("manual");
+    });
+    it("적어 둔 모드가 없으면 auto 는 다시 읽고 적고, 수동은 바로 적는다", async () => {
+      const f = fake.add();
+      f.screen = AUTO;
+      const g = fake.add();
+      g.screen = MANUAL;
+      runClaude(f, "s1");
+      runClaude(g, "s2");
+      await up();
+      await term.listAll();
+      await settle();
+      expect([arg(f), arg(g)]).toEqual([null, "manual"]);
+      now += 5_000;
+      term.statesChanged();
+      await settle();
+      expect(arg(f)).toBe("auto");
+    });
+    it("늦게 온 hook 이 넓혀도 다음에 화면대로 좁힌다", async () => {
+      const f = await begin("default", MANUAL);
+      term.setMode("s1", "auto");
+      await settle();
+      term.statesChanged();
+      await settle();
+      expect(arg(f)).toBe("manual");
+    });
+    it("쉬는 칸은 다시 읽지 않고, 일하는 칸은 주기마다 읽는다", async () => {
+      const f = await begin();
+      const n = reads();
+      for (let i = 0; i < 5; i++) {
+        now += 5_000;
+        term.statesChanged();
+        await settle();
+      }
+      expect(reads()).toBe(n);
+      fake.emit({ ev: "activity", session: f.s.id, at: now, busy: true });
+      await settle();
+      const m = reads();
+      now += 5_000;
+      term.statesChanged();
+      await settle();
+      expect(reads()).toBe(m + 1);
     });
   });
 

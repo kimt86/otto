@@ -53,20 +53,30 @@ export function ModeSheet({
   const t = useT();
   const [busy, setBusy] = useState<SettableMode | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** 이 세션에서는 다시 열어야 계획 모드로 갈 수 있다 */
+  const [reopen, setReopen] = useState(false);
   useEffect(() => {
-    if (open) setProblem(null);
+    if (!open) return;
+    setProblem(null);
+    setReopen(false);
   }, [open]);
   const block = modeBlock(s);
-  const pick = async (m: SettableMode) => {
+  const pick = async (m: SettableMode, again = false) => {
     if (busy || block) return;
     setBusy(m);
     setProblem(null);
+    setReopen(false);
     try {
-      const r = await api.ccMode(s.host, s.sessionId, m);
+      const r = again ? await api.ccRestart(s.host, s.sessionId, "plan").then((x) => ({ mode: x.mode as PermissionMode | undefined, changed: true, note: x.note })) : await api.ccMode(s.host, s.sessionId, m);
+      if (r.mode !== m) {
+        setProblem(("note" in r && r.note) || t("session.modeSheetReopenOther"));
+        return onChanged();
+      }
       onClose();
       onChanged();
       toast(r.changed ? t("session.modeSheetChanged", { mode: modeName(r.mode) }) : t("session.modeSheetAlready", { mode: modeName(r.mode) }), { tone: "success", timeout: 3000 });
     } catch (e) {
+      if (e instanceof ConflictError) setReopen(e.body.reopen === true);
       if (e instanceof AuthError) onError(e);
       else if (e instanceof ConflictError || e instanceof Error) setProblem(e.message);
       else setProblem(String(e));
@@ -77,13 +87,13 @@ export function ModeSheet({
   };
   return (
     <Sheet open={open} onClose={() => !busy && onClose()} eyebrow={t("session.modeSheetEyebrow")} title={mode ? modeName(mode) : t("session.modeSheetLabel")} halfAt={0.76} within>
-      <ModeChoices s={s} mode={mode} busy={busy} problem={problem} onPick={(m) => void pick(m)} />
+      <ModeChoices s={s} mode={mode} busy={busy} problem={problem} onPick={(m) => void pick(m)} onReopen={reopen ? () => void pick("plan", true) : undefined} />
     </Sheet>
   );
 }
 
 /** 권한 모드 시트 안(시험이 그대로 그린다): 넷, 지금 모드 줄은 「지금」으로 막힌다 */
-export function ModeChoices({ s, mode, busy = null, problem = null, onPick }: { s: CcSession; mode: PermissionMode | null; busy?: SettableMode | null; problem?: string | null; onPick: (m: SettableMode) => void }) {
+export function ModeChoices({ s, mode, busy = null, problem = null, onPick, onReopen }: { s: CcSession; mode: PermissionMode | null; busy?: SettableMode | null; problem?: string | null; onPick: (m: SettableMode) => void; onReopen?: (() => void) | undefined }) {
   const t = useT();
   const block = modeBlock(s);
   return (
@@ -97,6 +107,7 @@ export function ModeChoices({ s, mode, busy = null, problem = null, onPick }: { 
       {SETTABLE_MODES.map((m) => (
         <MenuLine key={m} label={modeName(m)} hint={MODE_HINT[m]} current={mode === m} aside={busy === m ? t("session.modeSheetChanging") : undefined} disabled={!!block || !!busy || mode === m} onClick={() => onPick(m)} />
       ))}
+      {onReopen && <MenuLine label={t("session.modeSheetReopen")} hint={t("session.modeSheetReopenHint")} disabled={!!block || !!busy} onClick={onReopen} />}
     </ChoiceBody>
   );
 }

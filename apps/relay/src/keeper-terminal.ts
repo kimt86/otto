@@ -77,7 +77,17 @@ interface Row {
   /** 띄울 때 준 --model(프로세스마다 한 번 읽는다) */
   given: { pid: number; model: string | null } | null;
   looking: boolean;
+  /** 화면의 권한 모드를 마지막으로 읽기 시작한 때 */
+  modeRead: { pid: number; at: number } | null;
+  modeReading: boolean;
+  /** 화면이 적어 둔 것보다 넓은 모드를 처음 보인 때 */
+  wider: { mode: PermissionMode; at: number } | null;
 }
+
+/** 화면에서 따라 적는 모드와 그 넓이. 권한 건너뜀·묻지 않음은 hook 이 알린다 */
+const WIDTH: Partial<Record<string, number>> = { plan: 0, default: 1, acceptEdits: 2, auto: 3, bypassPermissions: 4 };
+/** 넓어진 모드는 이만큼 지나 다시 읽어도 그대로일 때 적는다(Shift+Tab 으로 지나가는 중일 수 있다) */
+const WIDEN_AFTER_MS = 3_000;
 
 /** 아무 낌새가 없어도 이만큼마다 한 번은 프로세스를 새로 읽는다 */
 const FULL_READ_MS = 60_000;
@@ -127,7 +137,7 @@ export class KeeperTerminal implements PaneTerminal {
 
   private row(id: string): Row {
     let r = this.rows.get(id);
-    if (!r) this.rows.set(id, (r = { claude: null, procs: null, sawAgent: false, bareSince: null, busy: null, again: false, readAt: 0, model: null, given: null, looking: false }));
+    if (!r) this.rows.set(id, (r = { claude: null, procs: null, sawAgent: false, bareSince: null, busy: null, again: false, readAt: 0, model: null, given: null, looking: false, modeRead: null, modeReading: false, wider: null }));
     return r;
   }
 
@@ -204,7 +214,8 @@ export class KeeperTerminal implements PaneTerminal {
     if (agent) r.sawAgent = true;
     if (r.claude) {
       const c = r.claude;
-      const mode = this.modes.get(c.sessionId) ?? (str(s.meta, "sessionId") === c.sessionId ? str(s.meta, "mode") : null);
+      const mode = this.modeOf(s, c);
+      this.followMode(id, s, r, c);
       const model = this.modelOf(id, s, r, c, mode);
       this.setResume(s, resumeLine(this.claudeCommand, c.sessionId, mode, str(s.meta, "args"), model), { agent: "claude", sessionId: c.sessionId, ...(mode ? { mode } : {}), ...modelMeta(s.meta, model) });
     } else if (isAgentId(agent)) {
@@ -214,6 +225,48 @@ export class KeeperTerminal implements PaneTerminal {
       const command = resumeCommand({ agent }, { sessionId, sameFolder })?.command;
       if (command) this.setResume(s, withFlags(agent, command), { agent, ...(sessionId ? { sessionId } : {}) });
     } else if (s.resume && r.sawAgent && r.bareSince !== null && this.now() - r.bareSince >= ENDED_AFTER_MS) this.clearResume(id, s);
+  }
+
+  private modeOf(s: KeeperSession, c: ClaudeProcess): string | null {
+    return this.modes.get(c.sessionId) ?? (str(s.meta, "sessionId") === c.sessionId ? str(s.meta, "mode") : null);
+  }
+
+  /** Shift+Tab 으로 바꾼 모드는 다음 hook 까지 아무도 알리지 않는다 → 화면에서 읽는다. 읽은 뒤로 글이 나온 칸만(한 번에 CPU 0.2ms) */
+  private followMode(id: string, s: KeeperSession, r: Row, c: ClaudeProcess): void {
+    const read = r.modeRead?.pid === c.pid ? r.modeRead : null;
+    if (!read) r.wider = null;
+    if (r.modeReading || (read && !r.wider && !s.busy && (s.lastOutputAt ?? 0) < read.at)) return;
+    const at = this.now();
+    r.modeRead = { pid: c.pid, at };
+    r.modeReading = true;
+    void this.readVisible(paneOf(id))
+      .then((text) => this.sawMode(id, r, c, modeOfScreen(text), at), () => {})
+      .finally(() => {
+        r.modeReading = false;
+      });
+  }
+
+  /** 좁아진 것은 바로, 넓어진 것은 두 번 같게 읽혔을 때만 적는다. 못 읽으면 그대로 둔다 */
+  private sawMode(id: string, r: Row, c: ClaudeProcess, seen: PermissionMode | null, at: number): void {
+    const s = this.client.get(id);
+    if (!s || r.claude?.pid !== c.pid || r.claude.sessionId !== c.sessionId) return;
+    const width = seen && seen !== "bypassPermissions" ? WIDTH[seen] : undefined;
+    const cur = this.modeOf(s, c);
+    if (!seen || width === undefined || seen === cur) return void (r.wider = null);
+    // 적어 둔 것이 없으면 묻는 모드까지만 바로 적는다
+    if (width > (WIDTH[cur ?? ""] ?? WIDTH.default!)) {
+      if (r.wider?.mode !== seen) return void (r.wider = { mode: seen, at });
+      if (at - r.wider.at < WIDEN_AFTER_MS) return;
+    }
+    r.wider = null;
+    this.log(`권한 모드 ${cur ?? "모름"} → ${seen} ${paneOf(id)} (화면)`);
+    this.putMode(c.sessionId, seen);
+  }
+
+  private putMode(sessionId: string, mode: string): void {
+    this.modes.set(sessionId, mode);
+    if (this.modes.size > 500) this.modes.delete(this.modes.keys().next().value!);
+    for (const [id, r] of this.rows) if (r.claude?.sessionId === sessionId) this.keepResume(id, r);
   }
 
   /** 다시 열 명령에 실을 모델. 상태줄이 바뀌었으면 살펴보고(끝나면 고쳐 적는다), 그동안은 마지막으로 확인한 것 */
@@ -261,9 +314,9 @@ export class KeeperTerminal implements PaneTerminal {
   /** 권한 모드를 알게 됨(hook · 모드 바꾸기) */
   setMode(sessionId: string, mode: string | null | undefined): void {
     if (!sessionId || !mode || this.modes.get(sessionId) === mode) return;
-    this.modes.set(sessionId, mode);
-    if (this.modes.size > 500) this.modes.delete(this.modes.keys().next().value!);
-    for (const [id, r] of this.rows) if (r.claude?.sessionId === sessionId) this.keepResume(id, r);
+    // 늦게 온 hook 이 방금 좁힌 것을 되돌렸을 수 있다 → 화면을 다시 읽는다
+    for (const r of this.rows.values()) if (r.claude?.sessionId === sessionId) r.modeRead = null;
+    this.putMode(sessionId, mode);
   }
 
   /** 그 폴더(아래 포함)에서 연 살아 있는 칸 */

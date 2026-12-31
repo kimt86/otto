@@ -735,7 +735,7 @@ export const RelayToCore = z.discriminatedUnion("t", [
   /** model.set 의 답: 바뀐 모델 화면 이름(「Sonnet 5.5」), 이미 그 모델이면 changed false */
   z.object({ t: z.literal("model.result"), cmdId: z.string(), ok: z.boolean(), model: z.string().max(80).optional(), changed: z.boolean().optional(), error: z.string().max(500).optional(), labels: z.array(z.string().max(40)).max(12).optional(), /** 선택 창의 판 줄 전부(「Fable 5.2」·「Fable 5.1」… 창 순서, relay caps cc.model.label) */ rows: z.array(z.string().max(40)).max(24).optional() }),
   /** mode.set 의 답: 바뀐 뒤 상태 줄의 모드, 이미 그 모드면 changed false */
-  z.object({ t: z.literal("mode.result"), cmdId: z.string(), ok: z.boolean(), mode: z.enum(PERMISSION_MODES).optional(), changed: z.boolean().optional(), error: z.string().max(500).optional() }),
+  z.object({ t: z.literal("mode.result"), cmdId: z.string(), ok: z.boolean(), mode: z.enum(PERMISSION_MODES).optional(), changed: z.boolean().optional(), error: z.string().max(500).optional(), /** 다시 열면 그 모드로 갈 수 있다(session.restart 의 mode) */ reopen: z.boolean().optional() }),
   z.object({ t: z.literal("transcript.result"), cmdId: z.string(), ok: z.boolean(), error: z.string().optional(), page: TranscriptPage.optional() }),
   z.object({
     t: z.literal("usage"),
@@ -986,7 +986,7 @@ export const CoreToRelay = z.discriminatedUnion("t", [
    * 세션 업데이트(relay caps cc.restart 일 때만, 11-12): 쉬는 세션에 /exit → 같은 칸의 셸에 `claude --resume <sessionId>` → 입력칸이 뜨면 권한 모드를 원래대로.
    * 일하는 중·답 기다림이면 하지 않는다. 답은 session.restart.result
    */
-  z.object({ t: z.literal("session.restart"), cmdId: z.string(), pane: z.string(), sessionId: z.string().regex(SESSION_ID_RE) }),
+  z.object({ t: z.literal("session.restart"), cmdId: z.string(), pane: z.string(), sessionId: z.string().regex(SESSION_ID_RE), /** 다시 연 뒤의 권한 모드. mode.result 에 reopen 을 실은 relay 만 안다 */ mode: z.enum(SETTABLE_MODES).optional() }),
   /** 호스트의 Claude Code 설치 판 올리기(npm -g @anthropic-ai/claude-code@latest — relay 가 설치 방식을 알 때만). 답은 cc.install.update.result */
   z.object({ t: z.literal("cc.install.update"), cmdId: z.string() }),
   /** effort 를 그 세션만 바꾼다(cc-effort.ts — /effort 슬라이더에서 그 단계로 가서 s). 답은 effort.result. relay caps cc.effort 일 때만 */

@@ -215,10 +215,19 @@ export function ccRoutes(deps: {
 
   /**
    * 세션 업데이트(11-12): 쉬는 세션을 /exit 로 끝내고 같은 칸에서 새 Claude Code 판으로 다시 띄운다(같은 세션 ID 로 이어짐). 사용자가 직접 누름 — 승인 없이, 감사 로그.
-   * 답: { ok, sessionId, version?, mode?, modeRestored?, restored?{model,effort}, note? }. 못 하면 409 + 까닭.
+   * 본문 { mode? }: 그 권한 모드로 다시 연다. 답: { ok, sessionId, version?, mode?, modeRestored?, restored?{model,effort}, note? }. 못 하면 409 + 까닭.
    */
   app.post("/cc/sessions/:host/:sessionId/restart", async (c) => {
-    const r = await cc.restartSession(c.req.param("host"), c.req.param("sessionId"), "me");
+    const text = await c.req.text();
+    let body: unknown = {};
+    try {
+      if (text) body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+    const parsed = ModeBody.partial().safeParse(body);
+    if (!parsed.success) return c.json({ ok: false, message: tr("coreApi.badMode") }, 400);
+    const r = await cc.restartSession(c.req.param("host"), c.req.param("sessionId"), "me", parsed.data.mode);
     return r.ok ? c.json(r) : c.json({ ok: false, message: r.error }, 409);
   });
 
@@ -255,7 +264,7 @@ export function ccRoutes(deps: {
     const parsed = ModeBody.safeParse(body);
     if (!parsed.success) return c.json({ ok: false, message: tr("coreApi.badMode") }, 400);
     const r = await cc.setMode(c.req.param("host"), c.req.param("sessionId"), parsed.data.mode, "me");
-    return r.ok ? c.json({ ok: true, mode: r.mode, changed: r.changed }) : c.json({ ok: false, message: r.error, ...(r.mode ? { mode: r.mode } : {}) }, 409);
+    return r.ok ? c.json({ ok: true, mode: r.mode, changed: r.changed }) : c.json({ ok: false, message: r.error, ...(r.mode ? { mode: r.mode } : {}), ...(r.reopen ? { reopen: true } : {}) }, 409);
   });
 
   /** 사용자가 웹에서 직접 바꾸는 세션 이름 — 확인 뒤 세션에 /rename 이름 을 보낸다(OTTO 카드와 같은 경로). 감사 로그에 남는다. */

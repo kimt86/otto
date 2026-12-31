@@ -724,9 +724,9 @@ export class CcService implements RelaySink {
   /**
    * 세션 업데이트: 쉬는 herdr 세션을 /exit 로 끝내고 같은 칸에서 `claude --resume <세션>` 으로 새 판으로 다시 띄운다(relay restart-session.ts).
    * 사용자가 웹에서 직접만 — 승인 카드 없이, 감사 로그 cc.session.restart(실패 cc.session.restart_failed). 일하는 중·답 기다림이면 하지 않는다.
-   * 권한 모드는 relay 가 되돌리고, 그 세션만 바꾼 모델·effort(switched·efforts)는 여기서 다시 맞춘다(실패해도 업데이트는 성공 — note 에 적음).
+   * mode 를 주면 그 권한 모드로 다시 연다(Shift+Tab 으로 못 가는 계획 모드). 아니면 권한 모드는 relay 가 되돌리고, 그 세션만 바꾼 모델·effort(switched·efforts)는 여기서 다시 맞춘다(실패해도 업데이트는 성공 — note 에 적음).
    */
-  async restartSession(host: string, sessionId: string, actor: "me"): Promise<RestartReply & { ok: true; restored?: { model?: string; effort?: EffortLevel }; sessionId: string } | (RestartReply & { ok: false })> {
+  async restartSession(host: string, sessionId: string, actor: "me", mode?: SettableMode): Promise<RestartReply & { ok: true; restored?: { model?: string; effort?: EffortLevel }; sessionId: string } | (RestartReply & { ok: false })> {
     const key = `${host}/${sessionId}`;
     const s = this.repo.getCcSession(host, sessionId);
     const fail = (error: string): RestartReply & { ok: false } => {
@@ -749,7 +749,7 @@ export class CcService implements RelaySink {
     const nowEffort = this.efforts.get(key);
     const wantEffort = pinned && nowEffort?.level === pinned ? nowEffort : undefined;
     try {
-      const d = await this.hub.restartSession(host, s.pane, sessionId);
+      const d = await this.hub.restartSession(host, s.pane, sessionId, mode);
       if (!d.ok) return fail(d.error);
       if (d.version) this.versions.set(key, d.version);
       // 그 세션만 바꾼 모델·effort 는 다시 뜨면 기본값으로 돌아간다 → 다시 맞춘다

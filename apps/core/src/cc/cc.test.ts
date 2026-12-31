@@ -600,6 +600,11 @@ describe("프롬프트 전송", () => {
     r.send({ t: "mode.result", cmdId: m2.cmdId, ok: false, error: "안 바뀜", mode: "default" });
     expect(await failing).toEqual({ ok: false, error: "안 바뀜", mode: "default" });
     expect(repo.listAudit()[0]).toMatchObject({ action: "cc.mode.failed" });
+    // 다시 열면 갈 수 있는 모드
+    const absent = cc.setMode("mbp", "s8", "plan", "me");
+    const m3 = (await r.next((x) => x.t === "mode.set" && ![m.cmdId, m2.cmdId].includes((x as { cmdId: string }).cmdId))) as Extract<CoreToRelay, { t: "mode.set" }>;
+    r.send({ t: "mode.result", cmdId: m3.cmdId, ok: false, error: "없음", mode: "auto", reopen: true });
+    expect(await absent).toEqual({ ok: false, error: "없음", mode: "auto", reopen: true });
     expect(await cc.setMode("mbp", "s10", "auto", "me")).toMatchObject({ ok: false, error: expect.stringContaining("보기 전용") });
   });
 
@@ -706,8 +711,10 @@ describe("프롬프트 전송", () => {
     r.send({ t: "herdr", at: T(1), pane: { pane: "w1:p7", tabId: null, sessionId: E7, status: "idle", cwd: "/p", title: "그대로" } });
     r.send({ t: "usage", at: T(2), sessionId: E7, version: "2.1.316", effort: "high" });
     await sleep();
-    const plain = cc.restartSession("mbp", E7, "me");
+    const plain = cc.restartSession("mbp", E7, "me", "plan");
     const m7 = (await r.next((x) => x.t === "session.restart" && (x as { sessionId: string }).sessionId === E7)) as Extract<CoreToRelay, { t: "session.restart" }>;
+    expect(m7.mode).toBe("plan");
+    expect(m.mode).toBeUndefined();
     r.send({ t: "session.restart.result", cmdId: m7.cmdId, ok: true, version: "2.1.322", mode: "auto", modeRestored: true });
     expect(await plain).toEqual({ ok: true, sessionId: E7, version: "2.1.322", mode: "auto", modeRestored: true });
     // 앱에서 바꿨어도 그 뒤 터미널에서 다른 단계로 바꿨으면(상태줄) 다시 맞추지 않는다

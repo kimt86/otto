@@ -156,7 +156,7 @@ export type StatusDocReply = { ok: true; doc: StatusDoc | null } | { ok: false; 
 /** 화면 진행 상태 답. oldRelay: relay 가 cc.live 를 모름(웹은 409 와 「relay 업데이트가 필요합니다」) */
 /** 모델 바꾸기 답(그 세션만, 11-10): model 은 바뀐 모델 화면 이름(「Sonnet 5.5」), 이미 그 모델이면 changed false */
 /** 권한 모드 바꾸기 답(11-10): 바뀐 뒤 상태 줄 모드, 이미 그 모드면 changed false. 실패해도 지금 모드를 알면 mode */
-export type ModeReply = { ok: true; mode: PermissionMode; changed: boolean } | { ok: false; error: string; mode?: PermissionMode };
+export type ModeReply = { ok: true; mode: PermissionMode; changed: boolean } | { ok: false; error: string; mode?: PermissionMode; reopen?: true };
 export type EffortReply = { ok: true; level: EffortLevel; changed: boolean } | { ok: false; error: string };
 /** rows: 선택 창의 판 줄 전부(relay caps cc.model.label, 11-12). oldLabel: relay 가 판 이름 고르기를 몰라 종류로만 골랐음 */
 export type ModelReply = { ok: true; model: string; changed: boolean; labels?: string[]; rows?: string[] } | { ok: false; error: string; oldLabel?: boolean };
@@ -669,10 +669,10 @@ export class RelayHub {
 
   /** 쉬고 있는 세션에 /exit 를 보내 끝나게 한다(relay 가 herdr 상태를 다시 보고, Claude Code 가 빠져나갈 때까지 기다린다) */
   /** 세션 업데이트(relay caps cc.restart 일 때만): /exit → 같은 칸에서 claude --resume → 권한 모드 되돌림 */
-  restartSession(host: string, pane: string, sessionId: string): Promise<RestartReply> {
+  restartSession(host: string, pane: string, sessionId: string, mode?: SettableMode): Promise<RestartReply> {
     if (this.conns.has(host) && !this.hasCap(host, CAP_RESTART)) return Promise.resolve({ ok: false, oldRelay: true, error: oldRelay(host, t("coreWork.ccOwRestart")) });
     const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `restart:${cmdId}`, { t: "session.restart", cmdId, pane, sessionId }, 90_000);
+    return this.request(host, `restart:${cmdId}`, { t: "session.restart", cmdId, pane, sessionId, ...(mode ? { mode } : {}) }, 90_000);
   }
 
   /** 호스트의 Claude Code 설치 판 올리기(relay caps cc.restart 일 때만, npm -g) */
@@ -842,7 +842,7 @@ export class RelayHub {
         this.settle(`cmd:${m.cmdId}`, m.ok ? { ok: true } : { ok: false, error: m.error ?? t("coreWork.ccSendFailed") });
         return;
       case "mode.result":
-        this.settle(`mode:${m.cmdId}`, m.ok && m.mode ? { ok: true, mode: m.mode, changed: m.changed ?? true } : { ok: false, error: m.error ?? t("coreWork.ccModeFailed"), ...(m.mode ? { mode: m.mode } : {}) });
+        this.settle(`mode:${m.cmdId}`, m.ok && m.mode ? { ok: true, mode: m.mode, changed: m.changed ?? true } : { ok: false, error: m.error ?? t("coreWork.ccModeFailed"), ...(m.mode ? { mode: m.mode } : {}), ...(m.reopen ? { reopen: true } : {}) });
         return;
       case "effort.result":
         this.settle(`effort:${m.cmdId}`, m.ok && m.level ? { ok: true, level: m.level, changed: m.changed ?? true } : { ok: false, error: m.error ?? t("coreWork.ccEffortFailed") });

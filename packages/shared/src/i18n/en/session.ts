@@ -790,6 +790,9 @@ export default {
   modeSheetNote: "Changes this session only.",
   modeSheetNoteUnknown: "The current mode is unknown — the screen hasn't been read yet. Changes this session only.",
   modeSheetMore: "Auto can still ask sometimes: Claude Code's built-in safety checks (big deletions need a human), and when the safety classifier blocks 3 times in a row or 20 times in a session it briefly switches to asking (approve then and it goes back to auto). The mode itself stays auto.",
+  modeSheetReopen: "Reopen in plan mode",
+  modeSheetReopenHint: "Ends the session and resumes it in plan mode. The conversation stays. Takes up to about 20 seconds; idle sessions only.",
+  modeSheetReopenOther: "The session reopened, but plan mode couldn't be confirmed. Check the session screen.",
   modeSheetChanging: "Switching",
   // broadcast.tsx — 여러 세션에 보내기
   broadcastOther: "Other",

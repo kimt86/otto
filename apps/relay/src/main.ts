@@ -5,7 +5,7 @@
 import os from "node:os";
 import path from "node:path";
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
-import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_LIVE_STATE, CORE_CAP_TERM, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
+import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_LIVE_STATE, CORE_CAP_TERM, MODE_LABEL, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
 import { withAgentMeta } from "./agent-meta.ts";
 import { EventBuffer } from "./buffer.ts";
 import { loadRelayConfig } from "./config.ts";
@@ -499,11 +499,12 @@ const link: CoreLink = new CoreLink({
       );
     },
     // 세션 업데이트(11-12): 쉬는 세션에 /exit → 같은 칸에서 claude --resume <세션> → 권한 모드 되돌림
-    onRestart: (cmdId, pane, sessionId) => {
-      log(`세션 업데이트 ${pane}`);
-      gate.run(pane, sessionId, () => restarter.restart(pane, sessionId)).then(
+    onRestart: (cmdId, pane, sessionId, mode) => {
+      log(`세션 업데이트 ${pane}${mode ? ` — ${mode} 모드로` : ""}`);
+      gate.run(pane, sessionId, () => restarter.restart(pane, sessionId, mode)).then(
         (r) => {
           log(`세션 다시 띄움 ${pane} — 판 ${r.version ?? "모름"}${r.mode ? ` · 모드 ${r.mode}` : ""}${r.note ? ` — ${r.note}` : ""}`);
+          if (r.mode) keeperTerm.setMode(sessionId, r.mode);
           send({ t: "session.restart.result", cmdId, ok: true, ...r });
           void sendSnapshot();
         },
@@ -550,9 +551,9 @@ const link: CoreLink = new CoreLink({
       gate.run(pane, sessionId, () => switchMode(herdr, pane, mode)).then(
         (r) => {
           log(r.ok ? `모드 ${r.mode}${r.changed ? "" : "(그대로)"} ${pane}` : `모드 바꾸기 실패 ${pane}: ${r.error}`);
-          const sid = r.ok ? (sessionId ?? keeperTerm.sessionOf(pane)) : null;
-          if (r.ok && sid) keeperTerm.setMode(sid, r.mode);
-          send(r.ok ? { t: "mode.result", cmdId, ok: true, mode: r.mode, changed: r.changed } : { t: "mode.result", cmdId, ok: false, error: r.error, ...(r.mode ? { mode: r.mode } : {}) });
+          const sid = sessionId ?? keeperTerm.sessionOf(pane);
+          if (r.mode && sid) keeperTerm.setMode(sid, r.mode);
+          send(r.ok ? { t: "mode.result", cmdId, ok: true, mode: r.mode, changed: r.changed } : { t: "mode.result", cmdId, ok: false, ...(mode === "plan" && r.absent ? { error: tr("relay.modePlanSidebar", { now: MODE_LABEL[r.mode!] }), reopen: true } : { error: r.error }), ...(r.mode ? { mode: r.mode } : {}) });
         },
         (e: unknown) => send({ t: "mode.result", cmdId, ok: false, error: errText(e) }),
       );

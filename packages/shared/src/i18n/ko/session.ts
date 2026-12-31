@@ -788,6 +788,9 @@ export default {
   modeSheetNote: "이 세션만 바꿔요.",
   modeSheetNoteUnknown: "지금 모드는 화면을 아직 못 읽어 몰라요. 이 세션만 바꿔요.",
   modeSheetMore: "auto 인데도 물을 때가 있어요. Claude Code 의 내장 안전 검사(큰 지우기 등은 사람만 승인)와, 안전 분류기가 연속 3번·한 세션 20번 막으면 잠시 묻기로 바뀌는 때예요(그때 승인하면 auto 로 돌아와요). 이럴 땐 모드는 그대로 auto 예요.",
+  modeSheetReopen: "다시 열어 계획 모드로",
+  modeSheetReopenHint: "세션을 끝내고 계획 모드로 이어 엽니다. 대화는 남습니다. 몇 초에서 20초쯤 걸리고, 쉬는 세션만 됩니다.",
+  modeSheetReopenOther: "세션은 다시 열었지만 계획 모드인지 확인하지 못했습니다. 세션 화면을 확인해 주세요.",
   modeSheetChanging: "바꾸는 중",
   // broadcast.tsx — 여러 세션에 보내기
   broadcastOther: "그 밖",
