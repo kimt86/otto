@@ -2,11 +2,13 @@
 //   - 칸의 Claude 는 앞 프로세스로 안다(pane-claude.ts). 상태는 Claude Code 가 적는 파일(session-states.ts)이고, 화면 글자로 짐작하지 않는다.
 //   - 치기(prompt·sendText·sendKeys)는 그때마다 앞 프로세스를 다시 본다. 셸만 남았으면 아무것도 치지 않는다. 셸에 치는 길은 runInShell 하나다.
 //   - 다시 열 명령(resume)은 세션 ID 나 권한 모드가 바뀔 때마다 고쳐 적고, 사용자가 끝낸 세션이면 비운다.
-import { agentOfCommand, AGENTS, agentSpec, TermMachine, cleanHerdrTitle, isAgentId, resumeCommand, type AgentPane, type CliState, type HerdrPane, type HerdrStatus, type PermissionMode, type TermInfo } from "@otto/shared";
+import { agentOfCommand, AGENTS, agentSpec, TermMachine, cleanHerdrTitle, isAgentId, modeOfScreen, resumeCommand, type AgentPane, type CliState, type HerdrPane, type HerdrStatus, type PermissionMode, type TermInfo } from "@otto/shared";
 import { paneOf, type KeeperEvent, type KeeperMeta, type KeeperProcs, type KeeperSession } from "@otto/shared/keeper";
 import { KeeperError, type KeeperClient } from "./keeper-client.ts";
+import { shellSplit, shellWords } from "./claude-args.ts";
 import type { CliSignals } from "./cli-signals/index.ts";
 import { claudeAmong, PaneRefused } from "./pane-claude.ts";
+import { freshModel, modelFor, type ModelNow, type StatusModel } from "./session-model.ts";
 import type { ClaudeProcess, SessionStates } from "./session-states.ts";
 import type { OpenAgent, PaneInfo, PaneTerminal, TerminalHandlers } from "./terminal.ts";
 import { t as tr } from "./i18n.ts";
@@ -22,15 +24,38 @@ export const ENDED_AFTER_MS = 20_000;
 /** resume 에 싣는 권한 모드(--permission-mode 값). 권한을 건너뛰는 모드는 저절로 되살리지 않는다 */
 const MODE_ARG: Partial<Record<PermissionMode, string>> = { auto: "auto", default: "manual", acceptEdits: "acceptEdits", plan: "plan" };
 
-/** args: 그 세션을 처음 띄울 때 준 인자(셸에 칠 모양 — 옮겨 온 세션만, move-session.ts) */
-export const resumeLine = (command: string, sessionId: string, mode: string | null, args: string | null = null): string => {
+/** args 에서 모델·effort 를 뺀다(지금 값과 겹치지 않게). 읽지 못하는 모양이면 null */
+function withoutModel(args: string): string | null {
+  const w = shellSplit(args);
+  if (!w) return null;
+  const keep: string[] = [];
+  for (let i = 0; i < w.length; i++) {
+    if (w[i] === "--model" || w[i] === "--effort") i++;
+    else if (!/^--(model|effort)=/.test(w[i]!)) keep.push(w[i]!);
+  }
+  return shellWords(keep);
+}
+
+/**
+ * args: 그 세션을 처음 띄울 때 준 인자(셸에 칠 모양 — 옮겨 온 세션만, move-session.ts)
+ * now: 지금 모델·effort. 없으면 싣지 않는다 — Claude Code 가 마지막 답의 모델로 연다
+ */
+export const resumeLine = (command: string, sessionId: string, mode: string | null, args: string | null = null, now: ModelNow | null = null): string => {
+  const rest = now && args ? withoutModel(args) : args;
+  const set = now && !(args && rest === null) ? shellWords(["--model", now.model, ...(now.effort ? ["--effort", now.effort] : [])]) : null;
   const arg = mode ? MODE_ARG[mode as PermissionMode] : undefined;
-  return `${command} --resume ${sessionId}${arg ? ` --permission-mode ${arg}` : ""}${args ? ` ${args}` : ""}`;
+  return `${command} --resume ${sessionId}${arg ? ` --permission-mode ${arg}` : ""}${set ? ` ${set}` : ""}${(set ? rest : args) ? ` ${set ? rest : args}` : ""}`;
 };
 
 /** 띄우거나 이어 열 때 늘 붙이는 인자. agy: 여러 터미널이 한 서버를 나눠 쓰면 hook 이 남의 칸 이름을 싣는다(cli-signals/agy.ts) */
 const FLAGS: Partial<Record<string, string>> = { agy: "--no-server" };
 const withFlags = (agent: string, command: string) => (FLAGS[agent] ? `${command} ${FLAGS[agent]}` : command);
+
+/** 지금 모델을 아는 길(session-model.ts) */
+export interface ModelSource {
+  status(sessionId: string): StatusModel | null;
+  given(pid: number): Promise<string | null>;
+}
 
 /** CLI 가 스스로 알린 상태(cli-signals) */
 export type SignalSource = Pick<CliSignals, "get" | "forget">;
@@ -47,12 +72,24 @@ interface Row {
   again: boolean;
   /** 프로세스를 마지막으로 읽기 시작한 때 */
   readAt: number;
+  /** 이 프로세스에서 확인한 모델. seen: 그때의 상태줄 값(바뀌었는지 본다) */
+  model: { pid: number; seen: string; now: ModelNow } | null;
+  /** 띄울 때 준 --model(프로세스마다 한 번 읽는다) */
+  given: { pid: number; model: string | null } | null;
+  looking: boolean;
 }
 
 /** 아무 낌새가 없어도 이만큼마다 한 번은 프로세스를 새로 읽는다 */
 const FULL_READ_MS = 60_000;
 
 const str = (m: KeeperMeta, k: string): string | null => (typeof m[k] === "string" ? (m[k] as string) : null);
+
+const metaModel = (m: KeeperMeta): ModelNow | null => {
+  const model = str(m, "model");
+  return model ? { model, effort: str(m, "effort") } : null;
+};
+/** 기록에 적을 모델. 모르면 앞 대화의 것이 남아 있을 때만 비운다 */
+const modelMeta = (m: KeeperMeta, now: ModelNow | null): KeeperMeta => (now ? { model: now.model, effort: now.effort } : m.model ? { model: null, effort: null } : {});
 
 /** 상태 파일은 없지만 앞에서 claude 가 돈다: 신뢰 질문이 떠 있거나, 끝나는 중이다(파일을 먼저 지우고 조금 뒤에 끝난다) */
 const claudeName = (r: Row | undefined): "claude" | null => (r?.procs?.foreground.some((p) => p.pid !== r.procs!.shellPid && /(^|\/)claude$/.test(p.name)) ? "claude" : null);
@@ -63,6 +100,7 @@ export class KeeperTerminal implements PaneTerminal {
   private readonly log: (m: string) => void;
   private readonly now: () => number;
   private readonly signals: SignalSource | undefined;
+  private readonly models: ModelSource | undefined;
   /** Claude 를 띄우는 명령(OTTO_CLAUDE_COMMAND — 시험·다른 자리의 실행 파일) */
   readonly claudeCommand: string;
   private readonly rows = new Map<string, Row>();
@@ -71,12 +109,13 @@ export class KeeperTerminal implements PaneTerminal {
   private readonly changed = new Set<() => void>();
   private readonly sigs = new Map<string, string>();
 
-  constructor(client: KeeperClient, states: Pick<SessionStates, "process" | "get" | "scan">, o: { signals?: SignalSource | undefined; log?: (m: string) => void; now?: () => number; claudeCommand?: string | undefined } = {}) {
+  constructor(client: KeeperClient, states: Pick<SessionStates, "process" | "get" | "scan">, o: { signals?: SignalSource | undefined; models?: ModelSource | undefined; log?: (m: string) => void; now?: () => number; claudeCommand?: string | undefined } = {}) {
     this.client = client;
     this.states = states;
     this.log = o.log ?? (() => {});
     this.now = o.now ?? Date.now;
     this.signals = o.signals;
+    this.models = o.models;
     this.claudeCommand = o.claudeCommand || "claude";
   }
 
@@ -88,7 +127,7 @@ export class KeeperTerminal implements PaneTerminal {
 
   private row(id: string): Row {
     let r = this.rows.get(id);
-    if (!r) this.rows.set(id, (r = { claude: null, procs: null, sawAgent: false, bareSince: null, busy: null, again: false, readAt: 0 }));
+    if (!r) this.rows.set(id, (r = { claude: null, procs: null, sawAgent: false, bareSince: null, busy: null, again: false, readAt: 0, model: null, given: null, looking: false }));
     return r;
   }
 
@@ -166,7 +205,8 @@ export class KeeperTerminal implements PaneTerminal {
     if (r.claude) {
       const c = r.claude;
       const mode = this.modes.get(c.sessionId) ?? (str(s.meta, "sessionId") === c.sessionId ? str(s.meta, "mode") : null);
-      this.setResume(s, resumeLine(this.claudeCommand, c.sessionId, mode, str(s.meta, "args")), { agent: "claude", sessionId: c.sessionId, ...(mode ? { mode } : {}) });
+      const model = this.modelOf(id, s, r, c, mode);
+      this.setResume(s, resumeLine(this.claudeCommand, c.sessionId, mode, str(s.meta, "args"), model), { agent: "claude", sessionId: c.sessionId, ...(mode ? { mode } : {}), ...modelMeta(s.meta, model) });
     } else if (isAgentId(agent)) {
       const sessionId = this.signals?.get(s.pane)?.sessionId ?? (str(s.meta, "agent") === agent ? str(s.meta, "sessionId") : null);
       // 같은 폴더에 같은 CLI 가 또 있으면 「가장 최근」이 어느 것인지 알 수 없다
@@ -176,13 +216,36 @@ export class KeeperTerminal implements PaneTerminal {
     } else if (s.resume && r.sawAgent && r.bareSince !== null && this.now() - r.bareSince >= ENDED_AFTER_MS) this.clearResume(id, s);
   }
 
+  /** 다시 열 명령에 실을 모델. 상태줄이 바뀌었으면 살펴보고(끝나면 고쳐 적는다), 그동안은 마지막으로 확인한 것 */
+  private modelOf(id: string, s: KeeperSession, r: Row, c: ClaudeProcess, mode: string | null): ModelNow | null {
+    const now = freshModel(this.models?.status(c.sessionId) ?? null, c.startedAt);
+    const known = r.model?.pid === c.pid ? r.model : null;
+    if (now && known?.seen !== JSON.stringify(now) && !r.looking) {
+      r.looking = true;
+      void this.lookModel(id, r, c, now, mode).catch(() => {}).finally(() => {
+        r.looking = false;
+      });
+    }
+    return known?.now ?? (str(s.meta, "sessionId") === c.sessionId ? metaModel(s.meta) : null);
+  }
+
+  /** 사용자가 터미널에서 계획 모드로 바꾼 것은 hook 이 바로 알리지 않는다 — 화면의 모드를 본다. 계획 모드면 적지 않고 다음에 다시 본다 */
+  private async lookModel(id: string, r: Row, c: ClaudeProcess, now: ModelNow, mode: string | null): Promise<void> {
+    const on = modeOfScreen(await this.readVisible(paneOf(id)).catch(() => "")) ?? mode;
+    if (r.given?.pid !== c.pid) r.given = { pid: c.pid, model: await this.models!.given(c.pid).catch(() => null) };
+    const got = modelFor(now, on, r.given.model);
+    if (!got || r.claude?.pid !== c.pid) return;
+    r.model = { pid: c.pid, seen: JSON.stringify(now), now: got };
+    this.keepResume(id, r);
+  }
+
   private setResume(s: KeeperSession, resume: string, meta: KeeperMeta): void {
     if (s.resume === resume && Object.entries(meta).every(([k, v]) => s.meta[k] === v)) return;
     this.set(s.id, { resume, ...(meta.agent === "claude" ? { minCols: CLAUDE_MIN_COLS } : {}), meta: { ...s.meta, ...meta } });
   }
 
   private clearResume(id: string, s: KeeperSession): void {
-    const { sessionId: _s, mode: _m, args: _a, ...meta } = s.meta;
+    const { sessionId: _s, mode: _m, args: _a, model: _o, effort: _e, ...meta } = s.meta;
     this.set(id, { resume: null, meta });
   }
 
@@ -488,15 +551,15 @@ export class KeeperTerminal implements PaneTerminal {
   }
 
   /** 있는 대화를 정해진 인자로 이어 연다(세션 옮기기). args: 껐다 켜진 뒤에 다시 열 때도 붙일 인자 */
-  async openConversation(o: { cwd: string; line: string; label: string; key: string; sessionId: string; mode: string; args: string | null; workspace: string | null }): Promise<string> {
+  async openConversation(o: { cwd: string; line: string; label: string; key: string; sessionId: string; mode: string; model: string; effort: string | null; args: string | null; workspace: string | null }): Promise<string> {
     const { session } = await this.client.create({
       cwd: o.cwd,
       command: `${this.claudeCommand} ${o.line}`,
       cols: PANE_COLS,
       rows: PANE_ROWS,
       label: o.label.slice(0, 200),
-      meta: { agent: "claude", sessionId: o.sessionId, mode: o.mode, ...(o.args ? { args: o.args } : {}), ...(o.workspace ? { workspace: o.workspace.slice(0, 100) } : {}) },
-      resume: resumeLine(this.claudeCommand, o.sessionId, o.mode, o.args),
+      meta: { agent: "claude", sessionId: o.sessionId, mode: o.mode, model: o.model, effort: o.effort, ...(o.args ? { args: o.args } : {}), ...(o.workspace ? { workspace: o.workspace.slice(0, 100) } : {}) },
+      resume: resumeLine(this.claudeCommand, o.sessionId, o.mode, o.args, { model: o.model, effort: o.effort }),
       minCols: CLAUDE_MIN_COLS,
       key: o.key,
     });
@@ -514,10 +577,10 @@ export class KeeperTerminal implements PaneTerminal {
     return !!s && !s.exited;
   }
 
-  /** 그 세션을 이 칸에서 다시 여는 줄 */
-  resumeFor(pane: string, sessionId: string, mode: string | null): string {
+  /** 그 세션을 이 칸에서 다시 여는 줄. now 를 모르면(계획 모드 등) 적어 둔 모델로 */
+  resumeFor(pane: string, sessionId: string, mode: string | null, now: ModelNow | null = null): string {
     const s = this.client.get(pane);
-    return resumeLine(this.claudeCommand, sessionId, mode, s ? str(s.meta, "args") : null);
+    return resumeLine(this.claudeCommand, sessionId, mode, s ? str(s.meta, "args") : null, now ?? (s && str(s.meta, "sessionId") === sessionId ? metaModel(s.meta) : null));
   }
 
   /** 터미널(셸 또는 직접 적은 명령) */

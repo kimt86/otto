@@ -1,5 +1,6 @@
 // 터미널 칸을 다루는 모양(O-120). 구현: herdr.ts(HerdrClient) · keeper-terminal.ts(KeeperTerminal) · 둘을 합친 mixed-terminal.ts.
 // 세션을 다루는 파일(prompt·new-session·close-session·restart-session·live·*-switch·remote-control·agent-screen)은 이 모양의 일부만 안다.
+import type { ModelNow } from "./session-model.ts";
 import type { AgentPane, HerdrPane, HerdrStatus } from "@otto/shared";
 
 /** 그 칸의 에이전트(없으면 null — 셸만 있음)·상태·탭·작업공간 */
@@ -64,7 +65,7 @@ export interface Terminal {
   /** 셸만 남은 칸에 한 줄 치고 Enter. 없으면 sendText 로 */
   runInShell?(pane: string, line: string): Promise<void>;
   /** 그 세션을 다시 여는 명령. herdr 칸이면 null */
-  resumeCommand?(pane: string, sessionId: string, mode: string | null): string | null;
+  resumeCommand?(pane: string, sessionId: string, mode: string | null, now?: ModelNow | null): string | null;
   /** since 뒤에 그 칸에서 그 세션의 Claude 가 떴으면 판. 알 길이 없는 칸이면 undefined */
   claudeUp?(pane: string, sessionId: string, since: number): Promise<{ version: string | null } | null | undefined>;
   closePane(pane: string): Promise<void>;

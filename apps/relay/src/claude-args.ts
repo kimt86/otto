@@ -180,6 +180,13 @@ export function shellWords(words: readonly string[]): string | null {
   return q.includes(null) ? null : q.join(" ");
 }
 
+/** shellWords 로 만든 줄을 도로 낱말로. 그 모양이 아니면 null */
+export function shellSplit(line: string): string[] | null {
+  const words = line.match(/(?:'[^']*'|\\'|[A-Za-z0-9_@%+:,./=-]+)+/g) ?? [];
+  if (words.join(" ") !== line.trim()) return null;
+  return words.map((w) => w.replace(/'([^']*)'|\\'/g, (m, q: string | undefined) => (m === "\\'" ? "'" : q!)));
+}
+
 export interface NowArgs {
   sessionId: string;
   mode: PermissionMode;

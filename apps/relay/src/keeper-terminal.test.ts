@@ -11,6 +11,7 @@ import { FakeKeeper, type FakeSession } from "./keeper-fake.test-util.ts";
 import { ENDED_AFTER_MS, KeeperTerminal, resumeLine } from "./keeper-terminal.ts";
 import { MixedTerminal } from "./mixed-terminal.ts";
 import { PaneRefused } from "./pane-claude.ts";
+import type { StatusModel } from "./session-model.ts";
 import type { ClaudeProcess } from "./session-states.ts";
 import type { Terminal, TerminalUpdate } from "./terminal.ts";
 import { Worktrees } from "./worktree.ts";
@@ -27,6 +28,11 @@ const states = {
   scan: () => {},
 };
 const signals = new Map<string, CliSignal>();
+const models = new Map<string, StatusModel>();
+let given: string | null = null;
+const screenOf = (mode: string) => `${"─".repeat(40)}\n❯ \n${"─".repeat(40)}\n  ${mode}`;
+const AUTO = screenOf("⏵⏵ auto mode on");
+const PLAN = screenOf("⏸ plan mode on");
 let term: KeeperTerminal;
 
 beforeEach(async () => {
@@ -34,10 +40,12 @@ beforeEach(async () => {
   claudes.clear();
   status.clear();
   signals.clear();
+  models.clear();
+  given = null;
   now = 1_000_000;
   fake = await new FakeKeeper(dir).listen();
   client = new KeeperClient({ dir, client: "test" });
-  term = new KeeperTerminal(client, states, { now: () => now, signals: { get: (p) => signals.get(p) ?? null, forget: (p) => void signals.delete(p) } });
+  term = new KeeperTerminal(client, states, { now: () => now, models: { status: (sid) => models.get(sid) ?? null, given: async () => given }, signals: { get: (p) => signals.get(p) ?? null, forget: (p) => void signals.delete(p) } });
 });
 afterEach(async () => {
   client.stop();
@@ -78,18 +86,92 @@ describe("지킴이 칸", () => {
 
   it("옮겨 온 세션은 처음 띄운 인자를 붙여 다시 연다. 같은 key 로 두 번 열어도 칸은 하나다", async () => {
     await up();
-    const o = { cwd: "/w/app", line: "--resume s1 --permission-mode auto --model m --settings 'a b'", label: "세션", key: "job:0", sessionId: "s1", mode: "auto", args: "--settings 'a b'", workspace: null };
+    const o = { cwd: "/w/app", line: "--resume s1 --permission-mode auto --model m --settings 'a b'", label: "세션", key: "job:0", sessionId: "s1", mode: "auto", model: "m", effort: null, args: "--settings 'a b'", workspace: null };
     const pane = await term.openConversation(o);
     expect(await term.openConversation(o)).toBe(pane);
     expect(term.paneOfKey("job:0")).toBe(pane);
     const f = [...fake.sessions.values()].find((x) => x.s.pane === pane)!;
     expect(f.s.command).toBe(`claude ${o.line}`);
-    expect(f.s.resume).toBe("claude --resume s1 --permission-mode auto --settings 'a b'");
+    expect(f.s.resume).toBe("claude --resume s1 --permission-mode auto --model m --settings 'a b'");
     runClaude(f, "s1");
     term.setMode("s1", "plan");
     await term.listAll();
-    await vi.waitFor(() => expect(fake.sessions.get(f.s.id)!.s.resume).toBe("claude --resume s1 --permission-mode plan --settings 'a b'"));
-    expect(term.resumeFor(pane, "s1", "default")).toBe("claude --resume s1 --permission-mode manual --settings 'a b'");
+    await vi.waitFor(() => expect(fake.sessions.get(f.s.id)!.s.resume).toBe("claude --resume s1 --permission-mode plan --model m --settings 'a b'"));
+    expect(term.resumeFor(pane, "s1", "default")).toBe("claude --resume s1 --permission-mode manual --model m --settings 'a b'");
+  });
+
+  describe("지금 모델로 다시 연다", () => {
+    const resume = (f: FakeSession) => fake.sessions.get(f.s.id)!.s.resume;
+    const S = (model: string, effort: string | null = "high", mtime = 6000): StatusModel => ({ model, effort, mtime });
+    const look = async () => {
+      await term.listAll();
+      await new Promise((r) => setTimeout(r, 30));
+    };
+    it("답 없이 바꾼 모델·effort 도 다음 주기에 고쳐 적는다. 상태줄을 못 읽어도 적은 값은 남는다", async () => {
+      const f = fake.add();
+      f.screen = AUTO;
+      runClaude(f);
+      term.setMode("s1", "auto");
+      models.set("s1", S("claude-opus-5-5"));
+      await up();
+      await look();
+      expect(resume(f)).toBe("claude --resume s1 --permission-mode auto --model claude-opus-5-5 --effort high");
+      models.set("s1", S("claude-opus-5-6[1m]", "medium", 7000));
+      term.statesChanged();
+      await vi.waitFor(() => expect(resume(f)).toBe("claude --resume s1 --permission-mode auto --model 'claude-opus-5-6[1m]' --effort medium"));
+      models.clear();
+      await look();
+      expect(resume(f)).toContain("--model 'claude-opus-5-6[1m]' --effort medium");
+      // relay 가 다시 켜져도 남는다
+      const other = new KeeperTerminal(client, states, { now: () => now });
+      await other.listAll();
+      await new Promise((r) => setTimeout(r, 30));
+      expect(resume(f)).toContain("--model 'claude-opus-5-6[1m]' --effort medium");
+      expect(other.resumeFor(f.s.pane, "s1", "auto")).toContain("--model 'claude-opus-5-6[1m]' --effort medium");
+      expect(other.resumeFor(f.s.pane, "s1", "auto", { model: "m2", effort: null })).toBe("claude --resume s1 --permission-mode auto --model m2");
+      expect(other.resumeFor(f.s.pane, "s2", "auto")).toBe("claude --resume s2 --permission-mode auto");
+    });
+    it("앞 프로세스가 남긴 상태줄은 쓰지 않는다", async () => {
+      const f = fake.add({ meta: { agent: "claude", sessionId: "s1", mode: "auto", model: "now", effort: "low" } });
+      f.screen = AUTO;
+      runClaude(f);
+      models.set("s1", S("old", "high", 4999));
+      await up();
+      await look();
+      expect(resume(f)).toBe("claude --resume s1 --permission-mode auto --model now --effort low");
+    });
+    it("계획 모드에서는 고쳐 적지 않고, 나오면 적는다(hook 이 알리기 전이어도 화면으로 안다)", async () => {
+      const f = fake.add({ meta: { agent: "claude", sessionId: "s1", mode: "auto", model: "claude-haiku-5-5", effort: null } });
+      f.screen = PLAN;
+      runClaude(f);
+      models.set("s1", S("claude-sonnet-5-6"));
+      await up();
+      await look();
+      expect(resume(f)).toBe("claude --resume s1 --permission-mode auto --model claude-haiku-5-5");
+      f.screen = AUTO;
+      await look();
+      expect(resume(f)).toBe("claude --resume s1 --permission-mode auto --model claude-sonnet-5-6 --effort high");
+    });
+    it("다른 대화로 바뀌면 앞 대화의 모델을 물려주지 않고, 별명으로 띄웠으면 별명을 남긴다", async () => {
+      const f = fake.add({ meta: { agent: "claude", sessionId: "s0", mode: "auto", model: "old", effort: "low" } });
+      f.screen = AUTO;
+      runClaude(f);
+      await up();
+      await look();
+      expect(resume(f)).not.toContain("--model");
+      expect(fake.sessions.get(f.s.id)!.s.meta.model).toBeNull();
+      given = "opusplan";
+      models.set("s1", S("claude-sonnet-5-6"));
+      await look();
+      expect(resume(f)).toContain("--model opusplan --effort high");
+    });
+    it("인자에 든 모델과 겹치지 않는다", () => {
+      const now = { model: "m", effort: "low" };
+      expect(resumeLine("claude", "s", "auto", "--model old --settings 'it'\\''s --model x' --effort=high", now)).toBe("claude --resume s --permission-mode auto --model m --effort low --settings 'it'\\''s --model x'");
+      expect(resumeLine("claude", "s", "auto", "--model old --verbose")).toBe("claude --resume s --permission-mode auto --model old --verbose");
+      // 읽지 못하는 모양이면 건드리지 않고 겹쳐 주지도 않는다
+      expect(resumeLine("claude", "s", "auto", '--model "a b"', now)).toBe('claude --resume s --permission-mode auto --model "a b"');
+    });
   });
 
   it("Claude 가 끝난 칸에는 글·키를 한 글자도 치지 않는다", async () => {

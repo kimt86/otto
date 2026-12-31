@@ -25,6 +25,7 @@ import { Worktrees } from "./worktree.ts";
 import { SessionStates } from "./session-states.ts";
 import { readKinds, SessionKinds } from "./session-kind.ts";
 import { switchMode } from "./mode-switch.ts";
+import { freshModel, modelFor, readGivenModel, statusModel } from "./session-model.ts";
 import { switchModel } from "./model-switch.ts";
 import { switchEffort } from "./effort-switch.ts";
 import { TabNames } from "./tab-names.ts";
@@ -91,8 +92,9 @@ const cliSignals = new CliSignals((s) => {
   log(`CLI 신호 ${s.agent} ${s.state} ${s.pane}`);
   keeperTerm.signalChanged(s.pane);
 });
+const statusFile = (sid: string) => path.join(cfg.dir, "statusline", `${sid}.json`);
 const keeper = new KeeperClient({ dir: keeperDir(), client: `relay/${version}`, log });
-const keeperTerm = new KeeperTerminal(keeper, states, { log, signals: cliSignals, claudeCommand: process.env.OTTO_CLAUDE_COMMAND });
+const keeperTerm = new KeeperTerminal(keeper, states, { log, signals: cliSignals, models: { status: (sid) => statusModel(statusFile(sid)), given: readGivenModel }, claudeCommand: process.env.OTTO_CLAUDE_COMMAND });
 const herdr: Terminal = useKeeper ? new MixedTerminal(herdrOnly, keeperTerm, new Worktrees(path.join(cfg.dir, "worktrees.json"))) : herdrOnly;
 // 세션에 치는 길은 모두 이 문을 지난다: 앞에서 도는 것이 그 세션의 Claude 인지 보고, 끝날 때까지 사람 입력을 막는다
 const gate = new PaneGate(herdr, states);
@@ -101,7 +103,10 @@ const transcripts = new TranscriptFinder();
 const starter = new SessionStarter(withHold(herdr, gate), prompts, undefined, undefined, log);
 const closer = new SessionCloser(herdr);
 // 세션 업데이트(11-12): /exit → 같은 칸에서 claude --resume → 권한 모드 되돌림. 상태줄 파일로 새 판을 읽는다
-const restarter = new SessionRestarter(herdr, (sid) => path.join(cfg.dir, "statusline", `${sid}.json`), undefined, log);
+const restarter = new SessionRestarter(herdr, statusFile, undefined, log, async (sid, mode) => {
+  const p = states.processes().find((x) => x.sessionId === sid);
+  return p ? modelFor(freshModel(statusModel(statusFile(sid)), p.startedAt), mode, await readGivenModel(p.pid)) : null;
+});
 // 설치 판(11-12): 시작 때·6시간마다·올린 뒤 core 에 cc.install
 const install = new ClaudeInstall();
 let installBusy = false;
@@ -321,7 +326,7 @@ const mover: SessionMover | null = useKeeper
         }
       },
       session: (pid) => readSession(path.join(os.homedir(), ".claude", "sessions"), pid),
-      statusFile: (sid) => path.join(cfg.dir, "statusline", `${sid}.json`),
+      statusFile,
       send: (m) => send(m),
       shown: () => {
         states.resend();

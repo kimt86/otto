@@ -2,6 +2,7 @@
 //   - 새 칸은 지킴이에서 연다. 지킴이가 없으면(소켓 없음) 지금처럼 herdr 에서 연다.
 //   - herdr 가 없는 것(소켓 없음·받는 쪽 없음)은 정상이다. 있다가 사라지면 GONE_MS 는 기다린다(herdr 를 다시 켜는 중일 수 있다).
 //   - 한쪽을 못 읽으면 그쪽은 마지막으로 안 값을 싣는다. 「없음」으로 보내면 core 가 도는 세션을 끝난 것으로 바꾼다.
+import type { ModelNow } from "./session-model.ts";
 import type { AgentPane, HerdrPane } from "@otto/shared";
 import { isKeeperPane } from "@otto/shared/keeper";
 import { HerdrError } from "./herdr.ts";
@@ -120,8 +121,8 @@ export class MixedTerminal implements Terminal {
   agentState(pane: string): Promise<{ agent: string | null; ready: boolean; status: string }> {
     return this.of(pane).agentState(pane);
   }
-  resumeCommand(pane: string, sessionId: string, mode: string | null): string | null {
-    return isKeeperPane(pane) ? this.keeper.resumeFor(pane, sessionId, mode) : null;
+  resumeCommand(pane: string, sessionId: string, mode: string | null, now: ModelNow | null = null): string | null {
+    return isKeeperPane(pane) ? this.keeper.resumeFor(pane, sessionId, mode, now) : null;
   }
   async claudeUp(pane: string, sessionId: string, since: number): Promise<{ version: string | null } | null | undefined> {
     return isKeeperPane(pane) ? this.keeper.claudeUp(pane, sessionId, since) : undefined;

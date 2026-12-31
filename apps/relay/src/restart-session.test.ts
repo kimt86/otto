@@ -103,6 +103,16 @@ describe("세션 업데이트 차례", () => {
     expect(r).toEqual({ version: "2.1.322", mode: "auto" });
     expect(h.calls).toEqual(["prompt w1:p9 /exit", `text w1:p9 ${JSON.stringify(`clear; claude --resume ${SID}\n`)}`]);
   });
+  it("지금 모델·effort 로 다시 띄운다(끝내기 전에 읽는다)", async () => {
+    const h = new Fake("idle");
+    const asked: unknown[] = [];
+    await new SessionRestarter(h, statusFile, T, undefined, async (sid, mode) => {
+      asked.push([sid, mode, h.calls.length]);
+      return { model: "claude-opus-5-6[1m]", effort: "medium" };
+    }).restart("w1:p9", SID);
+    expect(asked).toEqual([[SID, "auto", 0]]);
+    expect(h.calls[1]).toBe(`text w1:p9 ${JSON.stringify(`clear; claude --resume ${SID} --model 'claude-opus-5-6[1m]' --effort medium\n`)}`);
+  });
   it("다시 뜬 뒤 권한 모드가 달라졌으면 원래대로(Shift+Tab) 되돌린다", async () => {
     const h = new Fake("done");
     h.modeAfter = "⏸ manual mode on";

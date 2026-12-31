@@ -7,11 +7,13 @@
 //         그 version 이 새 판. 화면에 「No conversation found」가 뜨면(대화 기록이 없는 세션) 실패.
 //       → 권한 모드가 달라졌으면 원래대로(mode-switch.ts).
 // 실측(11-12 tmux, 2.1.322): `claude --resume <id>` 는 같은 세션 ID 로 이어지고(기록 JSONL 이 이어 쌓임), 권한 모드 auto 는 그대로였다(설정 기본값 — 세션만 바꾼 모드는 되돌린다).
-// 그 세션만 바꾼 모델·effort 는 다시 뜬 뒤 사라지므로 core 가 다시 맞춘다(service.ts restartSession).
+// 그 세션만 바꾼 모델·effort 는 --model·--effort 로 준다(O-120). core 도 뜬 뒤에 다시 맞춘다(service.ts restartSession — 이미 같으면 그대로).
 import { statSync, readFileSync } from "node:fs";
 import { isTrustScreen, modeOfScreen, SETTABLE_MODES, type PermissionMode, type SettableMode } from "@otto/shared";
 import type { ExitHerdr } from "./close-session.ts";
 import { answerExitDialog } from "./exit-dialog.ts";
+import { resumeLine } from "./keeper-terminal.ts";
+import type { ModelNow } from "./session-model.ts";
 import { switchMode } from "./mode-switch.ts";
 import { t as tr } from "./i18n.ts";
 
@@ -25,10 +27,12 @@ export interface RestartHerdr extends Pick<ExitHerdr, "paneInfo" | "prompt" | "p
   /** 셸만 남은 칸에 한 줄(지킴이 칸은 sendText 를 셸에 쓰지 못한다) */
   runInShell?(pane: string, line: string): Promise<void>;
   /** 그 세션을 다시 여는 명령(없으면 claude --resume <id>) */
-  resumeCommand?(pane: string, sessionId: string, mode: PermissionMode | null): string | null;
+  resumeCommand?(pane: string, sessionId: string, mode: PermissionMode | null, now?: ModelNow | null): string | null;
   /** since 뒤에 그 세션의 Claude 가 떴나. undefined 면 알 길이 없는 칸 — 상태줄 파일로 본다 */
   claudeUp?(pane: string, sessionId: string, since: number): Promise<{ version: string | null } | null | undefined>;
 }
+
+export type ModelOf = (sessionId: string, mode: PermissionMode | null) => Promise<ModelNow | null>;
 
 export interface RestartTiming {
   exitTimeoutMs: number;
@@ -70,8 +74,11 @@ export class SessionRestarter {
   private readonly statusFile: (sessionId: string) => string;
   private readonly timing: RestartTiming;
   private readonly log: (m: string) => void;
+  /** 그 세션이 지금 쓰는 모델과 띄울 때 준 모델(session-model.ts) */
+  private readonly model: ModelOf;
 
-  constructor(herdr: RestartHerdr, statusFile: (sessionId: string) => string, timing: RestartTiming = TIMING, log: (m: string) => void = () => {}) {
+  constructor(herdr: RestartHerdr, statusFile: (sessionId: string) => string, timing: RestartTiming = TIMING, log: (m: string) => void = () => {}, model: ModelOf = async () => null) {
+    this.model = model;
     this.herdr = herdr;
     this.statusFile = statusFile;
     this.timing = timing;
@@ -87,6 +94,9 @@ export class SessionRestarter {
     if (before.status !== "idle" && before.status !== "done") throw new RestartError(tr("relay.restartUnknownState"));
     const wasMode = modeOfScreen(await this.herdr.readVisible(pane).catch(() => ""));
 
+    // 끝내면 프로세스를 볼 수 없다. 그대로 이어 열면 마지막 답의 모델로 돌아간다
+    const now = await this.model(sessionId, wasMode).catch(() => null);
+
     await this.herdr.prompt(pane, "/exit");
     const gone = await this.waitGone(pane);
     if (!gone.ok) throw new RestartError(tr("relay.restartStill"));
@@ -95,7 +105,7 @@ export class SessionRestarter {
 
     // 빠져나간 셸에 띄운다. clear 로 앞 화면을 지워 옛 입력칸·결과 줄을 새 것으로 읽지 않게(실측: 스크롤백의 옛 줄이 그대로 보였다)
     const launchedAt = Date.now();
-    const line = `clear; ${this.herdr.resumeCommand?.(pane, sessionId, wasMode) ?? `claude --resume ${sessionId}`}`;
+    const line = `clear; ${this.herdr.resumeCommand?.(pane, sessionId, wasMode, now) ?? resumeLine("claude", sessionId, null, null, now)}`;
     if (this.herdr.runInShell) await this.herdr.runInShell(pane, line);
     else await this.herdr.sendText(pane, `${line}\n`);
     const up = await this.waitUp(pane, sessionId, launchedAt);

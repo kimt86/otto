@@ -15,7 +15,7 @@ import { readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { inputEmpty, isTrustScreen, modeOfScreen, parseLive, type HerdrPane, type HookEvent, type LiveSession, type LiveShell, type PermissionMode, type RelayToCore, type SettableMode } from "@otto/shared";
 import { isKeeperPane } from "@otto/shared/keeper";
-import { claudeMissing, parseStartArgs, resumeArgs, settable, shellWord, shellWords, type ProcArgs, type StartArgs } from "./claude-args.ts";
+import { claudeMissing, modelArg, parseStartArgs, resumeArgs, settable, shellWord, shellWords, type ProcArgs, type StartArgs } from "./claude-args.ts";
 import { parseExitDialog } from "./exit-dialog.ts";
 import type { HerdrClient } from "./herdr.ts";
 import type { KeeperTerminal } from "./keeper-terminal.ts";
@@ -24,6 +24,7 @@ import { switchMode } from "./mode-switch.ts";
 import { claudeAmong } from "./pane-claude.ts";
 import { writePrivate } from "./private-file.ts";
 import { dialogOpen, pickerOpen } from "./prompt.ts";
+import { statusModel } from "./session-model.ts";
 import type { ClaudeProcess, SessionStates } from "./session-states.ts";
 import type { SessionWork } from "./session-work.ts";
 import { t as tr } from "./i18n.ts";
@@ -148,17 +149,6 @@ export interface MoveDeps {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** 상태줄 파일의 모델·effort. 없으면 null */
-export function statusModel(file: string): { model: string | null; effort: string | null; mtime: number } | null {
-  try {
-    const mtime = statSync(file).mtimeMs;
-    const d = JSON.parse(readFileSync(file, "utf8")) as { model?: { id?: unknown }; effort?: { level?: unknown } };
-    return { model: typeof d.model?.id === "string" ? d.model.id : null, effort: typeof d.effort?.level === "string" ? d.effort.level : null, mtime };
-  } catch {
-    return null;
-  }
-}
 
 export interface SessionInfo {
   name: string | null;
@@ -591,6 +581,8 @@ export class SessionMover {
         key: j.id,
         sessionId: r.sessionId,
         mode: r.mode,
+        model: modelArg(r.args.model, r.model),
+        effort: r.effort,
         args: r.args.keep.length ? shellWords(r.args.keep) : null,
         workspace: r.workspace,
       });
