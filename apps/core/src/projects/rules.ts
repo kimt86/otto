@@ -41,20 +41,11 @@ export function projectRoot(cwd: string | null | undefined): string | null {
 
 /**
  * 세션의 저장소 맨 위 폴더(F2-4 — relay caps cc.repoRoot 가 알려 준 git 맨 위 폴더, 작업 폴더 꼬리 뗌). 프로젝트를 cwd 대신 이 폴더로 만든다.
- * 없거나 절대 경로가 아니거나 얕은 폴더(isShallowDir — 홈 자체가 저장소인 dotfiles 등)면 null(그때는 예전처럼 projectRoot(cwd)).
+ * 홈 바로 아래에 clone 한 저장소(~/저장소)도 맞다. 없거나 절대 경로가 아니거나 홈 자체와 그 위(dotfiles 등)면 null(그때는 예전처럼 projectRoot(cwd)).
  */
 export function repoTop(s: { repoRoot?: string | undefined }): string | null {
   const t = projectRoot(s.repoRoot);
-  return t && t.startsWith("/") && !isShallowDir(t) ? t : null;
-}
-
-/**
- * 다른 기기의 프로젝트에 붙일 수 있는 저장소 맨 위 폴더: repoTop 에 더해 홈 바로 아래에 clone 한 저장소(~/저장소)도. 홈 자체와 그 위는 아니다.
- * 이런 폴더로 프로젝트를 새로 만들지는 않는다(service.ts observe) — 원격 주소가 같은 프로젝트가 있을 때 그 줄로만 붙는다.
- */
-export function gitTop(s: { repoRoot?: string | undefined }): string | null {
-  const t = projectRoot(s.repoRoot);
-  return t && t.startsWith("/") && (!isShallowDir(t) || homeSpare(t) === 1) ? t : null;
+  return t && t.startsWith("/") && (!isShallowDir(t) || underHome(t)) ? t : null;
 }
 
 /** path 가 root 와 같거나 그 아래인가 */
@@ -75,6 +66,9 @@ export function isShallowDir(dir: string): boolean {
   const n = homeSpare(dir);
   return n !== null && n <= 1;
 }
+
+/** 홈 바로 아래 폴더인가(~/무엇) — 얕지만 저장소일 수 있다 */
+export const underHome = (dir: string): boolean => homeSpare(dir) === 1;
 
 /** 홈에서 몇 칸 아래인가(홈 0, 홈 바로 아래 1, 홈보다 위면 음수). 홈 밖의 경로면 null */
 function homeSpare(dir: string): number | null {

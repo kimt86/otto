@@ -22,7 +22,7 @@ const at = (host: string, dir: string, remote?: string | null, over: Partial<Pro
 });
 const OTTO = "github.com/o/otto";
 
-function setup(o: { local?: Record<string, string>; repo?: Repo } = {}) {
+function setup(o: { local?: Record<string, string>; repo?: Repo; git?: string[] } = {}) {
   let now = NOW;
   const repo = o.repo ?? new Repo(openDb(":memory:"));
   const read: string[] = [];
@@ -31,6 +31,8 @@ function setup(o: { local?: Record<string, string>; repo?: Repo } = {}) {
     sessions: () => [],
     now: () => (now += 1000),
     isLocal: (h) => h === "mac",
+    localIsRepo: (d) => (o.git ?? []).includes(d),
+    tellsRepo: (h) => h !== "old",
     readLocalRemote: (d) => {
       read.push(d);
       return o.local?.[d] ?? null;
@@ -64,10 +66,9 @@ describe("같은 원격 주소면 한 프로젝트", () => {
     expect(p.repos(far)).toHaveLength(1);
   });
 
-  it("홈 바로 아래에 clone 한 저장소(~/otto)도 같은 주소면 붙는다 — 아래 폴더·워크스페이스 세션까지. 없으면 새로 만들지는 않는다", () => {
+  it("홈 바로 아래에 clone 한 저장소(~/otto)도 같은 주소면 붙는다 — 아래 폴더·워크스페이스 세션까지", () => {
     const { p, see } = setup();
     const a = see("mac", "/Users/a/Projects/otto", OTTO);
-    expect(p.observe(at("air", "/Users/b/lone", "github.com/o/lone"))).toBeNull();
     const top = { repoRoot: "/Users/b/otto" };
     expect(see("air", "/Users/b/otto", OTTO, { workspace: "w" })).toBe(a);
     expect(see("air", "/Users/b/otto", OTTO, { workspace: "w" })).toBe(a);
@@ -75,6 +76,22 @@ describe("같은 원격 주소면 한 프로젝트", () => {
     expect(p.observe(at("air", "/Users/b", undefined, { workspace: "w" }))).toBeNull();
     expect(p.observe(at("air", "/Users/b", OTTO))).toBeNull(); // 홈 자체가 저장소
     expect(hosts(p, a)).toEqual(["air:/Users/b/otto", "mac:/Users/a/Projects/otto"]);
+  });
+
+  it("홈 바로 아래 저장소는 같은 주소가 없어도 프로젝트가 되고, 아래의 다른 저장소를 삼키지 않는다. 저장소가 아니면 만들지 않는다", () => {
+    const { p, see, live } = setup();
+    const inner = see("air", "/Users/b/lone/vendor/x");
+    const lone = see("air", "/Users/b/lone", null, { workspace: "w" });
+    expect(p.get(lone)).toMatchObject({ name: "lone", kind: "repo", archived_at: null });
+    expect(see("air", "/Users/b/lone/apps", null, { repoRoot: "/Users/b/lone" })).toBe(lone);
+    expect(see("air", "/Users/b/lone/vendor/x")).toBe(inner);
+    expect(see("air", "/Users/b/lone/vendor/y")).not.toBe(lone);
+    expect(p.repos(inner)).toHaveLength(1);
+    p.syncAll();
+    expect(live()).toEqual(["lone", "x", "y"]);
+    const { repoRoot: _r, ...plain } = at("air", "/Users/b/tmp");
+    expect(p.observe(plain)).toBeNull();
+    expect(p.observe(at("air", "/Users/b", null))).toBeNull();
   });
 
   it("이미 갈린 저절로 만든 둘은 주소를 알게 될 때 합친다 — 먼저 만든 쪽이 받고 딸린 할 일도 옮긴다", () => {
@@ -215,6 +232,38 @@ describe("얕은 폴더의 예전 프로젝트", () => {
     p.unarchive("home");
     setup({ repo }).p.syncAll();
     expect(live()).toEqual(["deep", "home", "mine"]);
+  });
+});
+
+describe("홈 바로 아래의 예전 프로젝트(저장소인지 모르는 줄)", () => {
+  const seed = (repo: Repo, id: string, host: string, dir: string) => {
+    repo.db.prepare("INSERT INTO projects (id, name, kind, created_by, created_at) VALUES (?, ?, 'repo', 'auto', ?)").run(id, id, ago(999));
+    repo.db.prepare("INSERT INTO project_repos (project_id, host, path, workspace, added_at) VALUES (?, ?, ?, NULL, ?)").run(id, host, dir, ago(999));
+  };
+  const later = new Date(NOW + 3600_000).toISOString();
+  const plain = (host: string, dir: string) => {
+    const { repoRoot: _r, ...s } = at(host, dir, undefined, { updatedAt: later });
+    return s;
+  };
+  it("이 맥이면 .git 으로 정하고, 다른 기기면 두었다가 세션이 보일 때 정한다", () => {
+    const { p, repo, live } = setup({ git: ["/Users/a/repo"] });
+    seed(repo, "macRepo", "mac", "/Users/a/repo");
+    seed(repo, "macTmp", "mac", "/Users/a/tmp");
+    seed(repo, "airRepo", "air", "/Users/b/repo");
+    seed(repo, "airTmp", "air", "/Users/b/tmp");
+    seed(repo, "oldTmp", "old", "/Users/c/tmp");
+    p.syncAll();
+    expect(live()).toEqual(["airRepo", "airTmp", "macRepo", "oldTmp"]);
+    p.syncAll([at("air", "/Users/b/repo", null), plain("air", "/Users/b/tmp"), plain("old", "/Users/c/tmp")]);
+    expect(live()).toEqual(["airRepo", "macRepo", "oldTmp"]);
+  });
+  it("보관된 뒤에 그 폴더가 저장소가 되면 새 세션이 되살린다", () => {
+    const { p, repo, live } = setup();
+    seed(repo, "x", "air", "/Users/b/x");
+    p.syncAll([plain("air", "/Users/b/x")]);
+    expect(live()).toEqual([]);
+    p.observe(at("air", "/Users/b/x", null, { startedAt: later }));
+    expect(live()).toEqual(["x"]);
   });
 });
 

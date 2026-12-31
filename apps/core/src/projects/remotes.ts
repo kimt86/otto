@@ -2,7 +2,7 @@
 // - relay 가 세션 소식에 실어 준 값을 kv(projects.remotes)에 남긴다 — 세션이 지워지거나 그 기기가 꺼져 있어도 견줄 수 있게.
 // - 이 맥의 폴더는 모르면 core 가 .git/config 를 읽는다(읽기만) — 요즘 세션을 안 띄운 프로젝트도 다른 기기에서 처음 열 때 이어지게.
 //   다른 기기의 경로는 절대 여기서 읽지 않는다(경로가 같아도 다른 폴더다).
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { remoteFromGitConfig } from "@otto/shared/git-remote";
 
@@ -24,13 +24,18 @@ export interface RemotesDeps {
  * macOS 가 허락을 묻는 자리(문서·데스크탑·다운로드·라이브러리·외장 디스크)는 읽지 않는다 — 화면에 창이 뜨지 않게.
  */
 export function readLocalRemote(dir: string): string | null {
-  if (!path.isAbsolute(dir) || /^\/Users\/[^/]+\/(Documents|Desktop|Downloads|Library)(\/|$)/.test(dir) || dir.startsWith("/Volumes/")) return null;
+  if (!readable(dir)) return null;
   try {
     return remoteFromGitConfig(readFileSync(path.join(dir, ".git", "config"), "utf8"));
   } catch {
     return null;
   }
 }
+
+const readable = (dir: string) => path.isAbsolute(dir) && !/^\/Users\/[^/]+\/(Documents|Desktop|Downloads|Library)(\/|$)/.test(dir) && !dir.startsWith("/Volumes/");
+
+/** 이 맥의 폴더가 저장소의 맨 위인가(.git 이 있는지만). 읽지 않는 자리면 undefined */
+export const localIsRepo = (dir: string): boolean | undefined => (readable(dir) ? existsSync(path.join(dir, ".git")) : undefined);
 
 type Entry = { remote: string | null; at: number };
 const keyOf = (host: string, dir: string) => `${host}\n${dir}`;

@@ -6,6 +6,7 @@
 //   cc 모듈 뒤에 와야 한다(cc 서비스·relay·cc 도구 묶음).
 // - 상태 문서(요약·진행 한 줄): relay status.doc 으로 읽고, 이 맥의 relay 가 못 읽으면(끊김·옛 relay) core 가 그 폴더를 읽는다.
 //   다른 기기의 경로는 여기서 읽지 않는다(projects/local-host.ts) — 이 맥에 같은 경로가 있으면 남의 글이 그 프로젝트의 요약이 된다.
+import { CAP_REPO_ROOT } from "@otto/shared";
 import type { StatusDocReply } from "../cc/hub.ts";
 import { ProjectRouter } from "../cc/route.ts";
 import { CC_GROUP } from "../cc/tools.ts";
@@ -51,7 +52,7 @@ export function createProjectsModule(): OttoModule {
         const local = readLocalStatusDoc(dir);
         return local.ok ? local : r;
       };
-      projects = new ProjectsService({ repo, bus, sessions: () => cc.sessions(), statusDoc, displayName: (s) => cc.displayName(s), isLocal, connected: (h) => hub.isConnected(h) });
+      projects = new ProjectsService({ repo, bus, sessions: () => cc.sessions(), statusDoc, displayName: (s) => cc.displayName(s), isLocal, connected: (h) => hub.isConnected(h), tellsRepo: (h) => hub.hasCap(h, CAP_REPO_ROOT) });
       try {
         projects.syncAll();
       } catch (e) {

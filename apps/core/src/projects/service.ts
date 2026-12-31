@@ -8,7 +8,7 @@
 //     저절로 만든 프로젝트는 그 폴더가 알려질 때 맨 위 프로젝트로 합친다(joinSplit — 딸린 줄을 옮기고 빈 쪽은 보관, 지우지 않음).
 //   - 기기를 넘는 묶음: 저장소의 git 원격 주소(remotes.ts)가 같으면 한 프로젝트다 — 처음 보는 폴더는 다른 기기의 프로젝트에 붙이고(adoptRemote),
 //     이미 갈린 저절로 만든 둘은 합친다(joinRemote). 이름만 같은 것은 방에서 사용자가 눌러 묶는다(joinable·join). 폴더를 옮기거나 clone 하지 않는다.
-//   - 얕은 폴더(홈 등)로는 프로젝트를 만들지 않는다. 예전에 생긴 것은 보관한다(retireShallow).
+//   - 얕은 폴더(홈 등)로는 프로젝트를 만들지 않는다(홈 바로 아래에 clone 한 저장소는 만든다). 예전에 생긴 것은 보관한다(retireShallow).
 //   - 보고판: 최근 활동 순, 24시간 조용하면 folded, 30일 넘게 조용하면 quietOver30d 로 따로. 「내 차례」 판단은 없다(O-30) —
 //     사실만: 승인 기다림(needs_attention) 세션 수 approvals.
 import { randomUUID } from "node:crypto";
@@ -21,8 +21,8 @@ import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { t as tr } from "../i18n.ts";
 import { goalExists } from "../plan/ref.ts";
-import { activityAt, clipDoing, DONE_MS, doingFromDoc, gitTop, inProjects, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, repoTop, underPath, type ProjSession } from "./rules.ts";
-import { RepoRemotes } from "./remotes.ts";
+import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, repoTop, underHome, underPath, type ProjSession } from "./rules.ts";
+import { localIsRepo, RepoRemotes } from "./remotes.ts";
 
 export type ProjectKind = "repo" | "workspace" | "manual";
 export type ProjectBy = "auto" | "user" | "otto";
@@ -150,6 +150,10 @@ export interface ProjectsDeps {
   isLocal?: (host: string) => boolean;
   /** 이 맥 폴더의 원격 주소 읽기(기본 remotes.ts readLocalRemote) */
   readLocalRemote?: (dir: string) => string | null;
+  /** 이 맥의 폴더가 저장소인가(기본 remotes.ts localIsRepo). 모르면 undefined */
+  localIsRepo?: (dir: string) => boolean | undefined;
+  /** 그 기기의 relay 가 세션의 저장소 폴더(repoRoot)를 알려 주는가 — 그러면 repoRoot 가 없는 세션의 폴더는 저장소가 아니다 */
+  tellsRepo?: (host: string) => boolean;
   /** 그 기기의 relay 가 붙어 있는가(세션이 없는 프로젝트의 대표 폴더 고르기). 없으면 첫 폴더 */
   connected?: (host: string) => boolean;
   /** 문서 하나를 기다리는 최대 시간(기본 4초 — 늦으면 이번엔 DB 요약·요청으로, 뒤에서 마저 받아 캐시) */
@@ -166,6 +170,8 @@ export const PROJECT_SPECIAL_TABLES = ["project_repos", "project_goal_tags", "pl
 /** 상태 문서 캐시 */
 export const DOC_TTL_MS = 2 * 60_000;
 export const NAME_MAX = 80;
+/** 저장소로 알려진 홈 바로 아래 폴더(「기기\n경로」 목록) */
+const HOME_REPOS_KEY = "projects.homeRepos";
 
 type DocText = { name: string; text: string; mtime: string | null } | null;
 type DocInfo = { doing: string | null; read: boolean; text?: DocText };
@@ -208,11 +214,15 @@ export class ProjectsService {
   private readonly docs = new Map<string, DocEntry>();
   private briefPeek: ((id: string) => string | null) | null = null;
   private readonly remotes: RepoRemotes;
-  private shallowRetired = false;
+  /** 홈 바로 아래 폴더(「기기\n경로」) 가운데 세션이 알려 준 것: 저장소(kv 에 남긴다) · 저장소 아님(켜져 있는 동안만) */
+  private homeRepos: Set<string> | null = null;
+  private readonly plainDirs = new Set<string>();
+  private readonly startedAt: number;
 
   constructor(d: ProjectsDeps) {
     this.d = d;
     this.now = d.now ?? Date.now;
+    this.startedAt = this.now();
     this.remotes = new RepoRemotes({ getKv: (k) => d.repo.getKv(k), setKv: (k, v) => d.repo.setKv(k, v), now: this.now, isLocal: d.isLocal, readLocal: d.readLocalRemote });
   }
 
@@ -300,7 +310,7 @@ export class ProjectsService {
     if (!inProjects(s)) return null;
     const root = projectRoot(s.cwd);
     const ws = s.workspace?.trim() || null;
-    const top = root ? gitTop(s) : null;
+    const top = root ? repoTop(s) : null;
     return this.match(s.host, root, ws, this.allRepos(), top)?.row.project_id ?? null;
   }
 
@@ -315,37 +325,40 @@ export class ProjectsService {
     const ws = s.workspace?.trim() || null;
     const root = projectRoot(s.cwd);
     if (!ws && !root) return null;
-    // git 맨 위 폴더(relay 가 알려 준 것 — 없으면 예전처럼 세션 폴더). 홈 바로 아래에 clone 한 저장소면 얕다(shallowTop) — 다른 기기의 프로젝트에 붙일 때만 쓴다
-    const top = root ? gitTop(s) : null;
+    // git 맨 위 폴더(relay 가 알려 준 것 — 없으면 예전처럼 세션 폴더). 홈 바로 아래에 clone 한 저장소면 얕다(shallowTop) — 그 줄은 정확히 그 폴더(와 그것을 맨 위로 알려 준 세션)만 잇는다
+    const top = root ? repoTop(s) : null;
     const shallowTop = !!top && isShallowDir(top);
     const now = this.now();
+    if (root && underHome(top ?? root)) this.noteHomeDir(s, top ?? root, !!top);
     if (top && s.remote !== undefined) this.remotes.learn(s.host, top, s.remote, ms(s.updatedAt) ?? 0);
-    const merged = top ? [...(shallowTop ? [] : this.joinSplit(s.host, top, now, all)), ...this.joinRemote(s.host, top, now)] : [];
+    const merged = top ? /* 얕은 맨 위 폴더로는 아래 줄을 합치지 않는다 — 아래의 다른 저장소를 삼킬 수 있다 */ [...(shallowTop ? [] : this.joinSplit(s.host, top, now, all)), ...this.joinRemote(s.host, top, now)] : [];
     const rows = this.allRepos();
     const hit = this.match(s.host, root, ws, rows, top);
     let id: string;
     let changed = merged.length > 0;
     if (!hit) {
       // 처음 보는 폴더: 워크스페이스가 있으면 그 이름, 없으면 폴더 이름. 폴더를 모르는 워크스페이스 세션은 묶을 줄이 없어 만들지 않는다.
-      // 얕은 폴더(홈·홈 바로 아래 등)는 프로젝트로 만들지 않는다 — 세션은 세션 목록에 그대로 있다. 워크스페이스 세션이면 그 워크스페이스의 다른 pane 이 저장소 폴더에서 보일 때 만든다
+      // 얕은 폴더(홈·홈 바로 아래 등)는 프로젝트로 만들지 않는다(홈 바로 아래라도 저장소면 만든다) — 세션은 세션 목록에 그대로 있다. 워크스페이스 세션이면 그 워크스페이스의 다른 pane 이 저장소 폴더에서 보일 때 만든다
       // 저장소 맨 위 폴더를 알면(F2-4) 그 폴더로 — 아래 폴더 세션이 먼저 보여도 프로젝트가 갈리지 않게
       if (!root) return null;
       const twin = top ? this.adoptRemote(s.host, top) : null;
-      if (!twin && isShallowDir(root)) return null;
-      const dir = top && (twin || !shallowTop) ? top : root;
-      const name = ws ?? (folderName(dir) || dir);
+      if (!top && isShallowDir(root)) return null;
+      const dir = top ?? root;
+      // 홈 바로 아래 저장소의 줄에는 워크스페이스를 달지 않는다(pathRow) — 이름도 폴더 이름으로
+      const own = shallowTop ? null : ws;
+      const name = own ?? (folderName(dir) || dir);
       // 같은 이름으로 직접 만든 빈 프로젝트(폴더 없이 만들고 그 폴더에서 세션을 띄움)가 있으면 거기에 붙인다 — 같은 이름 프로젝트가 둘 생기지 않게(2026-12-17)
       // 그보다 먼저: 다른 기기의 프로젝트에 같은 저장소(원격 주소)가 있으면 그 프로젝트에 붙인다
       const waiting = twin ?? this.emptyManual(name);
-      id = waiting ?? this.insert({ name, kind: ws ? "workspace" : "repo", by: "auto", at: iso(now) });
+      id = waiting ?? this.insert({ name, kind: own ? "workspace" : "repo", by: "auto", at: iso(now) });
       // 워크스페이스는 그 프로젝트의 것일 때만 남긴다 — 다른 이름의 워크스페이스를 달면 그 안의 다른 저장소까지 이 프로젝트로 온다
-      this.attach(id, s.host, dir, twin && (shallowTop || !this.ownWorkspace(twin, ws)) ? null : ws, now);
+      this.attach(id, s.host, dir, twin && !this.ownWorkspace(twin, own) ? null : own, now);
       changed = true;
     } else {
       id = hit.row.project_id;
-      if (hit.via === "workspace" && root && !isShallowDir(root) && !shallowTop && !this.pathRow(s.host, root, rows) && !(top && this.pathRow(s.host, top, rows)) && !this.userRemoved(id, s.host, top ?? root)) {
+      if (hit.via === "workspace" && root && (top || !isShallowDir(root)) && !this.pathRow(s.host, root, rows) && !(top && this.pathRow(s.host, top, rows)) && !this.userRemoved(id, s.host, top ?? root)) {
         // 같은 워크스페이스의 다른 저장소 — 붙여 둔다(그 저장소의 워크스페이스 없는 세션도 이쪽으로). 얕은 폴더(홈 등)는 붙이지 않는다
-        this.attach(id, s.host, top ?? root, ws, now);
+        this.attach(id, s.host, top ?? root, shallowTop ? null : ws, now);
         changed = true;
       } else if (hit.via === "path" && isShallowDir(hit.row.path)) {
         // 얕은 줄에는 워크스페이스를 달지 않는다(달면 폴더로 이어지지 않는다 — pathRow)
@@ -509,7 +522,7 @@ export class ProjectsService {
     const gone = (src: ProjectRow, into: ProjectRow) => {
       const [ks, kt] = src === a ? [ka, kb] : [kb, ka];
       const shared = ks.filter((x) => kt.some((y) => y.remote === x.remote));
-      const within = (l: typeof ks) => (r: RepoRow) => l.some((x) => x.host === r.host && underPath(r.path, x.path));
+      const within = (l: typeof ks) => (r: RepoRow) => l.some((x) => x.host === r.host && (isShallowDir(x.path) ? r.path === x.path : underPath(r.path, x.path)));
       const sameName = src.name.trim().toLowerCase() === into.name.trim().toLowerCase();
       const wide = !of(into.id).every(within(kt.filter((y) => ks.some((x) => x.remote === y.remote))));
       return !this.renamed(src.id) && of(src.id).every((r) => !this.userAdded(r) && within(shared)(r)) && (!wide || sameName);
@@ -586,18 +599,49 @@ export class ProjectsService {
     return this.audited(id, "project.rename");
   }
 
-  /** 얕은 폴더(홈 등)만 든, 저절로 만든 프로젝트인가. 사용자가 이름을 고쳤거나 되살렸거나 손으로 붙인 폴더가 있으면 아니다 */
-  private autoShallow(id: string): boolean {
-    const rows = this.allRepos().filter((r) => r.project_id === id);
-    return rows.length > 0 && this.get(id)?.created_by === "auto" && rows.every((r) => isShallowDir(r.path) && !this.userAdded(r)) && !this.renamed(id) && !this.audited(id, "project.unarchive");
+  private homes(): Set<string> {
+    if (this.homeRepos) return this.homeRepos;
+    try {
+      this.homeRepos = new Set(JSON.parse(this.d.repo.getKv(HOME_REPOS_KEY) || "[]") as string[]);
+    } catch {
+      this.homeRepos = new Set();
+    }
+    return this.homeRepos;
   }
 
-  /** 예전에 저절로 생긴 얕은 폴더의 프로젝트를 보관한다(목록에서만 빠진다 — 지우지 않고, 사용자가 되살리면 다시 보관하지 않는다). 켤 때 한 번 */
+  /** 홈 바로 아래 폴더의 세션을 보고 저장소인지 적어 둔다. repoRoot 가 없는 것은 그것을 알려 주는 relay 의 새 소식일 때만 「저장소 아님」 */
+  private noteHomeDir(s: ProjSession, dir: string, repo: boolean): void {
+    const k = `${s.host}\n${dir}`;
+    if (repo) {
+      this.plainDirs.delete(k);
+      if (this.homes().has(k)) return;
+      this.homes().add(k);
+      this.d.repo.setKv(HOME_REPOS_KEY, JSON.stringify([...this.homes()]));
+    } else if (!s.repoRoot && s.state !== "ended" && (ms(s.updatedAt) ?? 0) >= this.startedAt && this.d.tellsRepo?.(s.host)) this.plainDirs.add(k);
+  }
+
+  /** 저장소가 아닌 것이 확실한 얕은 줄인가. 홈 자체와 그 위는 늘 그렇고, 홈 바로 아래는 세션이 알려 준 것 → 이 맥이면 .git 으로 본다. 모르면 false */
+  private plainShallow(r: RepoRow): boolean {
+    if (!isShallowDir(r.path)) return false;
+    if (!underHome(r.path)) return true;
+    const k = `${r.host}\n${r.path}`;
+    if (this.plainDirs.has(k)) return true;
+    if (this.homes().has(k)) return false;
+    return !!this.d.isLocal?.(r.host) && (this.d.localIsRepo ?? localIsRepo)(r.path) === false;
+  }
+
+  /** 저장소가 아닌 얕은 폴더(홈 등)만 든, 저절로 만든 프로젝트인가. 사용자가 이름을 고쳤거나 되살렸거나 손으로 붙인 폴더가 있으면 아니다 */
+  private autoShallow(id: string, all = this.allRepos()): boolean {
+    const rows = all.filter((r) => r.project_id === id);
+    return rows.length > 0 && this.get(id)?.created_by === "auto" && rows.every((r) => this.plainShallow(r) && !this.userAdded(r)) && !this.renamed(id) && !this.audited(id, "project.unarchive");
+  }
+
+  /** 예전에 저절로 생긴 얕은 폴더의 프로젝트를 보관한다(목록에서만 빠진다 — 지우지 않고, 사용자가 되살리면 다시 보관하지 않는다). 홈 바로 아래 폴더는 저장소인지 알게 된 뒤에 정하므로 볼 때마다 살핀다 */
   private retireShallow(): void {
-    if (this.shallowRetired) return;
-    this.shallowRetired = true;
+    const all = this.allRepos();
+    if (!all.some((r) => isShallowDir(r.path))) return;
     for (const p of this.db.prepare("SELECT id FROM projects WHERE created_by = 'auto' AND archived_at IS NULL").all() as { id: string }[]) {
-      if (!this.autoShallow(p.id)) continue;
+      if (!this.autoShallow(p.id, all)) continue;
       this.db.prepare("UPDATE projects SET archived_at = ? WHERE id = ?").run(iso(this.now()), p.id);
       this.d.repo.audit("core", "project.archive", p.id, { why: "shallow" });
       this.d.bus?.publish("projects.updated", { id: p.id, why: "archive" });
@@ -646,12 +690,12 @@ export class ProjectsService {
 
   /** 지금 보이는 세션 전부를 본다(시작할 때·목록 전에). 세션 키 → 프로젝트 id. all 을 주면 세션 목록을 다시 읽지 않는다 */
   syncAll(all: readonly ProjSession[] = this.d.sessions()): Map<string, string> {
-    this.retireShallow();
     const out = new Map<string, string>();
     for (const s of all) {
       const id = this.observe(s, all);
       if (id) out.set(`${s.host}/${s.sessionId}`, id);
     }
+    this.retireShallow();
     return out;
   }
 
