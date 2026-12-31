@@ -382,6 +382,9 @@ const hooks = new HookServer(
         if (link.accepts(e.ev)) send({ t: "event", seq: e.seq, at: e.at, ev: e.ev });
       }).catch((e: unknown) => log(`hook 이벤트 처리 실패: ${errText(e)}`)); // 한 번 실패해도 줄이 멈추지 않게
     },
+    stopTasks: (sessionId, kinds) => {
+      if (kinds) log(`hook Stop ${sessionId.slice(0, 8)} 뒤의 일: ${kinds}`);
+    },
     permRequest: (raw) => {
       const pane = currentPane(latest.values(), raw.sessionId, raw.pane);
       const r = pane === raw.pane ? raw : { ...raw, pane };
